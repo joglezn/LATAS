@@ -1,10 +1,13 @@
+# NOTE: This file is intentionally unused.
+# The native libraries are built as two standalone CMake projects
+# (llama_subproject/ and whisper_subproject/) orchestrated directly from
+# app/build.gradle.kts, because both vendored trees bundle their own copy of
+# ggml with colliding CMake target names and cannot share one CMake project.
+# The Gradle tasks copy the resulting .so files into a jniLibs source dir so
+# AGP packages them into the APK.
+
 cmake_minimum_required(VERSION 3.22.1)
-project("latas_native")
-
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-include(ExternalProject)
+project("latas_native_unused")
 
 set(LLAMA_SO_PATH "${CMAKE_CURRENT_BINARY_DIR}/llama_build/liblatas_llama.so")
 set(WHISPER_SO_PATH "${CMAKE_CURRENT_BINARY_DIR}/whisper_build/liblatas_whisper.so")

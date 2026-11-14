@@ -19,6 +19,7 @@ import com.localai.latas.llama.ModelManager
 import com.localai.latas.memory.AdvancedMemoryManager
 import com.localai.latas.voice.VoiceManager
 import com.localai.latas.voice.WhisperEngine
+import com.localai.latas.voice.WhisperModelInstaller
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,8 +30,10 @@ import java.io.File
 class TelegramLlamaService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + Job())
-    private val llamaClient = LlamaApiClient()
-    private val whisperEngine = WhisperEngine()
+    // Lazy: System.loadLibrary runs at first access, inside onStartCommand,
+    // so a missing native library can be reported instead of crashing the app.
+    private val llamaClient by lazy { LlamaApiClient() }
+    private val whisperEngine by lazy { WhisperEngine() }
     private var botEngine: TelegramBotEngine? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -48,9 +51,7 @@ class TelegramLlamaService : Service() {
             ?: ""
         val mmprojPath = intent?.getStringExtra("MMPROJ_PATH")
             ?: prefs.getString("SELECTED_MMPROJ", null)?.let { File(modelsDir, it).absolutePath }
-        val whisperPath = modelsDir.listFiles { file ->
-            (file.name.startsWith("ggml-", ignoreCase = true) || file.name.startsWith("whisper-", ignoreCase = true)) && file.extension.equals("bin", ignoreCase = true)
-        }?.firstOrNull()?.absolutePath ?: ""
+        val whisperInstaller = WhisperModelInstaller(modelsDir)
 
         acquireWakeLock()
         updateLiveState("⏳ Cargando modelo GGUF en memoria...", true)
@@ -65,24 +66,45 @@ class TelegramLlamaService : Service() {
         }
 
         serviceScope.launch {
-            if (whisperPath.isNotBlank()) {
-                try {
-                    whisperEngine.loadModel(whisperPath)
-                } catch (e: Exception) {
-                    android.util.Log.w("TelegramLlamaService", "No se pudo cargar Whisper: ${e.message}")
+            // Voice-to-text: auto-install the Whisper model on first run, then load it.
+            var whisperLoaded = false
+            try {
+                var whisperFile = whisperInstaller.findInstalledModel()
+                if (whisperFile == null) {
+                    updateLiveState("⏳ Descargando modelo de voz Whisper (${WhisperModelInstaller.WHISPER_TINY_SIZE_MB} MB)...", true)
+                    updateNotification("Descargando modelo de voz Whisper...")
+                    val download = whisperInstaller.ensureInstalled { percent ->
+                        if (percent % 10 == 0) {
+                            updateNotification("Descargando voz Whisper: $percent%")
+                        }
+                    }
+                    whisperFile = download.getOrNull()
+                    if (whisperFile == null) {
+                        android.util.Log.w("TelegramLlamaService", "Descarga de Whisper falló: ${download.exceptionOrNull()?.message}")
+                    }
                 }
+                if (whisperFile != null) {
+                    whisperLoaded = whisperEngine.loadModel(whisperFile.absolutePath)
+                }
+            } catch (t: Throwable) {
+                // Covers UnsatisfiedLinkError too: voice is optional, keep going without it.
+                android.util.Log.w("TelegramLlamaService", "Whisper no disponible: ${t.message}")
             }
 
-            val loadResult = llamaClient.loadModel(
-                modelPath = modelPath,
-                mmprojPath = mmprojPath,
-                nCtx = 4096
-            )
+            val loadResult = try {
+                llamaClient.loadModel(
+                    modelPath = modelPath,
+                    mmprojPath = mmprojPath,
+                    nCtx = 4096
+                )
+            } catch (t: Throwable) {
+                Result.failure(IllegalStateException("Librería nativa no disponible: ${t.message}"))
+            }
             loadResult.onSuccess { statusCode ->
                 val modelName = File(modelPath).name
                 val tags = mutableListOf<String>()
                 if (statusCode == "OK" && !mmprojPath.isNullOrBlank()) tags.add("Visión")
-                if (whisperEngine.isLoaded()) tags.add("Voz")
+                if (whisperLoaded) tags.add("Voz")
                 val extraTag = if (tags.isNotEmpty()) " + ${tags.joinToString("/")}" else ""
 
                 val activeText = "✅ Activo ($modelName$extraTag) - Escuchando Telegram"
@@ -174,9 +196,9 @@ class TelegramLlamaService : Service() {
     }
 
     override fun onDestroy() {
-        botEngine?.stop()
-        llamaClient.unload()
-        whisperEngine.release()
+        try { botEngine?.stop() } catch (_: Throwable) {}
+        try { llamaClient.unload() } catch (_: Throwable) {}
+        try { whisperEngine.release() } catch (_: Throwable) {}
         if (wakeLock?.isHeld == true) {
             wakeLock?.release()
         }

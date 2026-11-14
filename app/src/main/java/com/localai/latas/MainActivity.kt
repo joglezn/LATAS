@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputEditText
 import com.localai.latas.llama.ModelManager
 import com.localai.latas.service.TelegramLlamaService
+import com.localai.latas.voice.WhisperModelInstaller
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -39,8 +40,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnLinkGemma4Mmproj: Button
     private lateinit var btnToggleServer: Button
     private lateinit var tvStatus: TextView
+    private lateinit var tvWhisperStatus: TextView
+    private lateinit var btnDownloadWhisper: Button
 
     private lateinit var modelManager: ModelManager
+    private lateinit var whisperInstaller: WhisperModelInstaller
     private var baseModels: List<File> = emptyList()
     private var mmprojModels: List<File> = emptyList()
 
@@ -99,8 +103,12 @@ class MainActivity : AppCompatActivity() {
         btnLinkGemma4Mmproj = findViewById(R.id.btnLinkGemma4Mmproj)
         btnToggleServer = findViewById(R.id.btnToggleServer)
         tvStatus = findViewById(R.id.tvStatus)
+        tvWhisperStatus = findViewById(R.id.tvWhisperStatus)
+        btnDownloadWhisper = findViewById(R.id.btnDownloadWhisper)
 
         modelManager = ModelManager(File(filesDir, "models"))
+        whisperInstaller = WhisperModelInstaller(File(filesDir, "models"))
+        refreshWhisperUi()
 
         val prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
         etBotToken.setText(prefs.getString("BOT_TOKEN", ""))
@@ -119,6 +127,21 @@ class MainActivity : AppCompatActivity() {
 
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
         btnImportMmproj.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
+
+        btnDownloadWhisper.setOnClickListener {
+            btnDownloadWhisper.isEnabled = false
+            lifecycleScope.launch {
+                val result = whisperInstaller.ensureInstalled { percent ->
+                    tvWhisperStatus.text = "⏳ Descargando Whisper: $percent%"
+                }
+                result.onSuccess { file ->
+                    tvStatus.text = "✅ Whisper instalado: ${file.name}"
+                }.onFailure { err ->
+                    tvStatus.text = "❌ No se pudo descargar Whisper: ${err.message}"
+                }
+                refreshWhisperUi()
+            }
+        }
 
         btnDeleteModel.setOnClickListener {
             val idx = spinnerModels.selectedItemPosition
@@ -199,6 +222,20 @@ class MainActivity : AppCompatActivity() {
     private fun syncUiState(running: Boolean, message: String) {
         tvStatus.text = message
         btnToggleServer.text = if (running) "Detener Servidor IA" else "Iniciar Servidor IA"
+    }
+
+    private fun refreshWhisperUi() {
+        val installed = whisperInstaller.findInstalledModel()
+        if (installed != null) {
+            val mb = String.format("%.0f", installed.length() / (1024.0 * 1024.0))
+            tvWhisperStatus.text = "✅ Instalado: ${installed.name} ($mb MB)"
+            btnDownloadWhisper.isEnabled = false
+            btnDownloadWhisper.text = "Whisper instalado"
+        } else {
+            tvWhisperStatus.text = "No instalado — se descargará automáticamente al iniciar el servidor."
+            btnDownloadWhisper.isEnabled = true
+            btnDownloadWhisper.text = "Descargar Whisper (${WhisperModelInstaller.WHISPER_TINY_SIZE_MB} MB)"
+        }
     }
 
     private fun setImportButtonsEnabled(enabled: Boolean) {
