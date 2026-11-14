@@ -1,0 +1,110 @@
+#include <jni.h>
+#include <string>
+#include <vector>
+#include "llama_subproject/llama_engine.h"
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_loadModelNative(
+        JNIEnv * env,
+        jobject /* this */,
+        jstring modelPathJ,
+        jstring mmprojPathJ,
+        jint nCtx,
+        jint nThreads) {
+    const char * modelPath = env->GetStringUTFChars(modelPathJ, nullptr);
+    std::string pathStr(modelPath);
+    env->ReleaseStringUTFChars(modelPathJ, modelPath);
+
+    std::string mmprojStr;
+    if (mmprojPathJ != nullptr) {
+        const char * mmprojPath = env->GetStringUTFChars(mmprojPathJ, nullptr);
+        mmprojStr = mmprojPath;
+        env->ReleaseStringUTFChars(mmprojPathJ, mmprojPath);
+    }
+
+    std::string res = latas::load_model(pathStr, mmprojStr, nCtx, nThreads);
+    return env->NewStringUTF(res.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_formatChatNative(
+        JNIEnv * env,
+        jobject /* this */,
+        jobjectArray rolesJ,
+        jobjectArray contentsJ) {
+    const int count = env->GetArrayLength(rolesJ);
+    std::vector<std::string> roles(count);
+    std::vector<std::string> contents(count);
+
+    for (int i = 0; i < count; ++i) {
+        auto rObj = (jstring) env->GetObjectArrayElement(rolesJ, i);
+        auto cObj = (jstring) env->GetObjectArrayElement(contentsJ, i);
+        const char * rPtr = env->GetStringUTFChars(rObj, nullptr);
+        const char * cPtr = env->GetStringUTFChars(cObj, nullptr);
+        roles[i] = rPtr;
+        contents[i] = cPtr;
+        env->ReleaseStringUTFChars(rObj, rPtr);
+        env->ReleaseStringUTFChars(cObj, cPtr);
+        env->DeleteLocalRef(rObj);
+        env->DeleteLocalRef(cObj);
+    }
+
+    std::string formatted = latas::format_chat(roles, contents);
+    return env->NewStringUTF(formatted.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_generateNative(
+        JNIEnv * env,
+        jobject /* this */,
+        jstring promptJ,
+        jint maxTokens,
+        jfloat temperature) {
+    const char * promptCStr = env->GetStringUTFChars(promptJ, nullptr);
+    std::string prompt(promptCStr);
+    env->ReleaseStringUTFChars(promptJ, promptCStr);
+
+    std::string output = latas::generate_text(prompt, maxTokens, temperature);
+    return env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_generateWithImageNative(
+        JNIEnv * env,
+        jobject /* this */,
+        jstring promptWithMediaMarkerJ,
+        jstring imagePathJ,
+        jint maxTokens,
+        jfloat temperature) {
+    const char * promptCStr = env->GetStringUTFChars(promptWithMediaMarkerJ, nullptr);
+    std::string prompt(promptCStr);
+    env->ReleaseStringUTFChars(promptWithMediaMarkerJ, promptCStr);
+
+    const char * imgCStr = env->GetStringUTFChars(imagePathJ, nullptr);
+    std::string imgPath(imgCStr);
+    env->ReleaseStringUTFChars(imagePathJ, imgCStr);
+
+    std::string output = latas::generate_with_image(prompt, imgPath, maxTokens, temperature);
+    return env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_unloadModelNative(
+        JNIEnv * /* env */,
+        jobject /* this */) {
+    latas::unload_model();
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_isModelLoadedNative(
+        JNIEnv * /* env */,
+        jobject /* this */) {
+    return latas::is_model_loaded() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_isVisionLoadedNative(
+        JNIEnv * /* env */,
+        jobject /* this */) {
+    return latas::is_vision_loaded() ? JNI_TRUE : JNI_FALSE;
+}

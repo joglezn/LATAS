@@ -1,0 +1,27 @@
+package com.localai.latas.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+
+@Dao
+interface ChatDao {
+    @Query("SELECT * FROM sessions WHERE sessionId = :sessionId")
+    suspend fun getSession(sessionId: String): SessionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSession(session: SessionEntity)
+
+    @Query("DELETE FROM sessions WHERE sessionId = :sessionId")
+    suspend fun deleteSession(sessionId: String)
+
+    @Insert
+    suspend fun insertMessage(message: MessageEntity)
+
+    @Query("SELECT * FROM messages WHERE sessionId = :sessionId ORDER BY timestamp ASC")
+    suspend fun getMessages(sessionId: String): List<MessageEntity>
+
+    @Query("DELETE FROM messages WHERE sessionId = :sessionId")
+    suspend fun deleteMessagesForSession(sessionId: String)
+}

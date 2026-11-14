@@ -1,0 +1,44 @@
+package com.localai.latas.voice
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+class WhisperEngine {
+
+    private val whisperMutex = Mutex()
+
+    private external fun loadWhisperModelNative(modelPath: String): Boolean
+    private external fun transcribePcmNative(pcmSamples: FloatArray, nThreads: Int): String
+    private external fun isWhisperLoadedNative(): Boolean
+    private external fun freeWhisperNative()
+
+    suspend fun loadModel(modelPath: String): Boolean = withContext(Dispatchers.IO) {
+        whisperMutex.withLock {
+            loadWhisperModelNative(modelPath)
+        }
+    }
+
+    suspend fun transcribePcm(
+        pcmSamples: FloatArray,
+        nThreads: Int = Runtime.getRuntime().availableProcessors().coerceAtMost(4)
+    ): String = withContext(Dispatchers.IO) {
+        whisperMutex.withLock {
+            if (!isWhisperLoadedNative()) return@withLock ""
+            transcribePcmNative(pcmSamples, nThreads).trim()
+        }
+    }
+
+    fun isLoaded(): Boolean = isWhisperLoadedNative()
+
+    fun release() {
+        freeWhisperNative()
+    }
+
+    companion object {
+        init {
+            System.loadLibrary("latas_whisper")
+        }
+    }
+}

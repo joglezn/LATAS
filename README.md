@@ -1,0 +1,25 @@
+# LATAS (Local AI Telegram Android Server)
+
+Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`mtmd` vision) and `whisper.cpp` (voice) via NDK/JNI, controlled privately through your personal Telegram bot.
+
+## What Was Fixed in v5 (Final Out-of-the-Box Audit)
+1. **Isolated CMake Subprojects (`ExternalProject_Add` + Archive Bundling):**
+   - Separated `llama.cpp` (`b5650`) and `whisper.cpp` (`v1.7.4`) into isolated CMake subprojects (`llama_subproject` and `whisper_subproject`) so their internal `ggml` CMake targets never collide during Android Studio Gradle sync.
+   - Top-level `latas_llama` and `latas_whisper` remain native `SHARED` targets recognized directly by Android Gradle Plugin's CMake File API (`codemodel-v2`).
+2. **Android Opus/Ogg `MediaFormat` Safety (`AudioDecoder.kt`):**
+   - Handles containers where `KEY_SAMPLE_RATE` / `KEY_CHANNEL_COUNT` are emitted dynamically on `INFO_OUTPUT_FORMAT_CHANGED`, preventing `NullPointerException` on Telegram voice notes.
+3. **Resilient `START_STICKY` Service Recovery (`TelegramLlamaService.kt`):**
+   - Automatically restores `BOT_TOKEN`, `CHAT_ID`, and model paths from `SharedPreferences` if Android restarts the foreground service with a `null` intent, and uses explicit `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` on Android 14+.
+4. **Clean Multimodal History (`AgentOrchestrator.kt`):**
+   - Stores `[Imagen enviada]` in Room history instead of raw `<__media__>` tokens so follow-up text-only turns remain clean.
+
+## Setup Instructions
+1. Open the `LATAS` folder in **Android Studio** and let Gradle sync (CMake will automatically download and build `llama.cpp` + `whisper.cpp` on first sync).
+2. Build and install the APK on your `arm64-v8a` Android device (**Build > Build Bundle(s) / APK(s) > Build APK(s)**).
+3. Open **LATAS** on your phone:
+   - Enter your **Bot Token** (`@BotFather`) and numeric **Chat ID** (`@userinfobot`).
+   - Use the **Descargar Modelos (Hugging Face)** buttons to download:
+     - Base model (`Q4_K_M.gguf`, e.g., `Qwen3-VL-8B-Instruct-Q4_K_M.gguf` or `gemma-4-12b-it-Q4_K_M.gguf`).
+     - Vision projector (`mmproj-*.gguf`) for image analysis.
+     - Optional Whisper voice model (`ggml-tiny.bin` or `ggml-base.bin`) for Telegram voice notes.
+   - Tap **Importar Archivo** to copy them into LATAS private storage, select them in the dropdowns, and tap **Iniciar Servidor IA**.
