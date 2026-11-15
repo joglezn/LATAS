@@ -3,21 +3,32 @@ project("latas_llama_sub")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# Static archives are linked into a shared JNI library.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+# Vendored llama.cpp release. v1.0.0 (b12359) is needed for current model
+# architectures such as Qwen3-VL and Gemma 4; the previous b5650 snapshot
+# rejected them with "unknown model architecture" and the server never started.
+set(LATAS_LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../llama.cpp-1.0.0")
 
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
-set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
-set(LLAMA_BUILD_INFO OFF CACHE BOOL "" FORCE)
-set(GGML_BUILD_INFO OFF CACHE BOOL "" FORCE)
-set(GGML_BUILD_NUMBER "5650" CACHE STRING "" FORCE)
-set(LLAMA_BUILD_NUMBER "5650" CACHE STRING "" FORCE)
+set(LLAMA_BUILD_APP OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_UI OFF CACHE BOOL "" FORCE)
+set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
+set(LLAMA_SUBPROCESS OFF CACHE BOOL "" FORCE)
+set(LLAMA_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+# Build only the multimodal (vision) library from tools/.
+set(LLAMA_BUILD_MTMD ON CACHE BOOL "" FORCE)
+set(MTMD_VIDEO OFF CACHE BOOL "" FORCE)
 
-add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../llama.cpp-b5650" llama_local_bin)
+add_subdirectory("${LATAS_LLAMA_DIR}" llama_local_bin)
 
 find_library(log-lib log)
 
@@ -27,13 +38,17 @@ add_library(latas_llama SHARED
 )
 
 target_include_directories(latas_llama PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../llama.cpp-b5650/include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../llama.cpp-b5650/ggml/include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../llama.cpp-b5650/common"
+    "${LATAS_LLAMA_DIR}/include"
+    "${LATAS_LLAMA_DIR}/ggml/include"
+    "${LATAS_LLAMA_DIR}/tools/mtmd"
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
+# Vision support was previously never compiled in (LATAS_HAS_MTMD was not defined).
+target_compile_definitions(latas_llama PRIVATE LATAS_HAS_MTMD=1)
+
 target_link_libraries(latas_llama PRIVATE
+    mtmd
     llama
     ggml
     ${log-lib}

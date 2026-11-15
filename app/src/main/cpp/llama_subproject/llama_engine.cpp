@@ -1,6 +1,8 @@
 #include "llama_engine.h"
 #include <mutex>
 #include <algorithm>
+#include <cstdio>
+#include <sys/stat.h>
 #include <android/log.h>
 #include "llama.h"
 
@@ -22,6 +24,58 @@ static mtmd_context * g_mtmd_ctx = nullptr;
 #endif
 static std::mutex g_llama_mutex;
 static bool g_backend_initialized = false;
+
+// Forward llama.cpp / ggml / mtmd logs to logcat so load failures
+// (unknown architecture, out of memory, bad file...) are visible.
+static void android_log_callback(ggml_log_level level, const char * text, void * /*user_data*/) {
+    int prio = ANDROID_LOG_INFO;
+    if (level == GGML_LOG_LEVEL_ERROR) prio = ANDROID_LOG_ERROR;
+    else if (level == GGML_LOG_LEVEL_WARN) prio = ANDROID_LOG_WARN;
+    else if (level == GGML_LOG_LEVEL_DEBUG) prio = ANDROID_LOG_DEBUG;
+    __android_log_print(prio, LOG_TAG, "%s", text);
+}
+
+static void replace_all(std::string & s, const std::string & from, const std::string & to) {
+    if (from.empty()) return;
+    size_t pos = 0;
+    while ((pos = s.find(from, pos)) != std::string::npos) {
+        s.replace(pos, from.size(), to);
+        pos += to.size();
+    }
+}
+
+// Removes Gemma 4 style "thinking" channels (<|channel>...<channel|>) and
+// stray end-of-turn markers from the generated answer.
+static std::string clean_output(std::string out) {
+    for (;;) {
+        size_t start = out.find("<|channel>");
+        if (start == std::string::npos) break;
+        size_t end = out.find("<channel|>", start);
+        if (end == std::string::npos) {
+            out.erase(start);
+            break;
+        }
+        out.erase(start, end + std::string("<channel|>").size() - start);
+    }
+    // Qwen3 style reasoning block.
+    for (;;) {
+        size_t start = out.find("<think>");
+        if (start == std::string::npos) break;
+        size_t end = out.find("</think>", start);
+        if (end == std::string::npos) {
+            out.erase(start);
+            break;
+        }
+        out.erase(start, end + std::string("</think>").size() - start);
+    }
+    for (const char * stop : {"<turn|>", "<end_of_turn>", "<|im_end|>", "<|endoftext|>"}) {
+        replace_all(out, stop, "");
+    }
+    size_t first = out.find_first_not_of(" \n\r\t");
+    if (first == std::string::npos) return "";
+    size_t last = out.find_last_not_of(" \n\r\t");
+    return out.substr(first, last - first + 1);
+}
 
 template <typename Ctx>
 static auto clear_kv_impl(Ctx * ctx, int) -> decltype(llama_kv_cache_clear(ctx), void()) {
@@ -56,7 +110,7 @@ static void free_llama_locked() {
         g_ctx = nullptr;
     }
     if (g_model != nullptr) {
-        llama_free_model(g_model);
+        llama_model_free(g_model);
         g_model = nullptr;
     }
 }
@@ -88,19 +142,23 @@ static std::string run_token_generation_loop(
         int n = llama_token_to_piece(vocab, new_token, buf, sizeof(buf), 0, true);
         if (n > 0) {
             output.append(buf, n);
+        } else if (n < 0) {
+            std::vector<char> big(-n);
+            int m = llama_token_to_piece(vocab, new_token, big.data(), big.size(), 0, true);
+            if (m > 0) output.append(big.data(), m);
         }
 
-        // Early break if ChatML / stop sequence generated
-        if (output.size() >= 10 && output.rfind("<|im_end|>") != std::string::npos) {
-            size_t pos = output.rfind("<|im_end|>");
-            output.erase(pos);
-            break;
+        // Early break if a textual stop sequence was generated
+        bool stop = false;
+        for (const char * s : {"<|im_end|>", "<|endoftext|>", "<end_of_turn>", "<turn|>"}) {
+            size_t pos = output.rfind(s);
+            if (pos != std::string::npos) {
+                output.erase(pos);
+                stop = true;
+                break;
+            }
         }
-        if (output.size() >= 13 && output.rfind("<|endoftext|>") != std::string::npos) {
-            size_t pos = output.rfind("<|endoftext|>");
-            output.erase(pos);
-            break;
-        }
+        if (stop) break;
 
         llama_batch next_batch = llama_batch_get_one(&new_token, 1);
         if (llama_decode(ctx, next_batch) != 0) {
@@ -111,7 +169,7 @@ static std::string run_token_generation_loop(
     }
 
     llama_sampler_free(smpl);
-    return output;
+    return clean_output(output);
 }
 
 std::string load_model(
@@ -125,11 +183,22 @@ std::string load_model(
          model_path.c_str(), mmproj_path.c_str(), n_ctx, n_threads);
 
     if (!g_backend_initialized) {
+        llama_log_set(android_log_callback, nullptr);
         llama_backend_init();
         g_backend_initialized = true;
     }
 
     free_llama_locked();
+
+    struct stat st {};
+    if (stat(model_path.c_str(), &st) != 0) {
+        LOGE("Model file not found: %s", model_path.c_str());
+        return "ERROR: No se encontró el archivo del modelo: " + model_path;
+    }
+    if (st.st_size < 1024 * 1024) {
+        return "ERROR: El archivo del modelo está incompleto o dañado (" +
+               std::to_string(st.st_size) + " bytes). Vuelve a importarlo.";
+    }
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
@@ -137,7 +206,7 @@ std::string load_model(
     g_model = llama_model_load_from_file(model_path.c_str(), model_params);
     if (g_model == nullptr) {
         LOGE("Failed to load model from %s", model_path.c_str());
-        return "ERROR: No se pudo cargar el archivo GGUF. Verifica formato y RAM disponible.";
+        return "ERROR: No se pudo cargar el archivo GGUF. Arquitectura no soportada, archivo dañado o RAM insuficiente (revisa logcat, etiqueta LATAS_LLAMA).";
     }
 
     llama_context_params ctx_params = llama_context_default_params();
@@ -150,7 +219,7 @@ std::string load_model(
     g_ctx = llama_init_from_model(g_model, ctx_params);
     if (g_ctx == nullptr) {
         LOGE("Failed to create llama_context");
-        llama_free_model(g_model);
+        llama_model_free(g_model);
         g_model = nullptr;
         return "ERROR: Memoria insuficiente para inicializar el contexto (KV Cache).";
     }
@@ -160,6 +229,7 @@ std::string load_model(
         mtmd_context_params mparams = mtmd_context_params_default();
         mparams.use_gpu = false;
         mparams.n_threads = ctx_params.n_threads;
+        mparams.warmup = false;
         g_mtmd_ctx = mtmd_init_from_file(mmproj_path.c_str(), g_model, mparams);
         if (g_mtmd_ctx == nullptr) {
             LOGE("Warning: Failed to load mmproj from %s", mmproj_path.c_str());
@@ -187,9 +257,23 @@ std::string format_chat(
         chat_msgs[i].content = contents[i].c_str();
     }
 
-    if (g_model != nullptr && count > 0) {
-        const char * tmpl = llama_model_chat_template(g_model, nullptr);
-        if (tmpl != nullptr) {
+    const char * tmpl = g_model != nullptr ? llama_model_chat_template(g_model, nullptr) : nullptr;
+
+    // Gemma 4 uses "<|turn>role ... <turn|>", which the built-in (non-jinja)
+    // llama_chat_apply_template does not know; build it by hand.
+    if (tmpl != nullptr && std::string(tmpl).find("<|turn>") != std::string::npos) {
+        std::string out;
+        for (size_t i = 0; i < count; ++i) {
+            std::string role = roles[i] == "assistant" ? "model" : roles[i];
+            out += "<|turn>" + role + "\n" + contents[i] + "<turn|>\n";
+        }
+        // Empty thought channel = thinking disabled (same as the official template).
+        out += "<|turn>model\n<|channel>thought\n<channel|>";
+        return out;
+    }
+
+    if (tmpl != nullptr && count > 0) {
+        {
             int32_t needed = llama_chat_apply_template(tmpl, chat_msgs.data(), chat_msgs.size(), true, nullptr, 0);
             if (needed > 0) {
                 std::vector<char> buf(needed + 1, 0);
@@ -273,7 +357,9 @@ std::string generate_with_image(
         prompt = std::string(marker) + "\n" + prompt;
     }
 
-    mtmd_bitmap * bmp = mtmd_helper_bitmap_init_from_file(g_mtmd_ctx, image_path.c_str());
+    mtmd_helper_bitmap_wrapper wrapped = mtmd_helper_bitmap_init_from_file(
+            g_mtmd_ctx, image_path.c_str(), false, mtmd_helper_init_opt_default());
+    mtmd_bitmap * bmp = wrapped.bitmap;
     if (bmp == nullptr) {
         return "⚠️ Error al decodificar la imagen enviada.";
     }
