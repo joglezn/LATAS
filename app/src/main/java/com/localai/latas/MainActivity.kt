@@ -35,9 +35,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnImportMmproj: Button
     private lateinit var btnDeleteMmproj: Button
     private lateinit var btnLinkQwenVl: Button
+    private lateinit var btnLinkQwenVl4b: Button
     private lateinit var btnLinkQwenOrg: Button
     private lateinit var btnLinkGemma4: Button
     private lateinit var btnLinkGemma4Mmproj: Button
+    private lateinit var btnLinkGemma4E4b: Button
     private lateinit var btnToggleServer: Button
     private lateinit var tvStatus: TextView
     private lateinit var tvWhisperStatus: TextView
@@ -98,9 +100,11 @@ class MainActivity : AppCompatActivity() {
         btnImportMmproj = findViewById(R.id.btnImportMmproj)
         btnDeleteMmproj = findViewById(R.id.btnDeleteMmproj)
         btnLinkQwenVl = findViewById(R.id.btnLinkQwenVl)
+        btnLinkQwenVl4b = findViewById(R.id.btnLinkQwenVl4b)
         btnLinkQwenOrg = findViewById(R.id.btnLinkQwenOrg)
         btnLinkGemma4 = findViewById(R.id.btnLinkGemma4)
         btnLinkGemma4Mmproj = findViewById(R.id.btnLinkGemma4Mmproj)
+        btnLinkGemma4E4b = findViewById(R.id.btnLinkGemma4E4b)
         btnToggleServer = findViewById(R.id.btnToggleServer)
         tvStatus = findViewById(R.id.tvStatus)
         tvWhisperStatus = findViewById(R.id.tvWhisperStatus)
@@ -121,9 +125,11 @@ class MainActivity : AppCompatActivity() {
         )
 
         btnLinkQwenVl.setOnClickListener { openUrl(ModelManager.URL_QWEN3_VL) }
+        btnLinkQwenVl4b.setOnClickListener { openUrl(ModelManager.URL_QWEN3_VL_4B) }
         btnLinkQwenOrg.setOnClickListener { openUrl(ModelManager.URL_QWEN_ORG) }
         btnLinkGemma4.setOnClickListener { openUrl(ModelManager.URL_GEMMA4_12B) }
-        btnLinkGemma4Mmproj.setOnClickListener { openUrl(ModelManager.URL_GEMMA4_MMPROJ) }
+        btnLinkGemma4Mmproj.setOnClickListener { openUrl(ModelManager.URL_GEMMA4_12B_QAT) }
+        btnLinkGemma4E4b.setOnClickListener { openUrl(ModelManager.URL_GEMMA4_E4B_QAT) }
 
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
         btnImportMmproj.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }

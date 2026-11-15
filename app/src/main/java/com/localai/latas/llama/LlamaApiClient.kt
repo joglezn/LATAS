@@ -5,6 +5,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import java.io.File
 
 class LlamaApiClient {
 
@@ -39,7 +40,7 @@ class LlamaApiClient {
         modelPath: String,
         mmprojPath: String? = null,
         nCtx: Int = 4096,
-        nThreads: Int = Runtime.getRuntime().availableProcessors().coerceAtMost(6)
+        nThreads: Int = recommendedThreads()
     ): Result<String> = withContext(Dispatchers.IO) {
         inferenceMutex.withLock {
             val res = loadModelNative(modelPath, mmprojPath, nCtx, nThreads)
@@ -96,8 +97,53 @@ class LlamaApiClient {
     }
 
     companion object {
+        /** CPU features the native library is compiled for (see llama_subproject/CMakeLists.txt). */
+        private val REQUIRED_CPU_FEATURES = listOf("asimddp", "fphp", "asimdhp", "i8mm")
+
         init {
+            // Without this check an older CPU would crash with SIGILL on the first matmul.
+            val missing = missingCpuFeatures()
+            if (missing.isNotEmpty()) {
+                throw UnsupportedOperationException(
+                    "CPU no compatible: faltan instrucciones ${missing.joinToString()} " +
+                        "(se requiere un procesador ARMv8.6+/ARMv9, p. ej. Snapdragon 8 Gen 2 o superior)."
+                )
+            }
             System.loadLibrary("latas_llama")
+        }
+
+        private fun missingCpuFeatures(): List<String> {
+            val features = try {
+                File("/proc/cpuinfo").readLines()
+                    .filter { it.startsWith("Features") }
+                    .map { line -> line.substringAfter(':').trim().split(Regex("\\s+")).toSet() }
+            } catch (_: Exception) {
+                return emptyList() // Can't tell: don't block.
+            }
+            if (features.isEmpty()) return emptyList()
+            // Every core must support them, since threads can be scheduled anywhere.
+            return REQUIRED_CPU_FEATURES.filter { f -> features.any { f !in it } }
+        }
+
+        /**
+         * Token generation is memory-bandwidth bound, and the small efficiency
+         * cores slow everyone down (threads wait for the slowest one). Use only
+         * the performance/prime cores: every core faster than the slowest cluster.
+         */
+        fun recommendedThreads(): Int {
+            val cpuCount = Runtime.getRuntime().availableProcessors()
+            val maxFreqs = (0 until cpuCount).mapNotNull { i ->
+                try {
+                    File("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq").readText().trim().toLongOrNull()
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (maxFreqs.size != cpuCount || maxFreqs.distinct().size < 2) {
+                return cpuCount.coerceIn(1, 4)
+            }
+            val slowest = maxFreqs.minOrNull() ?: return 4
+            return maxFreqs.count { it > slowest }.coerceIn(2, 8)
         }
     }
 }

@@ -25,6 +25,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 
 class TelegramLlamaService : Service() {
@@ -66,83 +70,114 @@ class TelegramLlamaService : Service() {
         }
 
         serviceScope.launch {
-            // Voice-to-text: auto-install the Whisper model on first run, then load it.
-            var whisperLoaded = false
-            try {
-                var whisperFile = whisperInstaller.findInstalledModel()
-                if (whisperFile == null) {
-                    updateLiveState("⏳ Descargando modelo de voz Whisper (${WhisperModelInstaller.WHISPER_TINY_SIZE_MB} MB)...", true)
-                    updateNotification("Descargando modelo de voz Whisper...")
-                    val download = whisperInstaller.ensureInstalled { percent ->
-                        if (percent % 10 == 0) {
-                            updateNotification("Descargando voz Whisper: $percent%")
-                        }
-                    }
-                    whisperFile = download.getOrNull()
-                    if (whisperFile == null) {
-                        android.util.Log.w("TelegramLlamaService", "Descarga de Whisper falló: ${download.exceptionOrNull()?.message}")
-                    }
+            // 1) Load the LLM first so the bot can answer as soon as possible.
+            //    (Previously the Whisper download ran first and could stall or
+            //    delay startup indefinitely on slow / blocked networks.)
+            val modelFile = File(modelPath)
+            val loadResult = if (!modelFile.exists()) {
+                Result.failure(IllegalStateException("No existe el archivo del modelo: ${modelFile.name}. Vuelve a importarlo."))
+            } else {
+                try {
+                    llamaClient.loadModel(
+                        modelPath = modelPath,
+                        mmprojPath = mmprojPath?.takeIf { File(it).exists() },
+                        nCtx = 4096
+                    )
+                } catch (t: Throwable) {
+                    // Errors thrown in LlamaApiClient's static init arrive wrapped in ExceptionInInitializerError.
+                    val root = t.cause ?: t
+                    Result.failure(IllegalStateException(root.message ?: "Librería nativa no disponible: $root"))
                 }
-                if (whisperFile != null) {
-                    whisperLoaded = whisperEngine.loadModel(whisperFile.absolutePath)
-                }
-            } catch (t: Throwable) {
-                // Covers UnsatisfiedLinkError too: voice is optional, keep going without it.
-                android.util.Log.w("TelegramLlamaService", "Whisper no disponible: ${t.message}")
             }
 
-            val loadResult = try {
-                llamaClient.loadModel(
-                    modelPath = modelPath,
-                    mmprojPath = mmprojPath,
-                    nCtx = 4096
-                )
-            } catch (t: Throwable) {
-                Result.failure(IllegalStateException("Librería nativa no disponible: ${t.message}"))
-            }
-            loadResult.onSuccess { statusCode ->
-                val modelName = File(modelPath).name
-                val tags = mutableListOf<String>()
-                if (statusCode == "OK" && !mmprojPath.isNullOrBlank()) tags.add("Visión")
-                if (whisperLoaded) tags.add("Voz")
-                val extraTag = if (tags.isNotEmpty()) " + ${tags.joinToString("/")}" else ""
-
-                val activeText = "✅ Activo ($modelName$extraTag) - Escuchando Telegram"
-                updateNotification("Activo: $modelName$extraTag")
-                updateLiveState(activeText, true)
-
-                val db = AppDatabase.getDatabase(applicationContext)
-                val memoryManager = AdvancedMemoryManager(db.chatDao(), llamaClient)
-                val modelManager = ModelManager(modelsDir)
-                val orchestrator = AgentOrchestrator(llamaClient, memoryManager)
-                val voiceManager = VoiceManager(botToken, cacheDir, whisperEngine)
-                val commandProcessor = CommandProcessor(
-                    memoryManager = memoryManager,
-                    modelManager = modelManager,
-                    llamaClient = llamaClient,
-                    whisperEngine = whisperEngine
-                ) {
-                    stopSelf()
-                }
-
-                botEngine = TelegramBotEngine(
-                    botToken = botToken,
-                    allowedChatId = chatId,
-                    cacheDir = cacheDir,
-                    agentOrchestrator = orchestrator,
-                    commandProcessor = commandProcessor,
-                    voiceManager = voiceManager
-                )
-                botEngine?.start(serviceScope)
-            }.onFailure { err ->
+            val statusCode = loadResult.getOrElse { err ->
                 val errorMsg = "❌ Error cargando Llama: ${err.message}"
+                android.util.Log.e("TelegramLlamaService", errorMsg, err)
                 updateNotification(errorMsg)
                 updateLiveState(errorMsg, false)
+                notifyTelegram(botToken, chatId, errorMsg)
                 stopSelf()
+                return@launch
+            }
+
+            val modelName = modelFile.name
+            val visionTag = if (statusCode == "OK" && !mmprojPath.isNullOrBlank()) " + Visión" else ""
+            val activeText = "✅ Activo ($modelName$visionTag) - Escuchando Telegram"
+            updateNotification("Activo: $modelName$visionTag")
+            updateLiveState(activeText, true)
+
+            val db = AppDatabase.getDatabase(applicationContext)
+            val memoryManager = AdvancedMemoryManager(db.chatDao(), llamaClient)
+            val modelManager = ModelManager(modelsDir)
+            val orchestrator = AgentOrchestrator(llamaClient, memoryManager)
+            val voiceManager = VoiceManager(botToken, cacheDir, whisperEngine)
+            val commandProcessor = CommandProcessor(
+                memoryManager = memoryManager,
+                modelManager = modelManager,
+                llamaClient = llamaClient,
+                whisperEngine = whisperEngine
+            ) {
+                stopSelf()
+            }
+
+            botEngine = TelegramBotEngine(
+                botToken = botToken,
+                allowedChatId = chatId,
+                cacheDir = cacheDir,
+                agentOrchestrator = orchestrator,
+                commandProcessor = commandProcessor,
+                voiceManager = voiceManager
+            )
+            botEngine?.start(serviceScope)
+            notifyTelegram(botToken, chatId, "✅ LATAS activo con $modelName$visionTag. Ya puedes escribirme.")
+
+            // 2) Voice-to-text is optional: install/load Whisper in the background.
+            launch {
+                try {
+                    var whisperFile = whisperInstaller.findInstalledModel()
+                    if (whisperFile == null) {
+                        val download = whisperInstaller.ensureInstalled { percent ->
+                            if (percent % 10 == 0) {
+                                updateNotification("Activo: $modelName$visionTag · Descargando voz $percent%")
+                            }
+                        }
+                        whisperFile = download.getOrNull()
+                        if (whisperFile == null) {
+                            android.util.Log.w("TelegramLlamaService", "Descarga de Whisper falló: ${download.exceptionOrNull()?.message}")
+                        }
+                    }
+                    if (whisperFile != null && whisperEngine.loadModel(whisperFile.absolutePath)) {
+                        updateNotification("Activo: $modelName$visionTag + Voz")
+                        updateLiveState("✅ Activo ($modelName$visionTag + Voz) - Escuchando Telegram", true)
+                    } else {
+                        updateNotification("Activo: $modelName$visionTag")
+                    }
+                } catch (t: Throwable) {
+                    // Covers UnsatisfiedLinkError too: voice is optional, keep going without it.
+                    android.util.Log.w("TelegramLlamaService", "Whisper no disponible: ${t.message}")
+                }
             }
         }
 
         return START_STICKY
+    }
+
+    /** Best-effort status message to the owner's Telegram chat. */
+    private fun notifyTelegram(botToken: String, chatId: Long, text: String) {
+        try {
+            val payload = org.json.JSONObject().apply {
+                put("chat_id", chatId)
+                put("text", text.take(4000))
+            }
+            val body = payload.toString().toRequestBody("application/json".toMediaType())
+            val req = Request.Builder()
+                .url("https://api.telegram.org/bot$botToken/sendMessage")
+                .post(body)
+                .build()
+            OkHttpClient().newCall(req).execute().close()
+        } catch (t: Throwable) {
+            android.util.Log.w("TelegramLlamaService", "No se pudo notificar por Telegram: ${t.message}")
+        }
     }
 
     private fun acquireWakeLock() {
@@ -202,7 +237,13 @@ class TelegramLlamaService : Service() {
         if (wakeLock?.isHeld == true) {
             wakeLock?.release()
         }
-        updateLiveState("Estado: Apagado", false)
+        // Keep a startup error visible in the app instead of overwriting it with "Apagado".
+        val last = lastStatusMessage
+        if (last.startsWith("❌") || last.startsWith("⚠️")) {
+            updateLiveState(last, false)
+        } else {
+            updateLiveState("Estado: Apagado", false)
+        }
         serviceScope.cancel()
         super.onDestroy()
     }
