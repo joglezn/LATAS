@@ -14,6 +14,11 @@ set(LATAS_LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../llama.cpp-1.0.0")
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+# Target modern phones (Cortex-A710/X3 and newer: Snapdragon 8 Gen 2+, Dimensity 9200+,
+# Tensor G3+, Exynos 2400). dotprod + fp16 + i8mm enable the fast int8 kernels and
+# Q4 weight repacking. SVE is left off: Qualcomm disables it on its cores.
+# LlamaApiClient checks these features at runtime before loading the library.
+set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16+i8mm" CACHE STRING "" FORCE)
 set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)

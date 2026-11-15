@@ -84,7 +84,9 @@ class TelegramLlamaService : Service() {
                         nCtx = 4096
                     )
                 } catch (t: Throwable) {
-                    Result.failure(IllegalStateException("Librería nativa no disponible: ${t.message}"))
+                    // Errors thrown in LlamaApiClient's static init arrive wrapped in ExceptionInInitializerError.
+                    val root = t.cause ?: t
+                    Result.failure(IllegalStateException(root.message ?: "Librería nativa no disponible: $root"))
                 }
             }
 
