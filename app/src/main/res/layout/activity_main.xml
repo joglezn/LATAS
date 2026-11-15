@@ -304,7 +304,14 @@
                     style="@style/Widget.MaterialComponents.Button.TextButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="🔗 Qwen3-VL / Qwen-VL (GGUF + mmproj)" />
+                    android:text="🔗 Qwen3-VL 8B Instruct (GGUF + mmproj)" />
+
+                <Button
+                    android:id="@+id/btnLinkQwenVl4b"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="🔗 Qwen3-VL 4B Instruct (ligero, GGUF + mmproj)" />
 
                 <Button
                     android:id="@+id/btnLinkQwenOrg"
@@ -318,14 +325,21 @@
                     style="@style/Widget.MaterialComponents.Button.TextButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="🔗 Gemma 4 12B (GGUF Q4_K_M)" />
+                    android:text="🔗 Gemma 4 12B (GGUF Q4_K_M + mmproj)" />
 
                 <Button
                     android:id="@+id/btnLinkGemma4Mmproj"
                     style="@style/Widget.MaterialComponents.Button.TextButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="🔗 Gemma 4 Multimodal (GGUF + mmproj)" />
+                    android:text="🔗 Gemma 4 12B QAT Q4_0 (Google, más rápido)" />
+
+                <Button
+                    android:id="@+id/btnLinkGemma4E4b"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="🔗 Gemma 4 E4B QAT Q4_0 (ligero)" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

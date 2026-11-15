@@ -93,26 +93,30 @@ class ModelManager(private val modelsDir: File) {
     fun getRecommendations(): String {
         return """🌟 Modelos Recomendados (12 GB RAM + 2 GB Contexto) 🌟
 
-1) Qwen3-VL / Qwen2.5-VL (Multimodal: Texto + Visión)
-- Descarga Q4_K_M.gguf + mmproj-*.gguf (~5.1 GB total)
-- Repositorios: https://huggingface.co/models?search=Qwen3-VL+GGUF
-- Página oficial Qwen: https://huggingface.co/Qwen
+1) Qwen3-VL (Multimodal: Texto + Visión)
+- Descarga el .gguf Q4_K_M + el mmproj-*.gguf del mismo repositorio
+- 8B: $URL_QWEN3_VL
+- 4B (ligero): $URL_QWEN3_VL_4B
+- Página oficial Qwen: $URL_QWEN_ORG
 
-2) Gemma 4 12B (Multimodal: Agentes + Visión + Creatividad)
-- Descarga gemma-4-12b-it-Q4_K_M.gguf + mmproj-BF16.gguf (~7.8 GB total)
-- Repositorios Gemma 4 12B: https://huggingface.co/models?search=gemma-4-12b+GGUF
-- Búsqueda con mmproj: https://huggingface.co/models?search=gemma-4+GGUF+mmproj
+2) Gemma 4 (Multimodal: Agentes + Visión + Creatividad)
+- Descarga el .gguf + el mmproj-*.gguf del mismo repositorio
+- 12B Q4_K_M: $URL_GEMMA4_12B
+- 12B QAT Q4_0 (Google, más rápido en CPU): $URL_GEMMA4_12B_QAT
+- E4B QAT Q4_0 (ligero): $URL_GEMMA4_E4B_QAT
 
 3) Whisper.cpp (Voz Offline para notas de Telegram)
 - Descarga ggml-tiny.bin o ggml-base.bin (~75-145 MB)
-- Enlace directo: https://huggingface.co/ggerganov/whisper.cpp/tree/main""".trimIndent()
+- Enlace directo: $URL_WHISPER""".trimIndent()
     }
 
     companion object {
-        const val URL_QWEN3_VL = "https://huggingface.co/models?search=Qwen3-VL+GGUF"
+        const val URL_QWEN3_VL = "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF"
+        const val URL_QWEN3_VL_4B = "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF"
         const val URL_QWEN_ORG = "https://huggingface.co/Qwen"
-        const val URL_GEMMA4_12B = "https://huggingface.co/models?search=gemma-4-12b+GGUF"
-        const val URL_GEMMA4_MMPROJ = "https://huggingface.co/models?search=gemma-4+GGUF+mmproj"
+        const val URL_GEMMA4_12B = "https://huggingface.co/ggml-org/gemma-4-12B-it-GGUF"
+        const val URL_GEMMA4_12B_QAT = "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf"
+        const val URL_GEMMA4_E4B_QAT = "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf"
         const val URL_WHISPER = "https://huggingface.co/ggerganov/whisper.cpp/tree/main"
     }
 }

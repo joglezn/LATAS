@@ -26,7 +26,21 @@ Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`m
 3. Open **LATAS** on your phone:
    - Enter your **Bot Token** (`@BotFather`) and numeric **Chat ID** (`@userinfobot`).
    - Use the **Descargar Modelos (Hugging Face)** buttons to download:
-     - Base model (`Q4_K_M.gguf`, e.g., `Qwen3-VL-8B-Instruct-Q4_K_M.gguf` or `gemma-4-12b-it-Q4_K_M.gguf`).
+     - Base model (`Q4_K_M.gguf`, e.g., `Qwen3-VL-8B-Instruct-Q4_K_M.gguf` or `gemma-4-12B-it-Q4_K_M.gguf`).
      - Vision projector (`mmproj-*.gguf`) for image analysis.
      - Optional Whisper voice model (`ggml-tiny.bin` or `ggml-base.bin`) for Telegram voice notes.
    - Tap **Importar Archivo** to copy them into LATAS private storage, select them in the dropdowns, and tap **Iniciar Servidor IA**.
+
+## Model Links (Hugging Face)
+Download the model `.gguf` **and** the `mmproj-*.gguf` from the same repository.
+
+| Model | Notes | Link |
+|---|---|---|
+| Qwen3-VL 8B Instruct | Text + vision | https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF |
+| Qwen3-VL 4B Instruct | Lighter / faster | https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF |
+| Gemma 4 12B | Q4_K_M + mmproj | https://huggingface.co/ggml-org/gemma-4-12B-it-GGUF |
+| Gemma 4 12B QAT Q4_0 | Google's quantization-aware Q4_0, fastest on i8mm CPUs | https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf |
+| Gemma 4 E4B QAT Q4_0 | Lighter / faster | https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf |
+| Whisper (voice) | `ggml-tiny.bin` / `ggml-base.bin` | https://huggingface.co/ggerganov/whisper.cpp/tree/main |
+
+Official Qwen page: https://huggingface.co/Qwen
