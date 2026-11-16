@@ -34,10 +34,12 @@ object AppLog {
                 val proc = ProcessBuilder("logcat", "-v", "threadtime", "--pid=$pid")
                     .redirectErrorStream(true)
                     .start()
+                writer.write(previousExitReasons(context))
                 val reader = proc.inputStream.bufferedReader()
                 var count = 0
                 while (true) {
                     val line = reader.readLine() ?: break
+                    if (NOISE.containsMatchIn(line)) continue
                     writer.write(line)
                     writer.newLine()
                     if (!reader.ready()) writer.flush()
@@ -53,6 +55,45 @@ object AppLog {
                 // Logging must never crash the app.
             }
         }
+    }
+
+    /** Window/input/render chatter from the system UI stack that buries the useful lines. */
+    private val NOISE = Regex(
+        " [VDI] (VRI\\[|InsetsController|InsetsSourceConsumer|ImeFocusController|InputMethodManager|" +
+            "InputTransport|BLASTBufferQueue|BufferQueueProducer|SurfaceComposerClient|HWUI|ViewRootImpl|" +
+            "WindowManager|WindowOnBackDispatcher|DecorView|AutofillManager|ScrollView|Dialog |BBA2|" +
+            "InputMethodManagerUtils|NativeCustomFrequencyManager|AssistStructure)"
+    )
+
+    /**
+     * Why did the previous process die? (API 30+). A native abort shows as a signal
+     * (e.g. SIGABRT from a GGML_ASSERT), an out-of-memory kill as "low memory".
+     */
+    private fun previousExitReasons(context: Context): String {
+        if (android.os.Build.VERSION.SDK_INT < 30) return ""
+        return try {
+            val am = context.getSystemService(android.app.ActivityManager::class.java)
+            val sb = StringBuilder("--- Salidas anteriores del proceso (más reciente primero) ---\n")
+            am.getHistoricalProcessExitReasons(context.packageName, 0, 4).forEach { e ->
+                sb.append(Date(e.timestamp)).append(" · motivo=").append(reasonName(e.reason))
+                    .append(" · estado=").append(e.status)
+                    .append(" · ").append(e.description ?: "").append('\n')
+            }
+            sb.toString()
+        } catch (t: Throwable) {
+            ""
+        }
+    }
+
+    private fun reasonName(r: Int) = when (r) {
+        android.app.ApplicationExitInfo.REASON_CRASH -> "CRASH (excepción Java)"
+        android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE (fallo en código C++)"
+        android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY (sin RAM)"
+        android.app.ApplicationExitInfo.REASON_ANR -> "ANR"
+        android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
+        android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED"
+        android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCE_USAGE"
+        else -> "código $r"
     }
 
     private fun trim(f: File) {
