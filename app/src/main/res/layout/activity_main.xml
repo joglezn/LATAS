@@ -304,6 +304,100 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- ============ Image generation ============ -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/Latas.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Latas.SectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Generación de imágenes" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/toggleImageModel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    app:checkedButton="@+id/btnImgLite"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnImgOff"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Sin imágenes" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnImgLite"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Lite" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnImgXl"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="XL Turbo" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <TextView
+                    android:id="@+id/tvImageStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/progressImage"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:visibility="gone"
+                    app:trackCornerRadius="3dp"
+                    app:trackThickness="6dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnImageDownload"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Descargar" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnImageDelete"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Eliminar"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <!-- ============ Tools ============ -->
         <com.google.android.material.card.MaterialCardView
             style="@style/Latas.Card"
@@ -333,7 +427,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:lineSpacingMultiplier="1.15"
-                    android:text="📝 Texto: el modelo responde recordando la conversación.\n🎤 Nota de voz: se transcribe con Whisper y se responde al texto.\n🖼️ Foto: se analiza con el proyector de visión (mmproj); el pie de foto es tu pregunta. Requiere activar la visión."
+                    android:text="📝 Texto: el modelo responde recordando la conversación.\n🎤 Nota de voz: se transcribe con Whisper y se responde al texto.\n🖼️ Foto: se analiza con el proyector de visión (mmproj); el pie de foto es tu pregunta. Requiere activar la visión.\n🎨 Dibujar: escribe &quot;dibuja un gato astronauta&quot; o &quot;genera una imagen de...&quot; y el bot te devuelve la imagen. Requiere elegir y descargar un modelo en &quot;Generación de imágenes&quot; (Lite ≈ 2 GB, XL Turbo ≈ 4 GB); tarda varios minutos."
                     android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -349,7 +443,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:lineSpacingMultiplier="1.15"
-                    android:text="/reset — borra la sesión por completo (historial y resumen).\n/clear — limpia el historial reciente y conserva el resumen.\n/compact — comprime la conversación en un resumen para liberar contexto.\n/stats — muestra el estado: modelo, visión, voz y contexto.\n/recommend o /modelos — sugiere modelos para tu teléfono.\n/ls_models — lista los modelos guardados en el teléfono.\n/rm_model &lt;nombre&gt; — elimina un modelo guardado.\n/stop — apaga el servidor LATAS."
+                    android:text="/reset — borra la sesión por completo (historial y resumen).\n/clear — limpia el historial reciente y conserva el resumen.\n/compact — comprime la conversación en un resumen para liberar contexto.\n/stats — muestra el estado: modelo, visión, voz y contexto.\n/imagen &lt;descripción&gt; — genera una imagen con IA, en el teléfono.\n/recommend o /modelos — sugiere modelos para tu teléfono.\n/ls_models — lista los modelos guardados en el teléfono.\n/rm_model &lt;nombre&gt; — elimina un modelo guardado.\n/stop — apaga el servidor LATAS."
                     android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -357,7 +451,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="El modelo solo conversa y analiza lo que le envías: no ejecuta herramientas por su cuenta. Todo funciona en el teléfono, sin enviar datos a servidores de IA."
+                    android:text="El modelo de texto solo conversa y analiza lo que le envías: no ejecuta herramientas por su cuenta (dibujar lo hace un modelo de imágenes aparte). Todo funciona en el teléfono, sin enviar datos a servidores de IA."
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="?attr/colorOnSurfaceVariant" />
             </LinearLayout>

@@ -47,7 +47,7 @@ class CommandProcessor(
                 serviceCallback.invoke()
                 "🛑 Apagando servidor LATAS..."
             }
-            else -> "⚠️ Comandos disponibles: /reset, /clear, /compact, /stats, /recommend, /ls_models, /rm_model, /stop"
+            else -> "⚠️ Comandos disponibles: /reset, /clear, /compact, /stats, /recommend, /ls_models, /rm_model, /imagen, /stop"
         }
     }
 

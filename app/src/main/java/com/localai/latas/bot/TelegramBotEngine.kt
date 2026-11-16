@@ -1,5 +1,7 @@
 package com.localai.latas.bot
 
+import com.localai.latas.image.ImageGenerator
+import com.localai.latas.image.ImageSelection
 import com.localai.latas.voice.VoiceManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,6 +12,7 @@ import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
@@ -22,7 +25,12 @@ class TelegramBotEngine(
     private val cacheDir: File,
     private val agentOrchestrator: AgentOrchestrator,
     private val commandProcessor: CommandProcessor,
-    private val voiceManager: VoiceManager
+    private val voiceManager: VoiceManager,
+    private val imageGenerator: ImageGenerator,
+    /** Current image-model choice, read on every request (null = image generation is off). */
+    private val imageSelection: () -> ImageSelection?,
+    private val unloadLlm: () -> Unit,
+    private val reloadLlm: suspend () -> Result<String>
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -107,7 +115,24 @@ class TelegramBotEngine(
 
             message.has("text") -> {
                 val text = message.getString("text")
-                if (commandProcessor.isCommand(text)) {
+                val trimmed = text.trim()
+                val imageSel = imageSelection()
+                val autoSubject = if (imageSel != null && !commandProcessor.isCommand(text)) ImageIntent.extractPrompt(text) else null
+                if (trimmed.equals("/imagen", ignoreCase = true) || trimmed.startsWith("/imagen ", ignoreCase = true)) {
+                    val subject = trimmed.substring("/imagen".length).trim()
+                    if (imageSel == null) {
+                        sendTelegramMessage(
+                            chatId,
+                            "🎨 La generación de imágenes está desactivada.\nActívala en la app LATAS → \"Generación de imágenes\" (Lite o XL Turbo)."
+                        )
+                    } else if (subject.isEmpty()) {
+                        sendTelegramMessage(chatId, "🎨 Escribe qué dibujar, por ejemplo:\n/imagen un gato astronauta en la luna")
+                    } else {
+                        handleImageRequest(chatId, subject, imageSel)
+                    }
+                } else if (imageSel != null && autoSubject != null) {
+                    handleImageRequest(chatId, autoSubject, imageSel)
+                } else if (commandProcessor.isCommand(text)) {
                     val reply = commandProcessor.processCommand(sessionId, text)
                     sendTelegramMessage(chatId, reply)
                 } else {
@@ -116,6 +141,65 @@ class TelegramBotEngine(
                     deliverReply(chatId, statusMsgId, reply)
                 }
             }
+        }
+    }
+
+    /** Text-to-image: LLM writes the English prompt, stable-diffusion.cpp draws it, Telegram gets the photo. */
+    private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection) {
+        val imageModelFile = sel.file
+        if (!imageModelFile.exists()) {
+            sendTelegramMessage(
+                chatId,
+                "🎨 Aún no tengo el modelo de imágenes ${sel.variant.label}.\n" +
+                    "Abre la app LATAS → \"Generación de imágenes\" y pulsa Descargar (≈ ${sel.variant.approxGb} GB)."
+            )
+            return
+        }
+        val statusId = sendTelegramMessage(chatId, "🎨 Preparando la descripción…")
+        val prompt = agentOrchestrator.buildImagePrompt(subject)
+        editOrSend(chatId, statusId, "🎨 Generando imagen (puede tardar 1-3 minutos)…\n«$prompt»")
+
+        val out = File(cacheDir, "gen_${System.currentTimeMillis()}.png")
+        // The text model and the image model do not fit in RAM together (a 6 GB LLM plus
+        // Android leaves too little for Stable Diffusion), so the LLM is unloaded while drawing.
+        unloadLlm()
+        try {
+            val result = imageGenerator.generate(imageModelFile, prompt, out, steps = sel.variant.steps)
+            result.onSuccess { file ->
+                if (sendTelegramPhoto(chatId, file, "🎨 $prompt".take(1000))) {
+                    editOrSend(chatId, statusId, "✅ Imagen lista.")
+                } else {
+                    editOrSend(chatId, statusId, "⚠️ La imagen se generó pero no se pudo enviar a Telegram.")
+                }
+            }.onFailure { err ->
+                editOrSend(chatId, statusId, "⚠️ No se pudo generar la imagen: ${err.message}")
+            }
+        } finally {
+            if (out.exists()) out.delete()
+            reloadLlm().onFailure { err ->
+                sendTelegramMessage(
+                    chatId,
+                    "⚠️ No pude volver a cargar el modelo de texto: ${err.message}\nReinicia el servidor desde la app."
+                )
+            }
+        }
+    }
+
+    private fun sendTelegramPhoto(chatId: Long, file: File, caption: String): Boolean {
+        return try {
+            val body = okhttp3.MultipartBody.Builder()
+                .setType(okhttp3.MultipartBody.FORM)
+                .addFormDataPart("chat_id", chatId.toString())
+                .addFormDataPart("caption", caption)
+                .addFormDataPart("photo", file.name, file.asRequestBody("image/png".toMediaType()))
+                .build()
+            val req = Request.Builder()
+                .url("https://api.telegram.org/bot$botToken/sendPhoto")
+                .post(body)
+                .build()
+            client.newBuilder().writeTimeout(120, TimeUnit.SECONDS).build().newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
         }
     }
 

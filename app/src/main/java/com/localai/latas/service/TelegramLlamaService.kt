@@ -131,7 +131,19 @@ class TelegramLlamaService : Service() {
                 cacheDir = cacheDir,
                 agentOrchestrator = orchestrator,
                 commandProcessor = commandProcessor,
-                voiceManager = voiceManager
+                voiceManager = voiceManager,
+                imageGenerator = com.localai.latas.image.ImageGenerator(),
+                imageSelection = {
+                    com.localai.latas.image.ImageModelManager(this@TelegramLlamaService).currentSelection()
+                },
+                unloadLlm = { llamaClient.unload() },
+                reloadLlm = {
+                    llamaClient.loadModel(
+                        modelPath = modelPath,
+                        mmprojPath = mmprojPath?.takeIf { File(it).exists() },
+                        nCtx = 4096
+                    )
+                }
             )
             botEngine?.start(serviceScope)
             notifyTelegram(botToken, chatId, "✅ LATAS activo con $modelName$visionTag. Ya puedes escribirme.")

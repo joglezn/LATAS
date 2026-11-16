@@ -39,6 +39,8 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import com.localai.latas.image.ImageModelManager
+import com.localai.latas.image.ImageVariant
 import com.localai.latas.llama.CatalogModel
 import com.localai.latas.llama.DownloadState
 import com.localai.latas.llama.ModelCatalog
@@ -89,6 +91,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnImportModel: MaterialButton
     private lateinit var btnShowFiles: MaterialButton
     private lateinit var btnShowLog: MaterialButton
+
+    private lateinit var tvImageStatus: TextView
+    private lateinit var progressImage: LinearProgressIndicator
+    private lateinit var btnImageDownload: MaterialButton
+    private lateinit var btnImageDelete: MaterialButton
+    private lateinit var imageManager: ImageModelManager
+    private lateinit var toggleImageModel: com.google.android.material.button.MaterialButtonToggleGroup
+    private var lastImageState: Any? = null
 
     private lateinit var tvWhisperStatus: TextView
     private lateinit var tvWhisperBadge: TextView
@@ -144,6 +154,48 @@ class MainActivity : AppCompatActivity() {
         downloader = ModelDownloader(this)
         modelManager = ModelManager(File(filesDir, "models"), listOfNotNull(downloader.modelsDir))
         whisperInstaller = WhisperModelInstaller(this)
+        imageManager = ImageModelManager(this)
+        toggleImageModel.check(
+            when (imageManager.selectedVariant()) {
+                null -> R.id.btnImgOff
+                ImageVariant.XL -> R.id.btnImgXl
+                else -> R.id.btnImgLite
+            }
+        )
+        toggleImageModel.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            imageManager.select(
+                when (checkedId) {
+                    R.id.btnImgOff -> null
+                    R.id.btnImgXl -> ImageVariant.XL
+                    else -> ImageVariant.LITE
+                }
+            )
+            lastImageState = null
+            renderImageModel()
+        }
+        btnImageDownload.setOnClickListener {
+            val v = imageManager.selectedVariant() ?: return@setOnClickListener
+            if (imageManager.state(v) is DownloadState.Downloading) {
+                imageManager.cancel(v)
+            } else {
+                imageManager.start(v).onFailure {
+                    Toast.makeText(this, it.message ?: "No se pudo iniciar la descarga.", Toast.LENGTH_LONG).show()
+                }
+            }
+            lastImageState = null
+            renderImageModel()
+        }
+        btnImageDelete.setOnClickListener {
+            val v = imageManager.selectedVariant() ?: return@setOnClickListener
+            if (TelegramLlamaService.isRunning) {
+                Toast.makeText(this, "Detén el servidor antes de eliminar el modelo de imágenes.", Toast.LENGTH_SHORT).show()
+            } else {
+                imageManager.delete(v)
+                lastImageState = null
+                renderImageModel()
+            }
+        }
 
         etBotToken.setText(prefs.getString("BOT_TOKEN", ""))
         prefs.getLong("CHAT_ID", 0L).takeIf { it != 0L }?.let { etChatId.setText(it.toString()) }
@@ -230,6 +282,11 @@ class MainActivity : AppCompatActivity() {
         btnImportModel = findViewById(R.id.btnImportModel)
         btnShowFiles = findViewById(R.id.btnShowFiles)
         btnShowLog = findViewById(R.id.btnShowLog)
+        tvImageStatus = findViewById(R.id.tvImageStatus)
+        progressImage = findViewById(R.id.progressImage)
+        toggleImageModel = findViewById(R.id.toggleImageModel)
+        btnImageDownload = findViewById(R.id.btnImageDownload)
+        btnImageDelete = findViewById(R.id.btnImageDelete)
         tvWhisperStatus = findViewById(R.id.tvWhisperStatus)
         tvWhisperBadge = findViewById(R.id.tvWhisperBadge)
         etBotToken = findViewById(R.id.etBotToken)
@@ -273,7 +330,50 @@ class MainActivity : AppCompatActivity() {
         renderSelection()
     }
 
+    private fun renderImageModel() {
+        val variant = imageManager.selectedVariant()
+        if (variant == null) {
+            if (lastImageState == NO_IMAGE_STATE) return
+            lastImageState = NO_IMAGE_STATE
+            tvImageStatus.text = "🚫 Desactivada: el bot no dibuja y no se usa memoria para imágenes.\n" +
+                "Lite: SD-Turbo, ≈ ${ImageVariant.LITE.approxGb} GB, más rápido. XL Turbo: SDXL-Turbo, ≈ ${ImageVariant.XL.approxGb} GB, más calidad y más lento."
+            progressImage.isVisible = false
+            btnImageDownload.isVisible = false
+            btnImageDelete.isVisible = false
+            return
+        }
+        val state = imageManager.state(variant)
+        val key = variant to state
+        if (key == lastImageState) return
+        lastImageState = key
+        val size = ModelManager.formatSize(imageManager.modelFile(variant).length())
+        tvImageStatus.text = when (state) {
+            is DownloadState.Downloaded ->
+                "✅ ${variant.label} listo · $size\nPide una imagen por Telegram: \"dibuja un gato astronauta\" o /imagen …"
+            is DownloadState.Downloading -> {
+                val pct = if (state.percent >= 0) "${state.percent} %" else "…"
+                "⏳ Descargando $pct · ${ModelManager.formatSize(state.downloadedBytes)}" +
+                    (if (state.totalBytes > 0) " de ${ModelManager.formatSize(state.totalBytes)}" else "")
+            }
+            is DownloadState.Failed -> "⚠️ ${state.reason}"
+            else -> "⬇️ ${variant.label} no descargado · ≈ ${variant.approxGb} GB. Necesario para que el bot dibuje (se genera en el teléfono)."
+        }
+        progressImage.isVisible = state is DownloadState.Downloading
+        if (state is DownloadState.Downloading) {
+            progressImage.isIndeterminate = state.percent < 0
+            if (state.percent >= 0) progressImage.setProgressCompat(state.percent, true)
+        }
+        btnImageDownload.isVisible = state !is DownloadState.Downloaded
+        btnImageDownload.text = when (state) {
+            is DownloadState.Downloading -> "Cancelar"
+            is DownloadState.Failed -> "Reintentar"
+            else -> "Descargar ≈ ${variant.approxGb} GB"
+        }
+        btnImageDelete.isVisible = state is DownloadState.Downloaded
+    }
+
     private fun pollDownloads() {
+        renderImageModel()
         var changed = false
         ModelCatalog.models.forEach { m ->
             val old = downloadStates[m.id]
@@ -711,5 +811,6 @@ class MainActivity : AppCompatActivity() {
         private const val PREF_SELECTED = "SELECTED_OPTION"
         private const val PREF_VISION = "VISION_ENABLED"
         private const val PREF_LOCAL_MMPROJ = "LOCAL_MMPROJ"
+        private const val NO_IMAGE_STATE = "image-off"
     }
 }

@@ -1,0 +1,73 @@
+package com.localai.latas.image
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Text-to-image through stable-diffusion.cpp (liblatas_sd.so), fully on-device. */
+class ImageGenerator {
+
+    private val mutex = Mutex()
+
+    private external fun generateImageNative(
+        modelPath: String,
+        prompt: String,
+        negativePrompt: String,
+        width: Int,
+        height: Int,
+        steps: Int,
+        seed: Long,
+        nThreads: Int,
+        outPath: String
+    ): String
+
+    /**
+     * Generates one PNG into [out]. The model is loaded for this call only and freed
+     * afterwards, so the LLM keeps the RAM the rest of the time.
+     */
+    suspend fun generate(
+        modelFile: File,
+        prompt: String,
+        out: File,
+        size: Int = 512,
+        steps: Int = 4
+    ): Result<File> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (!libraryLoaded) {
+                return@withLock Result.failure(IllegalStateException("La librería de imágenes no está disponible en esta compilación."))
+            }
+            try {
+                out.parentFile?.mkdirs()
+                val res = generateImageNative(
+                    modelPath = modelFile.absolutePath,
+                    prompt = prompt,
+                    negativePrompt = "blurry, low quality, deformed, text, watermark",
+                    width = size,
+                    height = size,
+                    steps = steps,
+                    seed = System.currentTimeMillis() and 0x7fffffff,
+                    nThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 8),
+                    outPath = out.absolutePath
+                )
+                if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)
+                else Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))
+            } catch (t: Throwable) {
+                Result.failure(IllegalStateException(t.message ?: t.toString()))
+            }
+        }
+    }
+
+    companion object {
+        private val libraryLoaded: Boolean by lazy {
+            try {
+                System.loadLibrary("latas_sd")
+                true
+            } catch (t: Throwable) {
+                android.util.Log.e("ImageGenerator", "No se pudo cargar liblatas_sd: ${t.message}")
+                false
+            }
+        }
+    }
+}

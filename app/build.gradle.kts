@@ -79,6 +79,7 @@ fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: 
 
 registerNativeSubproject("Llama", "llama_subproject", "liblatas_llama.so")
 registerNativeSubproject("Whisper", "whisper_subproject", "liblatas_whisper.so")
+registerNativeSubproject("Sd", "sd_subproject", "liblatas_sd.so")
 
 // ---------------------------------------------------------------------------
 // Whisper voice model bundled in the APK (assets/whisper/<model>.bin).
@@ -162,7 +163,7 @@ android {
 }
 
 tasks.named("preBuild") {
-    dependsOn("latasLlamaPackage", "latasWhisperPackage", latasDownloadWhisper)
+    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasDownloadWhisper)
 }
 
 dependencies {

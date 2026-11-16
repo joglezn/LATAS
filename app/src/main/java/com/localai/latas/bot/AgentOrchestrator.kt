@@ -14,6 +14,33 @@ class AgentOrchestrator(
         return response
     }
 
+    /**
+     * Turns the user's request (any language) into a short English prompt for the image
+     * model, using the loaded LLM. Falls back to the raw text if the LLM is unavailable.
+     */
+    suspend fun buildImagePrompt(request: String): String {
+        val messages = org.json.JSONArray()
+            .put(
+                org.json.JSONObject()
+                    .put("role", "system")
+                    .put(
+                        "content",
+                        "You write prompts for a text-to-image model (Stable Diffusion). " +
+                            "Reply with ONLY one English prompt of at most 40 words: the subject, " +
+                            "its setting, style and lighting, as comma-separated phrases. " +
+                            "No quotes, no explanations, no line breaks."
+                    )
+            )
+            .put(org.json.JSONObject().put("role", "user").put("content", request))
+        val reply = try {
+            llamaClient.generateChatCompletion(messages, maxTokens = 120, temperature = 0.4f)
+        } catch (_: Throwable) {
+            ""
+        }
+        val cleaned = reply.trim().trim('"').replace('\n', ' ').take(400)
+        return if (cleaned.isBlank() || cleaned.startsWith("⚠️")) request else cleaned
+    }
+
     suspend fun processImagePrompt(sessionId: String, userPrompt: String, imagePath: String): String {
         val messagesPayload = memoryManager.prepareCompressedPayload(sessionId, "[Imagen enviada] $userPrompt")
         if (messagesPayload.length() > 0) {
