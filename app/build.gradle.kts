@@ -77,6 +77,49 @@ fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: 
 registerNativeSubproject("Llama", "llama_subproject", "liblatas_llama.so")
 registerNativeSubproject("Whisper", "whisper_subproject", "liblatas_whisper.so")
 
+// ---------------------------------------------------------------------------
+// Whisper voice model bundled in the APK (assets/whisper/<model>.bin).
+// Downloaded once on the build machine and cached in <root>/.latas-cache
+// (git-ignored), so it survives "clean" and the phone never downloads it.
+// Change with -Platas.whisperModel=ggml-small-q5_1.bin (or gradle.properties).
+// base-q5_1 (57 MB) is smaller than tiny (75 MB) and much better in Spanish.
+// ---------------------------------------------------------------------------
+val latasWhisperModel = (findProperty("latas.whisperModel") as String?) ?: "ggml-base-q5_1.bin"
+val latasAssetsRoot = File(rootDir, ".latas-cache/assets")
+val latasWhisperFile = File(latasAssetsRoot, "whisper/$latasWhisperModel")
+
+val latasDownloadWhisper = tasks.register("latasDownloadWhisper") {
+    group = "latas"
+    description = "Download $latasWhisperModel into the bundled assets (once)"
+    outputs.file(latasWhisperFile)
+    doLast {
+        val dir = latasWhisperFile.parentFile
+        dir.mkdirs()
+        // Only one model in the APK: drop any other cached one.
+        dir.listFiles()?.filter { it.name != latasWhisperFile.name }?.forEach { it.delete() }
+        if (latasWhisperFile.exists() && latasWhisperFile.length() > 1_000_000) return@doLast
+
+        val url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$latasWhisperModel"
+        logger.lifecycle("LATAS: downloading $url")
+        val tmp = File(dir, "$latasWhisperModel.part")
+        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        conn.instanceFollowRedirects = true
+        conn.connectTimeout = 30_000
+        conn.readTimeout = 60_000
+        try {
+            if (conn.responseCode != 200) error("HTTP ${conn.responseCode} downloading $url")
+            conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it, 1 shl 20) } }
+        } finally {
+            conn.disconnect()
+        }
+        if (tmp.length() < 1_000_000) {
+            tmp.delete()
+            error("Downloaded Whisper model is too small; check $url")
+        }
+        if (!tmp.renameTo(latasWhisperFile)) error("Could not move ${tmp.name} into place")
+    }
+}
+
 android {
     namespace = "com.localai.latas"
     compileSdk = 34
@@ -96,7 +139,14 @@ android {
     sourceSets {
         named("main") {
             jniLibs.srcDir(latasJniLibsRoot)
+            assets.srcDir(latasAssetsRoot)
         }
+    }
+
+    androidResources {
+        // Keep the Whisper model uncompressed: faster first-run extraction and
+        // lets the app read its size with AssetManager.openFd().
+        noCompress += "bin"
     }
 
     compileOptions {
@@ -109,13 +159,14 @@ android {
 }
 
 tasks.named("preBuild") {
-    dependsOn("latasLlamaPackage", "latasWhisperPackage")
+    dependsOn("latasLlamaPackage", "latasWhisperPackage", latasDownloadWhisper)
 }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.activity:activity-ktx:1.8.2")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.2")
     implementation("com.google.android.material:material:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

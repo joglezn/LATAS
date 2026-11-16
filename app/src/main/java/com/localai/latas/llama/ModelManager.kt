@@ -8,48 +8,52 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
-class ModelManager(private val modelsDir: File) {
+/**
+ * Manages model files: the user's own imported GGUFs ([importDir], internal
+ * storage) plus the catalog downloads ([extraDirs]). Used by the app and by the
+ * Telegram /ls_models and /rm_model commands.
+ */
+class ModelManager(
+    private val importDir: File,
+    private val extraDirs: List<File> = emptyList()
+) {
 
     init {
-        if (!modelsDir.exists()) modelsDir.mkdirs()
+        if (!importDir.exists()) importDir.mkdirs()
     }
+
+    private fun allDirs(): List<File> = listOf(importDir) + extraDirs
 
     fun getAvailableModels(): List<File> {
-        if (!modelsDir.exists()) modelsDir.mkdirs()
-        return modelsDir.listFiles { file ->
-            file.isFile && (file.extension.equals("gguf", true) || file.extension.equals("bin", true))
-        }?.sortedBy { it.name } ?: emptyList()
+        return allDirs().flatMap { dir ->
+            dir.listFiles { file -> file.isFile && file.extension.equals("gguf", true) }?.toList().orEmpty()
+        }.sortedBy { it.name }
     }
 
-    fun getAvailableBaseModels(): List<File> {
-        return getAvailableModels().filter { file ->
-            file.extension.equals("gguf", true) &&
-                !file.name.contains("mmproj", ignoreCase = true)
-        }
-    }
+    /** User-imported base models (catalog models are listed separately in the app). */
+    fun getImportedBaseModels(): List<File> =
+        importDir.listFiles { f -> f.isFile && f.extension.equals("gguf", true) && !f.name.contains("mmproj", true) }
+            ?.sortedBy { it.name }.orEmpty()
 
-    fun getAvailableMmprojModels(): List<File> {
-        return getAvailableModels().filter { file ->
-            file.extension.equals("gguf", true) &&
-                file.name.contains("mmproj", ignoreCase = true)
-        }
-    }
-
-    fun getAvailableWhisperModels(): List<File> {
-        return getAvailableModels().filter { file ->
-            file.extension.equals("bin", true)
-        }
-    }
+    fun getImportedMmprojModels(): List<File> =
+        importDir.listFiles { f -> f.isFile && f.extension.equals("gguf", true) && f.name.contains("mmproj", true) }
+            ?.sortedBy { it.name }.orEmpty()
 
     suspend fun importModelFromUri(context: Context, uri: Uri): Result<File> = withContext(Dispatchers.IO) {
         try {
             val fileName = queryFileName(context, uri) ?: "model_${System.currentTimeMillis()}.gguf"
-            val destFile = File(modelsDir, fileName)
+            val destFile = File(importDir, fileName)
+            val tmpFile = File(importDir, "$fileName.importing")
             context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(destFile).use { output ->
+                FileOutputStream(tmpFile).use { output ->
                     input.copyTo(output, bufferSize = 1024 * 1024)
                 }
             } ?: return@withContext Result.failure(IllegalStateException("No se pudo abrir el archivo seleccionado."))
+            destFile.delete()
+            if (!tmpFile.renameTo(destFile)) {
+                tmpFile.delete()
+                return@withContext Result.failure(IllegalStateException("No se pudo guardar el archivo."))
+            }
             Result.success(destFile)
         } catch (e: Exception) {
             Result.failure(e)
@@ -69,54 +73,40 @@ class ModelManager(private val modelsDir: File) {
     fun getModelsReport(): String {
         val models = getAvailableModels()
         if (models.isEmpty()) {
-            return "📂 No hay modelos importados en LATAS. Usa los enlaces de Hugging Face en la app para descargarlos e importarlos."
+            return "📂 No hay modelos descargados. Elige uno en la app LATAS y pulsa Descargar."
         }
         return buildString {
-            append("📂 Modelos Locales en LATAS:\n")
+            append("📂 Modelos en LATAS:\n")
             models.forEachIndexed { index, file ->
-                val sizeGb = String.format("%.2f", file.length() / (1024.0 * 1024.0 * 1024.0))
-                append("${index + 1}. ${file.name} ($sizeGb GB)\n")
+                append("${index + 1}. ${file.name} (${formatSize(file.length())})\n")
             }
             append("\nPara borrar uno: /rm_model <nombre_exacto>")
         }
     }
 
     fun deleteModel(fileName: String): String {
-        val file = File(modelsDir, fileName)
-        return if (file.exists() && file.delete()) {
+        val file = allDirs().map { File(it, fileName) }.firstOrNull { it.exists() }
+        return if (file != null && file.delete()) {
             "🗑️ Modelo eliminado: $fileName"
         } else {
             "⚠️ No se encontró: $fileName"
         }
     }
 
-    fun getRecommendations(): String {
-        return """🌟 Modelos Recomendados (12 GB RAM + 2 GB Contexto) 🌟
-
-1) Qwen3-VL (Multimodal: Texto + Visión)
-- Descarga el .gguf Q4_K_M + el mmproj-*.gguf del mismo repositorio
-- 8B: $URL_QWEN3_VL
-- 4B (ligero): $URL_QWEN3_VL_4B
-- Página oficial Qwen: $URL_QWEN_ORG
-
-2) Gemma 4 (Multimodal: Agentes + Visión + Creatividad)
-- Descarga el .gguf + el mmproj-*.gguf del mismo repositorio
-- 12B Q4_K_M: $URL_GEMMA4_12B
-- 12B QAT Q4_0 (Google, más rápido en CPU): $URL_GEMMA4_12B_QAT
-- E4B QAT Q4_0 (ligero): $URL_GEMMA4_E4B_QAT
-
-3) Whisper.cpp (Voz Offline para notas de Telegram)
-- Descarga ggml-tiny.bin o ggml-base.bin (~75-145 MB)
-- Enlace directo: $URL_WHISPER""".trimIndent()
+    fun getRecommendations(): String = buildString {
+        append("🌟 Modelos disponibles en LATAS 🌟\n")
+        append("Elígelos en el desplegable de la app; se descargan solos.\n\n")
+        ModelCatalog.models.forEach { m ->
+            append("• ${m.displayName} (≈${m.approxSizeGb} GB) — ${m.description}\n  ${m.repoUrl}\n")
+        }
+        append("\n🎙️ La voz (Whisper) ya viene incluida en la app.")
     }
 
     companion object {
-        const val URL_QWEN3_VL = "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF"
-        const val URL_QWEN3_VL_4B = "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF"
-        const val URL_QWEN_ORG = "https://huggingface.co/Qwen"
-        const val URL_GEMMA4_12B = "https://huggingface.co/ggml-org/gemma-4-12B-it-GGUF"
-        const val URL_GEMMA4_12B_QAT = "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf"
-        const val URL_GEMMA4_E4B_QAT = "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf"
-        const val URL_WHISPER = "https://huggingface.co/ggerganov/whisper.cpp/tree/main"
+        fun formatSize(bytes: Long): String {
+            val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+            return if (gb >= 1.0) String.format("%.1f GB", gb)
+            else String.format("%.0f MB", bytes / (1024.0 * 1024.0))
+        }
     }
 }

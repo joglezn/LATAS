@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Latas" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/latas_primary</item>
+        <item name="colorOnPrimary">@color/latas_on_primary</item>
+        <item name="colorPrimaryContainer">@color/latas_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/latas_on_primary_container</item>
+        <item name="colorSecondary">@color/latas_secondary</item>
+        <item name="colorSecondaryContainer">@color/latas_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/latas_on_secondary_container</item>
+        <item name="colorTertiary">@color/latas_tertiary</item>
+        <item name="android:colorBackground">@color/latas_background</item>
+        <item name="colorSurface">@color/latas_surface</item>
+        <item name="colorSurfaceVariant">@color/latas_surface_variant</item>
+        <item name="colorOnSurface">@color/latas_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/latas_on_surface_variant</item>
+        <item name="colorOutline">@color/latas_outline</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Latas.Card" parent="Widget.Material3.CardView.Filled">
+        <item name="android:layout_marginBottom">14dp</item>
+        <item name="cardCornerRadius">24dp</item>
+        <item name="contentPadding">20dp</item>
+    </style>
+
+    <style name="Latas.SectionTitle" parent="">
+        <item name="android:textAppearance">?attr/textAppearanceTitleMedium</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:drawablePadding">10dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="drawableTint">?attr/colorPrimary</item>
+    </style>
+</resources>
