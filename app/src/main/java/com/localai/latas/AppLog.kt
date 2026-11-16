@@ -39,7 +39,7 @@ object AppLog {
                 var count = 0
                 while (true) {
                     val line = reader.readLine() ?: break
-                    if (NOISE.containsMatchIn(line)) continue
+                    if (NOISE.containsMatchIn(line) || line.contains(" D LATAS_LLAMA: ")) continue
                     writer.write(line)
                     writer.newLine()
                     if (!reader.ready()) writer.flush()

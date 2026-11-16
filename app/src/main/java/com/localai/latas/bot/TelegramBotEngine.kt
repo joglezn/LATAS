@@ -1,5 +1,6 @@
 package com.localai.latas.bot
 
+import android.util.Log
 import com.localai.latas.image.ImageGenerator
 import com.localai.latas.image.ImageSelection
 import com.localai.latas.voice.VoiceManager
@@ -39,6 +40,10 @@ class TelegramBotEngine(
 
     private var pollingJob: Job? = null
 
+    private companion object {
+        const val TAG = "LATAS_BOT"
+    }
+
     fun start(scope: CoroutineScope) {
         pollingJob?.cancel()
         pollingJob = scope.launch(Dispatchers.IO) {
@@ -48,6 +53,7 @@ class TelegramBotEngine(
                     val url = "https://api.telegram.org/bot$botToken/getUpdates?offset=$offset&timeout=25"
                     val request = Request.Builder().url(url).build()
 
+                    var failed = false
                     client.newCall(request).execute().use { response ->
                         if (response.isSuccessful) {
                             val body = response.body?.string() ?: ""
@@ -57,15 +63,41 @@ class TelegramBotEngine(
                                 for (i in 0 until results.length()) {
                                     val update = results.getJSONObject(i)
                                     offset = update.getLong("update_id") + 1
-                                    handleUpdate(update)
+                                    try {
+                                        handleUpdate(update)
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (t: Throwable) {
+                                        Log.e(TAG, "Error procesando el mensaje", t)
+                                        reportError(update, t)
+                                    }
                                 }
                             }
+                        } else {
+                            // 401 = bad token, 409 = another client is polling the same bot.
+                            Log.e(TAG, "getUpdates devolvió HTTP ${response.code}: ${response.body?.string()?.take(200)}")
+                            failed = true
                         }
                     }
-                } catch (_: Exception) {
+                    if (failed) delay(5000)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Fallo de red al consultar Telegram: ${e.message}")
                     delay(3000)
                 }
             }
+        }
+    }
+
+    /** Tells the owner that something broke instead of leaving the chat silent. */
+    private fun reportError(update: JSONObject, t: Throwable) {
+        try {
+            val chatId = update.optJSONObject("message")?.optJSONObject("chat")?.optLong("id") ?: return
+            if (chatId == allowedChatId) {
+                sendTelegramMessage(chatId, "⚠️ Error interno: ${t.javaClass.simpleName}: ${t.message}")
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -74,7 +106,11 @@ class TelegramBotEngine(
         val message = update.getJSONObject("message")
         val chatId = message.getJSONObject("chat").getLong("id")
 
-        if (chatId != allowedChatId) return
+        if (chatId != allowedChatId) {
+            Log.w(TAG, "Mensaje ignorado: chat $chatId no coincide con el Chat ID configurado ($allowedChatId)")
+            return
+        }
+        Log.i(TAG, "Mensaje recibido: " + listOf("photo", "voice", "text").filter { message.has(it) }.joinToString())
 
         val sessionId = "telegram_$chatId"
 

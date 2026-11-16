@@ -214,8 +214,9 @@ std::string load_model(
     // Image chunks use non-causal attention, which llama.cpp only accepts when the whole
     // chunk fits in one micro-batch (n_ubatch >= image tokens); with 512 a larger image
     // hits a GGML_ASSERT and kills the process.
-    ctx_params.n_batch = 2048;
-    ctx_params.n_ubatch = 2048;
+    // 1024 (not 2048): the compute buffer scales with n_ubatch and 2048 cost ~1.9 GB of RAM.
+    ctx_params.n_batch = 1024;
+    ctx_params.n_ubatch = 1024;
     int num_cpus = n_threads > 0 ? n_threads : 6;
     ctx_params.n_threads = num_cpus;
     ctx_params.n_threads_batch = num_cpus;
@@ -387,7 +388,7 @@ std::string generate_with_image(
     }
 
     llama_pos new_n_past = 0;
-    int32_t eval_res = mtmd_helper_eval_chunks(g_mtmd_ctx, g_ctx, chunks, 0, 0, 2048, true, &new_n_past);
+    int32_t eval_res = mtmd_helper_eval_chunks(g_mtmd_ctx, g_ctx, chunks, 0, 0, 1024, true, &new_n_past);
     mtmd_input_chunks_free(chunks);
 
     if (eval_res != 0) {
