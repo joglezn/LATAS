@@ -42,3 +42,6 @@ Thumbs.db
 
 # Log files
 *.log
+
+# Build cache (bundled Whisper model)
+.latas-cache/

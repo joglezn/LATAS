@@ -1,0 +1,198 @@
+package com.localai.latas.llama
+
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+sealed class DownloadState {
+    object NotDownloaded : DownloadState()
+    data class Downloading(val downloadedBytes: Long, val totalBytes: Long) : DownloadState() {
+        val percent: Int get() = if (totalBytes > 0) ((downloadedBytes * 100) / totalBytes).toInt() else -1
+    }
+    data class Failed(val reason: String) : DownloadState()
+    object Downloaded : DownloadState()
+}
+
+/**
+ * Downloads catalog models with the system DownloadManager, so multi-GB
+ * downloads keep going (and show progress in the notification shade) even if
+ * LATAS is closed. Files are written as "*.part" and only renamed to their
+ * final name when complete, so a file that exists is a finished download.
+ */
+class ModelDownloader(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val dm = appContext.getSystemService(DownloadManager::class.java)
+    private val prefs = appContext.getSharedPreferences("latas_downloads", Context.MODE_PRIVATE)
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    /** App-specific external storage: no permission needed and DownloadManager can write here. */
+    val modelsDir: File? = appContext.getExternalFilesDir(null)?.let { File(it, "models") }?.apply { mkdirs() }
+
+    fun modelFile(m: CatalogModel): File? = modelsDir?.let { File(it, "${m.id}.gguf") }
+    fun mmprojFile(m: CatalogModel): File? = modelsDir?.let { File(it, "mmproj-${m.id}.gguf") }
+
+    fun isDownloaded(m: CatalogModel): Boolean {
+        val model = modelFile(m) ?: return false
+        val mmproj = mmprojFile(m)
+        return model.exists() && (!m.hasVision || mmproj?.exists() == true)
+    }
+
+    fun downloadedSizeBytes(m: CatalogModel): Long =
+        listOfNotNull(modelFile(m), mmprojFile(m)).filter { it.exists() }.sumOf { it.length() }
+
+    /** Resolves the files on Hugging Face and enqueues whatever is missing. */
+    suspend fun start(m: CatalogModel): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val dir = modelsDir ?: throw IOException("Almacenamiento no disponible.")
+            if (activeIds(m).isNotEmpty()) return@withContext Result.success(Unit)
+
+            val files = listRepoGgufFiles(m.repo)
+            val modelPath = pickFile(files.filterNot { it.contains("mmproj", true) }, m.quantPreference)
+                ?: throw IOException("No se encontró un .gguf ${m.quantPreference.first()} en ${m.repo}")
+            val mmprojPath = if (m.hasVision) {
+                pickFile(files.filter { it.contains("mmproj", true) }, m.mmprojPreference)
+                    ?: throw IOException("No se encontró el mmproj en ${m.repo}")
+            } else null
+
+            val ids = mutableListOf<Long>()
+            if (!modelFile(m)!!.exists()) ids += enqueue(m, modelPath, modelFile(m)!!, dir)
+            if (mmprojPath != null && !mmprojFile(m)!!.exists()) ids += enqueue(m, mmprojPath, mmprojFile(m)!!, dir)
+            prefs.edit().putString(key(m), ids.joinToString(",")).apply()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Current state; also finalizes (renames) completed parts. Cheap enough to poll. */
+    fun state(m: CatalogModel): DownloadState {
+        val ids = activeIds(m)
+        if (ids.isEmpty()) {
+            return if (isDownloaded(m)) DownloadState.Downloaded else DownloadState.NotDownloaded
+        }
+
+        var done = 0L
+        var total = 0L
+        var failure: String? = null
+        var running = false
+        dm.query(DownloadManager.Query().setFilterById(*ids.toLongArray()))?.use { c ->
+            val idCol = c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+            val statusCol = c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+            val doneCol = c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            val totalCol = c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+            val reasonCol = c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)
+            while (c.moveToNext()) {
+                val id = c.getLong(idCol)
+                val t = c.getLong(totalCol)
+                val d = c.getLong(doneCol)
+                if (t > 0) total += t
+                done += d.coerceAtLeast(0)
+                when (c.getInt(statusCol)) {
+                    DownloadManager.STATUS_SUCCESSFUL -> finalize(id)
+                    DownloadManager.STATUS_FAILED -> failure = "Error de descarga (código ${c.getInt(reasonCol)})"
+                    else -> running = true
+                }
+            }
+        }
+
+        return when {
+            failure != null -> {
+                clear(m)
+                DownloadState.Failed(failure!!)
+            }
+            running -> DownloadState.Downloading(done, total)
+            else -> {
+                clear(m)
+                if (isDownloaded(m)) DownloadState.Downloaded else DownloadState.Failed("Descarga incompleta")
+            }
+        }
+    }
+
+    fun cancel(m: CatalogModel) {
+        val ids = activeIds(m)
+        if (ids.isNotEmpty()) dm.remove(*ids.toLongArray())
+        clear(m)
+        modelsDir?.listFiles { f -> f.name.endsWith(".part") && f.name.contains(m.id) }?.forEach { it.delete() }
+    }
+
+    fun delete(m: CatalogModel) {
+        cancel(m)
+        modelFile(m)?.delete()
+        mmprojFile(m)?.delete()
+    }
+
+    // ---------------------------------------------------------------------
+
+    private fun enqueue(m: CatalogModel, repoPath: String, target: File, dir: File): Long {
+        val partName = "${target.name}.part"
+        File(dir, partName).delete()
+        val url = "https://huggingface.co/${m.repo}/resolve/main/${Uri.encode(repoPath, "/")}?download=true"
+        val request = DownloadManager.Request(Uri.parse(url))
+            .setTitle("LATAS · ${m.displayName}")
+            .setDescription(repoPath.substringAfterLast('/'))
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalFilesDir(appContext, null, "models/$partName")
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(false)
+        val id = dm.enqueue(request)
+        prefs.edit().putString("target_$id", target.absolutePath).apply()
+        return id
+    }
+
+    private fun finalize(id: Long) {
+        val targetPath = prefs.getString("target_$id", null) ?: return
+        val target = File(targetPath)
+        val part = File("$targetPath.part")
+        if (part.exists() && !target.exists()) {
+            if (!part.renameTo(target)) {
+                part.copyTo(target, overwrite = true)
+                part.delete()
+            }
+        }
+        prefs.edit().remove("target_$id").apply()
+    }
+
+    private fun activeIds(m: CatalogModel): List<Long> =
+        prefs.getString(key(m), "").orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }
+
+    private fun clear(m: CatalogModel) {
+        prefs.edit().remove(key(m)).apply()
+    }
+
+    private fun key(m: CatalogModel) = "ids_${m.id}"
+
+    private fun listRepoGgufFiles(repo: String): List<String> {
+        val req = Request.Builder().url("https://huggingface.co/api/models/$repo/tree/main").build()
+        http.newCall(req).execute().use { resp ->
+            if (resp.code == 401 || resp.code == 403) {
+                throw IOException("El repositorio $repo requiere aceptar la licencia en Hugging Face.")
+            }
+            if (!resp.isSuccessful) throw IOException("Hugging Face respondió ${resp.code} para $repo")
+            val arr = JSONArray(resp.body?.string() ?: "[]")
+            return (0 until arr.length())
+                .map { arr.getJSONObject(it) }
+                .filter { it.optString("type") == "file" }
+                .map { it.optString("path") }
+                .filter { it.endsWith(".gguf", ignoreCase = true) }
+        }
+    }
+
+    private fun pickFile(candidates: List<String>, preference: List<String>): String? {
+        for (pref in preference) {
+            candidates.firstOrNull { it.contains(pref, ignoreCase = true) }?.let { return it }
+        }
+        return candidates.firstOrNull()
+    }
+}

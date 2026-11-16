@@ -50,15 +50,19 @@ class TelegramLlamaService : Service() {
             ?: ""
         val chatId = intent?.getLongExtra("CHAT_ID", 0L)
             ?: prefs.getLong("CHAT_ID", 0L)
+        // With a null intent (START_STICKY restart) fall back to the last saved selection.
         val modelPath = intent?.getStringExtra("MODEL_PATH")
-            ?: prefs.getString("SELECTED_MODEL", null)?.let { File(modelsDir, it).absolutePath }
+            ?: prefs.getString(PREF_MODEL_PATH, null)
             ?: ""
-        val mmprojPath = intent?.getStringExtra("MMPROJ_PATH")
-            ?: prefs.getString("SELECTED_MMPROJ", null)?.let { File(modelsDir, it).absolutePath }
-        val whisperInstaller = WhisperModelInstaller(modelsDir)
+        val mmprojPath = if (intent != null) {
+            intent.getStringExtra("MMPROJ_PATH")
+        } else {
+            prefs.getString(PREF_MMPROJ_PATH, null)
+        }
+        val whisperInstaller = WhisperModelInstaller(this)
 
         acquireWakeLock()
-        updateLiveState("⏳ Cargando modelo GGUF en memoria...", true)
+        updateLiveState("⏳ Cargando el modelo en memoria…", true)
         startForegroundNotification("Cargando modelo GGUF en memoria...")
 
         if (botToken.isBlank() || chatId == 0L || modelPath.isBlank()) {
@@ -102,13 +106,13 @@ class TelegramLlamaService : Service() {
 
             val modelName = modelFile.name
             val visionTag = if (statusCode == "OK" && !mmprojPath.isNullOrBlank()) " + Visión" else ""
-            val activeText = "✅ Activo ($modelName$visionTag) - Escuchando Telegram"
+            val activeText = "✅ ${modelFile.nameWithoutExtension}$visionTag · escuchando Telegram"
             updateNotification("Activo: $modelName$visionTag")
             updateLiveState(activeText, true)
 
             val db = AppDatabase.getDatabase(applicationContext)
             val memoryManager = AdvancedMemoryManager(db.chatDao(), llamaClient)
-            val modelManager = ModelManager(modelsDir)
+            val modelManager = ModelManager(modelsDir, listOfNotNull(getExternalFilesDir(null)?.let { File(it, "models") }))
             val orchestrator = AgentOrchestrator(llamaClient, memoryManager)
             val voiceManager = VoiceManager(botToken, cacheDir, whisperEngine)
             val commandProcessor = CommandProcessor(
@@ -131,24 +135,17 @@ class TelegramLlamaService : Service() {
             botEngine?.start(serviceScope)
             notifyTelegram(botToken, chatId, "✅ LATAS activo con $modelName$visionTag. Ya puedes escribirme.")
 
-            // 2) Voice-to-text is optional: install/load Whisper in the background.
+            // 2) Voice-to-text: the Whisper model ships in the APK (copied out once).
             launch {
                 try {
-                    var whisperFile = whisperInstaller.findInstalledModel()
+                    val install = whisperInstaller.ensureInstalled()
+                    val whisperFile = install.getOrNull()
                     if (whisperFile == null) {
-                        val download = whisperInstaller.ensureInstalled { percent ->
-                            if (percent % 10 == 0) {
-                                updateNotification("Activo: $modelName$visionTag · Descargando voz $percent%")
-                            }
-                        }
-                        whisperFile = download.getOrNull()
-                        if (whisperFile == null) {
-                            android.util.Log.w("TelegramLlamaService", "Descarga de Whisper falló: ${download.exceptionOrNull()?.message}")
-                        }
+                        android.util.Log.w("TelegramLlamaService", "Whisper no disponible: ${install.exceptionOrNull()?.message}")
                     }
                     if (whisperFile != null && whisperEngine.loadModel(whisperFile.absolutePath)) {
                         updateNotification("Activo: $modelName$visionTag + Voz")
-                        updateLiveState("✅ Activo ($modelName$visionTag + Voz) - Escuchando Telegram", true)
+                        updateLiveState("✅ ${modelFile.nameWithoutExtension}$visionTag + Voz · escuchando Telegram", true)
                     } else {
                         updateNotification("Activo: $modelName$visionTag")
                     }
@@ -254,5 +251,8 @@ class TelegramLlamaService : Service() {
         const val ACTION_STATUS_UPDATE = "com.localai.latas.STATUS_UPDATE"
         @Volatile var isRunning: Boolean = false
         @Volatile var lastStatusMessage: String = "Estado: Apagado"
+
+        const val PREF_MODEL_PATH = "MODEL_PATH"
+        const val PREF_MMPROJ_PATH = "MMPROJ_PATH"
     }
 }

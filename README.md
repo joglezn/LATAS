@@ -21,26 +21,26 @@ Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`m
    - Stores `[Imagen enviada]` in Room history instead of raw `<__media__>` tokens so follow-up text-only turns remain clean.
 
 ## Setup Instructions
-1. Open the `LATAS` folder in **Android Studio** and let Gradle sync (CMake will automatically download and build `llama.cpp` + `whisper.cpp` on first sync).
-2. Build and install the APK on your `arm64-v8a` Android device (**Build > Build Bundle(s) / APK(s) > Build APK(s)**).
-3. Open **LATAS** on your phone:
+1. Open the `LATAS` folder in **Android Studio** and let Gradle sync.
+   - The first build compiles `llama.cpp` + `whisper.cpp` and downloads the Whisper voice model (`ggml-base-q5_1.bin`, 57 MB) **once** into `.latas-cache/` (git-ignored). It is packaged inside the APK, so the phone never downloads it. Use another model with `-Platas.whisperModel=ggml-small-q5_1.bin`.
+2. Build and install the APK on your `arm64-v8a` phone (**Build > Build Bundle(s) / APK(s) > Build APK(s)**).
+3. Open **LATAS**:
+   - Pick a model in the **Modelo de IA** dropdown. ✅ = already downloaded, ⬇️ = not yet, 📁 = imported by you.
+   - Tap **Descargar**, or just **Iniciar servidor**: missing files (model + `mmproj` for vision) are downloaded with Android's download manager (keeps going if you close the app, progress in the notification shade) and the server starts by itself when done. Downloaded models are never downloaded again.
    - Enter your **Bot Token** (`@BotFather`) and numeric **Chat ID** (`@userinfobot`).
-   - Use the **Descargar Modelos (Hugging Face)** buttons to download:
-     - Base model (`Q4_K_M.gguf`, e.g., `Qwen3-VL-8B-Instruct-Q4_K_M.gguf` or `gemma-4-12B-it-Q4_K_M.gguf`).
-     - Vision projector (`mmproj-*.gguf`) for image analysis.
-     - Optional Whisper voice model (`ggml-tiny.bin` or `ggml-base.bin`) for Telegram voice notes.
-   - Tap **Importar Archivo** to copy them into LATAS private storage, select them in the dropdowns, and tap **Iniciar Servidor IA**.
+   - Optional: **Importar un .gguf propio** to use any other GGUF (and its `mmproj` for vision).
 
-## Model Links (Hugging Face)
-Download the model `.gguf` **and** the `mmproj-*.gguf` from the same repository.
+## Model Catalog (Hugging Face)
+These are the dropdown entries; the app picks the `Q4_K_M` file and the `mmproj` from each repo automatically.
 
 | Model | Notes | Link |
 |---|---|---|
 | Qwen3-VL 8B Instruct | Text + vision | https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF |
 | Qwen3-VL 4B Instruct | Lighter / faster | https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF |
-| Gemma 4 12B | Q4_K_M + mmproj | https://huggingface.co/ggml-org/gemma-4-12B-it-GGUF |
-| Gemma 4 12B QAT Q4_0 | Google's quantization-aware Q4_0, fastest on i8mm CPUs | https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf |
-| Gemma 4 E4B QAT Q4_0 | Lighter / faster | https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf |
-| Whisper (voice) | `ggml-tiny.bin` / `ggml-base.bin` | https://huggingface.co/ggerganov/whisper.cpp/tree/main |
+| Qwen3-VL 2B Instruct | Smallest | https://huggingface.co/ggml-org/Qwen3-VL-2B-Instruct-GGUF |
+| Gemma 4 12B | Most capable for 12 GB RAM | https://huggingface.co/ggml-org/gemma-4-12B-it-GGUF |
+| Gemma 4 E2B | Compact Gemma 4 | https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF |
+
+Voice: Whisper `ggml-base-q5_1.bin` is bundled in the APK (https://huggingface.co/ggerganov/whisper.cpp).
 
 Official Qwen page: https://huggingface.co/Qwen

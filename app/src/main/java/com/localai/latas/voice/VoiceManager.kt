@@ -18,7 +18,7 @@ class VoiceManager(
     suspend fun processTelegramVoice(fileId: String): Result<String> = withContext(Dispatchers.IO) {
         if (!whisperEngine.isLoaded()) {
             return@withContext Result.failure(
-                IllegalStateException("No hay modelo Whisper (.bin) cargado. Descarga ggml-tiny.bin desde Hugging Face e impórtalo en LATAS.")
+                IllegalStateException("El modelo de voz todavía se está preparando. Inténtalo de nuevo en unos segundos.")
             )
         }
 

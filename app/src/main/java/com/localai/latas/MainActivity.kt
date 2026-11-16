@@ -5,213 +5,192 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.Spinner
+import android.widget.Filter
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.color.DynamicColors
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import com.localai.latas.llama.CatalogModel
+import com.localai.latas.llama.DownloadState
+import com.localai.latas.llama.ModelCatalog
+import com.localai.latas.llama.ModelDownloader
 import com.localai.latas.llama.ModelManager
 import com.localai.latas.service.TelegramLlamaService
 import com.localai.latas.voice.WhisperModelInstaller
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
+/** An entry of the model dropdown: a catalog model or a user-imported GGUF. */
+sealed class ModelOption {
+    abstract val key: String
+    abstract val title: String
+    // final: otherwise the data classes generate their own toString(), which the dropdown shows.
+    final override fun toString(): String = title
+
+    data class Catalog(val model: CatalogModel) : ModelOption() {
+        override val key get() = "catalog:${model.id}"
+        override val title get() = model.displayName
+    }
+
+    data class Local(val file: File) : ModelOption() {
+        override val key get() = "local:${file.name}"
+        override val title get() = file.nameWithoutExtension
+    }
+}
+
 class MainActivity : AppCompatActivity() {
+
+    private lateinit var cardStatus: MaterialCardView
+    private lateinit var viewStatusDot: View
+    private lateinit var tvStatusTitle: TextView
+    private lateinit var tvStatus: TextView
+    private lateinit var progressServer: LinearProgressIndicator
+    private lateinit var btnToggleServer: MaterialButton
+
+    private lateinit var actvModel: MaterialAutoCompleteTextView
+    private lateinit var tvModelInfo: TextView
+    private lateinit var progressDownload: LinearProgressIndicator
+    private lateinit var btnDownload: MaterialButton
+    private lateinit var btnDelete: MaterialButton
+    private lateinit var btnOpenRepo: MaterialButton
+    private lateinit var switchVision: MaterialSwitch
+    private lateinit var tilMmproj: TextInputLayout
+    private lateinit var actvMmproj: MaterialAutoCompleteTextView
+    private lateinit var btnImportModel: MaterialButton
+
+    private lateinit var tvWhisperStatus: TextView
+    private lateinit var tvWhisperBadge: TextView
 
     private lateinit var etBotToken: TextInputEditText
     private lateinit var etChatId: TextInputEditText
-    private lateinit var spinnerModels: Spinner
-    private lateinit var spinnerMmproj: Spinner
-    private lateinit var btnImportModel: Button
-    private lateinit var btnDeleteModel: Button
-    private lateinit var btnImportMmproj: Button
-    private lateinit var btnDeleteMmproj: Button
-    private lateinit var btnLinkQwenVl: Button
-    private lateinit var btnLinkQwenVl4b: Button
-    private lateinit var btnLinkQwenOrg: Button
-    private lateinit var btnLinkGemma4: Button
-    private lateinit var btnLinkGemma4Mmproj: Button
-    private lateinit var btnLinkGemma4E4b: Button
-    private lateinit var btnToggleServer: Button
-    private lateinit var tvStatus: TextView
-    private lateinit var tvWhisperStatus: TextView
-    private lateinit var btnDownloadWhisper: Button
 
+    private lateinit var prefs: SharedPreferences
     private lateinit var modelManager: ModelManager
+    private lateinit var downloader: ModelDownloader
     private lateinit var whisperInstaller: WhisperModelInstaller
-    private var baseModels: List<File> = emptyList()
-    private var mmprojModels: List<File> = emptyList()
+
+    private var options: List<ModelOption> = emptyList()
+    private var selected: ModelOption? = null
+    private var localMmprojs: List<File> = emptyList()
+    private var selectedMmproj: File? = null
+    private val downloadStates = mutableMapOf<String, DownloadState>()
+    private val failures = mutableMapOf<String, String>()
+    private lateinit var modelAdapter: ModelOptionAdapter
+
+    /** Start the server automatically once the selected model finishes downloading. */
+    private var startWhenDownloaded = false
+    private var importing = false
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val statusMsg = intent?.getStringExtra("STATUS_MSG") ?: return
-            val running = intent.getBooleanExtra("IS_RUNNING", false)
-            syncUiState(running, statusMsg)
+            renderServerState(intent.getBooleanExtra("IS_RUNNING", false), statusMsg)
         }
     }
 
     private val pickModelLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            tvStatus.text = "⏳ Copiando archivo al almacenamiento interno de LATAS..."
-            setImportButtonsEnabled(false)
-            lifecycleScope.launch {
-                val result = modelManager.importModelFromUri(this@MainActivity, uri)
-                setImportButtonsEnabled(true)
-                result.onSuccess { file ->
-                    val isMmproj = file.name.contains("mmproj", true)
-                    refreshModelsSpinners(
-                        selectBaseName = if (!isMmproj && !file.extension.equals("bin", true)) file.name else null,
-                        selectMmprojName = if (isMmproj) file.name else null
-                    )
-                    tvStatus.text = "✅ Archivo importado: ${file.name}"
-                }.onFailure { err ->
-                    tvStatus.text = "❌ Error importando archivo: ${err.message}"
-                }
-            }
-        }
+        if (uri != null) importModel(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        DynamicColors.applyToActivityIfAvailable(this)
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        applyInsets()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
-            }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
         }
 
-        etBotToken = findViewById(R.id.etBotToken)
-        etChatId = findViewById(R.id.etChatId)
-        spinnerModels = findViewById(R.id.spinnerModels)
-        spinnerMmproj = findViewById(R.id.spinnerMmproj)
-        btnImportModel = findViewById(R.id.btnImportModel)
-        btnDeleteModel = findViewById(R.id.btnDeleteModel)
-        btnImportMmproj = findViewById(R.id.btnImportMmproj)
-        btnDeleteMmproj = findViewById(R.id.btnDeleteMmproj)
-        btnLinkQwenVl = findViewById(R.id.btnLinkQwenVl)
-        btnLinkQwenVl4b = findViewById(R.id.btnLinkQwenVl4b)
-        btnLinkQwenOrg = findViewById(R.id.btnLinkQwenOrg)
-        btnLinkGemma4 = findViewById(R.id.btnLinkGemma4)
-        btnLinkGemma4Mmproj = findViewById(R.id.btnLinkGemma4Mmproj)
-        btnLinkGemma4E4b = findViewById(R.id.btnLinkGemma4E4b)
-        btnToggleServer = findViewById(R.id.btnToggleServer)
-        tvStatus = findViewById(R.id.tvStatus)
-        tvWhisperStatus = findViewById(R.id.tvWhisperStatus)
-        btnDownloadWhisper = findViewById(R.id.btnDownloadWhisper)
+        bindViews()
 
-        modelManager = ModelManager(File(filesDir, "models"))
-        whisperInstaller = WhisperModelInstaller(File(filesDir, "models"))
-        refreshWhisperUi()
+        prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
+        downloader = ModelDownloader(this)
+        modelManager = ModelManager(File(filesDir, "models"), listOfNotNull(downloader.modelsDir))
+        whisperInstaller = WhisperModelInstaller(this)
 
-        val prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
         etBotToken.setText(prefs.getString("BOT_TOKEN", ""))
-        val savedChatId = prefs.getLong("CHAT_ID", 0L)
-        if (savedChatId != 0L) etChatId.setText(savedChatId.toString())
+        prefs.getLong("CHAT_ID", 0L).takeIf { it != 0L }?.let { etChatId.setText(it.toString()) }
+        switchVision.isChecked = prefs.getBoolean(PREF_VISION, true)
 
-        refreshModelsSpinners(
-            selectBaseName = prefs.getString("SELECTED_MODEL", null),
-            selectMmprojName = prefs.getString("SELECTED_MMPROJ", null)
-        )
+        modelAdapter = ModelOptionAdapter()
+        actvModel.setAdapter(modelAdapter)
+        actvModel.setOnItemClickListener { _, _, position, _ ->
+            selectOption(options[position])
+        }
+        actvMmproj.setOnItemClickListener { _, _, position, _ ->
+            selectedMmproj = localMmprojs.getOrNull(position - 1)
+            prefs.edit().putString(PREF_LOCAL_MMPROJ, selectedMmproj?.name).apply()
+        }
 
-        btnLinkQwenVl.setOnClickListener { openUrl(ModelManager.URL_QWEN3_VL) }
-        btnLinkQwenVl4b.setOnClickListener { openUrl(ModelManager.URL_QWEN3_VL_4B) }
-        btnLinkQwenOrg.setOnClickListener { openUrl(ModelManager.URL_QWEN_ORG) }
-        btnLinkGemma4.setOnClickListener { openUrl(ModelManager.URL_GEMMA4_12B) }
-        btnLinkGemma4Mmproj.setOnClickListener { openUrl(ModelManager.URL_GEMMA4_12B_QAT) }
-        btnLinkGemma4E4b.setOnClickListener { openUrl(ModelManager.URL_GEMMA4_E4B_QAT) }
+        reloadOptions(prefs.getString(PREF_SELECTED, null) ?: "catalog:${ModelCatalog.models.first().id}")
 
+        btnToggleServer.setOnClickListener { onToggleServer() }
+        btnDownload.setOnClickListener { onDownloadButton() }
+        btnDelete.setOnClickListener { onDeleteButton() }
+        btnOpenRepo.setOnClickListener {
+            (selected as? ModelOption.Catalog)?.let { openUrl(it.model.repoUrl) }
+        }
+        switchVision.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean(PREF_VISION, checked).apply()
+            renderSelection()
+        }
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
-        btnImportMmproj.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
 
-        btnDownloadWhisper.setOnClickListener {
-            btnDownloadWhisper.isEnabled = false
-            lifecycleScope.launch {
-                val result = whisperInstaller.ensureInstalled { percent ->
-                    tvWhisperStatus.text = "⏳ Descargando Whisper: $percent%"
-                }
-                result.onSuccess { file ->
-                    tvStatus.text = "✅ Whisper instalado: ${file.name}"
-                }.onFailure { err ->
-                    tvStatus.text = "❌ No se pudo descargar Whisper: ${err.message}"
-                }
-                refreshWhisperUi()
-            }
+        // Extract the bundled Whisper model in the background so voice is ready at once.
+        renderWhisper(preparing = whisperInstaller.findInstalledModel() == null)
+        lifecycleScope.launch {
+            whisperInstaller.ensureInstalled()
+            renderWhisper(preparing = false)
         }
 
-        btnDeleteModel.setOnClickListener {
-            val idx = spinnerModels.selectedItemPosition
-            if (idx in baseModels.indices) {
-                tvStatus.text = modelManager.deleteModel(baseModels[idx].name)
-                refreshModelsSpinners()
-            }
-        }
-
-        btnDeleteMmproj.setOnClickListener {
-            val idx = spinnerMmproj.selectedItemPosition - 1
-            if (idx in mmprojModels.indices) {
-                tvStatus.text = modelManager.deleteModel(mmprojModels[idx].name)
-                refreshModelsSpinners()
-            }
-        }
-
-        btnToggleServer.setOnClickListener {
-            if (!TelegramLlamaService.isRunning) {
-                val token = etBotToken.text.toString().trim()
-                val chatId = etChatId.text.toString().trim().toLongOrNull() ?: 0L
-
-                if (token.isEmpty() || chatId == 0L) {
-                    tvStatus.text = "⚠️ Introduce tu Bot Token y tu Chat ID numérico."
-                    return@setOnClickListener
+        // Poll download progress while the screen is visible.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    pollDownloads()
+                    delay(800)
                 }
-
-                val selectedIdx = spinnerModels.selectedItemPosition
-                if (selectedIdx !in baseModels.indices) {
-                    tvStatus.text = "⚠️ Descarga e importa un modelo .gguf antes de iniciar."
-                    return@setOnClickListener
-                }
-
-                val selectedModel = baseModels[selectedIdx]
-                val mmprojIdx = spinnerMmproj.selectedItemPosition - 1
-                val selectedMmproj = if (mmprojIdx in mmprojModels.indices) mmprojModels[mmprojIdx] else null
-
-                prefs.edit().apply {
-                    putString("BOT_TOKEN", token)
-                    putLong("CHAT_ID", chatId)
-                    putString("SELECTED_MODEL", selectedModel.name)
-                    putString("SELECTED_MMPROJ", selectedMmproj?.name)
-                    apply()
-                }
-
-                val serviceIntent = Intent(this, TelegramLlamaService::class.java).apply {
-                    putExtra("BOT_TOKEN", token)
-                    putExtra("CHAT_ID", chatId)
-                    putExtra("MODEL_PATH", selectedModel.absolutePath)
-                    if (selectedMmproj != null) putExtra("MMPROJ_PATH", selectedMmproj.absolutePath)
-                }
-
-                syncUiState(true, "⏳ Cargando ${selectedModel.name} en RAM...")
-                startForegroundService(serviceIntent)
-            } else {
-                stopService(Intent(this, TelegramLlamaService::class.java))
-                syncUiState(false, "Estado: Apagado")
             }
         }
     }
 
     override fun onStart() {
         super.onStart()
-        syncUiState(TelegramLlamaService.isRunning, TelegramLlamaService.lastStatusMessage)
+        renderServerState(TelegramLlamaService.isRunning, TelegramLlamaService.lastStatusMessage)
         val filter = IntentFilter(TelegramLlamaService.ACTION_STATUS_UPDATE)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(statusReceiver, filter, RECEIVER_NOT_EXPORTED)
@@ -225,67 +204,428 @@ class MainActivity : AppCompatActivity() {
         unregisterReceiver(statusReceiver)
     }
 
-    private fun syncUiState(running: Boolean, message: String) {
-        tvStatus.text = message
-        btnToggleServer.text = if (running) "Detener Servidor IA" else "Iniciar Servidor IA"
+    // ------------------------------------------------------------------ setup
+
+    private fun bindViews() {
+        cardStatus = findViewById(R.id.cardStatus)
+        viewStatusDot = findViewById(R.id.viewStatusDot)
+        tvStatusTitle = findViewById(R.id.tvStatusTitle)
+        tvStatus = findViewById(R.id.tvStatus)
+        progressServer = findViewById(R.id.progressServer)
+        btnToggleServer = findViewById(R.id.btnToggleServer)
+        actvModel = findViewById(R.id.actvModel)
+        tvModelInfo = findViewById(R.id.tvModelInfo)
+        progressDownload = findViewById(R.id.progressDownload)
+        btnDownload = findViewById(R.id.btnDownload)
+        btnDelete = findViewById(R.id.btnDelete)
+        btnOpenRepo = findViewById(R.id.btnOpenRepo)
+        switchVision = findViewById(R.id.switchVision)
+        tilMmproj = findViewById(R.id.tilMmproj)
+        actvMmproj = findViewById(R.id.actvMmproj)
+        btnImportModel = findViewById(R.id.btnImportModel)
+        tvWhisperStatus = findViewById(R.id.tvWhisperStatus)
+        tvWhisperBadge = findViewById(R.id.tvWhisperBadge)
+        etBotToken = findViewById(R.id.etBotToken)
+        etChatId = findViewById(R.id.etChatId)
     }
 
-    private fun refreshWhisperUi() {
-        val installed = whisperInstaller.findInstalledModel()
-        if (installed != null) {
-            val mb = String.format("%.0f", installed.length() / (1024.0 * 1024.0))
-            tvWhisperStatus.text = "✅ Instalado: ${installed.name} ($mb MB)"
-            btnDownloadWhisper.isEnabled = false
-            btnDownloadWhisper.text = "Whisper instalado"
-        } else {
-            tvWhisperStatus.text = "No instalado — se descargará automáticamente al iniciar el servidor."
-            btnDownloadWhisper.isEnabled = true
-            btnDownloadWhisper.text = "Descargar Whisper (${WhisperModelInstaller.WHISPER_TINY_SIZE_MB} MB)"
+    private fun applyInsets() {
+        val content = findViewById<View>(R.id.contentRoot)
+        val baseTop = content.paddingTop
+        val baseBottom = content.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            v.updatePadding(top = baseTop + bars.top, bottom = baseBottom + bars.bottom)
+            insets
         }
     }
 
-    private fun setImportButtonsEnabled(enabled: Boolean) {
-        btnImportModel.isEnabled = enabled
-        btnImportMmproj.isEnabled = enabled
+    // ------------------------------------------------------------ model list
+
+    private fun reloadOptions(selectKey: String?) {
+        options = ModelCatalog.models.map { ModelOption.Catalog(it) } +
+            modelManager.getImportedBaseModels().map { ModelOption.Local(it) }
+        ModelCatalog.models.forEach { m -> downloadStates[m.id] = downloader.state(m) }
+
+        localMmprojs = modelManager.getImportedMmprojModels()
+        val mmprojLabels = listOf("Ninguno") + localMmprojs.map { it.nameWithoutExtension }
+        actvMmproj.setAdapter(NoFilterArrayAdapter(this, mmprojLabels))
+        val savedMmproj = prefs.getString(PREF_LOCAL_MMPROJ, null)
+        selectedMmproj = localMmprojs.firstOrNull { it.name == savedMmproj } ?: localMmprojs.firstOrNull()
+        actvMmproj.setText(selectedMmproj?.nameWithoutExtension ?: "Ninguno", false)
+
+        modelAdapter.notifyDataSetChanged()
+        selectOption(options.firstOrNull { it.key == selectKey } ?: options.first())
+    }
+
+    private fun selectOption(option: ModelOption) {
+        if (selected?.key != option.key) startWhenDownloaded = false
+        selected = option
+        prefs.edit().putString(PREF_SELECTED, option.key).apply()
+        actvModel.setText(option.title, false)
+        renderSelection()
+    }
+
+    private fun pollDownloads() {
+        var changed = false
+        ModelCatalog.models.forEach { m ->
+            val old = downloadStates[m.id]
+            val new = downloader.state(m)
+            if (new is DownloadState.Failed) failures[m.id] = new.reason
+            if (old != new) {
+                downloadStates[m.id] = new
+                changed = true
+            }
+        }
+        if (!changed) return
+
+        modelAdapter.notifyDataSetChanged()
+        renderSelection()
+
+        val sel = selected as? ModelOption.Catalog ?: return
+        when (downloadStates[sel.model.id]) {
+            is DownloadState.Downloaded -> if (startWhenDownloaded) {
+                startWhenDownloaded = false
+                onToggleServer()
+            }
+            is DownloadState.Failed -> startWhenDownloaded = false
+            else -> Unit
+        }
+    }
+
+    // ------------------------------------------------------------- rendering
+
+    private fun renderSelection() {
+        val option = selected ?: return
+        when (option) {
+            is ModelOption.Catalog -> {
+                val m = option.model
+                val state = downloadStates[m.id] ?: DownloadState.NotDownloaded
+                btnOpenRepo.isVisible = true
+                switchVision.isEnabled = m.hasVision
+                tilMmproj.isVisible = false
+
+                val statusLine = when (state) {
+                    is DownloadState.Downloaded ->
+                        "✅ Descargado · ${ModelManager.formatSize(downloader.downloadedSizeBytes(m))}"
+                    is DownloadState.Downloading -> {
+                        val pct = if (state.percent >= 0) "${state.percent} %" else "…"
+                        "⏳ Descargando $pct · ${ModelManager.formatSize(state.downloadedBytes)}" +
+                            (if (state.totalBytes > 0) " de ${ModelManager.formatSize(state.totalBytes)}" else "") +
+                            (if (startWhenDownloaded) "\nSe iniciará al terminar." else "")
+                    }
+                    else -> failures[m.id]?.let { "⚠️ $it" } ?: "⬇️ No descargado · ≈ ${m.approxSizeGb} GB"
+                }
+                tvModelInfo.text = "${m.description}\n$statusLine"
+
+                progressDownload.isVisible = state is DownloadState.Downloading
+                if (state is DownloadState.Downloading) {
+                    progressDownload.isIndeterminate = state.percent < 0
+                    if (state.percent >= 0) progressDownload.setProgressCompat(state.percent, true)
+                }
+
+                when (state) {
+                    is DownloadState.Downloaded -> {
+                        btnDownload.isVisible = false
+                        btnDelete.isVisible = true
+                    }
+                    is DownloadState.Downloading -> {
+                        btnDownload.isVisible = true
+                        btnDownload.text = "Cancelar"
+                        btnDownload.setIconResource(R.drawable.ic_close)
+                        btnDelete.isVisible = false
+                    }
+                    else -> {
+                        btnDownload.isVisible = true
+                        btnDownload.text = if (failures.containsKey(m.id)) "Reintentar" else "Descargar ≈ ${m.approxSizeGb} GB"
+                        btnDownload.setIconResource(R.drawable.ic_download)
+                        btnDelete.isVisible = false
+                    }
+                }
+            }
+
+            is ModelOption.Local -> {
+                tvModelInfo.text = "📁 Modelo importado · ${ModelManager.formatSize(option.file.length())}"
+                progressDownload.isVisible = false
+                btnDownload.isVisible = false
+                btnDelete.isVisible = true
+                btnOpenRepo.isVisible = false
+                switchVision.isEnabled = localMmprojs.isNotEmpty()
+                tilMmproj.isVisible = switchVision.isChecked && localMmprojs.isNotEmpty()
+            }
+        }
+    }
+
+    private fun renderServerState(running: Boolean, message: String) {
+        val loading = message.startsWith("⏳")
+        val error = !running && (message.startsWith("❌") || message.startsWith("⚠️"))
+        val active = running && !loading
+
+        val (title, containerColor, onContainerColor, dotColor) = when {
+            loading -> Quad(
+                "Cargando…",
+                MaterialColors.getColor(cardStatus, com.google.android.material.R.attr.colorSecondaryContainer),
+                MaterialColors.getColor(cardStatus, com.google.android.material.R.attr.colorOnSecondaryContainer),
+                ContextCompat.getColor(this, R.color.status_loading_dot)
+            )
+            active -> Quad(
+                "Activo",
+                ContextCompat.getColor(this, R.color.status_active_container),
+                ContextCompat.getColor(this, R.color.status_on_active_container),
+                ContextCompat.getColor(this, R.color.status_active_dot)
+            )
+            error -> Quad(
+                "Error",
+                MaterialColors.getColor(cardStatus, com.google.android.material.R.attr.colorErrorContainer),
+                MaterialColors.getColor(cardStatus, com.google.android.material.R.attr.colorOnErrorContainer),
+                ContextCompat.getColor(this, R.color.status_error_dot)
+            )
+            else -> Quad(
+                "Apagado",
+                MaterialColors.getColor(cardStatus, com.google.android.material.R.attr.colorSurfaceVariant),
+                MaterialColors.getColor(cardStatus, com.google.android.material.R.attr.colorOnSurfaceVariant),
+                ContextCompat.getColor(this, R.color.status_off_dot)
+            )
+        }
+
+        cardStatus.setCardBackgroundColor(containerColor)
+        tvStatusTitle.text = title
+        tvStatusTitle.setTextColor(onContainerColor)
+        tvStatus.setTextColor(onContainerColor)
+        viewStatusDot.backgroundTintList = ColorStateList.valueOf(dotColor)
+        tvStatus.text = when {
+            message == "Estado: Apagado" -> "Elige un modelo y pulsa Iniciar."
+            else -> message.removePrefix("✅ ").removePrefix("⏳ ")
+        }
+        progressServer.isVisible = loading
+
+        if (running) {
+            btnToggleServer.text = "Detener servidor"
+            btnToggleServer.setIconResource(R.drawable.ic_stop)
+        } else {
+            btnToggleServer.text = if (startWhenDownloaded) "Descargando… (se iniciará solo)" else "Iniciar servidor"
+            btnToggleServer.setIconResource(R.drawable.ic_play)
+        }
+    }
+
+    private fun renderWhisper(preparing: Boolean) {
+        val bundled = whisperInstaller.bundledModelName != null
+        tvWhisperStatus.text = if (bundled) "${whisperInstaller.displayName} · incluido en la app"
+        else "Esta compilación no incluye Whisper"
+        val (text, attrBg, attrFg) = when {
+            !bundled -> Triple("No disponible", com.google.android.material.R.attr.colorErrorContainer, com.google.android.material.R.attr.colorOnErrorContainer)
+            preparing && whisperInstaller.findInstalledModel() == null ->
+                Triple("Preparando", com.google.android.material.R.attr.colorSecondaryContainer, com.google.android.material.R.attr.colorOnSecondaryContainer)
+            else -> Triple("✓ Listo", com.google.android.material.R.attr.colorPrimaryContainer, com.google.android.material.R.attr.colorOnPrimaryContainer)
+        }
+        tvWhisperBadge.text = text
+        tvWhisperBadge.backgroundTintList = ColorStateList.valueOf(MaterialColors.getColor(tvWhisperBadge, attrBg))
+        tvWhisperBadge.setTextColor(MaterialColors.getColor(tvWhisperBadge, attrFg))
+    }
+
+    // --------------------------------------------------------------- actions
+
+    private fun onToggleServer() {
+        if (TelegramLlamaService.isRunning) {
+            stopService(Intent(this, TelegramLlamaService::class.java))
+            renderServerState(false, "Estado: Apagado")
+            return
+        }
+
+        val token = etBotToken.text.toString().trim()
+        val chatId = etChatId.text.toString().trim().toLongOrNull() ?: 0L
+        if (token.isEmpty() || chatId == 0L) {
+            renderServerState(false, "⚠️ Introduce tu Bot Token y tu Chat ID numérico.")
+            return
+        }
+        prefs.edit().putString("BOT_TOKEN", token).putLong("CHAT_ID", chatId).apply()
+
+        val option = selected ?: return
+        val modelFile: File
+        val mmprojFile: File?
+        when (option) {
+            is ModelOption.Catalog -> {
+                val m = option.model
+                if (!downloader.isDownloaded(m)) {
+                    // Download first (only what is missing), then start automatically.
+                    startWhenDownloaded = true
+                    if (downloadStates[m.id] !is DownloadState.Downloading) startDownload(m)
+                    renderSelection()
+                    renderServerState(false, TelegramLlamaService.lastStatusMessage)
+                    return
+                }
+                modelFile = downloader.modelFile(m)!!
+                mmprojFile = if (m.hasVision && switchVision.isChecked) downloader.mmprojFile(m) else null
+            }
+            is ModelOption.Local -> {
+                modelFile = option.file
+                mmprojFile = if (switchVision.isChecked) selectedMmproj else null
+            }
+        }
+
+        prefs.edit()
+            .putString(TelegramLlamaService.PREF_MODEL_PATH, modelFile.absolutePath)
+            .putString(TelegramLlamaService.PREF_MMPROJ_PATH, mmprojFile?.absolutePath)
+            .apply()
+
+        val serviceIntent = Intent(this, TelegramLlamaService::class.java).apply {
+            putExtra("BOT_TOKEN", token)
+            putExtra("CHAT_ID", chatId)
+            putExtra("MODEL_PATH", modelFile.absolutePath)
+            if (mmprojFile != null) putExtra("MMPROJ_PATH", mmprojFile.absolutePath)
+        }
+        renderServerState(true, "⏳ Cargando ${option.title} en memoria…")
+        startForegroundService(serviceIntent)
+    }
+
+    private fun onDownloadButton() {
+        val m = (selected as? ModelOption.Catalog)?.model ?: return
+        if (downloadStates[m.id] is DownloadState.Downloading) {
+            downloader.cancel(m)
+            startWhenDownloaded = false
+            downloadStates[m.id] = DownloadState.NotDownloaded
+            modelAdapter.notifyDataSetChanged()
+            renderSelection()
+            renderServerState(TelegramLlamaService.isRunning, TelegramLlamaService.lastStatusMessage)
+        } else {
+            startDownload(m)
+        }
+    }
+
+    private fun startDownload(m: CatalogModel) {
+        failures.remove(m.id)
+        val dir = downloader.modelsDir
+        val neededBytes = (m.approxSizeGb * 1.05 * 1024 * 1024 * 1024).toLong() - downloader.downloadedSizeBytes(m)
+        if (dir == null) {
+            failures[m.id] = "Almacenamiento no disponible."
+            renderSelection()
+            return
+        }
+        if (dir.usableSpace < neededBytes) {
+            failures[m.id] = "Espacio insuficiente: necesitas ≈ ${ModelManager.formatSize(neededBytes)} libres."
+            startWhenDownloaded = false
+            renderSelection()
+            return
+        }
+
+        btnDownload.isEnabled = false
+        tvModelInfo.text = "${m.description}\n🔎 Buscando archivos en Hugging Face…"
+        lifecycleScope.launch {
+            val result = downloader.start(m)
+            btnDownload.isEnabled = true
+            result.onFailure { err ->
+                failures[m.id] = err.message ?: "No se pudo iniciar la descarga."
+                startWhenDownloaded = false
+                renderServerState(TelegramLlamaService.isRunning, TelegramLlamaService.lastStatusMessage)
+            }
+            pollDownloads()
+            renderSelection()
+        }
+    }
+
+    private fun onDeleteButton() {
+        val option = selected ?: return
+        if (TelegramLlamaService.isRunning) {
+            Toast.makeText(this, "Detén el servidor antes de eliminar un modelo.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("¿Eliminar ${option.title}?")
+            .setMessage("Se liberará el espacio. Podrás volver a descargarlo cuando quieras.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Eliminar") { _, _ ->
+                when (option) {
+                    is ModelOption.Catalog -> downloader.delete(option.model)
+                    is ModelOption.Local -> option.file.delete()
+                }
+                reloadOptions(if (option is ModelOption.Catalog) option.key else null)
+            }
+            .show()
+    }
+
+    private fun importModel(uri: Uri) {
+        if (importing) return
+        importing = true
+        btnImportModel.isEnabled = false
+        btnImportModel.text = "Copiando archivo…"
+        lifecycleScope.launch {
+            val result = modelManager.importModelFromUri(this@MainActivity, uri)
+            importing = false
+            btnImportModel.isEnabled = true
+            btnImportModel.text = "Importar un .gguf propio"
+            result.onSuccess { file ->
+                val isMmproj = file.name.contains("mmproj", true)
+                if (isMmproj) prefs.edit().putString(PREF_LOCAL_MMPROJ, file.name).apply()
+                reloadOptions(if (isMmproj) selected?.key else "local:${file.name}")
+                Toast.makeText(this@MainActivity, "Importado: ${file.name}", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(this@MainActivity, "Error importando: ${err.message}", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun openUrl(url: String) {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 
-    private fun refreshModelsSpinners(
-        selectBaseName: String? = null,
-        selectMmprojName: String? = null
-    ) {
-        baseModels = modelManager.getAvailableBaseModels()
-        val baseLabels = if (baseModels.isEmpty()) {
-            listOf("Sin modelos (.gguf) - Descarga e importa uno")
-        } else {
-            baseModels.map { file ->
-                val gb = String.format("%.2f", file.length() / (1024.0 * 1024.0 * 1024.0))
-                "${file.name} ($gb GB)"
+    // --------------------------------------------------------------- adapter
+
+    private fun badgeAndSubtitle(option: ModelOption): Pair<String, String> = when (option) {
+        is ModelOption.Catalog -> {
+            val m = option.model
+            when (val state = downloadStates[m.id]) {
+                is DownloadState.Downloaded ->
+                    "✅" to "Descargado · ${ModelManager.formatSize(downloader.downloadedSizeBytes(m))}"
+                is DownloadState.Downloading ->
+                    "⏳" to "Descargando${if (state.percent >= 0) " ${state.percent} %" else "…"}"
+                else -> "⬇️" to "≈ ${m.approxSizeGb} GB · ${m.description}"
             }
         }
-        val baseAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, baseLabels)
-        baseAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        spinnerModels.adapter = baseAdapter
-        if (selectBaseName != null) {
-            val idx = baseModels.indexOfFirst { it.name == selectBaseName }
-            if (idx >= 0) spinnerModels.setSelection(idx)
+        is ModelOption.Local -> "📁" to "Importado · ${ModelManager.formatSize(option.file.length())}"
+    }
+
+    private inner class ModelOptionAdapter :
+        ArrayAdapter<ModelOption>(this@MainActivity, R.layout.item_model_option) {
+
+        override fun getCount(): Int = options.size
+        override fun getItem(position: Int): ModelOption = options[position]
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_model_option, parent, false)
+            val option = options[position]
+            val (badge, subtitle) = badgeAndSubtitle(option)
+            view.findViewById<TextView>(R.id.tvBadge).text = badge
+            view.findViewById<TextView>(R.id.tvTitle).text = option.title
+            view.findViewById<TextView>(R.id.tvSubtitle).text = subtitle
+            return view
         }
 
-        mmprojModels = modelManager.getAvailableMmprojModels()
-        val mmprojLabels = mutableListOf("Ninguno (Solo texto)")
-        mmprojModels.forEach { file ->
-            val mb = String.format("%.0f", file.length() / (1024.0 * 1024.0))
-            mmprojLabels.add("${file.name} ($mb MB)")
+        override fun getFilter(): Filter = NoFilter(this)
+    }
+
+    private class NoFilterArrayAdapter(context: Context, items: List<String>) :
+        ArrayAdapter<String>(context, android.R.layout.simple_list_item_1, items) {
+        override fun getFilter(): Filter = NoFilter(this)
+    }
+
+    /**
+     * The dropdowns are pick-only: never filter the list by the field text.
+     * The count must be the full size, or AutoCompleteTextView closes the popup.
+     */
+    private class NoFilter(private val adapter: ArrayAdapter<*>) : Filter() {
+        override fun performFiltering(constraint: CharSequence?) = FilterResults().apply {
+            count = adapter.count
         }
-        val mmprojAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, mmprojLabels)
-        mmprojAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        spinnerMmproj.adapter = mmprojAdapter
-        if (selectMmprojName != null) {
-            val idx = mmprojModels.indexOfFirst { it.name == selectMmprojName }
-            if (idx >= 0) spinnerMmproj.setSelection(idx + 1)
+        override fun publishResults(constraint: CharSequence?, results: FilterResults?) {
+            adapter.notifyDataSetChanged()
         }
+    }
+
+    private data class Quad(val title: String, val container: Int, val onContainer: Int, val dot: Int)
+
+    companion object {
+        private const val PREF_SELECTED = "SELECTED_OPTION"
+        private const val PREF_VISION = "VISION_ENABLED"
+        private const val PREF_LOCAL_MMPROJ = "LOCAL_MMPROJ"
     }
 }

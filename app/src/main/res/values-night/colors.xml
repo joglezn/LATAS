@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="latas_primary">#BFC2FF</color>
+    <color name="latas_on_primary">#232378</color>
+    <color name="latas_primary_container">#3A3B90</color>
+    <color name="latas_on_primary_container">#E0E0FF</color>
+    <color name="latas_secondary">#C5C4DD</color>
+    <color name="latas_secondary_container">#444559</color>
+    <color name="latas_on_secondary_container">#E1E0F9</color>
+    <color name="latas_tertiary">#7DD9BE</color>
+    <color name="latas_background">#131318</color>
+    <color name="latas_surface">#131318</color>
+    <color name="latas_surface_variant">#46464F</color>
+    <color name="latas_on_surface">#E4E1E9</color>
+    <color name="latas_on_surface_variant">#C7C5D0</color>
+    <color name="latas_outline">#918F9A</color>
+
+    <color name="status_active_container">#0F4D3A</color>
+    <color name="status_on_active_container">#B3F1D6</color>
+    <color name="status_active_dot">#4CD69D</color>
+    <color name="status_loading_dot">#F5C451</color>
+    <color name="status_error_dot">#FF8A80</color>
+    <color name="status_off_dot">#9E9EA8</color>
+</resources>
