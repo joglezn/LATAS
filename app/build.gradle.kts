@@ -1,3 +1,6 @@
+import java.net.HttpURLConnection
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -102,7 +105,7 @@ val latasDownloadWhisper = tasks.register("latasDownloadWhisper") {
         val url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$latasWhisperModel"
         logger.lifecycle("LATAS: downloading $url")
         val tmp = File(dir, "$latasWhisperModel.part")
-        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        val conn = URL(url).openConnection() as HttpURLConnection
         conn.instanceFollowRedirects = true
         conn.connectTimeout = 30_000
         conn.readTimeout = 60_000
