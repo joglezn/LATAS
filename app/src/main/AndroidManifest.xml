@@ -14,6 +14,11 @@
         android:largeHeap="true"
         android:theme="@style/Theme.Latas">
 
+        <!-- GPU acceleration: the phone's OpenCL driver (Android 12+ needs it declared). -->
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true">

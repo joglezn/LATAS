@@ -190,15 +190,14 @@ static std::string run_token_generation_loop(
     return clean_output(output);
 }
 
-std::string load_model(
+static std::string load_model_locked(
         const std::string & model_path,
         const std::string & mmproj_path,
         int n_ctx,
-        int n_threads) {
-    std::lock_guard<std::mutex> lock(g_llama_mutex);
-
-    LOGI("Loading GGUF model: %s (mmproj=%s, n_ctx=%d, threads=%d)",
-         model_path.c_str(), mmproj_path.c_str(), n_ctx, n_threads);
+        int n_threads,
+        int n_gpu_layers) {
+    LOGI("Loading GGUF model: %s (mmproj=%s, n_ctx=%d, threads=%d, gpu_layers=%d)",
+         model_path.c_str(), mmproj_path.c_str(), n_ctx, n_threads, n_gpu_layers);
 
     if (!g_backend_initialized) {
         llama_log_set(android_log_callback, nullptr);
@@ -219,7 +218,7 @@ std::string load_model(
     }
 
     llama_model_params model_params = llama_model_default_params();
-    model_params.n_gpu_layers = 0;
+    model_params.n_gpu_layers = n_gpu_layers;
 
     g_model = llama_model_load_from_file(model_path.c_str(), model_params);
     if (g_model == nullptr) {
@@ -269,6 +268,22 @@ std::string load_model(
 
     LOGI("Model and context loaded successfully.");
     return "OK";
+}
+
+std::string load_model(
+        const std::string & model_path,
+        const std::string & mmproj_path,
+        int n_ctx,
+        int n_threads,
+        int n_gpu_layers) {
+    std::lock_guard<std::mutex> lock(g_llama_mutex);
+
+    std::string res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, n_gpu_layers);
+    if (n_gpu_layers > 0 && res.rfind("ERROR", 0) == 0) {
+        LOGE("GPU load failed (%s), retrying on CPU", res.c_str());
+        res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, 0);
+    }
+    return res;
 }
 
 std::string format_chat(

@@ -86,6 +86,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDelete: MaterialButton
     private lateinit var btnOpenRepo: MaterialButton
     private lateinit var switchVision: MaterialSwitch
+    private lateinit var switchGpu: MaterialSwitch
     private lateinit var tilMmproj: TextInputLayout
     private lateinit var actvMmproj: MaterialAutoCompleteTextView
     private lateinit var btnImportModel: MaterialButton
@@ -200,6 +201,13 @@ class MainActivity : AppCompatActivity() {
         etBotToken.setText(prefs.getString("BOT_TOKEN", ""))
         prefs.getLong("CHAT_ID", 0L).takeIf { it != 0L }?.let { etChatId.setText(it.toString()) }
         switchVision.isChecked = prefs.getBoolean(PREF_VISION, true)
+        switchGpu.isChecked = prefs.getBoolean(TelegramLlamaService.PREF_GPU_ACCEL, false)
+        switchGpu.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean(TelegramLlamaService.PREF_GPU_ACCEL, checked).apply()
+            if (TelegramLlamaService.isRunning) {
+                Toast.makeText(this, "Se aplicará al reiniciar el servidor.", Toast.LENGTH_SHORT).show()
+            }
+        }
 
         modelAdapter = ModelOptionAdapter()
         actvModel.setAdapter(modelAdapter)
@@ -277,6 +285,7 @@ class MainActivity : AppCompatActivity() {
         btnDelete = findViewById(R.id.btnDelete)
         btnOpenRepo = findViewById(R.id.btnOpenRepo)
         switchVision = findViewById(R.id.switchVision)
+        switchGpu = findViewById(R.id.switchGpu)
         tilMmproj = findViewById(R.id.tilMmproj)
         actvMmproj = findViewById(R.id.actvMmproj)
         btnImportModel = findViewById(R.id.btnImportModel)

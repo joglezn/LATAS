@@ -9,7 +9,8 @@ std::string load_model(
     const std::string & model_path,
     const std::string & mmproj_path,
     int n_ctx,
-    int n_threads
+    int n_threads,
+    int n_gpu_layers
 );
 
 std::string format_chat(

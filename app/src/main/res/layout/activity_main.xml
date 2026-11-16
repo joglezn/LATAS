@@ -203,6 +203,22 @@
                     android:text="Analizar imágenes (visión)"
                     android:textAppearance="?attr/textAppearanceBodyLarge" />
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchGpu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Aceleración por GPU (experimental)"
+                    android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                <TextView
+                    android:id="@+id/tvGpuHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Usa la GPU Adreno (OpenCL) para el modelo de texto. Se aplica al iniciar el servidor; si falla, vuelve a la CPU. Compara la velocidad en el log."
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/tilMmproj"
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"

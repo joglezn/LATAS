@@ -33,6 +33,24 @@ set(LLAMA_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_MTMD ON CACHE BOOL "" FORCE)
 set(MTMD_VIDEO OFF CACHE BOOL "" FORCE)
 
+# OpenCL (Adreno GPU) backend. The NDK ships no OpenCL, so a stub libOpenCL.so is built from the
+# Khronos ICD loader only to link against. It is not packaged: at run time the phone's own
+# libOpenCL.so is used (declared in the manifest with uses-native-library).
+set(LATAS_OPENCL_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/../opencl_deps/OpenCL-Headers")
+set(OPENCL_ICD_LOADER_HEADERS_DIR "${LATAS_OPENCL_HEADERS}" CACHE PATH "" FORCE)
+set(OPENCL_ICD_LOADER_BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+set(OPENCL_ICD_LOADER_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../opencl_deps/OpenCL-ICD-Loader" opencl_icd)
+# Android has libOpenCL.so, not libOpenCL.so.1. The stub's symbol-export script is dropped:
+# its path is passed unquoted and this project path contains spaces.
+set_target_properties(OpenCL PROPERTIES VERSION "" SOVERSION "" LINK_FLAGS "")
+
+set(OpenCL_LIBRARIES OpenCL CACHE STRING "" FORCE)
+set(OpenCL_INCLUDE_DIRS "${LATAS_OPENCL_HEADERS}" CACHE PATH "" FORCE)
+set(GGML_OPENCL ON CACHE BOOL "" FORCE)
+set(GGML_OPENCL_EMBED_KERNELS ON CACHE BOOL "" FORCE)
+set(GGML_OPENCL_USE_ADRENO_KERNELS ON CACHE BOOL "" FORCE)
+
 add_subdirectory("${LATAS_LLAMA_DIR}" llama_local_bin)
 
 find_library(log-lib log)

@@ -65,6 +65,10 @@ std::string generate(
         fail("model_path");
     } else if (sd_opt_set_int(ctx_opt, "n_threads", n_threads > 0 ? n_threads : 4) != SD_STATUS_OK) {
         fail("n_threads");
+    } else if (sd_opt_set_string(ctx_opt, "prediction", "eps") != SD_STATUS_OK) {
+        // Both SD-Turbo and SDXL-Turbo are eps-prediction models. Stating it skips the
+        // automatic detection, a full UNet pass that took ~42 s on the phone.
+        fail("prediction");
     } else {
         LOGI("Loading image model: %s", model_path.c_str());
         if (sd_ctx_create(ctx_opt, &ctx) != SD_STATUS_OK || ctx == nullptr) {

@@ -15,7 +15,8 @@ class LlamaApiClient {
         modelPath: String,
         mmprojPath: String?,
         nCtx: Int,
-        nThreads: Int
+        nThreads: Int,
+        nGpuLayers: Int
     ): String
 
     private external fun formatChatNative(
@@ -40,10 +41,12 @@ class LlamaApiClient {
         modelPath: String,
         mmprojPath: String? = null,
         nCtx: Int = 4096,
-        nThreads: Int = recommendedThreads()
+        nThreads: Int = recommendedThreads(),
+        /** 0 = CPU only; > 0 offloads that many layers to the GPU (OpenCL on Adreno). */
+        nGpuLayers: Int = 0
     ): Result<String> = withContext(Dispatchers.IO) {
         inferenceMutex.withLock {
-            val res = loadModelNative(modelPath, mmprojPath, nCtx, nThreads)
+            val res = loadModelNative(modelPath, mmprojPath, nCtx, nThreads, nGpuLayers)
             if (res == "OK" || res == "OK_NO_VISION") Result.success(res)
             else Result.failure(IllegalStateException(res))
         }

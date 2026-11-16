@@ -48,7 +48,9 @@ class ImageGenerator {
                     height = size,
                     steps = steps,
                     seed = System.currentTimeMillis() and 0x7fffffff,
-                    nThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 8),
+                    // Performance cores only (5 on this phone), like the LLM: with all 8 threads the
+                    // slow efficiency cores make every other thread wait (UNet steps took 74-103 s).
+                    nThreads = com.localai.latas.llama.LlamaApiClient.recommendedThreads(),
                     outPath = out.absolutePath
                 )
                 if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)

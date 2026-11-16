@@ -62,6 +62,8 @@ class TelegramLlamaService : Service() {
             prefs.getString(PREF_MMPROJ_PATH, null)
         }
         val whisperInstaller = WhisperModelInstaller(this)
+        // 99 = offload every layer; native code falls back to CPU if the GPU backend fails.
+        val gpuLayers = if (prefs.getBoolean(PREF_GPU_ACCEL, false)) 99 else 0
 
         acquireWakeLock()
         updateLiveState("⏳ Cargando el modelo en memoria…", true)
@@ -87,7 +89,8 @@ class TelegramLlamaService : Service() {
                     llamaClient.loadModel(
                         modelPath = modelPath,
                         mmprojPath = mmprojPath?.takeIf { File(it).exists() },
-                        nCtx = 4096
+                        nCtx = 4096,
+                        nGpuLayers = gpuLayers
                     )
                 } catch (t: Throwable) {
                     // Errors thrown in LlamaApiClient's static init arrive wrapped in ExceptionInInitializerError.
@@ -142,7 +145,8 @@ class TelegramLlamaService : Service() {
                     llamaClient.loadModel(
                         modelPath = modelPath,
                         mmprojPath = mmprojPath?.takeIf { File(it).exists() },
-                        nCtx = 4096
+                        nCtx = 4096,
+                        nGpuLayers = gpuLayers
                     )
                 }
             )
@@ -269,5 +273,6 @@ class TelegramLlamaService : Service() {
 
         const val PREF_MODEL_PATH = "MODEL_PATH"
         const val PREF_MMPROJ_PATH = "MMPROJ_PATH"
+        const val PREF_GPU_ACCEL = "GPU_ACCEL"
     }
 }

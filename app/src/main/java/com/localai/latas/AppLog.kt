@@ -61,7 +61,7 @@ object AppLog {
     private val LINE = Regex("^\\S+\\s+\\S+\\s+\\d+\\s+\\d+\\s+([VDIWEFA])\\s+(.+?)\\s*: ")
 
     private val LLAMA_KEEP = Regex(
-        "Loading GGUF model|loaded successfully|mmproj|generate_text|Generated \\d+ tokens|" +
+        "Loading GGUF model|loaded successfully|mmproj|opencl|adreno|gpu|generate_text|Generated \\d+ tokens|" +
             "model params|file size|n_ctx +=|n_batch +=|n_ubatch +=|KV buffer size|compute buffer size|" +
             "model buffer size = +[1-9]\\d*\\.|n_threads|flash_attn +=",
         RegexOption.IGNORE_CASE

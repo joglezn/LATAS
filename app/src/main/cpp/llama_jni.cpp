@@ -10,7 +10,8 @@ Java_com_localai_latas_llama_LlamaApiClient_loadModelNative(
         jstring modelPathJ,
         jstring mmprojPathJ,
         jint nCtx,
-        jint nThreads) {
+        jint nThreads,
+        jint nGpuLayers) {
     const char * modelPath = env->GetStringUTFChars(modelPathJ, nullptr);
     std::string pathStr(modelPath);
     env->ReleaseStringUTFChars(modelPathJ, modelPath);
@@ -22,7 +23,7 @@ Java_com_localai_latas_llama_LlamaApiClient_loadModelNative(
         env->ReleaseStringUTFChars(mmprojPathJ, mmprojPath);
     }
 
-    std::string res = latas::load_model(pathStr, mmprojStr, nCtx, nThreads);
+    std::string res = latas::load_model(pathStr, mmprojStr, nCtx, nThreads, nGpuLayers);
     return env->NewStringUTF(res.c_str());
 }
 
