@@ -236,6 +236,20 @@
                     android:layout_height="wrap_content"
                     android:text="Importar un .gguf propio"
                     app:icon="@drawable/ic_upload" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnShowFiles"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Ver archivos de modelos" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnShowLog"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Ver / compartir log" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -287,6 +301,65 @@
                     android:paddingBottom="4dp"
                     android:textAppearance="?attr/textAppearanceLabelLarge"
                     tools:text="Listo" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- ============ Tools ============ -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/Latas.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Latas.SectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Herramientas" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Qué puedes enviar al bot por Telegram"
+                    android:textAppearance="?attr/textAppearanceTitleSmall" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:lineSpacingMultiplier="1.15"
+                    android:text="📝 Texto: el modelo responde recordando la conversación.\n🎤 Nota de voz: se transcribe con Whisper y se responde al texto.\n🖼️ Foto: se analiza con el proyector de visión (mmproj); el pie de foto es tu pregunta. Requiere activar la visión."
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Comandos"
+                    android:textAppearance="?attr/textAppearanceTitleSmall" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:lineSpacingMultiplier="1.15"
+                    android:text="/reset — borra la sesión por completo (historial y resumen).\n/clear — limpia el historial reciente y conserva el resumen.\n/compact — comprime la conversación en un resumen para liberar contexto.\n/stats — muestra el estado: modelo, visión, voz y contexto.\n/recommend o /modelos — sugiere modelos para tu teléfono.\n/ls_models — lista los modelos guardados en el teléfono.\n/rm_model &lt;nombre&gt; — elimina un modelo guardado.\n/stop — apaga el servidor LATAS."
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="El modelo solo conversa y analiza lo que le envías: no ejecuta herramientas por su cuenta. Todo funciona en el teléfono, sin enviar datos a servidores de IA."
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

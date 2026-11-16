@@ -87,6 +87,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tilMmproj: TextInputLayout
     private lateinit var actvMmproj: MaterialAutoCompleteTextView
     private lateinit var btnImportModel: MaterialButton
+    private lateinit var btnShowFiles: MaterialButton
+    private lateinit var btnShowLog: MaterialButton
 
     private lateinit var tvWhisperStatus: TextView
     private lateinit var tvWhisperBadge: TextView
@@ -126,6 +128,7 @@ class MainActivity : AppCompatActivity() {
         DynamicColors.applyToActivityIfAvailable(this)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        AppLog.start(this)
         setContentView(R.layout.activity_main)
         applyInsets()
 
@@ -169,6 +172,8 @@ class MainActivity : AppCompatActivity() {
             renderSelection()
         }
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
+        btnShowFiles.setOnClickListener { showModelFiles() }
+        btnShowLog.setOnClickListener { showLog() }
 
         // Extract the bundled Whisper model in the background so voice is ready at once.
         renderWhisper(preparing = whisperInstaller.findInstalledModel() == null)
@@ -223,6 +228,8 @@ class MainActivity : AppCompatActivity() {
         tilMmproj = findViewById(R.id.tilMmproj)
         actvMmproj = findViewById(R.id.actvMmproj)
         btnImportModel = findViewById(R.id.btnImportModel)
+        btnShowFiles = findViewById(R.id.btnShowFiles)
+        btnShowLog = findViewById(R.id.btnShowLog)
         tvWhisperStatus = findViewById(R.id.tvWhisperStatus)
         tvWhisperBadge = findViewById(R.id.tvWhisperBadge)
         etBotToken = findViewById(R.id.etBotToken)
@@ -541,6 +548,83 @@ class MainActivity : AppCompatActivity() {
                 reloadOptions(if (option is ModelOption.Catalog) option.key else null)
             }
             .show()
+    }
+
+    /** Lists every model file the app holds (the system file manager cannot see them). */
+    private fun showModelFiles() {
+        val dirs = listOfNotNull(File(filesDir, "models"), downloader.modelsDir).distinct()
+        val files = dirs.flatMap { d -> d.listFiles()?.filter { it.isFile }.orEmpty() }
+            .sortedBy { it.name.lowercase() }
+        if (files.isEmpty()) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Archivos de modelos")
+                .setMessage("No hay archivos.\n\n" + dirs.joinToString("\n") { it.absolutePath })
+                .setPositiveButton("Cerrar", null)
+                .show()
+            return
+        }
+        val labels = files.map { "${it.name}\n${ModelManager.formatSize(it.length())} · ${it.parentFile?.absolutePath}" }
+            .toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Archivos de modelos (toca uno para eliminarlo)")
+            .setItems(labels) { _, index ->
+                val file = files[index]
+                if (TelegramLlamaService.isRunning) {
+                    Toast.makeText(this, "Detén el servidor antes de eliminar archivos.", Toast.LENGTH_SHORT).show()
+                    return@setItems
+                }
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("¿Eliminar ${file.name}?")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Eliminar") { _, _ ->
+                        file.delete()
+                        reloadOptions(selected?.key)
+                    }
+                    .show()
+            }
+            .setPositiveButton("Cerrar", null)
+            .show()
+    }
+
+    private fun showLog() {
+        val text = AppLog.readTail(this, 30_000)
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 10f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(32, 16, 32, 16)
+        }
+        val scroll = android.widget.ScrollView(this).apply {
+            addView(tv)
+            post { fullScroll(View.FOCUS_DOWN) }
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Log de la app")
+            .setView(scroll)
+            .setPositiveButton("Compartir archivo") { _, _ -> shareLog() }
+            .setNeutralButton("Copiar") { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("LATAS log", text))
+                Toast.makeText(this, "Log copiado", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private fun shareLog() {
+        try {
+            val file = AppLog.exportForShare(this)
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Compartir log"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "No se pudo compartir: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun importModel(uri: Uri) {

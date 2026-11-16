@@ -42,6 +42,7 @@ class TelegramLlamaService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        com.localai.latas.AppLog.start(this)
         val prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
         val modelsDir = File(filesDir, "models")
 
