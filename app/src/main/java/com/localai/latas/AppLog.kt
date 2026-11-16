@@ -39,7 +39,7 @@ object AppLog {
                 var count = 0
                 while (true) {
                     val line = reader.readLine() ?: break
-                    if (NOISE.containsMatchIn(line) || line.contains(" D LATAS_LLAMA: ")) continue
+                    if (!isRelevant(line)) continue
                     writer.write(line)
                     writer.newLine()
                     if (!reader.ready()) writer.flush()
@@ -57,13 +57,28 @@ object AppLog {
         }
     }
 
-    /** Window/input/render chatter from the system UI stack that buries the useful lines. */
-    private val NOISE = Regex(
-        " [VDI] (VRI\\[|InsetsController|InsetsSourceConsumer|ImeFocusController|InputMethodManager|" +
-            "InputTransport|BLASTBufferQueue|BufferQueueProducer|SurfaceComposerClient|HWUI|ViewRootImpl|" +
-            "WindowManager|WindowOnBackDispatcher|DecorView|AutofillManager|ScrollView|Dialog |BBA2|" +
-            "InputMethodManagerUtils|NativeCustomFrequencyManager|AssistStructure)"
+    // logcat -v threadtime: "MM-DD HH:MM:SS.mmm  PID  TID L TAG: message"
+    private val LINE = Regex("^\\S+\\s+\\S+\\s+\\d+\\s+\\d+\\s+([VDIWEFA])\\s+(.+?)\\s*: ")
+
+    private val KEEP_TAGS = setOf(
+        "TelegramLlamaService", "ImageGenerator", "AndroidRuntime", "DEBUG", "ActivityManager"
     )
+
+    /**
+     * Keeps only what helps diagnose the app: our own tags (LATAS_*), errors from any
+     * tag, and native crash lines. Window/input/render chatter from the system UI stack
+     * would otherwise bury the useful lines.
+     */
+    private fun isRelevant(line: String): Boolean {
+        if (line.startsWith("---")) return false
+        val m = LINE.find(line) ?: return true // continuation lines (stack traces, etc.)
+        val level = m.groupValues[1]
+        val tag = m.groupValues[2]
+        if (tag.startsWith("LATAS")) return level != "D" || tag != "LATAS_LLAMA"
+        if (tag in KEEP_TAGS) return true
+        if (tag == "libc" && (line.contains("Fatal signal") || line.contains("abort"))) return true
+        return level == "E" || level == "F"
+    }
 
     /**
      * Why did the previous process die? (API 30+). A native abort shows as a signal

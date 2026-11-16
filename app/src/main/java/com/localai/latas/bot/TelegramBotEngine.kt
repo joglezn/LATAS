@@ -48,6 +48,8 @@ class TelegramBotEngine(
         pollingJob?.cancel()
         pollingJob = scope.launch(Dispatchers.IO) {
             var offset = 0L
+            var loggedOk = false
+            Log.i(TAG, "Polling de Telegram iniciado (chat permitido: $allowedChatId)")
             while (isActive) {
                 try {
                     val url = "https://api.telegram.org/bot$botToken/getUpdates?offset=$offset&timeout=25"
@@ -60,6 +62,10 @@ class TelegramBotEngine(
                             val json = JSONObject(body)
                             if (json.optBoolean("ok", false)) {
                                 val results = json.getJSONArray("result")
+                                if (!loggedOk) {
+                                    loggedOk = true
+                                    Log.i(TAG, "Conexión con Telegram correcta (getUpdates OK)")
+                                }
                                 for (i in 0 until results.length()) {
                                     val update = results.getJSONObject(i)
                                     offset = update.getLong("update_id") + 1

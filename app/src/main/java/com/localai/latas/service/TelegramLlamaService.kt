@@ -43,6 +43,7 @@ class TelegramLlamaService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         com.localai.latas.AppLog.start(this)
+        android.util.Log.i("LATAS_SVC", "Servicio iniciado (onStartCommand)")
         val prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
         val modelsDir = File(filesDir, "models")
 
@@ -146,6 +147,7 @@ class TelegramLlamaService : Service() {
                 }
             )
             botEngine?.start(serviceScope)
+            android.util.Log.i("LATAS_SVC", "Bot iniciado (chat $chatId, modelo $modelName$visionTag)")
             notifyTelegram(botToken, chatId, "✅ LATAS activo con $modelName$visionTag. Ya puedes escribirme.")
 
             // 2) Voice-to-text: the Whisper model ships in the APK (copied out once).

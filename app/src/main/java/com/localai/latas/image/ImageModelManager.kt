@@ -55,7 +55,7 @@ class ImageModelManager(context: Context) {
     private fun partFile(v: ImageVariant) = File(modelFile(v).parentFile, "${v.fileName}.part")
 
     /** Selected variant, or null when image generation is switched off. */
-    fun selectedVariant(): ImageVariant? = when (appPrefs.getString(PREF_IMAGE_MODEL, "lite")) {
+    fun selectedVariant(): ImageVariant? = when (appPrefs.getString(PREF_IMAGE_MODEL, "off")) {
         "off" -> null
         "xl" -> ImageVariant.XL
         else -> ImageVariant.LITE
