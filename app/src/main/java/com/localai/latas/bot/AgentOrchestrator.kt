@@ -8,8 +8,11 @@ class AgentOrchestrator(
     private val memoryManager: AdvancedMemoryManager
 ) {
     suspend fun processUserPrompt(sessionId: String, userPrompt: String): String {
+        val t0 = System.currentTimeMillis()
         val messagesPayload = memoryManager.prepareCompressedPayload(sessionId, userPrompt)
+        android.util.Log.i("LATAS_AGENT", "Contexto preparado (${messagesPayload.length()} mensajes) en ${System.currentTimeMillis() - t0} ms; generando…")
         val response = llamaClient.generateChatCompletion(messagesPayload)
+        android.util.Log.i("LATAS_AGENT", "Respuesta lista: ${response.length} caracteres, ${System.currentTimeMillis() - t0} ms en total")
         memoryManager.saveAssistantResponse(sessionId, response)
         return response
     }

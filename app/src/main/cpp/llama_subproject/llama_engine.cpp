@@ -1,4 +1,6 @@
 #include "llama_engine.h"
+#include <atomic>
+#include <chrono>
 #include <mutex>
 #include <algorithm>
 #include <cstdio>
@@ -24,6 +26,18 @@ static mtmd_context * g_mtmd_ctx = nullptr;
 #endif
 static std::mutex g_llama_mutex;
 static bool g_backend_initialized = false;
+// Set by unload_model() so that stopping the server interrupts a running generation
+// instead of waiting for it (which froze the UI thread and crashed the app).
+static std::atomic<bool> g_abort{false};
+
+static bool abort_cb(void * /*data*/) {
+    return g_abort.load();
+}
+
+static double now_ms() {
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
 
 // Forward llama.cpp / ggml / mtmd logs to logcat so load failures
 // (unknown architecture, out of memory, bad file...) are visible.
@@ -131,8 +145,9 @@ static std::string run_token_generation_loop(
     const int limit = max_tokens > 0 ? max_tokens : 384;
     std::string output;
     int n_decoded = 0;
+    const double t0 = now_ms();
 
-    while (n_decoded < limit && (start_pos + n_decoded) < n_ctx) {
+    while (n_decoded < limit && (start_pos + n_decoded) < n_ctx && !g_abort.load()) {
         llama_token new_token = llama_sampler_sample(smpl, ctx, -1);
         if (llama_vocab_is_eog(vocab, new_token)) {
             break;
@@ -169,6 +184,9 @@ static std::string run_token_generation_loop(
     }
 
     llama_sampler_free(smpl);
+    const double secs = (now_ms() - t0) / 1000.0;
+    LOGI("Generated %d tokens in %.1fs (%.2f tok/s)%s", n_decoded, secs,
+         secs > 0 ? n_decoded / secs : 0.0, g_abort.load() ? " [aborted]" : "");
     return clean_output(output);
 }
 
@@ -228,6 +246,8 @@ std::string load_model(
         g_model = nullptr;
         return "ERROR: Memoria insuficiente para inicializar el contexto (KV Cache).";
     }
+
+    llama_set_abort_callback(g_ctx, abort_cb, nullptr);
 
     if (!mmproj_path.empty()) {
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
@@ -309,6 +329,7 @@ std::string generate_text(
         return "⚠️ Error: Ningún modelo cargado en memoria.";
     }
 
+    g_abort = false;
     clear_kv_cache(g_ctx);
 
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
@@ -327,8 +348,11 @@ std::string generate_text(
         return "⚠️ Contexto lleno. Usa /compact o /clear para liberar tokens.";
     }
 
+    LOGI("generate_text: prompt = %d tokens", n_prompt);
+    const double t_prompt = now_ms();
     const int n_batch = 512;
     for (int i = 0; i < n_prompt; i += n_batch) {
+        if (g_abort.load()) return "⚠️ Cancelado.";
         int cur_len = std::min(n_batch, n_prompt - i);
         llama_batch batch = llama_batch_get_one(prompt_tokens.data() + i, cur_len);
         if (llama_decode(g_ctx, batch) != 0) {
@@ -336,6 +360,7 @@ std::string generate_text(
             return "⚠️ Error durante llama_decode del prompt.";
         }
     }
+    LOGI("generate_text: prompt processed in %.1fs", (now_ms() - t_prompt) / 1000.0);
 
     std::string output = run_token_generation_loop(g_ctx, vocab, n_prompt, max_tokens, temperature);
     return output.empty() ? "(El modelo no generó texto)" : output;
@@ -404,8 +429,10 @@ std::string generate_with_image(
 }
 
 void unload_model() {
+    g_abort = true;  // interrupt any running generation before waiting for the lock
     std::lock_guard<std::mutex> lock(g_llama_mutex);
     free_llama_locked();
+    g_abort = false;
     LOGI("Model unloaded.");
 }
 

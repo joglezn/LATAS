@@ -60,6 +60,13 @@ object AppLog {
     // logcat -v threadtime: "MM-DD HH:MM:SS.mmm  PID  TID L TAG: message"
     private val LINE = Regex("^\\S+\\s+\\S+\\s+\\d+\\s+\\d+\\s+([VDIWEFA])\\s+(.+?)\\s*: ")
 
+    private val LLAMA_KEEP = Regex(
+        "Loading GGUF model|loaded successfully|mmproj|generate_text|Generated \\d+ tokens|" +
+            "model params|file size|n_ctx +=|n_batch +=|n_ubatch +=|KV buffer size|compute buffer size|" +
+            "model buffer size = +[1-9]\\d*\\.|n_threads|flash_attn +=",
+        RegexOption.IGNORE_CASE
+    )
+
     private val KEEP_TAGS = setOf(
         "TelegramLlamaService", "ImageGenerator", "AndroidRuntime", "DEBUG", "ActivityManager"
     )
@@ -74,7 +81,13 @@ object AppLog {
         val m = LINE.find(line) ?: return true // continuation lines (stack traces, etc.)
         val level = m.groupValues[1]
         val tag = m.groupValues[2]
-        if (tag.startsWith("LATAS")) return level != "D" || tag != "LATAS_LLAMA"
+        if (tag == "LATAS_LLAMA") {
+            // llama.cpp prints hundreds of model-loader lines (kv, tensors, "." progress...):
+            // keep warnings/errors and the few lines that explain speed and memory.
+            if (level == "W" || level == "E" || level == "F") return true
+            return LLAMA_KEEP.containsMatchIn(line.substring(m.range.last + 1))
+        }
+        if (tag.startsWith("LATAS")) return true
         if (tag in KEEP_TAGS) return true
         if (tag == "libc" && (line.contains("Fatal signal") || line.contains("abort"))) return true
         return level == "E" || level == "F"

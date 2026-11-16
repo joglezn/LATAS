@@ -44,8 +44,30 @@ class TelegramBotEngine(
         const val TAG = "LATAS_BOT"
     }
 
+    private var workerJob: Job? = null
+
     fun start(scope: CoroutineScope) {
         pollingJob?.cancel()
+        workerJob?.cancel()
+
+        // Messages are processed by a separate worker so the polling loop can keep calling
+        // getUpdates (which is what makes Telegram forget a message). Processing inside the
+        // polling loop left the message unconfirmed for the whole (slow) generation, so a
+        // stop or crash meant it was delivered, and answered, again on the next start.
+        val queue = kotlinx.coroutines.channels.Channel<JSONObject>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        workerJob = scope.launch(Dispatchers.IO) {
+            for (update in queue) {
+                try {
+                    handleUpdate(update)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Error procesando el mensaje", t)
+                    reportError(update, t)
+                }
+            }
+        }
+
         pollingJob = scope.launch(Dispatchers.IO) {
             var offset = 0L
             var loggedOk = false
@@ -69,14 +91,7 @@ class TelegramBotEngine(
                                 for (i in 0 until results.length()) {
                                     val update = results.getJSONObject(i)
                                     offset = update.getLong("update_id") + 1
-                                    try {
-                                        handleUpdate(update)
-                                    } catch (e: kotlinx.coroutines.CancellationException) {
-                                        throw e
-                                    } catch (t: Throwable) {
-                                        Log.e(TAG, "Error procesando el mensaje", t)
-                                        reportError(update, t)
-                                    }
+                                    queue.trySend(update)
                                 }
                             }
                         } else {
@@ -114,6 +129,13 @@ class TelegramBotEngine(
 
         if (chatId != allowedChatId) {
             Log.w(TAG, "Mensaje ignorado: chat $chatId no coincide con el Chat ID configurado ($allowedChatId)")
+            return
+        }
+        // Messages sent while the server was off pile up at Telegram; answering hours-old
+        // questions on startup is confusing, so skip anything older than 10 minutes.
+        val ageSeconds = System.currentTimeMillis() / 1000 - message.optLong("date", 0L)
+        if (message.has("date") && ageSeconds > 600) {
+            Log.w(TAG, "Mensaje antiguo ignorado (${ageSeconds / 60} min)")
             return
         }
         Log.i(TAG, "Mensaje recibido: " + listOf("photo", "voice", "text").filter { message.has(it) }.joinToString())
@@ -335,5 +357,6 @@ class TelegramBotEngine(
 
     fun stop() {
         pollingJob?.cancel()
+        workerJob?.cancel()
     }
 }
