@@ -22,6 +22,7 @@
 
 #define LOG_TAG "LATAS_LLAMA"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 namespace latas {
@@ -47,6 +48,36 @@ static double now_ms() {
     using namespace std::chrono;
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
+
+// Free memory of the phone, from /proc/meminfo (MiB). A big model that does not stay in RAM is read
+// back from storage on every token: ~0.3-0.5 GB/s instead of tens of GB/s.
+struct MemInfo {
+    bool ok = false;
+    double avail = 0, swap_free = 0, swap_total = 0;
+};
+
+static MemInfo read_meminfo() {
+    MemInfo m;
+    FILE * f = fopen("/proc/meminfo", "r");
+    if (!f) return m;
+    char line[160];
+    while (fgets(line, sizeof(line), f)) {
+        double kb = 0;
+        if (sscanf(line, "MemAvailable: %lf kB", &kb) == 1) { m.avail = kb / 1024.0; m.ok = true; }
+        else if (sscanf(line, "SwapTotal: %lf kB", &kb) == 1) m.swap_total = kb / 1024.0;
+        else if (sscanf(line, "SwapFree: %lf kB", &kb) == 1) m.swap_free = kb / 1024.0;
+    }
+    fclose(f);
+    return m;
+}
+
+static void log_memory(const char * when) {
+    const MemInfo m = read_meminfo();
+    if (m.ok) LOGI("Memory %s: %.0f MiB available, swap %.0f of %.0f MiB free", when, m.avail, m.swap_free, m.swap_total);
+}
+
+// Set when a model was loaded with less than planned because RAM was short (shown in /stats).
+static std::string g_ram_note;
 
 // Forward llama.cpp / ggml / mtmd logs to logcat so load failures
 // (unknown architecture, out of memory, bad file...) are visible.
@@ -193,7 +224,8 @@ static std::string run_token_generation_loop(
         // Progress in the log: tells a slow model from a stuck one ("Pensando…" can last minutes).
         if (n_decoded % 32 == 0) {
             const double e = (now_ms() - t0) / 1000.0;
-            LOGI("Generated %d tokens so far (%.2f tok/s)", n_decoded, e > 0 ? n_decoded / e : 0.0);
+            LOGI("Generated %d tokens so far (%.2f tok/s, %.0f MiB RAM available)", n_decoded,
+                 e > 0 ? n_decoded / e : 0.0, read_meminfo().avail);
         }
     }
 
@@ -401,6 +433,51 @@ static std::string load_model_locked(
                std::to_string(st.st_size) + " bytes). Vuelve a importarlo.";
     }
 
+    // Effective parameters. On the CPU they are tightened when the phone's free RAM is short,
+    // because a model that does not stay in memory runs 10-40x slower (it is paged in from storage).
+    int eff_ctx = n_ctx > 0 ? n_ctx : 4096;
+    int eff_ubatch = npu ? NPU_N_UBATCH : 1024;
+    int eff_image_tokens = npu ? NPU_IMAGE_TOKENS : 1024;
+    std::string mmproj_use = mmproj_path;
+    bool vision_skipped = false;
+    g_ram_note.clear();
+    log_memory("before loading");
+    if (!npu && devs.empty()) {
+        const MemInfo mem = read_meminfo();
+        if (mem.ok) {
+            struct stat ms {};
+            const double mmproj_mb = (!mmproj_use.empty() && stat(mmproj_use.c_str(), &ms) == 0) ? ms.st_size / 1048576.0 : 0.0;
+            auto need_mb = [&](int ctx, int ub, double mm_mb) {
+                double kv = 0.0;
+                estimate_npu_bytes(model_path, ctx, 0, &kv);
+                // weights (repacked in RAM, ~ file size) + KV cache + compute buffer (~0.93 MiB per
+                // micro-batch token, measured) + vision projector + app, Whisper and runtime overhead
+                return st.st_size / 1048576.0 + kv / 1048576.0 + 0.93 * ub + mm_mb * 1.05 + 300.0;
+            };
+            const double budget = mem.avail * 0.90;
+            double need = need_mb(eff_ctx, eff_ubatch, mmproj_mb);
+            LOGI("CPU memory estimate: %.0f MiB needed, %.0f MiB available (budget %.0f)", need, mem.avail, budget);
+            if (need > budget) {
+                eff_ctx = std::min(eff_ctx, 2048);
+                eff_ubatch = 512;
+                eff_image_tokens = 512;
+                need = need_mb(eff_ctx, eff_ubatch, mmproj_mb);
+                g_ram_note = "RAM justa: contexto 2048, lote 512";
+            }
+            if (need > budget && mmproj_mb > 0.0) {
+                mmproj_use.clear();
+                vision_skipped = true;
+                need = need_mb(eff_ctx, eff_ubatch, 0.0);
+                g_ram_note += "; sin visión";
+            }
+            if (need > budget) {
+                g_ram_note += std::string(g_ram_note.empty() ? "" : "; ") +
+                              "RAM insuficiente, puede ir muy lento: usa un modelo más pequeño";
+            }
+            if (!g_ram_note.empty()) LOGW("%s (need %.0f MiB, available %.0f MiB)", g_ram_note.c_str(), need, mem.avail);
+        }
+    }
+
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = devs.empty() ? 0 : n_gpu_layers;
     // Always give an explicit, null-terminated device list. The default selection would
@@ -418,14 +495,14 @@ static std::string load_model_locked(
     }
 
     llama_context_params ctx_params = llama_context_default_params();
-    ctx_params.n_ctx = n_ctx > 0 ? n_ctx : 4096;
+    ctx_params.n_ctx = eff_ctx;
     if (npu) ctx_params.n_ctx = std::min<int>(ctx_params.n_ctx, NPU_N_CTX);
     // Image chunks use non-causal attention, which llama.cpp only accepts when the whole
     // chunk fits in one micro-batch (n_ubatch >= image tokens); with 512 a larger image
     // hits a GGML_ASSERT and kills the process.
     // 1024 (not 2048): the compute buffer scales with n_ubatch and 2048 cost ~1.9 GB of RAM.
     ctx_params.n_batch = 1024;
-    ctx_params.n_ubatch = npu ? NPU_N_UBATCH : 1024;
+    ctx_params.n_ubatch = eff_ubatch;
     int num_cpus = n_threads > 0 ? n_threads : 6;
     ctx_params.n_threads = num_cpus;
     ctx_params.n_threads_batch = num_cpus;
@@ -440,14 +517,14 @@ static std::string load_model_locked(
 
     llama_set_abort_callback(g_ctx, abort_cb, nullptr);
 
-    if (!mmproj_path.empty()) {
+    if (!mmproj_use.empty()) {
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
         mtmd_context_params mparams = mtmd_context_params_default();
         mparams.use_gpu = false;
         mparams.n_threads = ctx_params.n_threads;
         mparams.warmup = false;
-        mparams.image_max_tokens = npu ? NPU_IMAGE_TOKENS : 1024; // keep every image well inside n_ubatch / n_ctx
-        g_mtmd_ctx = mtmd_init_from_file(mmproj_path.c_str(), g_model, mparams);
+        mparams.image_max_tokens = eff_image_tokens; // keep every image well inside n_ubatch / n_ctx
+        g_mtmd_ctx = mtmd_init_from_file(mmproj_use.c_str(), g_model, mparams);
         if (g_mtmd_ctx == nullptr) {
             LOGE("Warning: Failed to load mmproj from %s", mmproj_path.c_str());
             return "OK_NO_VISION";
@@ -459,7 +536,8 @@ static std::string load_model_locked(
     }
 
     LOGI("Model and context loaded successfully.");
-    return "OK";
+    log_memory("after loading");
+    return vision_skipped ? "OK_NO_VISION" : "OK";
 }
 
 // Quick check that the chosen device really runs the model: one prompt batch and one
@@ -554,7 +632,9 @@ std::string load_model(
         g_backend_info = accel == ACCEL_NPU ? "NPU (Hexagon, " + std::to_string(devs.size()) + " sesiones)"
                                             : std::string("GPU (OpenCL)");
     } else {
-        g_backend_info = cpu_reason.empty() ? "CPU" : "CPU (" + cpu_reason + ")";
+        std::string why = cpu_reason;
+        if (!g_ram_note.empty()) why += std::string(why.empty() ? "" : "; ") + g_ram_note;
+        g_backend_info = why.empty() ? "CPU" : "CPU (" + why + ")";
     }
     LOGI("Backend: %s", g_backend_info.c_str());
     return res;
