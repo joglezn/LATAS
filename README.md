@@ -40,7 +40,59 @@ These are the dropdown entries; the app picks the `Q4_K_M` file and the `mmproj`
 | Qwen3-VL 2B Instruct | Smallest | https://huggingface.co/ggml-org/Qwen3-VL-2B-Instruct-GGUF |
 | Gemma 4 12B | Most capable for 12 GB RAM | https://huggingface.co/ggml-org/gemma-4-12B-it-GGUF |
 | Gemma 4 E2B | Compact Gemma 4 | https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF |
+| Qwen3-VL 4B · GPU | `Q4_0`, shown while GPU acceleration is on | https://huggingface.co/unsloth/Qwen3-VL-4B-Instruct-GGUF |
+| Qwen3-VL 2B · GPU | `Q4_0`, shown while GPU acceleration is on | https://huggingface.co/unsloth/Qwen3-VL-2B-Instruct-GGUF |
+
+GPU acceleration (OpenCL, Adreno) only pays off with `Q4_0` / `Q8_0` / `F16` weights: the Adreno kernels are tuned for `Q4_0`, and on the Adreno 740 (compiler E031.41) K-quants such as `Q4_K_M` were no faster than the CPU. With GPU on, a K-quant model is loaded on the CPU automatically and `/stats` says why. Use `/bench` in Telegram to compare GPU and CPU on a cool phone.
 
 Voice: Whisper `ggml-base-q5_1.bin` is bundled in the APK (https://huggingface.co/ggerganov/whisper.cpp).
 
 Official Qwen page: https://huggingface.co/Qwen
+
+## Image generation on the NPU (planned, not implemented)
+
+Image generation (stable-diffusion.cpp) runs on the CPU. The OpenCL GPU build was tested and was about 1 min 40 s **slower** than the CPU, so it is not used. The Snapdragon NPU (Hexagon, through Qualcomm's QNN runtime) is the fast option, but it is a separate engine with its own models (not GGUF).
+
+### SDK requirements (build machine)
+- **Qualcomm AI Runtime SDK (QAIRT, formerly "AI Engine Direct" / QNN SDK)**, free download from Qualcomm. The build needs it for:
+  - the QNN C headers (`QnnInterface.h`, `HTP/QnnHtpContext.h`, …);
+  - Qualcomm's sample loader source (`examples/QNN/SampleApp`), which handles loading the runtime and context binaries;
+  - the runtime libraries packaged in the APK: `libQnnHtp.so`, `libQnnSystem.so`, and for each Hexagon generation `libQnnHtpV<NN>Stub.so`, `libQnnHtpV<NN>.so` and `libQnnHtpV<NN>Skel.so` (V73 = Snapdragon 8 Gen 2; V68 is the oldest supported);
+  - its `LICENSE.pdf`, `NOTICE.txt` and `QNN_NOTICE.txt`, which must ship with the app.
+- The SDK location is given to CMake through `QNN_SDK_ROOT`. The runtime `.so` files are also published on Maven Central as `com.qualcomm.qti:qnn-runtime`, but the headers and sample code only come with the SDK.
+- Models are QNN *context binaries* compiled per Hexagon generation and QNN version, at a fixed resolution (usually 512×512): a phone needs the file built for its chip.
+
+### License findings (checked November 2026, not legal advice)
+- **Qualcomm runtime / AI Hub assets** — "AI Model & Software License" (Qualcomm Innovation Center; the license the Maven `qnn-runtime` package points to):
+  - allows using it to develop your apps, modifying the parts given as source (e.g. the SampleApp) for your apps, and distributing it **only in object code and only incorporated in your app** (never on its own);
+  - forbids reverse engineering and removing copyright notices;
+  - is revocable by Qualcomm at any time, without cause;
+  - makes you indemnify Qualcomm for claims arising from your use, including publishing the app in an app store;
+  - adds US export-control rules and a list of prohibited uses (biometric surveillance, social scoring, …), none of which apply to image generation;
+  - has no non-commercial restriction.
+  - The QAIRT SDK zip has its own `LICENSE.pdf`, which could not be read yet; read it before shipping.
+- **Local Dream** (github.com/xororz/local-dream), an Android app that already runs SD 1.5 / SDXL on the Snapdragon NPU:
+  - its code is **CC BY-NC 4.0**: reuse needs attribution and is **non-commercial only**, and the reused parts stay non-commercial inside LATAS;
+  - its NPU loader (`QnnModel.hpp`) is built on Qualcomm's SampleApp from the SDK, so that part's terms come from Qualcomm, not from Local Dream;
+  - it uses MNN (Apache 2.0) for the CLIP text encoder on the CPU, and tokenizers-cpp (Apache 2.0, needs a Rust toolchain to build).
+- **Models:**
+  - Local Dream's converted models (`xororz/sd-qnn`, e.g. `AbsoluteReality_qnn2.28_8gen2.zip`) contain `unet.bin` and `vae_decoder.bin` (NPU), and `clip_v2.mnn`, `token_emb.bin`, `pos_emb.bin` and `tokenizer.json` (CPU).
+  - Their license could not be checked (Hugging Face was not reachable). They are community SD 1.5 checkpoints, so at least CreativeML OpenRAIL-M use restrictions apply.
+  - Qualcomm AI Hub also publishes SD 1.5 / 2.1 compiled for these chips, under the Qualcomm license above plus CreativeML OpenRAIL-M. That is the clearer choice for commercial use.
+
+### Options compared
+
+| | A. Reuse Local Dream's engine | B. Own engine (commercial-friendly) |
+|---|---|---|
+| License | CC BY-NC 4.0: **non-commercial only**, attribution | Qualcomm license + our own code: commercial OK |
+| NPU loading (context binaries, HTP backend) | Copy `QnnModel.hpp` / `QnnRuntime.hpp` (~1300 lines) | Write ~400–600 lines on the same Qualcomm SampleApp |
+| SD pipeline (text encoder → UNet loop → decoder) | Copy, then strip the HTTP server, SDXL, DiT and upscalers (~1000 lines kept of ~15 000) | Write ~300–400 lines; the CLIP tokenizer and Euler sampler can come from the stable-diffusion.cpp already in the repo (MIT) |
+| Text encoder (CPU) | MNN, as Local Dream does | MNN too (Apache 2.0); the code that calls it is ours |
+| Tokenizer | tokenizers-cpp (adds a Rust toolchain to the build) or swap in stable-diffusion.cpp's | stable-diffusion.cpp's CLIP tokenizer, no Rust |
+| Model input/output details | Already handled in its code | Read from the context binary at run time (QNN system API); facts like file layout and tensor shapes can be taken from Local Dream's docs |
+| Models | Local Dream's zips (license unknown) | Qualcomm AI Hub's SD 1.5/2.1 (clearer license), or Local Dream's zips once their license is checked |
+| Work | Integration and stripping: roughly 60–70 % of the work of B | Mostly the same integration, plus ~800–1000 lines of new code |
+| Risk | Lower: the pipeline is proven on real phones | Higher at first: more device test rounds (build → log → fix) |
+
+Both options need the same build changes (QAIRT SDK, MNN, packaging the Hexagon libraries, Snapdragon detection with CPU fallback) and the same device testing, which is the largest part of the work. The extra cost of B is mainly writing the pipeline and the context-binary loader ourselves, so the gap between the two is moderate rather than large.
+
