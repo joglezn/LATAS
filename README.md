@@ -18,6 +18,7 @@ Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`m
 3. **Resilient `START_STICKY` Service Recovery (`TelegramLlamaService.kt`):**
    - Automatically restores `BOT_TOKEN`, `CHAT_ID`, and model paths from `SharedPreferences` if Android restarts the foreground service with a `null` intent, and uses explicit `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` on Android 14+.
 4. **Clean Multimodal History (`AgentOrchestrator.kt`):**
+   - `/img <prompt>` draws exactly what you type (no LLM rewriting, no automatic quality tags). Options: `| negative prompt`, `--n 1-4` variants, `--seed S` to reproduce an image; the caption shows the seed used.
    - Stores `[Imagen enviada]` in Room history instead of raw `<__media__>` tokens so follow-up text-only turns remain clean.
 
 ## Setup Instructions

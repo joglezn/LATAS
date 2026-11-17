@@ -49,7 +49,11 @@ class ImageGenerator {
         out: File,
         steps: Int,
         guidance: Float,
-        sdVersion: Int = 1
+        sdVersion: Int = 1,
+        /** Null = random. A fixed seed reproduces an image (same prompt, steps and model). */
+        seed: Long? = null,
+        /** Null = the default for SD 1.5 / 2.1. */
+        negativePrompt: String? = null
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -61,10 +65,10 @@ class ImageGenerator {
                     modelDir = modelDir.absolutePath,
                     libDir = libDir,
                     prompt = prompt,
-                    negativePrompt = NPU_NEGATIVE_PROMPT,
+                    negativePrompt = negativePrompt ?: NPU_NEGATIVE_PROMPT,
                     steps = steps,
                     guidance = guidance,
-                    seed = System.currentTimeMillis() and 0x7fffffff,
+                    seed = seed ?: (System.currentTimeMillis() and 0x7fffffff),
                     sdVersion = sdVersion,
                     outPath = out.absolutePath
                 )
@@ -87,7 +91,9 @@ class ImageGenerator {
         size: Int = 512,
         steps: Int = 4,
         /** Tiny autoencoder for fast decoding; null = full VAE (slow, decoded in tiles). */
-        decoder: File? = null
+        decoder: File? = null,
+        seed: Long? = null,
+        negativePrompt: String? = null
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -98,11 +104,11 @@ class ImageGenerator {
                 val res = generateImageNative(
                     modelPath = modelFile.absolutePath,
                     prompt = prompt,
-                    negativePrompt = NEGATIVE_PROMPT,
+                    negativePrompt = negativePrompt ?: NEGATIVE_PROMPT,
                     width = size,
                     height = size,
                     steps = steps,
-                    seed = System.currentTimeMillis() and 0x7fffffff,
+                    seed = seed ?: (System.currentTimeMillis() and 0x7fffffff),
                     // Performance cores only (5 on this phone), like the LLM: with all 8 threads the
                     // slow efficiency cores make every other thread wait (UNet steps took 74-103 s).
                     nThreads = com.localai.latas.llama.LlamaApiClient.recommendedThreads(),
