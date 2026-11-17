@@ -18,6 +18,10 @@
         <uses-native-library
             android:name="libOpenCL.so"
             android:required="false" />
+        <!-- NPU image generation: the vendor FastRPC library that talks to the Hexagon DSP. -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
 
         <activity
             android:name=".MainActivity"

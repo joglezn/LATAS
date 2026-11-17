@@ -38,13 +38,32 @@ val latasIsWindows = System.getProperty("os.name").lowercase().contains("windows
 val latasCmakeExe = File(latasCmakeBinDir, if (latasIsWindows) "cmake.exe" else "cmake")
 val latasNinjaExe = File(latasCmakeBinDir, if (latasIsWindows) "ninja.exe" else "ninja")
 
-fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: String) {
+// Qualcomm AI Runtime SDK (QAIRT) for NPU image generation. Optional: set
+// latas.qnnSdk=/path/to/qairt/2.51.0.260929 in gradle.properties (or -P, or the
+// QNN_SDK_ROOT environment variable). Without it the app builds and runs as before,
+// just without the NPU option. See README "Image generation on the NPU".
+val latasQnnSdk: File? = ((findProperty("latas.qnnSdk") as String?) ?: System.getenv("QNN_SDK_ROOT"))
+    ?.takeIf { it.isNotBlank() }
+    ?.let { File(it) }
+    ?.takeIf { File(it, "include/QNN/QnnInterface.h").exists() }
+// Qualcomm Hexagon SDK (6.4+) for the text model's NPU backend (llama.cpp ggml-hexagon).
+// Optional: latas.hexagonSdk=/path/to/Hexagon_SDK/6.7.0.0 (or -P, or HEXAGON_SDK_ROOT).
+// Its Hexagon compiler builds the NPU kernels and runs on Linux x86-64 (or WSL / a container).
+val latasHexagonSdk: File? = ((findProperty("latas.hexagonSdk") as String?) ?: System.getenv("HEXAGON_SDK_ROOT"))
+    ?.takeIf { it.isNotBlank() }
+    ?.let { File(it) }
+    ?.takeIf { File(it, "hexagon_sdk.json").exists() }
+// Hexagon generations with published SD 1.5 NPU models: 8 Gen 2, 8 Gen 3, 8 Elite, 8 Elite Gen 5.
+val latasHexagonArchs = listOf(73, 75, 79, 81)
+
+fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: String, extraArgs: List<String> = emptyList()) {
     val nativeBuildDir = File(buildDir, "latas_native/$prefix/$latasAbi")
 
     val configure = tasks.register<Exec>("latas${prefix}Configure") {
         group = "latas"
         description = "Configure the $subprojectDir CMake subproject"
         outputs.file(File(nativeBuildDir, "build.ninja"))
+        inputs.property("extraArgs", extraArgs.joinToString(" "))
         commandLine(
             latasCmakeExe.absolutePath,
             "-S", File(projectDir, "src/main/cpp/$subprojectDir").absolutePath,
@@ -55,7 +74,8 @@ fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: 
             "-DANDROID_ABI=$latasAbi",
             "-DANDROID_PLATFORM=android-$latasMinSdk",
             "-DANDROID_STL=c++_static",
-            "-DCMAKE_BUILD_TYPE=Release"
+            "-DCMAKE_BUILD_TYPE=Release",
+            *extraArgs.toTypedArray()
         )
     }
 
@@ -77,9 +97,55 @@ fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: 
     }
 }
 
-registerNativeSubproject("Llama", "llama_subproject", "liblatas_llama.so")
+registerNativeSubproject(
+    "Llama", "llama_subproject", "liblatas_llama.so",
+    listOf("-DHEXAGON_SDK_ROOT=${latasHexagonSdk?.absolutePath ?: ""}")
+)
+
+// NPU-side kernels of llama.cpp's Hexagon backend (llama.cpp code, MIT), built for each
+// Hexagon generation; FastRPC loads them from the app's native library directory.
+val latasHtpKernels = tasks.register<Copy>("latasHtpKernels") {
+    group = "latas"
+    description = "Copy llama.cpp's Hexagon NPU kernels (libggml-htp-v*.so) into the APK"
+    dependsOn("latasLlamaBuild")
+    into(File(latasJniLibsRoot, latasAbi))
+    if (latasHexagonSdk != null) {
+        from(File(buildDir, "latas_native/Llama/$latasAbi/llama_local_bin/ggml/src/ggml-hexagon")) {
+            include("libggml-htp-v*.so")
+        }
+    }
+}
 registerNativeSubproject("Whisper", "whisper_subproject", "liblatas_whisper.so")
-registerNativeSubproject("Sd", "sd_subproject", "liblatas_sd.so")
+registerNativeSubproject(
+    "Sd", "sd_subproject", "liblatas_sd.so",
+    listOf("-DQNN_SDK_ROOT=${latasQnnSdk?.absolutePath ?: ""}")
+)
+
+// QNN runtime for the NPU: copied from the SDK into the APK (object code incorporated in
+// the app, as the Qualcomm license requires), plus Qualcomm's license and notices.
+val latasQnnAssetsRoot = File(buildDir, "generated/latas_qnn_assets")
+val latasQnnLibs = tasks.register<Copy>("latasQnnLibs") {
+    group = "latas"
+    description = "Copy the QNN HTP runtime libraries from the QAIRT SDK into the APK"
+    into(File(latasJniLibsRoot, latasAbi))
+    latasQnnSdk?.let { sdk ->
+        from(File(sdk, "lib/aarch64-android")) {
+            include("libQnnHtp.so", "libQnnSystem.so")
+            latasHexagonArchs.forEach { include("libQnnHtpV${it}Stub.so") }
+        }
+        latasHexagonArchs.forEach { arch ->
+            from(File(sdk, "lib/hexagon-v$arch/unsigned")) {
+                include("libQnnHtpV$arch.so", "libQnnHtpV${arch}Skel.so")
+            }
+        }
+    }
+}
+val latasQnnNotices = tasks.register<Copy>("latasQnnNotices") {
+    group = "latas"
+    description = "Ship Qualcomm's license and notices with the QNN runtime"
+    into(File(latasQnnAssetsRoot, "licenses/qnn"))
+    latasQnnSdk?.let { sdk -> from(sdk) { include("LICENSE.pdf", "NOTICE.txt", "QNN_NOTICE.txt") } }
+}
 
 // ---------------------------------------------------------------------------
 // Whisper voice model bundled in the APK (assets/whisper/<model>.bin).
@@ -144,6 +210,7 @@ android {
         named("main") {
             jniLibs.srcDir(latasJniLibsRoot)
             assets.srcDir(latasAssetsRoot)
+            assets.srcDir(latasQnnAssetsRoot)
         }
     }
 
@@ -151,6 +218,16 @@ android {
         // Keep the Whisper model uncompressed: faster first-run extraction and
         // lets the app read its size with AssetManager.openFd().
         noCompress += "bin"
+    }
+
+    packaging {
+        jniLibs {
+            // Installed as real files: the NPU (DSP) loads libQnnHtpV*Skel.so from the
+            // app's native library directory through ADSP_LIBRARY_PATH.
+            useLegacyPackaging = true
+            // Qualcomm's binaries (the Skel ones are Hexagon code) must not be stripped.
+            keepDebugSymbols += listOf("**/libQnnHtp*.so", "**/libQnnSystem.so", "**/libggml-htp-*.so")
+        }
     }
 
     compileOptions {
@@ -163,7 +240,7 @@ android {
 }
 
 tasks.named("preBuild") {
-    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasDownloadWhisper)
+    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasHtpKernels, latasDownloadWhisper)
 }
 
 dependencies {

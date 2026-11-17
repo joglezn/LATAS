@@ -1,0 +1,68 @@
+package com.localai.latas.image
+
+import android.content.Context
+import android.os.Build
+import java.io.File
+
+/**
+ * Snapdragon NPU (Hexagon HTP) support for image generation.
+ *
+ * The models are Qualcomm AI Hub's Stable Diffusion 1.5 (w8a16) compiled as QNN context
+ * binaries, one build per NPU generation. The QNN runtime ships inside the APK only when
+ * the app was built with the Qualcomm AI Runtime SDK (see README).
+ */
+object NpuSupport {
+
+    /** SoC model (Build.SOC_MODEL) -> Qualcomm AI Hub chipset name of the matching model build. */
+    private val CHIPSETS = mapOf(
+        // Hexagon V73 (Snapdragon 8 Gen 2). QCS8550 is the IoT version of the same chip.
+        "SM8550" to "qcs8550_proxy",
+        "SM8550P" to "qcs8550_proxy",
+        "QCS8550" to "qcs8550_proxy",
+        "QCM8550" to "qcs8550_proxy",
+        // Hexagon V75 (Snapdragon 8 Gen 3)
+        "SM8650" to "snapdragon_8gen3",
+        "SM8650P" to "snapdragon_8gen3",
+        // Hexagon V79 (Snapdragon 8 Elite)
+        "SM8750" to "snapdragon_8_elite_for_galaxy",
+        "SM8750P" to "snapdragon_8_elite_for_galaxy",
+        // Hexagon V81 (Snapdragon 8 Elite Gen 5)
+        "SM8850" to "snapdragon_8_elite_gen5_for_galaxy",
+        "SM8850P" to "snapdragon_8_elite_gen5_for_galaxy",
+    )
+
+    private const val MODEL_URL_PREFIX =
+        "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/" +
+            "stable_diffusion_v1_5/releases/v0.66.0/stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_"
+
+    /** Files the native engine needs in the model directory. */
+    val MODEL_FILES = listOf("text_encoder.bin", "unet.bin", "vae.bin")
+
+    fun soc(): String? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL?.uppercase()?.takeIf { it.isNotBlank() } else null
+
+    /** Download URL of the model built for this phone's NPU, or null if there is none. */
+    fun modelUrl(): String? = soc()?.let { CHIPSETS[it] }?.let { "$MODEL_URL_PREFIX$it.zip" }
+
+    fun nativeLibDir(context: Context): String = context.applicationInfo.nativeLibraryDir
+
+    /** The QNN runtime libraries were packaged (the app was built with the QAIRT SDK). */
+    fun runtimeInstalled(context: Context): Boolean =
+        File(nativeLibDir(context), "libQnnHtp.so").exists() && ImageGenerator.npuCompiledIn()
+
+    /** Null when the NPU can be used, otherwise why not (shown in the app). */
+    fun unsupportedReason(context: Context): String? = when {
+        modelUrl() == null -> "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible."
+        !runtimeInstalled(context) -> "Esta compilación de LATAS no incluye el motor NPU (se compila con el SDK QAIRT de Qualcomm)."
+        else -> null
+    }
+
+    fun isSupported(context: Context): Boolean = unsupportedReason(context) == null
+
+    /**
+     * The text model can use the NPU: the build packaged llama.cpp's Hexagon kernels
+     * (built with the Hexagon SDK) and the phone has one of the Snapdragons above.
+     */
+    fun textBackendAvailable(context: Context): Boolean =
+        CHIPSETS.containsKey(soc()) && File(nativeLibDir(context), "libggml-htp-v73.so").exists()
+}

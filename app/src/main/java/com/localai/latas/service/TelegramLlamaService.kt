@@ -14,6 +14,7 @@ import com.localai.latas.bot.AgentOrchestrator
 import com.localai.latas.bot.CommandProcessor
 import com.localai.latas.bot.TelegramBotEngine
 import com.localai.latas.db.AppDatabase
+import com.localai.latas.llama.Accel
 import com.localai.latas.llama.LlamaApiClient
 import com.localai.latas.llama.ModelManager
 import com.localai.latas.memory.AdvancedMemoryManager
@@ -62,8 +63,13 @@ class TelegramLlamaService : Service() {
             prefs.getString(PREF_MMPROJ_PATH, null)
         }
         val whisperInstaller = WhisperModelInstaller(this)
-        // 99 = offload every layer; native code falls back to CPU if the GPU backend fails.
-        val gpuLayers = if (prefs.getBoolean(PREF_GPU_ACCEL, false)) 99 else 0
+        // Native code falls back to the CPU if the chosen device fails.
+        val accel = when {
+            prefs.getBoolean(PREF_NPU_TEXT, false) -> Accel.NPU
+            prefs.getBoolean(PREF_GPU_ACCEL, false) -> Accel.GPU
+            else -> Accel.CPU
+        }
+        val libDir = applicationInfo.nativeLibraryDir
 
         acquireWakeLock()
         updateLiveState("⏳ Cargando el modelo en memoria…", true)
@@ -90,7 +96,8 @@ class TelegramLlamaService : Service() {
                         modelPath = modelPath,
                         mmprojPath = mmprojPath?.takeIf { File(it).exists() },
                         nCtx = 4096,
-                        nGpuLayers = gpuLayers
+                        accel = accel,
+                        libDir = libDir
                     )
                 } catch (t: Throwable) {
                     // Errors thrown in LlamaApiClient's static init arrive wrapped in ExceptionInInitializerError.
@@ -111,7 +118,7 @@ class TelegramLlamaService : Service() {
 
             val modelName = modelFile.name
             val visionTag = if (statusCode == "OK" && !mmprojPath.isNullOrBlank()) " + Visión" else ""
-            val device = if (llamaClient.backendInfo().startsWith("GPU")) "GPU" else "CPU"
+            val device = llamaClient.backendInfo().substringBefore(' ').let { if (it == "GPU" || it == "NPU") it else "CPU" }
             val activeText = "✅ ${modelFile.nameWithoutExtension}$visionTag · $device · escuchando Telegram"
             updateNotification("Activo: $modelName$visionTag")
             updateLiveState(activeText, true)
@@ -152,7 +159,8 @@ class TelegramLlamaService : Service() {
                         modelPath = modelPath,
                         mmprojPath = mmprojPath?.takeIf { File(it).exists() },
                         nCtx = 4096,
-                        nGpuLayers = gpuLayers
+                        accel = accel,
+                        libDir = libDir
                     )
                 }
             )
@@ -282,6 +290,8 @@ class TelegramLlamaService : Service() {
         const val PREF_MODEL_PATH = "MODEL_PATH"
         const val PREF_MMPROJ_PATH = "MMPROJ_PATH"
         const val PREF_GPU_ACCEL = "GPU_ACCEL"
+        /** Text model on the Hexagon NPU (llama.cpp ggml-hexagon); excludes PREF_GPU_ACCEL. */
+        const val PREF_NPU_TEXT = "NPU_TEXT"
         /** Testing aid: start every server run with empty conversation memory. */
         const val PREF_WIPE_MEMORY_ON_START = "WIPE_MEMORY_ON_START"
     }

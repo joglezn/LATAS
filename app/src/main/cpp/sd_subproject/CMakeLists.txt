@@ -27,19 +27,36 @@ find_library(log-lib log)
 
 add_library(latas_sd SHARED
     sd_engine.cpp
+    npu_engine.cpp
     ../sd_jni.cpp
 )
 
 target_include_directories(latas_sd PRIVATE
     "${LATAS_SD_DIR}/include"
     "${LATAS_SD_DIR}/thirdparty"
+    "${LATAS_SD_DIR}/src"   # CLIP tokenizer reused by the NPU engine
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
+
+# NPU image generation (Qualcomm QNN). Optional: needs the Qualcomm AI Runtime SDK
+# (QAIRT) on the build machine, passed as -DQNN_SDK_ROOT=<.../qairt/2.51.0.260929>.
+# Only the headers are used here; the runtime .so files are loaded at run time and are
+# copied into the APK by Gradle. The SDK is never committed (its license forbids
+# distributing it on its own).
+set(QNN_SDK_ROOT "" CACHE PATH "Qualcomm AI Runtime SDK (QAIRT) root; empty = no NPU support")
+if(QNN_SDK_ROOT AND EXISTS "${QNN_SDK_ROOT}/include/QNN/QnnInterface.h")
+    message(STATUS "LATAS: NPU support enabled (QNN SDK at ${QNN_SDK_ROOT})")
+    target_include_directories(latas_sd PRIVATE "${QNN_SDK_ROOT}/include/QNN")
+    target_compile_definitions(latas_sd PRIVATE LATAS_HAS_QNN=1)
+else()
+    message(STATUS "LATAS: NPU support disabled (QNN_SDK_ROOT not set)")
+endif()
 
 # Keep our own symbols (and the statically linked ggml) private to this library.
 target_link_options(latas_sd PRIVATE -Wl,-Bsymbolic -Wl,--exclude-libs,ALL)
 
 target_link_libraries(latas_sd PRIVATE
     stable-diffusion
+    dl
     ${log-lib}
 )

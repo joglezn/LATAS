@@ -10,6 +10,7 @@
 #include <android/log.h>
 #include "llama.h"
 #include "gguf.h"
+#include "ggml-backend.h"
 
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
 #include "mtmd.h"
@@ -241,20 +242,43 @@ static QuantReport inspect_quant(const std::string & path) {
     return r;
 }
 
+// First accelerator device whose name starts with prefix ("GPUOpenCL", "HTP"), or null.
+static ggml_backend_dev_t find_device(const char * prefix) {
+    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+        const char * name = ggml_backend_dev_name(dev);
+        if (name && strncmp(name, prefix, strlen(prefix)) == 0) return dev;
+    }
+    return nullptr;
+}
+
+static void init_backends_once(const std::string & lib_dir) {
+    if (g_backend_initialized) return;
+    // The Hexagon backend opens its NPU session when the backend registry is created, and
+    // the DSP loads libggml-htp-v*.so from ADSP_LIBRARY_PATH, so set it before that.
+    if (!lib_dir.empty()) {
+        const std::string adsp = lib_dir + ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp";
+        setenv("ADSP_LIBRARY_PATH", adsp.c_str(), 0);
+    }
+    llama_log_set(android_log_callback, nullptr);
+    llama_backend_init();
+    g_backend_initialized = true;
+    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+        LOGI("ggml device %zu: %s (%s)", i, ggml_backend_dev_name(dev), ggml_backend_dev_description(dev));
+    }
+}
+
 static std::string load_model_locked(
         const std::string & model_path,
         const std::string & mmproj_path,
         int n_ctx,
         int n_threads,
-        int n_gpu_layers) {
-    LOGI("Loading GGUF model: %s (mmproj=%s, n_ctx=%d, threads=%d, gpu_layers=%d)",
-         model_path.c_str(), mmproj_path.c_str(), n_ctx, n_threads, n_gpu_layers);
-
-    if (!g_backend_initialized) {
-        llama_log_set(android_log_callback, nullptr);
-        llama_backend_init();
-        g_backend_initialized = true;
-    }
+        int n_gpu_layers,
+        ggml_backend_dev_t device) {
+    LOGI("Loading GGUF model: %s (mmproj=%s, n_ctx=%d, threads=%d, gpu_layers=%d, device=%s)",
+         model_path.c_str(), mmproj_path.c_str(), n_ctx, n_threads, n_gpu_layers,
+         device ? ggml_backend_dev_name(device) : "CPU");
 
     free_llama_locked();
 
@@ -269,7 +293,10 @@ static std::string load_model_locked(
     }
 
     llama_model_params model_params = llama_model_default_params();
-    model_params.n_gpu_layers = n_gpu_layers;
+    model_params.n_gpu_layers = device ? n_gpu_layers : 0;
+    // Offload only to the chosen device: a build can register both the GPU and the NPU.
+    ggml_backend_dev_t devices[2] = {device, nullptr};
+    if (device) model_params.devices = devices;
 
     g_model = llama_model_load_from_file(model_path.c_str(), model_params);
     if (g_model == nullptr) {
@@ -326,35 +353,52 @@ std::string load_model(
         const std::string & mmproj_path,
         int n_ctx,
         int n_threads,
-        int n_gpu_layers) {
+        int n_gpu_layers,
+        int accel,
+        const std::string & lib_dir) {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
+    init_backends_once(lib_dir);
+    if (n_gpu_layers <= 0) accel = ACCEL_CPU;
 
     std::string cpu_reason;
-    if (n_gpu_layers > 0) {
-        const QuantReport q = inspect_quant(model_path);
+    ggml_backend_dev_t device = nullptr;
+    if (accel == ACCEL_GPU) {
+        device = find_device("GPUOpenCL");
+        if (!device) cpu_reason = "no hay GPU OpenCL disponible";
+        const QuantReport q = device ? inspect_quant(model_path) : QuantReport{};
         if (q.ok) {
             LOGI("Quantization: mostly %s, %.0f%% of layer weights in GPU-friendly types (q4_0/q8_0/f16)",
                  q.dominant.c_str(), q.gpu_friendly * 100.0);
             if (q.gpu_friendly < 0.8) {
                 cpu_reason = q.dominant + " no tiene kernels rápidos en GPU; usa una versión Q4_0";
                 LOGI("GPU requested but the model is mostly %s: loading on CPU instead", q.dominant.c_str());
-                n_gpu_layers = 0;
+                device = nullptr;
             }
+        }
+    } else if (accel == ACCEL_NPU) {
+        device = find_device("HTP");
+        if (!device) {
+#if defined(LATAS_HAS_HEXAGON)
+            cpu_reason = "el NPU Hexagon no respondió (revisa el log LATAS_LLAMA)";
+#else
+            cpu_reason = "esta compilación no incluye el backend NPU (falta el Hexagon SDK al compilar)";
+#endif
         }
     }
 
-    std::string res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, n_gpu_layers);
-    if (n_gpu_layers > 0 && res.rfind("ERROR", 0) == 0) {
-        LOGE("GPU load failed (%s), retrying on CPU", res.c_str());
-        cpu_reason = "falló la carga en GPU";
-        n_gpu_layers = 0;
-        res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, 0);
+    std::string res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, n_gpu_layers, device);
+    if (device && res.rfind("ERROR", 0) == 0) {
+        LOGE("%s load failed (%s), retrying on CPU", ggml_backend_dev_name(device), res.c_str());
+        cpu_reason = accel == ACCEL_NPU ? "falló la carga en el NPU" : "falló la carga en GPU";
+        device = nullptr;
+        res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, 0, nullptr);
     }
 
     if (res.rfind("ERROR", 0) == 0) {
         g_backend_info = "sin modelo";
-    } else if (n_gpu_layers > 0) {
-        g_backend_info = "GPU (OpenCL)";
+    } else if (device) {
+        g_backend_info = accel == ACCEL_NPU ? std::string("NPU (Hexagon ") + ggml_backend_dev_name(device) + ")"
+                                            : std::string("GPU (OpenCL)");
     } else {
         g_backend_info = cpu_reason.empty() ? "CPU" : "CPU (" + cpu_reason + ")";
     }

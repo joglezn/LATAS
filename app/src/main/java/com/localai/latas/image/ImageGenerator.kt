@@ -24,6 +24,55 @@ class ImageGenerator {
         outPath: String
     ): String
 
+    private external fun generateNpuNative(
+        modelDir: String,
+        libDir: String,
+        prompt: String,
+        negativePrompt: String,
+        steps: Int,
+        guidance: Float,
+        seed: Long,
+        outPath: String
+    ): String
+
+    private external fun npuCompiledInNative(): Boolean
+
+    /**
+     * Stable Diffusion 1.5 on the Snapdragon NPU (QNN): [modelDir] holds the context
+     * binaries, [libDir] the app's native library directory with the QNN runtime.
+     */
+    suspend fun generateNpu(
+        modelDir: File,
+        libDir: String,
+        prompt: String,
+        out: File,
+        steps: Int,
+        guidance: Float
+    ): Result<File> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (!libraryLoaded) {
+                return@withLock Result.failure(IllegalStateException("La librería de imágenes no está disponible en esta compilación."))
+            }
+            try {
+                out.parentFile?.mkdirs()
+                val res = generateNpuNative(
+                    modelDir = modelDir.absolutePath,
+                    libDir = libDir,
+                    prompt = prompt,
+                    negativePrompt = NEGATIVE_PROMPT,
+                    steps = steps,
+                    guidance = guidance,
+                    seed = System.currentTimeMillis() and 0x7fffffff,
+                    outPath = out.absolutePath
+                )
+                if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)
+                else Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))
+            } catch (t: Throwable) {
+                Result.failure(IllegalStateException(t.message ?: t.toString()))
+            }
+        }
+    }
+
     /**
      * Generates one PNG into [out]. The model is loaded for this call only and freed
      * afterwards, so the LLM keeps the RAM the rest of the time.
@@ -46,7 +95,7 @@ class ImageGenerator {
                 val res = generateImageNative(
                     modelPath = modelFile.absolutePath,
                     prompt = prompt,
-                    negativePrompt = "blurry, low quality, deformed, text, watermark",
+                    negativePrompt = NEGATIVE_PROMPT,
                     width = size,
                     height = size,
                     steps = steps,
@@ -66,6 +115,15 @@ class ImageGenerator {
     }
 
     companion object {
+        private const val NEGATIVE_PROMPT = "blurry, low quality, deformed, text, watermark"
+
+        /** True if liblatas_sd.so was built against the QNN SDK (NPU engine compiled in). */
+        fun npuCompiledIn(): Boolean = libraryLoaded && try {
+            ImageGenerator().npuCompiledInNative()
+        } catch (_: Throwable) {
+            false
+        }
+
         private val libraryLoaded: Boolean by lazy {
             try {
                 System.loadLibrary("latas_sd")

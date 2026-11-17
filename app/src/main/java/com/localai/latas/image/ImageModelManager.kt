@@ -20,7 +20,15 @@ enum class ImageVariant(
      * decode took 240 s and 1.6 GB on the phone, TAESD takes a second or two.
      */
     val decoderFileName: String,
-    val decoderUrl: String
+    val decoderUrl: String,
+    /**
+     * Runs on the Snapdragon NPU (QNN) instead of stable-diffusion.cpp on the CPU. The
+     * "file" is then a directory with the model's context binaries, and the download URL
+     * depends on the phone's chip (see NpuSupport).
+     */
+    val npu: Boolean = false,
+    /** Classifier-free guidance; 1 = off (the Turbo models are distilled without it). */
+    val guidance: Float = 1.0f
 ) {
     LITE(
         key = "lite",
@@ -42,6 +50,21 @@ enum class ImageVariant(
         steps = 2,
         decoderFileName = "image-taesdxl.safetensors",
         decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true"
+    ),
+    // Qualcomm AI Hub's Stable Diffusion 1.5 (w8a16), every network on the NPU: about
+    // 0.1 s per UNet pass on a Snapdragon 8 Gen 2 class NPU (Qualcomm's figures), so 20
+    // steps with guidance take a few seconds. Fixed 512x512.
+    NPU(
+        key = "npu",
+        label = "SD 1.5 · NPU",
+        fileName = "image-sd15-npu",
+        url = "",
+        approxGb = 0.7,
+        steps = 20,
+        decoderFileName = "",
+        decoderUrl = "",
+        npu = true,
+        guidance = 7.5f
     )
 }
 
@@ -50,7 +73,11 @@ data class ImageSelection(
     val variant: ImageVariant,
     val file: File,
     /** Tiny decoder, or null while it is not downloaded (the full VAE is used then). */
-    val decoder: File? = null
+    val decoder: File? = null,
+    /** The model is completely downloaded (and unpacked, for the NPU). */
+    val ready: Boolean = file.exists(),
+    /** App native library directory, where the NPU runtime lives. */
+    val libDir: String = ""
 )
 
 /**
@@ -70,10 +97,17 @@ class ImageModelManager(context: Context) {
     fun modelFile(v: ImageVariant): File = File(modelsDir ?: appContext.filesDir, v.fileName)
     private fun partFile(v: ImageVariant) = File(modelFile(v).parentFile, "${v.fileName}.part")
 
+    /** URL to download [v] from on this phone; null for an NPU model on an unsupported chip. */
+    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl() else v.url
+
+    /** True while a finished NPU download is being unpacked. */
+    fun isExtracting(v: ImageVariant) = v.key in extracting
+
     /** Selected variant, or null when image generation is switched off. */
     fun selectedVariant(): ImageVariant? = when (appPrefs.getString(PREF_IMAGE_MODEL, "off")) {
         "off" -> null
         "xl" -> ImageVariant.XL
+        "npu" -> ImageVariant.NPU
         else -> ImageVariant.LITE
     }
 
@@ -82,6 +116,7 @@ class ImageModelManager(context: Context) {
     }
 
     fun currentSelection(): ImageSelection? = selectedVariant()?.let { v ->
+        if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext))
         ensureDecoder(v)
         ImageSelection(v, modelFile(v), decoderFile(v).takeIf { isDecoderReady(v) })
     }
@@ -95,7 +130,7 @@ class ImageModelManager(context: Context) {
      * Separate from the main download so models fetched before it existed also get it.
      */
     fun ensureDecoder(v: ImageVariant) {
-        if (isDecoderReady(v) || modelsDir == null) return
+        if (v.npu || isDecoderReady(v) || modelsDir == null) return
         val id = dlPrefs.getLong(decoderKey(v), -1L)
         if (id >= 0) {
             var status = -1
@@ -135,14 +170,20 @@ class ImageModelManager(context: Context) {
 
     private fun decoderKey(v: ImageVariant) = "image_dl_dec_${v.key}"
 
-    fun isDownloaded(v: ImageVariant) = modelFile(v).let { it.exists() && it.length() > 1_000_000 }
+    fun isDownloaded(v: ImageVariant): Boolean = if (v.npu) {
+        NpuSupport.MODEL_FILES.all { File(modelFile(v), it).let { f -> f.exists() && f.length() > 1_000_000 } }
+    } else {
+        modelFile(v).let { it.exists() && it.length() > 1_000_000 }
+    }
 
     fun start(v: ImageVariant): Result<Unit> {
         return try {
             if (modelsDir == null) return Result.failure(IllegalStateException("Almacenamiento no disponible."))
             if (activeId(v) != null) return Result.success(Unit)
+            val url = downloadUrl(v)
+                ?: return Result.failure(IllegalStateException(NpuSupport.unsupportedReason(appContext) ?: "Modelo no disponible para este teléfono."))
             partFile(v).delete()
-            val request = DownloadManager.Request(Uri.parse(v.url))
+            val request = DownloadManager.Request(Uri.parse(url))
                 .setTitle("LATAS · ${v.label}")
                 .setDescription(v.fileName)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -167,7 +208,8 @@ class ImageModelManager(context: Context) {
                 total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)).coerceAtLeast(0)
                 done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).coerceAtLeast(0)
                 when (c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
-                    DownloadManager.STATUS_SUCCESSFUL -> finalizePart(v)
+                    DownloadManager.STATUS_SUCCESSFUL ->
+                        if (v.npu) return finalizeNpu(v, total) else finalizePart(v)
                     DownloadManager.STATUS_FAILED ->
                         failure = "Error de descarga (código ${c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))})"
                     else -> running = true
@@ -190,7 +232,8 @@ class ImageModelManager(context: Context) {
 
     fun delete(v: ImageVariant) {
         cancel(v)
-        modelFile(v).delete()
+        modelFile(v).deleteRecursively()
+        if (v.npu) return  // no separate decoder file
         dlPrefs.getLong(decoderKey(v), -1L).takeIf { it >= 0 }?.let { dm.remove(it) }
         dlPrefs.edit().remove(decoderKey(v)).apply()
         decoderPart(v).delete()
@@ -206,11 +249,70 @@ class ImageModelManager(context: Context) {
         }
     }
 
+    /**
+     * The NPU model arrives as a zip of QNN context binaries. Unpacking ~1.1 GB takes a
+     * while, so it runs on a background thread; until it is done the download keeps its id
+     * and reports progress as complete. Shared state lives in the companion because several
+     * ImageModelManager instances (app screen, bot) may poll at the same time.
+     */
+    private fun finalizeNpu(v: ImageVariant, total: Long): DownloadState {
+        val part = partFile(v)
+        if (isDownloaded(v)) {
+            clear(v)
+            part.delete()
+            return DownloadState.Downloaded
+        }
+        extractErrors.remove(v.key)?.let { err ->
+            clear(v)
+            part.delete()
+            return DownloadState.Failed(err)
+        }
+        if (extracting.add(v.key)) {
+            val target = modelFile(v)
+            Thread {
+                try {
+                    unzipModel(part, target)
+                    part.delete()
+                } catch (e: Exception) {
+                    android.util.Log.e("ImageModelManager", "No se pudo descomprimir el modelo NPU", e)
+                    extractErrors[v.key] = "No se pudo descomprimir: ${e.message}"
+                } finally {
+                    extracting.remove(v.key)
+                }
+            }.apply { name = "latas-npu-unzip" }.start()
+        }
+        val size = total.coerceAtLeast(1)
+        return DownloadState.Downloading(size, size)
+    }
+
+    /** Extracts the model files (flattening the zip's top folder) into [target], atomically. */
+    private fun unzipModel(zip: File, target: File) {
+        val tmp = File(target.parentFile, "${target.name}.tmp").apply { deleteRecursively(); mkdirs() }
+        java.util.zip.ZipInputStream(zip.inputStream().buffered(1 shl 20)).use { zin ->
+            while (true) {
+                val entry = zin.nextEntry ?: break
+                val name = entry.name.substringAfterLast('/')
+                if (entry.isDirectory || (!name.endsWith(".bin") && name != "metadata.json")) continue
+                File(tmp, name).outputStream().buffered(1 shl 20).use { zin.copyTo(it, 1 shl 20) }
+            }
+        }
+        val missing = NpuSupport.MODEL_FILES.filterNot { File(tmp, it).length() > 1_000_000 }
+        if (missing.isNotEmpty()) {
+            tmp.deleteRecursively()
+            throw IllegalStateException("faltan ${missing.joinToString()} en el zip")
+        }
+        target.deleteRecursively()
+        if (!tmp.renameTo(target)) throw IllegalStateException("no se pudo mover ${tmp.name}")
+    }
+
     private fun key(v: ImageVariant) = "image_dl_${v.key}"
     private fun activeId(v: ImageVariant): Long? = dlPrefs.getLong(key(v), -1L).takeIf { it >= 0 }
     private fun clear(v: ImageVariant) = dlPrefs.edit().remove(key(v)).apply()
 
     companion object {
         const val PREF_IMAGE_MODEL = "IMAGE_MODEL"
+
+        private val extracting: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+        private val extractErrors = java.util.concurrent.ConcurrentHashMap<String, String>()
     }
 }
