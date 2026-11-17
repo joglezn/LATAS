@@ -56,7 +56,8 @@ class TelegramLlamaService : Service() {
                 mmprojPath = mmprojPath?.takeIf { File(it).exists() },
                 nCtx = 4096,
                 accel = accel,
-                libDir = libDir
+                libDir = libDir,
+                npuSessions = com.localai.latas.image.NpuSupport.npuSessions()
             )
         } finally {
             if (accel == Accel.NPU) prefs.edit().putBoolean(PREF_NPU_PENDING, false).commit()

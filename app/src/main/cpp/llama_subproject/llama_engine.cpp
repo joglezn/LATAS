@@ -261,29 +261,90 @@ static std::vector<ggml_backend_dev_t> find_devices(const char * prefix) {
     return out;
 }
 
+// What the NPU runs with: a smaller context and micro-batch than the CPU/GPU, because everything
+// the model needs on the NPU (weights, KV cache, compute buffers) must be mapped into the
+// DSP's address space, which is tiny: about 3000 MiB per session on Hexagon V73
+// (Snapdragon 8 Gen 2). The compute buffer grows with the micro-batch, the KV cache with the context.
+static constexpr int    NPU_N_CTX        = 2048;
+static constexpr int    NPU_N_UBATCH     = 256;
+static constexpr int    NPU_IMAGE_TOKENS = 256;  // an image chunk must fit one micro-batch
+[[maybe_unused]] static constexpr double NPU_SESSION_BYTES = 2.6 * 1024.0 * 1024.0 * 1024.0;  // usable per session
+
+// Estimated bytes the model needs mapped on the NPU, from the GGUF header (no tensor data read):
+// the weights, the KV cache for n_ctx and the compute buffer (about 1 MiB per micro-batch token,
+// measured: 809 MiB at 1024 for a 4B model, 913 MiB for an 8B one).
+[[maybe_unused]] static double estimate_npu_bytes(const std::string & path, int n_ctx, int n_ubatch, double * kv_out) {
+    struct stat st {};
+    const double weights = stat(path.c_str(), &st) == 0 ? (double) st.st_size : 0.0;
+    double kv = weights * 0.12;  // fallback when the metadata is missing
+    gguf_init_params params = { /*no_alloc =*/ true, /*ctx =*/ nullptr };
+    if (gguf_context * g = gguf_init_from_file(path.c_str(), params)) {
+        auto u32 = [&](const std::string & key) -> double {
+            const int64_t id = gguf_find_key(g, key.c_str());
+            if (id < 0) return 0.0;
+            switch (gguf_get_kv_type(g, id)) {
+                case GGUF_TYPE_UINT32: return gguf_get_val_u32(g, id);
+                case GGUF_TYPE_INT32:  return gguf_get_val_i32(g, id);
+                case GGUF_TYPE_UINT64: return (double) gguf_get_val_u64(g, id);
+                case GGUF_TYPE_ARRAY: {  // per-layer values: use the largest
+                    const gguf_type t = gguf_get_arr_type(g, id);
+                    const size_t n = gguf_get_arr_n(g, id);
+                    const void * d = gguf_get_arr_data(g, id);
+                    double m = 0.0;
+                    for (size_t i = 0; i < n; ++i) {
+                        if (t == GGUF_TYPE_UINT32) m = std::max(m, (double) ((const uint32_t *) d)[i]);
+                        if (t == GGUF_TYPE_INT32)  m = std::max(m, (double) ((const int32_t *) d)[i]);
+                    }
+                    return m;
+                }
+                default: return 0.0;
+            }
+        };
+        const int64_t arch_id = gguf_find_key(g, "general.architecture");
+        if (arch_id >= 0) {
+            const std::string a = gguf_get_val_str(g, arch_id);
+            const double layers = u32(a + ".block_count");
+            const double heads = u32(a + ".attention.head_count");
+            const double kv_heads = std::max(u32(a + ".attention.head_count_kv"), 0.0);
+            const double emb = u32(a + ".embedding_length");
+            double klen = u32(a + ".attention.key_length");
+            double vlen = u32(a + ".attention.value_length");
+            if (klen <= 0 && heads > 0) klen = emb / heads;
+            if (vlen <= 0) vlen = klen;
+            if (layers > 0 && kv_heads > 0 && klen > 0) kv = layers * (double) n_ctx * kv_heads * (klen + vlen) * 2.0;
+        }
+        gguf_free(g);
+    }
+    if (kv_out) *kv_out = kv;
+    // Weights take ~10% more on the NPU than the file size (measured: 2609 MiB for a 2.32 GiB file).
+    return weights * 1.10 + kv + (double) n_ubatch * 1024.0 * 1024.0 + 64.0 * 1024.0 * 1024.0;
+}
+
 #if defined(LATAS_HAS_HEXAGON)
-// The NPU (Hexagon HTP) backend is registered on demand, the first time the NPU is chosen.
-//
-// On a Snapdragon 8 Gen 2 (Hexagon V73) one NPU session can map about 3000 MiB of memory
-// in total (weights + KV cache + buffers), and the backend aborts the whole process when an
-// operation does not fit. A model is therefore split by layers over several virtual sessions
-// of the same NPU ("HTP0".."HTP3"); the session count can only be chosen when the backend
-// is registered, so a fixed number is used.
-static constexpr int    NPU_SESSIONS        = 4;
-static constexpr double NPU_MAX_MODEL_BYTES = 5.5 * 1024.0 * 1024.0 * 1024.0;
 static bool g_hexagon_registered = false;
 
 // Registers the backend if needed. Returns "" when the NPU devices are available, otherwise why not.
-static std::string ensure_hexagon(const std::string & model_path) {
-    struct stat st {};
-    if (stat(model_path.c_str(), &st) == 0 && (double) st.st_size > NPU_MAX_MODEL_BYTES) {
-        char buf[160];
-        snprintf(buf, sizeof(buf), "el modelo (%.1f GB) es demasiado grande para el NPU de este chip (máximo ≈ %.1f GB)",
-                 st.st_size / 1073741824.0, NPU_MAX_MODEL_BYTES / 1073741824.0);
+// `sessions` is how many virtual sessions of the NPU can be used: 1 on Hexagon V73 (the backend
+// forces it: "forcing ndev to 1 for SoCs archs lower than v75"), more on newer chips, where a
+// model is split by layers over them.
+static std::string ensure_hexagon(const std::string & model_path, int sessions) {
+    sessions = std::max(1, std::min(sessions, 4));
+    double kv = 0.0;
+    const double need = estimate_npu_bytes(model_path, NPU_N_CTX, NPU_N_UBATCH, &kv);
+    const double have = NPU_SESSION_BYTES * sessions;
+    LOGI("NPU memory estimate: %.2f GB needed (context %d, micro-batch %d), %.2f GB available in %d session(s)",
+         need / 1073741824.0, NPU_N_CTX, NPU_N_UBATCH, have / 1073741824.0, sessions);
+    if (need > have) {
+        char buf[200];
+        snprintf(buf, sizeof(buf), "el modelo necesita ≈ %.1f GB en el NPU y este chip admite ≈ %.1f GB; usa un modelo más pequeño (p. ej. 2B)",
+                 need / 1073741824.0, have / 1073741824.0);
         return buf;
     }
     if (!g_hexagon_registered) {
-        setenv("GGML_HEXAGON_DEVICES", std::to_string(NPU_SESSIONS).c_str(), 1);
+        setenv("GGML_HEXAGON_DEVICES", std::to_string(sessions).c_str(), 1);
+        // CPU-assigned tensors (token embeddings) stay in normal memory instead of being mapped
+        // into the DSP's address space as well.
+        setenv("GGML_HEXAGON_HOSTBUF", "0", 1);
         ggml_backend_reg_t reg = ggml_backend_hexagon_reg();
         if (reg == nullptr) return "no se pudo abrir el NPU (falta libcdsprpc.so o no hay acceso al DSP)";
         ggml_backend_register(reg);
@@ -320,7 +381,8 @@ static std::string load_model_locked(
         int n_ctx,
         int n_threads,
         int n_gpu_layers,
-        const std::vector<ggml_backend_dev_t> & devs) {
+        const std::vector<ggml_backend_dev_t> & devs,
+        bool npu) {
     std::string dev_names;
     for (ggml_backend_dev_t d : devs) dev_names += std::string(dev_names.empty() ? "" : ",") + ggml_backend_dev_name(d);
     LOGI("Loading GGUF model: %s (mmproj=%s, n_ctx=%d, threads=%d, gpu_layers=%d, device=%s)",
@@ -346,6 +408,8 @@ static std::string load_model_locked(
     std::vector<ggml_backend_dev_t> device_list(devs);
     device_list.push_back(nullptr);
     model_params.devices = device_list.data();
+    // On the NPU, tensors kept on the CPU stay in normal memory instead of a DSP-mapped host buffer.
+    if (npu) model_params.no_host = true;
 
     g_model = llama_model_load_from_file(model_path.c_str(), model_params);
     if (g_model == nullptr) {
@@ -355,12 +419,13 @@ static std::string load_model_locked(
 
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = n_ctx > 0 ? n_ctx : 4096;
+    if (npu) ctx_params.n_ctx = std::min<int>(ctx_params.n_ctx, NPU_N_CTX);
     // Image chunks use non-causal attention, which llama.cpp only accepts when the whole
     // chunk fits in one micro-batch (n_ubatch >= image tokens); with 512 a larger image
     // hits a GGML_ASSERT and kills the process.
     // 1024 (not 2048): the compute buffer scales with n_ubatch and 2048 cost ~1.9 GB of RAM.
     ctx_params.n_batch = 1024;
-    ctx_params.n_ubatch = 1024;
+    ctx_params.n_ubatch = npu ? NPU_N_UBATCH : 1024;
     int num_cpus = n_threads > 0 ? n_threads : 6;
     ctx_params.n_threads = num_cpus;
     ctx_params.n_threads_batch = num_cpus;
@@ -381,7 +446,7 @@ static std::string load_model_locked(
         mparams.use_gpu = false;
         mparams.n_threads = ctx_params.n_threads;
         mparams.warmup = false;
-        mparams.image_max_tokens = 1024; // keep every image well inside n_ubatch / n_ctx
+        mparams.image_max_tokens = npu ? NPU_IMAGE_TOKENS : 1024; // keep every image well inside n_ubatch / n_ctx
         g_mtmd_ctx = mtmd_init_from_file(mmproj_path.c_str(), g_model, mparams);
         if (g_mtmd_ctx == nullptr) {
             LOGE("Warning: Failed to load mmproj from %s", mmproj_path.c_str());
@@ -426,7 +491,8 @@ std::string load_model(
         int n_threads,
         int n_gpu_layers,
         int accel,
-        const std::string & lib_dir) {
+        const std::string & lib_dir,
+        int npu_sessions) {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
     init_backends_once(lib_dir);
     if (n_gpu_layers <= 0) accel = ACCEL_CPU;
@@ -449,22 +515,37 @@ std::string load_model(
         }
     } else if (accel == ACCEL_NPU) {
 #if defined(LATAS_HAS_HEXAGON)
-        cpu_reason = ensure_hexagon(model_path);
+        cpu_reason = ensure_hexagon(model_path, npu_sessions);
         if (cpu_reason.empty()) devs = find_devices("HTP");
 #else
         cpu_reason = "esta compilación no incluye el backend NPU (falta el Hexagon SDK al compilar)";
 #endif
     }
 
-    std::string res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, n_gpu_layers, devs);
-    if (!devs.empty() && res.rfind("ERROR", 0) != 0 && accel == ACCEL_NPU && !run_self_test()) {
-        res = "ERROR: falló la prueba de ejecución en el NPU";
+    // The NPU backend reports some failures (e.g. "fastrpc_mmap failed", out of address space)
+    // as C++ exceptions; uncaught, they kill the whole app. Catch them and fall back to the CPU.
+    const bool npu_run = accel == ACCEL_NPU && !devs.empty();
+    std::string res;
+    try {
+        res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, n_gpu_layers, devs, npu_run);
+        if (npu_run && res.rfind("ERROR", 0) != 0 && !run_self_test()) {
+            res = "ERROR: falló la prueba de ejecución en el NPU";
+        }
+    } catch (const std::exception & e) {
+        LOGE("Exception while loading with %s: %s", devs.empty() ? "CPU" : ggml_backend_dev_name(devs[0]), e.what());
+        res = std::string("ERROR: ") + e.what();
+    } catch (...) {
+        res = "ERROR: excepción desconocida";
     }
     if (!devs.empty() && res.rfind("ERROR", 0) == 0) {
         LOGE("%s load failed (%s), retrying on CPU", ggml_backend_dev_name(devs[0]), res.c_str());
         cpu_reason = accel == ACCEL_NPU ? "falló la carga en el NPU" : "falló la carga en GPU";
         devs.clear();
-        res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, 0, devs);
+        try {
+            res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, 0, devs, false);
+        } catch (const std::exception & e) {
+            res = std::string("ERROR: ") + e.what();
+        }
     }
 
     if (res.rfind("ERROR", 0) == 0) {

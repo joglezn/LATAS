@@ -44,6 +44,13 @@ object NpuSupport {
     /** Download URL of the model built for this phone's NPU, or null if there is none. */
     fun modelUrl(): String? = soc()?.let { CHIPSETS[it] }?.let { "$MODEL_URL_PREFIX$it.zip" }
 
+    /**
+     * Virtual NPU sessions llama.cpp's Hexagon backend can use. It forces a single one on
+     * Hexagon V73 (Snapdragon 8 Gen 2, "SoCs archs lower than v75"); newer chips can split a
+     * model by layers over several.
+     */
+    fun npuSessions(): Int = if (CHIPSETS[soc()] == "qcs8550_proxy") 1 else 4
+
     fun nativeLibDir(context: Context): String = context.applicationInfo.nativeLibraryDir
 
     /** The QNN runtime libraries were packaged (the app was built with the QAIRT SDK). */

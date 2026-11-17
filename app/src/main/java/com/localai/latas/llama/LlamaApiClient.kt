@@ -27,7 +27,8 @@ class LlamaApiClient {
         nThreads: Int,
         nGpuLayers: Int,
         accel: Int,
-        libDir: String
+        libDir: String,
+        npuSessions: Int
     ): String
 
     private external fun formatChatNative(
@@ -58,12 +59,14 @@ class LlamaApiClient {
         /** Device for the offloaded layers; CPU keeps everything on the CPU. */
         accel: Accel = Accel.CPU,
         /** App native library directory (the NPU loads its kernels from there). */
-        libDir: String = ""
+        libDir: String = "",
+        /** Virtual NPU sessions the chip allows (1 on Hexagon V73, the Snapdragon 8 Gen 2). */
+        npuSessions: Int = 1
     ): Result<String> = withContext(Dispatchers.IO) {
         inferenceMutex.withLock {
             // 99 = every layer; native code falls back to the CPU if the device fails.
             val layers = if (accel == Accel.CPU) 0 else 99
-            val res = loadModelNative(modelPath, mmprojPath, nCtx, nThreads, layers, accel.code, libDir)
+            val res = loadModelNative(modelPath, mmprojPath, nCtx, nThreads, layers, accel.code, libDir, npuSessions)
             if (res == "OK" || res == "OK_NO_VISION") Result.success(res)
             else Result.failure(IllegalStateException(res))
         }
