@@ -215,12 +215,18 @@ class MainActivity : AppCompatActivity() {
         prefs.getLong("CHAT_ID", 0L).takeIf { it != 0L }?.let { etChatId.setText(it.toString()) }
         switchVision.isChecked = prefs.getBoolean(PREF_VISION, true)
         switchGpu.isChecked = prefs.getBoolean(TelegramLlamaService.PREF_GPU_ACCEL, false)
-        // NPU for the text model: only when the build packaged llama.cpp's Hexagon kernels
-        // and the phone has a Snapdragon NPU we know.
-        val npuTextAvailable = NpuSupport.textBackendAvailable(this)
-        switchNpuText.isVisible = npuTextAvailable
-        findViewById<View>(R.id.tvNpuTextHint).isVisible = npuTextAvailable
-        switchNpuText.isChecked = npuTextAvailable && prefs.getBoolean(TelegramLlamaService.PREF_NPU_TEXT, false)
+        // NPU for the text model (llama.cpp's Hexagon backend). The switch is shown on every
+        // supported Snapdragon, so the option is visible and testable; it stays off and
+        // explains why when this build lacks the NPU kernels.
+        val npuTextReason = NpuSupport.textUnsupportedReason(this)
+        val npuTextChip = NpuSupport.textChipSupported()
+        switchNpuText.isVisible = npuTextChip
+        findViewById<View>(R.id.tvNpuTextHint).isVisible = npuTextChip
+        switchNpuText.isEnabled = npuTextReason == null
+        switchNpuText.isChecked = npuTextReason == null && prefs.getBoolean(TelegramLlamaService.PREF_NPU_TEXT, false)
+        if (npuTextReason != null) {
+            findViewById<TextView>(R.id.tvNpuTextHint).text = "⚠️ $npuTextReason"
+        }
         switchNpuText.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(TelegramLlamaService.PREF_NPU_TEXT, checked).apply()
             if (checked && switchGpu.isChecked) switchGpu.isChecked = false  // one accelerator at a time
