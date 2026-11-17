@@ -190,6 +190,11 @@ static std::string run_token_generation_loop(
             break;
         }
         n_decoded++;
+        // Progress in the log: tells a slow model from a stuck one ("Pensando…" can last minutes).
+        if (n_decoded % 32 == 0) {
+            const double e = (now_ms() - t0) / 1000.0;
+            LOGI("Generated %d tokens so far (%.2f tok/s)", n_decoded, e > 0 ? n_decoded / e : 0.0);
+        }
     }
 
     llama_sampler_free(smpl);
@@ -562,6 +567,8 @@ std::string generate_text(
             LOGE("llama_decode failed on prompt chunk at %d", i);
             return "⚠️ Error durante llama_decode del prompt.";
         }
+        LOGI("generate_text: prompt %d/%d tokens read (%.1fs)", std::min(i + n_batch, n_prompt), n_prompt,
+             (now_ms() - t_prompt) / 1000.0);
     }
     LOGI("generate_text: prompt processed in %.1fs", (now_ms() - t_prompt) / 1000.0);
 
