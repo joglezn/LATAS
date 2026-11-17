@@ -82,6 +82,7 @@ class TelegramBotEngine(
         }
 
         pollingJob = scope.launch(Dispatchers.IO) {
+            registerCommandMenu()
             var offset = 0L
             var loggedOk = false
             Log.i(TAG, "Polling de Telegram iniciado (chat permitido: $allowedChatId)")
@@ -388,6 +389,24 @@ class TelegramBotEngine(
     private fun editOrSend(chatId: Long, messageId: Int?, text: String) {
         if (messageId == null || !editTelegramMessage(chatId, messageId, text)) {
             sendTelegramMessage(chatId, text)
+        }
+    }
+
+    /** Fills Telegram's "/" menu so /imagen and /img are one tap away. */
+    private fun registerCommandMenu() {
+        try {
+            val cmds = org.json.JSONArray()
+            fun add(c: String, d: String) = cmds.put(JSONObject().put("command", c).put("description", d))
+            add("imagen", "Dibujar: el modelo mejora tu descripción")
+            add("img", "Dibujar: tu texto tal cual (| negativo, --n, --seed)")
+            add("stats", "Estado del modelo y de la memoria")
+            add("reset", "Borrar la conversación")
+            add("stop", "Detener la generación")
+            val body = JSONObject().put("commands", cmds).toString().toRequestBody("application/json".toMediaType())
+            val req = Request.Builder().url("https://api.telegram.org/bot$botToken/setMyCommands").post(body).build()
+            client.newCall(req).execute().use { }
+        } catch (t: Throwable) {
+            Log.w(TAG, "No se pudo registrar el menú de comandos: ${t.message}")
         }
     }
 

@@ -65,7 +65,7 @@ class ImageGenerator {
                     modelDir = modelDir.absolutePath,
                     libDir = libDir,
                     prompt = prompt,
-                    negativePrompt = negativePrompt ?: NPU_NEGATIVE_PROMPT,
+                    negativePrompt = withDefaults(negativePrompt, NPU_NEGATIVE_PROMPT),
                     steps = steps,
                     guidance = guidance,
                     seed = seed ?: (System.currentTimeMillis() and 0x7fffffff),
@@ -104,7 +104,7 @@ class ImageGenerator {
                 val res = generateImageNative(
                     modelPath = modelFile.absolutePath,
                     prompt = prompt,
-                    negativePrompt = negativePrompt ?: NEGATIVE_PROMPT,
+                    negativePrompt = withDefaults(negativePrompt, NEGATIVE_PROMPT),
                     width = size,
                     height = size,
                     steps = steps,
@@ -124,12 +124,19 @@ class ImageGenerator {
     }
 
     companion object {
+        /** The user's negative prompt is added to the default one, so hands/faces protection is never lost. */
+        private fun withDefaults(user: String?, default: String) =
+            if (user.isNullOrBlank()) default else "$default, $user"
+
         private const val NEGATIVE_PROMPT = "blurry, low quality, deformed, text, watermark"
 
         /** SD 1.5 uses classifier-free guidance, so a rich negative prompt really steers it (the Turbo models do not). */
         private const val NPU_NEGATIVE_PROMPT =
-            "lowres, bad anatomy, bad hands, deformed, disfigured, extra fingers, missing fingers, cropped, " +
-                "worst quality, low quality, jpeg artifacts, blurry, text, watermark, signature"
+            "lowres, bad anatomy, bad hands, mutated hands, poorly drawn hands, extra fingers, fused fingers, " +
+                "missing fingers, too many fingers, extra limbs, extra arms, extra legs, malformed limbs, " +
+                "deformed, disfigured, poorly drawn face, ugly face, asymmetrical eyes, cross-eyed, bad proportions, " +
+                "long neck, cropped, out of frame, worst quality, low quality, jpeg artifacts, blurry, " +
+                "text, watermark, signature"
 
         /** True if liblatas_sd.so was built against the QNN SDK (NPU engine compiled in). */
         fun npuCompiledIn(): Boolean = libraryLoaded && try {
