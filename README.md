@@ -36,6 +36,10 @@ A model that does not stay in RAM is paged in from storage on every token, which
 
 In CPU mode the app now reads the phone's free RAM (`MemAvailable`) when it loads a model and tightens what it can: first context 2048 and micro-batch 512 (images limited to 512 tokens), then it skips the vision projector, and if the model still does not fit it says so ("RAM insuficiente, puede ir muy lento: usa un modelo más pequeño"). The decision is in `/stats`, and the log has `Memory before/after loading` and `CPU memory estimate` lines plus the free RAM every 32 generated tokens. The Qwen3-VL 4B (≈ 2.3 GB) is the realistic CPU model on a 12 GB phone.
 
+## Seeing the speed of each answer
+
+The "Mostrar velocidad en cada respuesta" switch (on by default, in the memory card) appends to every Telegram answer a line such as `⏱ 38 tokens · 4.2 tok/s · prompt 69 tokens en 21.6 s · CPU`, so a slow or unstable model can be told apart without reading logs. The log also records, while generating, the free RAM, which CPUs the process may use and their frequencies (`CPU state …`).
+
 ## Updating the app without losing the models
 
 The downloaded models live in the app's own storage, which Android deletes when the app is uninstalled. Two things keep them:
@@ -84,6 +88,11 @@ Image generation (stable-diffusion.cpp) runs on the CPU by default. The OpenCL G
   - the NPU is set to burst mode while generating.
 - Qualcomm's published timing for the UNet on the QCS8550 is about 0.11 s per pass, so 20 steps should take a few seconds instead of minutes.
 - The QNN runtime is loaded at run time: an APK built without the SDK still works, and the NPU option then explains why it is unavailable.
+
+**Models for the NPU images** (the app shows both buttons, "NPU 1.5" and "NPU 2.1", to compare them):
+- **SD 1.5** (`stable_diffusion_v1_5`, ≈ 710 MB download): Euler sampler on the epsilon prediction, 40 steps with guidance 7.5. The base model is not distilled, so more steps and quality tags in the prompt help.
+- **SD 2.1** (`stable_diffusion_v2_1`, ≈ 873 MB download, 1.38 GB unpacked): Qualcomm's export of the 768 v-prediction model compiled at 512×512, 32 steps. It differs from 1.5 in the text encoder (OpenCLIP, 1024-d embeddings, padding with token 0 instead of end-of-text) and in the sampler (**DDIM with v-prediction**, as Qualcomm's pipeline builds it from the model's scheduler config). The UNet takes ~50 % longer per pass (162 ms vs 108 ms on the QCS8550 / Snapdragon 8 Gen 2, Qualcomm's figures). Licence: CreativeML Open RAIL++-M (`creativeml-openrail-m` on the card), plus Qualcomm's licence for the compiled files.
+- Checked against the references: the DDIM v-prediction schedule matches diffusers' `DDIMScheduler` (same timesteps, results within 3e-6 over a full loop) and the tokenizer padding matches the SD 2.1 tokenizer. Not checked on a phone: image quality and speed.
 
 **Building with NPU support**
 1. Download the **Qualcomm AI Runtime SDK (QAIRT) 2.51** (Community edition, free): `https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.51.0.260929/v2.51.0.260929.zip` (~3 GB), and unzip it. The models were built with QAIRT 2.50, so the runtime must be 2.50 or newer.

@@ -49,6 +49,7 @@ class LlamaApiClient {
     private external fun isModelLoadedNative(): Boolean
     private external fun isVisionLoadedNative(): Boolean
     private external fun backendInfoNative(): String
+    private external fun lastStatsNative(): String
     private external fun benchNative(nPrompt: Int, nGen: Int): String
 
     suspend fun loadModel(
@@ -104,6 +105,22 @@ class LlamaApiClient {
     fun isLoaded(): Boolean = isModelLoadedNative()
 
     fun isVisionLoaded(): Boolean = isVisionLoadedNative()
+
+    /** One line with the speed of the last reply and where it ran, or "" if there is nothing to report yet. */
+    fun speedLine(): String {
+        val p = lastStatsNative().split('|')
+        if (p.size < 4) return ""
+        val promptTokens = p[0].toIntOrNull() ?: 0
+        val promptSecs = p[1].toDoubleOrNull() ?: 0.0
+        val genTokens = p[2].toIntOrNull() ?: 0
+        val genSecs = p[3].toDoubleOrNull() ?: 0.0
+        if (genTokens <= 0 || genSecs <= 0.0) return ""
+        val device = backendInfo().substringBefore(" (").ifBlank { "?" }
+        return String.format(
+            java.util.Locale.US, "⏱ %d tokens · %.1f tok/s · prompt %d tokens en %.1f s · %s",
+            genTokens, genTokens / genSecs, promptTokens, promptSecs, device
+        )
+    }
 
     /** Where the loaded model runs: "GPU (OpenCL)", "CPU" or "CPU (reason the GPU was not used)". */
     fun backendInfo(): String = backendInfoNative()

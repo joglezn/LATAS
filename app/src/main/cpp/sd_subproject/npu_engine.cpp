@@ -12,7 +12,7 @@
 namespace latas_npu {
 bool compiled_in() { return false; }
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
-               int, float, uint64_t) {
+               int, float, uint64_t, int) {
     Image img;
     img.error = "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)";
     return img;
@@ -416,7 +416,47 @@ struct Euler {
     }
 };
 
-std::vector<int32_t> clip_tokens(CLIPTokenizer & tok, const std::string & text) {
+// diffusers DDIMScheduler as Qualcomm's SD 2.1 pipeline builds it from the model's scheduler
+// config: scaled_linear betas 0.00085..0.012, "leading" timestep spacing with steps_offset 1,
+// set_alpha_to_one false, eta 0, and **v-prediction** (SD 2.1 at 768 is a v-prediction model).
+struct DdimV {
+    std::vector<float> timesteps;   // model timestep per step
+    std::vector<double> a_t, a_prev;  // alphas_cumprod at t and at the previous timestep
+
+    explicit DdimV(int steps) {
+        const int train = 1000;
+        std::vector<double> ac(train);
+        const double b0 = std::sqrt(0.00085), b1 = std::sqrt(0.012);
+        double prod = 1.0;
+        for (int i = 0; i < train; ++i) {
+            const double b = b0 + (b1 - b0) * i / (train - 1);
+            prod *= 1.0 - b * b;
+            ac[i] = prod;
+        }
+        const int ratio = train / steps;
+        for (int i = 0; i < steps; ++i) {
+            const int t = (steps - 1 - i) * ratio + 1;  // (arange(steps) * ratio)[::-1] + steps_offset
+            const int prev = t - ratio;
+            timesteps.push_back((float) t);
+            a_t.push_back(ac[t]);
+            a_prev.push_back(prev >= 0 ? ac[prev] : ac[0]);  // final_alpha_cumprod = alphas_cumprod[0]
+        }
+    }
+
+    // Replaces x (the sample at step i) by the previous sample, given the model's v prediction.
+    void step(int i, const float * v, float * x, size_t n) const {
+        const double sa = std::sqrt(a_t[i]), sb = std::sqrt(1.0 - a_t[i]);
+        const double pa = std::sqrt(a_prev[i]), pb = std::sqrt(1.0 - a_prev[i]);
+        for (size_t j = 0; j < n; ++j) {
+            const double orig = sa * x[j] - sb * v[j];  // predicted x0
+            const double eps = sa * v[j] + sb * x[j];   // predicted noise
+            x[j] = (float) (pa * orig + pb * eps);
+        }
+    }
+};
+
+// `pad_id`: SD 1.x pads with <|endoftext|> (49407); SD 2.x (OpenCLIP) pads with token 0 ("!").
+std::vector<int32_t> clip_tokens(CLIPTokenizer & tok, const std::string & text, int pad_id) {
     const int BOS = 49406, EOS = 49407, LEN = 77;
     std::vector<int> ids;
     tok.tokenize(text, ids);
@@ -428,7 +468,7 @@ std::vector<int32_t> clip_tokens(CLIPTokenizer & tok, const std::string & text) 
         out.push_back(id);
     }
     out.push_back(EOS);
-    while ((int) out.size() < LEN) out.push_back(EOS);  // SD 1.5 pads with <|endoftext|>
+    while ((int) out.size() < LEN) out.push_back(pad_id);
     return out;
 }
 
@@ -440,8 +480,10 @@ Image generate(const std::string & model_dir,
                const std::string & negative_prompt,
                int steps,
                float guidance,
-               uint64_t seed) {
+               uint64_t seed,
+               int sd_version) {
     Image img;
+    const bool v2 = sd_version == 2;  // SD 2.1: 1024-d text embeddings, DDIM with v-prediction
     const double t_start = now_ms();
     steps = std::max(1, std::min(steps, 50));
 
@@ -466,14 +508,19 @@ Image generate(const std::string & model_dir,
     const TensorSpec * te_out = te.outputs.size() == 1 ? te.outputs[0].get() : nullptr;
     const TensorSpec * u_lat = unet.input_with_shape({1, 64, 64, 4});
     const TensorSpec * u_t = unet.input_with_shape({1, 1});
-    const TensorSpec * u_emb = unet.input_with_shape({1, 77, 768});
+    // Text embedding width: 768 for SD 1.5, 1024 for SD 2.1 (read from the model, then checked).
+    const size_t dim = te_out ? te_out->elements / 77 : 0;
+    const TensorSpec * u_emb = unet.input_with_shape({1, 77, (uint32_t) dim});
     const TensorSpec * u_out = unet.outputs.size() == 1 ? unet.outputs[0].get() : nullptr;
     const TensorSpec * v_in = vae.inputs.size() == 1 ? vae.inputs[0].get() : nullptr;
     const TensorSpec * v_out = vae.outputs.size() == 1 ? vae.outputs[0].get() : nullptr;
-    if (te.inputs.size() != 1 || te.inputs[0]->elements != 77 || !te_out || te_out->elements != 77 * 768 ||
+    if (te_out && dim != (v2 ? 1024u : 768u)) {
+        img.error = v2 ? "el modelo descargado no es SD 2.1 (embeddings de texto de " + std::to_string(dim) + ")"
+                       : "el modelo descargado no es SD 1.5 (embeddings de texto de " + std::to_string(dim) + ")";
+    } else if (te.inputs.size() != 1 || te.inputs[0]->elements != 77 || !te_out || te_out->elements != 77 * dim ||
         unet.inputs.size() != 3 || !u_lat || !u_t || !u_emb || !u_out || u_out->elements != 64 * 64 * 4 ||
         !v_in || v_in->elements != 64 * 64 * 4 || !v_out || v_out->dims.size() != 4 || v_out->dims[3] != 3) {
-        img.error = "el modelo NPU no tiene la forma esperada (SD 1.5, 512x512); revisa el log LATAS_NPU";
+        img.error = "el modelo NPU no tiene la forma esperada (512x512); revisa el log LATAS_NPU";
     } else if (base(te.inputs[0]->desc).dataType != QNN_DATATYPE_INT_32 ||
                !te_out->quantized || !u_lat->quantized || !u_t->quantized || !u_emb->quantized ||
                !u_out->quantized || !v_in->quantized || !v_out->quantized ||
@@ -486,14 +533,14 @@ Image generate(const std::string & model_dir,
         CLIPTokenizer tok;
         std::vector<uint16_t> emb_q[2];
         const std::string texts[2] = {prompt, negative_prompt};
-        std::vector<uint16_t> te_buf(77 * 768);
-        std::vector<float> emb_f(77 * 768);
+        std::vector<uint16_t> te_buf(77 * dim);
+        std::vector<float> emb_f(77 * dim);
         for (int k = 0; k < 2 && img.error.empty(); ++k) {
-            std::vector<int32_t> ids = clip_tokens(tok, texts[k]);
+            std::vector<int32_t> ids = clip_tokens(tok, texts[k], v2 ? 0 : 49407);
             img.error = rt.execute(te, {ids.data()}, {te_buf.data()});
             if (!img.error.empty()) break;
             te_out->dequantize(te_buf.data(), emb_f.data());
-            emb_q[k].resize(77 * 768);
+            emb_q[k].resize(77 * dim);
             u_emb->quantize(emb_f.data(), emb_q[k].data());
         }
         const double t_text = now_ms();
@@ -501,10 +548,12 @@ Image generate(const std::string & model_dir,
         // 2. Denoising loop (latents NHWC, as the UNet expects).
         const size_t n = 64 * 64 * 4;
         Euler sched(steps);
+        DdimV ddim(steps);
         std::mt19937_64 rng(seed);
         std::normal_distribution<float> normal(0.0f, 1.0f);
         std::vector<float> x(n), in_f(n), eps_c(n), eps_u(n);
-        for (auto & v : x) v = normal(rng) * sched.init_sigma;
+        const float init_sigma = v2 ? 1.0f : sched.init_sigma;
+        for (auto & v : x) v = normal(rng) * init_sigma;
         std::vector<uint16_t> lat_q(n), out_q(n);
         uint16_t t_q = 0;
 
@@ -519,11 +568,11 @@ Image generate(const std::string & model_dir,
         };
 
         for (int i = 0; i < steps && img.error.empty(); ++i) {
-            const float sigma = sched.sigmas[i];
-            const float c_in = 1.0f / std::sqrt(sigma * sigma + 1.0f);
+            const float sigma = v2 ? 0.0f : sched.sigmas[i];
+            const float c_in = v2 ? 1.0f : 1.0f / std::sqrt(sigma * sigma + 1.0f);
             for (size_t j = 0; j < n; ++j) in_f[j] = x[j] * c_in;
             u_lat->quantize(in_f.data(), lat_q.data());
-            const float t = sched.timesteps[i];
+            const float t = v2 ? ddim.timesteps[i] : sched.timesteps[i];
             u_t->quantize(&t, &t_q);
 
             img.error = rt.execute(unet, unet_inputs(emb_q[0].data()), {out_q.data()});
@@ -535,9 +584,13 @@ Image generate(const std::string & model_dir,
                 u_out->dequantize(out_q.data(), eps_u.data());
                 for (size_t j = 0; j < n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
             }
-            // Euler step on the epsilon prediction: x += eps * (sigma_next - sigma).
-            const float dt = sched.sigmas[i + 1] - sigma;
-            for (size_t j = 0; j < n; ++j) x[j] += eps_c[j] * dt;
+            if (v2) {
+                ddim.step(i, eps_c.data(), x.data(), n);  // eps_c holds the (guided) v prediction
+            } else {
+                // Euler step on the epsilon prediction: x += eps * (sigma_next - sigma).
+                const float dt = sched.sigmas[i + 1] - sigma;
+                for (size_t j = 0; j < n; ++j) x[j] += eps_c[j] * dt;
+            }
         }
         const double t_unet = now_ms();
 
@@ -559,8 +612,8 @@ Image generate(const std::string & model_dir,
             }
         }
         const double t_end = now_ms();
-        LOGI("NPU timing: load %.1fs, text %.2fs, %d steps %.1fs (%.2fs/step), decode %.2fs, total %.1fs",
-             (t_loaded - t_start) / 1000.0, (t_text - t_loaded) / 1000.0, steps, (t_unet - t_text) / 1000.0,
+        LOGI("NPU timing (SD %s): load %.1fs, text %.2fs, %d steps %.1fs (%.2fs/step), decode %.2fs, total %.1fs",
+             v2 ? "2.1" : "1.5", (t_loaded - t_start) / 1000.0, (t_text - t_loaded) / 1000.0, steps, (t_unet - t_text) / 1000.0,
              (t_unet - t_text) / 1000.0 / steps, (t_end - t_unet) / 1000.0, (t_end - t_start) / 1000.0);
     }
 

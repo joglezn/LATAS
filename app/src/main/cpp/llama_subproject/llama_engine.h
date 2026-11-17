@@ -39,6 +39,9 @@ std::string generate_with_image(
     float temperature
 );
 
+/** Speed of the last reply: "prompt_tokens|prompt_seconds|generated_tokens|generated_seconds". */
+std::string last_stats();
+
 /** Where the loaded model runs, e.g. "GPU (OpenCL)" or "CPU (reason)". */
 std::string backend_info();
 

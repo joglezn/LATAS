@@ -29,6 +29,7 @@ Image generate(const std::string & model_dir,
                const std::string & negative_prompt,
                int steps,
                float guidance,
-               uint64_t seed);
+               uint64_t seed,
+               int sd_version);  // 1 = SD 1.5 (Euler, eps), 2 = SD 2.1 (DDIM, v-prediction)
 
 }  // namespace latas_npu

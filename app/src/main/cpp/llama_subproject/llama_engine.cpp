@@ -110,6 +110,10 @@ static void log_cpu_state(const char * when) {
 // Set when a model was loaded with less than planned because RAM was short (shown in /stats).
 static std::string g_ram_note;
 
+// Speed of the last reply, for the footer the bot can add to each answer.
+struct LastStats { int prompt_tokens = 0; double prompt_s = 0; int gen_tokens = 0; double gen_s = 0; };
+static LastStats g_last;
+
 // Forward llama.cpp / ggml / mtmd logs to logcat so load failures
 // (unknown architecture, out of memory, bad file...) are visible.
 static void android_log_callback(ggml_log_level level, const char * text, void * /*user_data*/) {
@@ -265,6 +269,8 @@ static std::string run_token_generation_loop(
     const double secs = (now_ms() - t0) / 1000.0;
     LOGI("Generated %d tokens in %.1fs (%.2f tok/s)%s", n_decoded, secs,
          secs > 0 ? n_decoded / secs : 0.0, g_abort.load() ? " [aborted]" : "");
+    g_last.gen_tokens = n_decoded;
+    g_last.gen_s = secs;
     return clean_output(output);
 }
 
@@ -779,6 +785,8 @@ std::string generate_text(
              (now_ms() - t_prompt) / 1000.0);
     }
     LOGI("generate_text: prompt processed in %.1fs", (now_ms() - t_prompt) / 1000.0);
+    g_last.prompt_tokens = n_prompt;
+    g_last.prompt_s = (now_ms() - t_prompt) / 1000.0;
 
     std::string output = run_token_generation_loop(g_ctx, vocab, n_prompt, max_tokens, temperature);
     return output.empty() ? "(El modelo no generó texto)" : output;
@@ -831,8 +839,11 @@ std::string generate_with_image(
     }
 
     llama_pos new_n_past = 0;
+    const double t_eval = now_ms();
     int32_t eval_res = mtmd_helper_eval_chunks(g_mtmd_ctx, g_ctx, chunks, 0, 0, 1024, true, &new_n_past);
     mtmd_input_chunks_free(chunks);
+    g_last.prompt_tokens = (int) new_n_past;
+    g_last.prompt_s = (now_ms() - t_eval) / 1000.0;
 
     if (eval_res != 0) {
         return "⚠️ Error evaluando imagen en el contexto (verifica ventana de contexto).";
@@ -844,6 +855,13 @@ std::string generate_with_image(
 #else
     return "⚠️ Soporte multimodal no compilado en esta versión.";
 #endif
+}
+
+std::string last_stats() {
+    std::lock_guard<std::mutex> lock(g_llama_mutex);
+    char buf[128];
+    snprintf(buf, sizeof(buf), "%d|%.2f|%d|%.2f", g_last.prompt_tokens, g_last.prompt_s, g_last.gen_tokens, g_last.gen_s);
+    return buf;
 }
 
 std::string backend_info() {

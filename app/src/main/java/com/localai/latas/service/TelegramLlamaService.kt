@@ -182,6 +182,7 @@ class TelegramLlamaService : Service() {
                 imageSelection = {
                     com.localai.latas.image.ImageModelManager(this@TelegramLlamaService).currentSelection()
                 },
+                showSpeed = { prefs.getBoolean(PREF_SHOW_SPEED, true) },
                 unloadLlm = { llamaClient.unload() },
                 reloadLlm = { loadLlm(modelPath, mmprojPath, chosenAccel, libDir) }
             )
@@ -313,6 +314,8 @@ class TelegramLlamaService : Service() {
         const val PREF_GPU_ACCEL = "GPU_ACCEL"
         /** Text model on the Hexagon NPU (llama.cpp ggml-hexagon); excludes PREF_GPU_ACCEL. */
         const val PREF_NPU_TEXT = "NPU_TEXT"
+        /** Add the speed and device of each answer at the end of the reply (testing aid, on by default). */
+        const val PREF_SHOW_SPEED = "SHOW_SPEED"
         /** True while an NPU model load is running; still true at the next start = the app died there. */
         const val PREF_NPU_PENDING = "NPU_TEXT_PENDING"
         /** Why the NPU was switched off automatically (shown in the app). */

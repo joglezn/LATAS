@@ -30,6 +30,8 @@ class TelegramBotEngine(
     private val imageGenerator: ImageGenerator,
     /** Current image-model choice, read on every request (null = image generation is off). */
     private val imageSelection: () -> ImageSelection?,
+    /** Add a line with the reply's speed and device to every answer (a testing aid). */
+    private val showSpeed: () -> Boolean = { false },
     private val unloadLlm: () -> Unit,
     private val reloadLlm: suspend () -> Result<String>
 ) {
@@ -168,7 +170,7 @@ class TelegramBotEngine(
 
                 try {
                     val reply = agentOrchestrator.processImagePrompt(sessionId, caption, imgFile.absolutePath)
-                    deliverReply(chatId, statusMsgId, reply)
+                    deliverReply(chatId, statusMsgId, reply + speedFooter())
                 } finally {
                     if (imgFile.exists()) imgFile.delete()
                 }
@@ -182,7 +184,7 @@ class TelegramBotEngine(
                 voiceResult.onSuccess { transcript ->
                     editOrSend(chatId, statusMsgId, "🗣️ Tú: \"$transcript\"\n\n🧠 Pensando...")
                     val reply = agentOrchestrator.processUserPrompt(sessionId, transcript)
-                    deliverReply(chatId, statusMsgId, "🗣️ \"$transcript\"\n\n$reply")
+                    deliverReply(chatId, statusMsgId, "🗣️ \"$transcript\"\n\n$reply" + speedFooter())
                 }.onFailure { err ->
                     deliverReply(chatId, statusMsgId, "⚠️ ${err.message}")
                 }
@@ -213,7 +215,7 @@ class TelegramBotEngine(
                 } else {
                     val statusMsgId = sendTelegramMessage(chatId, "🧠 Pensando...")
                     val reply = agentOrchestrator.processUserPrompt(sessionId, text)
-                    deliverReply(chatId, statusMsgId, reply)
+                    deliverReply(chatId, statusMsgId, reply + speedFooter())
                 }
             }
         }
@@ -243,7 +245,9 @@ class TelegramBotEngine(
             val result = if (sel.variant.npu) {
                 // SD 1.5 responds to quality tags; the CLIP encoder cuts anything past 77 tokens.
                 val npuPrompt = "$prompt, masterpiece, best quality, highly detailed, sharp focus"
-                imageGenerator.generateNpu(imageModelFile, sel.libDir, npuPrompt, out, sel.variant.steps, sel.variant.guidance)
+                imageGenerator.generateNpu(
+                    imageModelFile, sel.libDir, npuPrompt, out, sel.variant.steps, sel.variant.guidance, sel.variant.sdVersion
+                )
             } else {
                 imageGenerator.generate(imageModelFile, prompt, out, steps = sel.variant.steps, decoder = sel.decoder)
             }
@@ -303,6 +307,13 @@ class TelegramBotEngine(
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** "\n\n⏱ …" with the speed of the last answer when the setting is on, otherwise "". */
+    private fun speedFooter(): String {
+        if (!showSpeed()) return ""
+        val line = agentOrchestrator.speedLine()
+        return if (line.isBlank()) "" else "\n\n$line"
     }
 
     private fun deliverReply(chatId: Long, placeholderMsgId: Int?, fullText: String) {

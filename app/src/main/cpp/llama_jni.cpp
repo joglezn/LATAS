@@ -127,6 +127,13 @@ Java_com_localai_latas_llama_LlamaApiClient_backendInfoNative(
 }
 
 extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_lastStatsNative(
+        JNIEnv * env,
+        jobject /* this */) {
+    return env->NewStringUTF(latas::last_stats().c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
 Java_com_localai_latas_llama_LlamaApiClient_benchNative(
         JNIEnv * env,
         jobject /* this */,

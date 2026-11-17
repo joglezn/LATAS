@@ -28,6 +28,7 @@ std::string generate_npu(
         int steps,
         float guidance,
         long long seed,
+        int sd_version,
         const std::string & out_png_path);
 
 // True if this build includes the NPU engine (compiled against the QNN SDK).

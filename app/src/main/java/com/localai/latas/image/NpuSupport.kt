@@ -31,9 +31,7 @@ object NpuSupport {
         "SM8850P" to "snapdragon_8_elite_gen5_for_galaxy",
     )
 
-    private const val MODEL_URL_PREFIX =
-        "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/" +
-            "stable_diffusion_v1_5/releases/v0.66.0/stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_"
+    private const val MODELS_BASE = "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/"
 
     /** Files the native engine needs in the model directory. */
     val MODEL_FILES = listOf("text_encoder.bin", "unet.bin", "vae.bin")
@@ -42,7 +40,12 @@ object NpuSupport {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.uppercase().takeIf { it.isNotBlank() } else null
 
     /** Download URL of the model built for this phone's NPU, or null if there is none. */
-    fun modelUrl(): String? = soc()?.let { CHIPSETS[it] }?.let { "$MODEL_URL_PREFIX$it.zip" }
+    fun modelUrl(sdVersion: Int = 1): String? {
+        val model = if (sdVersion == 2) "stable_diffusion_v2_1" else "stable_diffusion_v1_5"
+        return soc()?.let { CHIPSETS[it] }?.let {
+            "$MODELS_BASE$model/releases/v0.66.0/$model-qnn_context_binary-w8a16-qualcomm_$it.zip"
+        }
+    }
 
     /**
      * Virtual NPU sessions llama.cpp's Hexagon backend can use. It forces a single one on

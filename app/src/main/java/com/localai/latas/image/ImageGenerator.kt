@@ -32,13 +32,14 @@ class ImageGenerator {
         steps: Int,
         guidance: Float,
         seed: Long,
+        sdVersion: Int,
         outPath: String
     ): String
 
     private external fun npuCompiledInNative(): Boolean
 
     /**
-     * Stable Diffusion 1.5 on the Snapdragon NPU (QNN): [modelDir] holds the context
+     * Stable Diffusion 1.5 or 2.1 ([sdVersion]) on the Snapdragon NPU (QNN): [modelDir] holds the context
      * binaries, [libDir] the app's native library directory with the QNN runtime.
      */
     suspend fun generateNpu(
@@ -47,7 +48,8 @@ class ImageGenerator {
         prompt: String,
         out: File,
         steps: Int,
-        guidance: Float
+        guidance: Float,
+        sdVersion: Int = 1
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -63,6 +65,7 @@ class ImageGenerator {
                     steps = steps,
                     guidance = guidance,
                     seed = System.currentTimeMillis() and 0x7fffffff,
+                    sdVersion = sdVersion,
                     outPath = out.absolutePath
                 )
                 if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)

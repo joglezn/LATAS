@@ -129,11 +129,13 @@ std::string generate_npu(
         int steps,
         float guidance,
         long long seed,
+        int sd_version,
         const std::string & out_png_path) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    LOGI("NPU generation: %d steps, guidance %.1f, model %s", steps, guidance, model_dir.c_str());
+    LOGI("NPU generation: SD %s, %d steps, guidance %.1f, model %s", sd_version == 2 ? "2.1" : "1.5", steps, guidance,
+         model_dir.c_str());
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
-                                               (uint64_t) seed);
+                                               (uint64_t) seed, sd_version);
     if (!img.error.empty()) return "ERROR: " + img.error;
     if (stbi_write_png(out_png_path.c_str(), img.width, img.height, 3, img.rgb.data(), img.width * 3) == 0) {
         return "ERROR: no se pudo guardar el PNG";
