@@ -39,7 +39,7 @@ object NpuSupport {
     val MODEL_FILES = listOf("text_encoder.bin", "unet.bin", "vae.bin")
 
     fun soc(): String? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL?.uppercase()?.takeIf { it.isNotBlank() } else null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.uppercase().takeIf { it.isNotBlank() } else null
 
     /** Download URL of the model built for this phone's NPU, or null if there is none. */
     fun modelUrl(): String? = soc()?.let { CHIPSETS[it] }?.let { "$MODEL_URL_PREFIX$it.zip" }
