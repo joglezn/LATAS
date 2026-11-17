@@ -87,7 +87,11 @@ Never commit the SDK or its files to this repository: its license allows distrib
 Separate from image generation: the text model (any GGUF) can run on the Hexagon NPU through **llama.cpp's own Hexagon backend** (`ggml-hexagon`, already in the vendored llama.cpp, MIT). It is not tested on a phone, and the NPU kernels have not been compiled here (see "Not verified" below).
 
 - **Formats:** the backend has NPU kernels for Q4_0, Q8_0 and K-quants (Q4_K, Q5_K, …), so the regular Q4_K_M models are candidates too. Use `/bench` to compare it with the CPU.
-- **In the app:** "Texto en el NPU (experimental)", next to the GPU switch. Only one accelerator can be on at a time. The switch only appears when the build includes the Hexagon backend and the phone has a supported Snapdragon. If the NPU fails, the model loads on the CPU and `/stats` says why.
+- **In the app:** "Texto en el NPU (experimental)", next to the GPU switch (CPU = both off). Only one accelerator can be on at a time.
+  - It is shown on every supported Snapdragon (8 Gen 2/3, 8 Elite, 8 Elite Gen 5).
+  - It stays off and says why when the APK was built without the NPU kernels (`libggml-htp-v*.so`).
+  - With the NPU on, the regular model list is shown (K-quants are supported there); with the GPU on, only the Q4_0 builds.
+  - If the NPU fails to start, the model loads on the CPU and `/stats` says why.
 - **Building:**
   1. Get the **Qualcomm Hexagon SDK 6.4 or newer**. Two sources:
      - Qualcomm's official one, from Qualcomm Package Manager, which needs a Qualcomm account;

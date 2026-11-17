@@ -39,7 +39,7 @@ object NpuSupport {
     val MODEL_FILES = listOf("text_encoder.bin", "unet.bin", "vae.bin")
 
     fun soc(): String? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL?.uppercase()?.takeIf { it.isNotBlank() } else null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.uppercase().takeIf { it.isNotBlank() } else null
 
     /** Download URL of the model built for this phone's NPU, or null if there is none. */
     fun modelUrl(): String? = soc()?.let { CHIPSETS[it] }?.let { "$MODEL_URL_PREFIX$it.zip" }
@@ -59,10 +59,22 @@ object NpuSupport {
 
     fun isSupported(context: Context): Boolean = unsupportedReason(context) == null
 
+    /** The phone's chip has an NPU generation that llama.cpp's Hexagon backend supports. */
+    fun textChipSupported(): Boolean = CHIPSETS.containsKey(soc())
+
     /**
-     * The text model can use the NPU: the build packaged llama.cpp's Hexagon kernels
-     * (built with the Hexagon SDK) and the phone has one of the Snapdragons above.
+     * The build packaged llama.cpp's Hexagon NPU kernels (libggml-htp-v*.so, built with the
+     * Hexagon SDK; see README). Without them the text model cannot use the NPU.
      */
-    fun textBackendAvailable(context: Context): Boolean =
-        CHIPSETS.containsKey(soc()) && File(nativeLibDir(context), "libggml-htp-v73.so").exists()
+    fun textKernelsPackaged(context: Context): Boolean =
+        File(nativeLibDir(context)).listFiles { f -> f.name.startsWith("libggml-htp-v") && f.name.endsWith(".so") }
+            ?.isNotEmpty() == true
+
+    /** Null when the text model can use the NPU, otherwise why not (shown in the app). */
+    fun textUnsupportedReason(context: Context): String? = when {
+        !textChipSupported() -> "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible."
+        !textKernelsPackaged(context) ->
+            "Esta compilación no incluye los kernels del NPU para texto (se compilan con el Hexagon SDK; ver README)."
+        else -> null
+    }
 }
