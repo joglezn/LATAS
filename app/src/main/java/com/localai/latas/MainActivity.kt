@@ -204,6 +204,8 @@ class MainActivity : AppCompatActivity() {
         switchGpu.isChecked = prefs.getBoolean(TelegramLlamaService.PREF_GPU_ACCEL, false)
         switchGpu.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(TelegramLlamaService.PREF_GPU_ACCEL, checked).apply()
+            // The model list switches between the GPU (Q4_0) builds and the regular ones.
+            reloadOptions(selected?.key)
             if (TelegramLlamaService.isRunning) {
                 Toast.makeText(this, "Se aplicará al reiniciar el servidor.", Toast.LENGTH_SHORT).show()
             }
@@ -219,7 +221,7 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putString(PREF_LOCAL_MMPROJ, selectedMmproj?.name).apply()
         }
 
-        reloadOptions(prefs.getString(PREF_SELECTED, null) ?: "catalog:${ModelCatalog.models.first().id}")
+        reloadOptions(prefs.getString(PREF_SELECTED, null))
 
         btnToggleServer.setOnClickListener { onToggleServer() }
         btnDownload.setOnClickListener { onDownloadButton() }
@@ -316,7 +318,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------ model list
 
     private fun reloadOptions(selectKey: String?) {
-        options = ModelCatalog.models.map { ModelOption.Catalog(it) } +
+        options = ModelCatalog.forGpu(switchGpu.isChecked).map { ModelOption.Catalog(it) } +
             modelManager.getImportedBaseModels().map { ModelOption.Local(it) }
         ModelCatalog.models.forEach { m -> downloadStates[m.id] = downloader.state(m) }
 
@@ -352,6 +354,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val state = imageManager.state(variant)
+        // Also fetches the small fast decoder for models downloaded before it was added.
+        if (state is DownloadState.Downloaded) imageManager.ensureDecoder(variant)
         val key = variant to state
         if (key == lastImageState) return
         lastImageState = key

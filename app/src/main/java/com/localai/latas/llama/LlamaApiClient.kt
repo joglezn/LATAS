@@ -36,6 +36,8 @@ class LlamaApiClient {
     private external fun unloadModelNative()
     private external fun isModelLoadedNative(): Boolean
     private external fun isVisionLoadedNative(): Boolean
+    private external fun backendInfoNative(): String
+    private external fun benchNative(nPrompt: Int, nGen: Int): String
 
     suspend fun loadModel(
         modelPath: String,
@@ -84,6 +86,18 @@ class LlamaApiClient {
     fun isLoaded(): Boolean = isModelLoadedNative()
 
     fun isVisionLoaded(): Boolean = isVisionLoadedNative()
+
+    /** Where the loaded model runs: "GPU (OpenCL)", "CPU" or "CPU (reason the GPU was not used)". */
+    fun backendInfo(): String = backendInfoNative()
+
+    /** Fixed synthetic benchmark (prompt processing + generation) on the loaded model. */
+    suspend fun bench(nPrompt: Int = 512, nGen: Int = 64): Result<String> = withContext(Dispatchers.IO) {
+        inferenceMutex.withLock {
+            val res = benchNative(nPrompt, nGen)
+            if (res.startsWith("ERROR")) Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))
+            else Result.success(res)
+        }
+    }
 
     fun unload() {
         unloadModelNative()

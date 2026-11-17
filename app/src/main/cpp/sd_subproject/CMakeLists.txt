@@ -16,8 +16,10 @@ set(SD_WEBP OFF CACHE BOOL "" FORCE)
 set(SD_WEBM OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
-# dotprod + fp16 only (no i8mm) so the library also runs on older Cortex-A76/A78 phones.
-set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "" FORCE)
+# Same target as llama: + i8mm for the int8 matrix-multiply (SMMLA) kernels, which speed up
+# the q8_0 UNet/CLIP weights. The app already refuses to start on CPUs without i8mm
+# (LlamaApiClient.REQUIRED_CPU_FEATURES), and images are only drawn by a running bot.
+set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16+i8mm" CACHE STRING "" FORCE)
 
 add_subdirectory("${LATAS_SD_DIR}" sd_local_bin)
 

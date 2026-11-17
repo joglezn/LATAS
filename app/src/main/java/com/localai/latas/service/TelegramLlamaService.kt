@@ -111,7 +111,8 @@ class TelegramLlamaService : Service() {
 
             val modelName = modelFile.name
             val visionTag = if (statusCode == "OK" && !mmprojPath.isNullOrBlank()) " + Visión" else ""
-            val activeText = "✅ ${modelFile.nameWithoutExtension}$visionTag · escuchando Telegram"
+            val device = if (llamaClient.backendInfo().startsWith("GPU")) "GPU" else "CPU"
+            val activeText = "✅ ${modelFile.nameWithoutExtension}$visionTag · $device · escuchando Telegram"
             updateNotification("Activo: $modelName$visionTag")
             updateLiveState(activeText, true)
 
@@ -124,7 +125,8 @@ class TelegramLlamaService : Service() {
                 memoryManager = memoryManager,
                 modelManager = modelManager,
                 llamaClient = llamaClient,
-                whisperEngine = whisperEngine
+                whisperEngine = whisperEngine,
+                thermalStatus = { thermalStatusLabel() }
             ) {
                 stopSelf()
             }
@@ -152,7 +154,9 @@ class TelegramLlamaService : Service() {
             )
             botEngine?.start(serviceScope)
             android.util.Log.i("LATAS_SVC", "Bot iniciado (chat $chatId, modelo $modelName$visionTag)")
-            notifyTelegram(botToken, chatId, "✅ LATAS activo con $modelName$visionTag. Ya puedes escribirme.")
+            val backend = llamaClient.backendInfo()
+            android.util.Log.i("LATAS_SVC", "Ejecución del modelo: $backend")
+            notifyTelegram(botToken, chatId, "✅ LATAS activo con $modelName$visionTag ($backend). Ya puedes escribirme.")
 
             // 2) Voice-to-text: the Whisper model ships in the APK (copied out once).
             launch {
@@ -274,5 +278,18 @@ class TelegramLlamaService : Service() {
         const val PREF_MODEL_PATH = "MODEL_PATH"
         const val PREF_MMPROJ_PATH = "MMPROJ_PATH"
         const val PREF_GPU_ACCEL = "GPU_ACCEL"
+    }
+
+    /** Android's thermal state (API 29+); throttling makes speed measurements meaningless. */
+    private fun thermalStatusLabel(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return "desconocido"
+        val pm = getSystemService(PowerManager::class.java) ?: return "desconocido"
+        return when (pm.currentThermalStatus) {
+            PowerManager.THERMAL_STATUS_NONE -> "normal"
+            PowerManager.THERMAL_STATUS_LIGHT -> "templado"
+            PowerManager.THERMAL_STATUS_MODERATE -> "caliente (limitación moderada)"
+            PowerManager.THERMAL_STATUS_SEVERE -> "muy caliente (limitación fuerte)"
+            else -> "crítico"
+        }
     }
 }

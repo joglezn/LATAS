@@ -4,9 +4,12 @@
 #include <mutex>
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
+#include <vector>
 #include <sys/stat.h>
 #include <android/log.h>
 #include "llama.h"
+#include "gguf.h"
 
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
 #include "mtmd.h"
@@ -29,6 +32,8 @@ static bool g_backend_initialized = false;
 // Set by unload_model() so that stopping the server interrupts a running generation
 // instead of waiting for it (which froze the UI thread and crashed the app).
 static std::atomic<bool> g_abort{false};
+// Where the loaded model ended up running (shown by /stats and /bench).
+static std::string g_backend_info = "sin modelo";
 
 static bool abort_cb(void * /*data*/) {
     return g_abort.load();
@@ -190,6 +195,52 @@ static std::string run_token_generation_loop(
     return clean_output(output);
 }
 
+// Weight types the Adreno OpenCL backend has well-tuned kernels for. K-quants (Q4_K_M etc.)
+// go through generic or worked-around kernels there (the E031.4x compilers of Adreno 7xx
+// miscompile the flat K-quant GEMV, so the backend even sends lm_head back to the CPU),
+// and on the phone they ran no faster than on the CPU.
+static bool is_gpu_friendly_type(ggml_type t) {
+    return t == GGML_TYPE_Q4_0 || t == GGML_TYPE_Q8_0 || t == GGML_TYPE_F16;
+}
+
+struct QuantReport {
+    bool ok = false;            // header could be read
+    double gpu_friendly = 0.0;  // share of layer-weight bytes in GPU-friendly types
+    std::string dominant;       // most common layer-weight type, e.g. "q4_K"
+};
+
+// Reads only the GGUF header (no tensor data) and measures the repeating-layer weights.
+static QuantReport inspect_quant(const std::string & path) {
+    QuantReport r;
+    gguf_init_params params = { /*no_alloc =*/ true, /*ctx =*/ nullptr };
+    gguf_context * g = gguf_init_from_file(path.c_str(), params);
+    if (g == nullptr) return r;
+
+    size_t total = 0, friendly = 0;
+    size_t by_type[GGML_TYPE_COUNT] = {};
+    const int64_t n = gguf_get_n_tensors(g);
+    for (int64_t i = 0; i < n; ++i) {
+        const std::string name = gguf_get_tensor_name(g, i);
+        if (name.rfind("blk.", 0) != 0 || name.size() < 7 ||
+            name.compare(name.size() - 7, 7, ".weight") != 0) continue;
+        const ggml_type t = gguf_get_tensor_type(g, i);
+        if (t == GGML_TYPE_F32 || t < 0 || t >= GGML_TYPE_COUNT) continue;  // norms: tiny
+        const size_t sz = gguf_get_tensor_size(g, i);
+        total += sz;
+        by_type[t] += sz;
+        if (is_gpu_friendly_type(t)) friendly += sz;
+    }
+    gguf_free(g);
+    if (total == 0) return r;
+
+    int best = 0;
+    for (int t = 1; t < GGML_TYPE_COUNT; ++t) if (by_type[t] > by_type[best]) best = t;
+    r.ok = true;
+    r.gpu_friendly = (double) friendly / (double) total;
+    r.dominant = ggml_type_name((ggml_type) best);
+    return r;
+}
+
 static std::string load_model_locked(
         const std::string & model_path,
         const std::string & mmproj_path,
@@ -278,11 +329,36 @@ std::string load_model(
         int n_gpu_layers) {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
 
+    std::string cpu_reason;
+    if (n_gpu_layers > 0) {
+        const QuantReport q = inspect_quant(model_path);
+        if (q.ok) {
+            LOGI("Quantization: mostly %s, %.0f%% of layer weights in GPU-friendly types (q4_0/q8_0/f16)",
+                 q.dominant.c_str(), q.gpu_friendly * 100.0);
+            if (q.gpu_friendly < 0.8) {
+                cpu_reason = q.dominant + " no tiene kernels rápidos en GPU; usa una versión Q4_0";
+                LOGI("GPU requested but the model is mostly %s: loading on CPU instead", q.dominant.c_str());
+                n_gpu_layers = 0;
+            }
+        }
+    }
+
     std::string res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, n_gpu_layers);
     if (n_gpu_layers > 0 && res.rfind("ERROR", 0) == 0) {
         LOGE("GPU load failed (%s), retrying on CPU", res.c_str());
+        cpu_reason = "falló la carga en GPU";
+        n_gpu_layers = 0;
         res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, 0);
     }
+
+    if (res.rfind("ERROR", 0) == 0) {
+        g_backend_info = "sin modelo";
+    } else if (n_gpu_layers > 0) {
+        g_backend_info = "GPU (OpenCL)";
+    } else {
+        g_backend_info = cpu_reason.empty() ? "CPU" : "CPU (" + cpu_reason + ")";
+    }
+    LOGI("Backend: %s", g_backend_info.c_str());
     return res;
 }
 
@@ -441,6 +517,71 @@ std::string generate_with_image(
 #else
     return "⚠️ Soporte multimodal no compilado en esta versión.";
 #endif
+}
+
+std::string backend_info() {
+    std::lock_guard<std::mutex> lock(g_llama_mutex);
+    return g_model != nullptr ? g_backend_info : std::string("sin modelo");
+}
+
+// Fixed synthetic workload so GPU and CPU runs compare like for like: a warm-up decode,
+// then n_prompt tokens of prompt processing and n_gen generated tokens (greedy, with
+// end-of-generation ignored so every run generates the same number of tokens).
+std::string bench(int n_prompt, int n_gen) {
+    std::lock_guard<std::mutex> lock(g_llama_mutex);
+    if (g_model == nullptr || g_ctx == nullptr) return "ERROR: ningún modelo cargado";
+
+    const int n_ctx = llama_n_ctx(g_ctx);
+    n_prompt = std::max(16, std::min(n_prompt, n_ctx / 2));
+    n_gen = std::max(8, std::min(n_gen, n_ctx / 4));
+
+    const llama_vocab * vocab = llama_model_get_vocab(g_model);
+    const char * filler = " La casa es grande y el perro duerme en el jardín.";
+    std::vector<llama_token> unit(64);
+    const int n_unit = llama_tokenize(vocab, filler, (int) strlen(filler), unit.data(), (int) unit.size(), false, false);
+    if (n_unit <= 0) return "ERROR: tokenización";
+    std::vector<llama_token> tokens(n_prompt);
+    for (int i = 0; i < n_prompt; ++i) tokens[i] = unit[i % n_unit];
+
+    g_abort = false;
+
+    // Warm-up: the first decodes pay one-off costs (kernel setup, weight repacks).
+    clear_kv_cache(g_ctx);
+    if (llama_decode(g_ctx, llama_batch_get_one(tokens.data(), 16)) != 0) {
+        clear_kv_cache(g_ctx);
+        return "ERROR: llama_decode (calentamiento)";
+    }
+    clear_kv_cache(g_ctx);
+
+    const double t_pp = now_ms();
+    const int n_batch = 512;
+    for (int i = 0; i < n_prompt; i += n_batch) {
+        const int len = std::min(n_batch, n_prompt - i);
+        if (g_abort.load() || llama_decode(g_ctx, llama_batch_get_one(tokens.data() + i, len)) != 0) {
+            clear_kv_cache(g_ctx);
+            return "ERROR: llama_decode (prompt)";
+        }
+    }
+    const double pp_s = (now_ms() - t_pp) / 1000.0;
+
+    llama_sampler * smpl = llama_sampler_init_greedy();
+    const double t_tg = now_ms();
+    int done = 0;
+    while (done < n_gen && !g_abort.load()) {
+        llama_token t = llama_sampler_sample(smpl, g_ctx, -1);
+        if (llama_decode(g_ctx, llama_batch_get_one(&t, 1)) != 0) break;
+        done++;
+    }
+    const double tg_s = (now_ms() - t_tg) / 1000.0;
+    llama_sampler_free(smpl);
+    clear_kv_cache(g_ctx);
+
+    char buf[192];
+    snprintf(buf, sizeof(buf), "prompt %.1f tok/s (%d tok, %.1f s) · generación %.2f tok/s (%d tok, %.1f s)",
+             pp_s > 0 ? n_prompt / pp_s : 0.0, n_prompt, pp_s,
+             tg_s > 0 ? done / tg_s : 0.0, done, tg_s);
+    LOGI("bench [%s]: %s", g_backend_info.c_str(), buf);
+    return buf;
 }
 
 void unload_model() {

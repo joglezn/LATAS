@@ -20,6 +20,7 @@ class ImageGenerator {
         steps: Int,
         seed: Long,
         nThreads: Int,
+        taesdPath: String,
         outPath: String
     ): String
 
@@ -32,7 +33,9 @@ class ImageGenerator {
         prompt: String,
         out: File,
         size: Int = 512,
-        steps: Int = 4
+        steps: Int = 4,
+        /** Tiny autoencoder for fast decoding; null = full VAE (slow, decoded in tiles). */
+        decoder: File? = null
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -51,6 +54,7 @@ class ImageGenerator {
                     // Performance cores only (5 on this phone), like the LLM: with all 8 threads the
                     // slow efficiency cores make every other thread wait (UNet steps took 74-103 s).
                     nThreads = com.localai.latas.llama.LlamaApiClient.recommendedThreads(),
+                    taesdPath = decoder?.takeIf { it.exists() }?.absolutePath ?: "",
                     outPath = out.absolutePath
                 )
                 if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)

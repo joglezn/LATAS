@@ -14,6 +14,8 @@ std::string generate(
         int steps,
         long long seed,
         int n_threads,
+        // Tiny autoencoder (TAESD) used instead of the full VAE to decode; "" = full VAE.
+        const std::string & taesd_path,
         const std::string & out_png_path);
 
 }  // namespace latas_sd

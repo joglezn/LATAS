@@ -228,7 +228,7 @@ class TelegramBotEngine(
         // Android leaves too little for Stable Diffusion), so the LLM is unloaded while drawing.
         unloadLlm()
         try {
-            val result = imageGenerator.generate(imageModelFile, prompt, out, steps = sel.variant.steps)
+            val result = imageGenerator.generate(imageModelFile, prompt, out, steps = sel.variant.steps, decoder = sel.decoder)
             result.onSuccess { file ->
                 if (sendTelegramPhoto(chatId, file, "🎨 $prompt".take(1000))) {
                     editOrSend(chatId, statusId, "✅ Imagen lista.")
