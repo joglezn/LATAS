@@ -68,7 +68,7 @@ object AppLog {
             "model buffer size = +[1-9]\\d*\\.|n_threads|flash_attn +=|" +
             // Device choice and NPU diagnostics: which backend ran the model, and why not.
             "Backend:|ggml device|ggml-hex|HTP|NPU|Self-test|Quantization:|offloaded|llama_prepare_model_devices|" +
-            "Memory (before|after)|memory estimate",
+            "Memory (before|after)|memory estimate|CPU state",
         RegexOption.IGNORE_CASE
     )
 

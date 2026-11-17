@@ -241,7 +241,9 @@ class TelegramBotEngine(
         unloadLlm()
         try {
             val result = if (sel.variant.npu) {
-                imageGenerator.generateNpu(imageModelFile, sel.libDir, prompt, out, sel.variant.steps, sel.variant.guidance)
+                // SD 1.5 responds to quality tags; the CLIP encoder cuts anything past 77 tokens.
+                val npuPrompt = "$prompt, masterpiece, best quality, highly detailed, sharp focus"
+                imageGenerator.generateNpu(imageModelFile, sel.libDir, npuPrompt, out, sel.variant.steps, sel.variant.guidance)
             } else {
                 imageGenerator.generate(imageModelFile, prompt, out, steps = sel.variant.steps, decoder = sel.decoder)
             }

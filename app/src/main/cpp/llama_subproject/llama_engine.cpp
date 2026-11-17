@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <sched.h>
 #include <vector>
 #include <sys/stat.h>
 #include <android/log.h>
@@ -74,6 +75,36 @@ static MemInfo read_meminfo() {
 static void log_memory(const char * when) {
     const MemInfo m = read_meminfo();
     if (m.ok) LOGI("Memory %s: %.0f MiB available, swap %.0f of %.0f MiB free", when, m.avail, m.swap_free, m.swap_total);
+}
+
+// Which cores this process may use and how fast they run. A big model on the CPU can be 10x slower
+// than expected when Android confines the process to the small cores (background / power saving)
+// or the phone throttles; the numbers show it.
+static void log_cpu_state(const char * when) {
+    char allowed[64] = "?", adj[16] = "?";
+    if (FILE * f = fopen("/proc/self/status", "r")) {
+        char line[256];
+        while (fgets(line, sizeof(line), f)) {
+            if (strncmp(line, "Cpus_allowed_list:", 18) == 0) sscanf(line + 18, " %63[^\n]", allowed);
+        }
+        fclose(f);
+    }
+    if (FILE * f = fopen("/proc/self/oom_score_adj", "r")) {
+        if (fscanf(f, "%15s", adj) != 1) strcpy(adj, "?");
+        fclose(f);
+    }
+    char freqs[160] = "";
+    size_t off = 0;
+    for (int i = 0; i < 16 && off < sizeof(freqs) - 8; ++i) {
+        char path[96];
+        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", i);
+        FILE * f = fopen(path, "r");
+        if (!f) break;
+        long khz = 0;
+        if (fscanf(f, "%ld", &khz) == 1) off += snprintf(freqs + off, sizeof(freqs) - off, "%s%ld", i ? " " : "", khz / 1000);
+        fclose(f);
+    }
+    LOGI("CPU state %s: allowed CPUs %s, oom_score_adj %s, MHz [%s]", when, allowed, adj, freqs);
 }
 
 // Set when a model was loaded with less than planned because RAM was short (shown in /stats).
@@ -226,6 +257,7 @@ static std::string run_token_generation_loop(
             const double e = (now_ms() - t0) / 1000.0;
             LOGI("Generated %d tokens so far (%.2f tok/s, %.0f MiB RAM available)", n_decoded,
                  e > 0 ? n_decoded / e : 0.0, read_meminfo().avail);
+            if (n_decoded % 64 == 0) log_cpu_state("while generating");
         }
     }
 
@@ -504,6 +536,20 @@ static std::string load_model_locked(
     ctx_params.n_batch = 1024;
     ctx_params.n_ubatch = eff_ubatch;
     int num_cpus = n_threads > 0 ? n_threads : 6;
+    // Never run more threads than cores the process may use: ggml's threads spin-wait on each
+    // other, and oversubscribing the cores makes the whole thing many times slower.
+    {
+        cpu_set_t allowed;
+        CPU_ZERO(&allowed);
+        if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0) {
+            const int n_allowed = CPU_COUNT(&allowed);
+            if (n_allowed > 0 && n_allowed < num_cpus) {
+                LOGW("Only %d CPUs are allowed for this process: using %d threads instead of %d", n_allowed, n_allowed, num_cpus);
+                num_cpus = n_allowed;
+            }
+        }
+    }
+    log_cpu_state("at load");
     ctx_params.n_threads = num_cpus;
     ctx_params.n_threads_batch = num_cpus;
 
@@ -718,6 +764,7 @@ std::string generate_text(
     }
 
     LOGI("generate_text: prompt = %d tokens", n_prompt);
+    log_cpu_state("before the prompt");
     const double t_prompt = now_ms();
     const int n_batch = 512;
     for (int i = 0; i < n_prompt; i += n_batch) {

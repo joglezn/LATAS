@@ -59,7 +59,7 @@ class ImageGenerator {
                     modelDir = modelDir.absolutePath,
                     libDir = libDir,
                     prompt = prompt,
-                    negativePrompt = NEGATIVE_PROMPT,
+                    negativePrompt = NPU_NEGATIVE_PROMPT,
                     steps = steps,
                     guidance = guidance,
                     seed = System.currentTimeMillis() and 0x7fffffff,
@@ -116,6 +116,11 @@ class ImageGenerator {
 
     companion object {
         private const val NEGATIVE_PROMPT = "blurry, low quality, deformed, text, watermark"
+
+        /** SD 1.5 uses classifier-free guidance, so a rich negative prompt really steers it (the Turbo models do not). */
+        private const val NPU_NEGATIVE_PROMPT =
+            "lowres, bad anatomy, bad hands, deformed, disfigured, extra fingers, missing fingers, cropped, " +
+                "worst quality, low quality, jpeg artifacts, blurry, text, watermark, signature"
 
         /** True if liblatas_sd.so was built against the QNN SDK (NPU engine compiled in). */
         fun npuCompiledIn(): Boolean = libraryLoaded && try {
