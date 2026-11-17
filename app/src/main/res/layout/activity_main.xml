@@ -215,7 +215,7 @@
                     android:id="@+id/tvGpuHint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Usa la GPU Adreno (OpenCL) para el modelo de texto. Se aplica al iniciar el servidor; si falla, vuelve a la CPU. Compara la velocidad en el log."
+                    android:text="Usa la GPU Adreno (OpenCL) para el modelo de texto. Al activarla, la lista muestra las versiones Q4_0 para GPU; otras cuantizaciones (Q4_K_M) se ejecutan en la CPU. Se aplica al iniciar el servidor. Mide la velocidad con /bench en Telegram."
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -266,6 +266,58 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Ver / compartir log" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- ============ Memory ============ -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/Latas.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Latas.SectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Memoria de conversación" />
+
+                <TextView
+                    android:id="@+id/tvMemoryStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="…"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchWipeOnStart"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Empezar sin memoria en cada inicio"
+                    android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Para pruebas: borra conversaciones y resúmenes cada vez que se inicia el servidor."
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnWipeMemory"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Borrar toda la memoria ahora"
+                    app:icon="@drawable/ic_delete" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

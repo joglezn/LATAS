@@ -46,6 +46,7 @@ class TelegramBotEngine(
 
     private var workerJob: Job? = null
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)  // Channel.isEmpty
     fun start(scope: CoroutineScope) {
         pollingJob?.cancel()
         workerJob?.cancel()
@@ -64,6 +65,16 @@ class TelegramBotEngine(
                 } catch (t: Throwable) {
                     Log.e(TAG, "Error procesando el mensaje", t)
                     reportError(update, t)
+                }
+                // Memory upkeep after the reply went out: summary (skipped while another
+                // message waits, so it never delays one) and then saving the turn. It runs in
+                // this same worker, so it never overlaps the next message.
+                try {
+                    agentOrchestrator.afterReply("telegram_$allowedChatId", idle = queue.isEmpty)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Error guardando la memoria", t)
                 }
             }
         }
@@ -140,7 +151,7 @@ class TelegramBotEngine(
         }
         Log.i(TAG, "Mensaje recibido: " + listOf("photo", "voice", "text").filter { message.has(it) }.joinToString())
 
-        val sessionId = "telegram_$chatId"
+        val sessionId = "telegram_$chatId"  // keep in sync with the afterReply call in start()
 
         when {
             message.has("photo") -> {
@@ -228,7 +239,7 @@ class TelegramBotEngine(
         // Android leaves too little for Stable Diffusion), so the LLM is unloaded while drawing.
         unloadLlm()
         try {
-            val result = imageGenerator.generate(imageModelFile, prompt, out, steps = sel.variant.steps)
+            val result = imageGenerator.generate(imageModelFile, prompt, out, steps = sel.variant.steps, decoder = sel.decoder)
             result.onSuccess { file ->
                 if (sendTelegramPhoto(chatId, file, "🎨 $prompt".take(1000))) {
                     editOrSend(chatId, statusId, "✅ Imagen lista.")

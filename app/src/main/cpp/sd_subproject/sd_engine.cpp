@@ -45,6 +45,7 @@ std::string generate(
         int steps,
         long long seed,
         int n_threads,
+        const std::string & taesd_path,
         const std::string & out_png_path) {
     std::lock_guard<std::mutex> lock(g_mutex);
 
@@ -69,8 +70,15 @@ std::string generate(
         // Both SD-Turbo and SDXL-Turbo are eps-prediction models. Stating it skips the
         // automatic detection, a full UNet pass that took ~42 s on the phone.
         fail("prediction");
+    } else if (!taesd_path.empty() &&
+               sd_opt_set_string(ctx_opt, "taesd_path", taesd_path.c_str()) != SD_STATUS_OK) {
+        // The full VAE decode took 240 s and a 1.6 GB buffer on the phone (it runs at the
+        // full 512x512 resolution); the tiny autoencoder decodes in a second or two with a
+        // small, mostly invisible loss of detail.
+        fail("taesd_path");
     } else {
-        LOGI("Loading image model: %s", model_path.c_str());
+        LOGI("Loading image model: %s (decoder: %s)", model_path.c_str(),
+             taesd_path.empty() ? "full VAE, tiled" : taesd_path.c_str());
         if (sd_ctx_create(ctx_opt, &ctx) != SD_STATUS_OK || ctx == nullptr) {
             fail("no se pudo cargar el modelo de imagen");
         } else if (sd_opt_set_string(img_opt, "prompt", prompt.c_str()) != SD_STATUS_OK ||
@@ -81,7 +89,11 @@ std::string generate(
                    sd_opt_set_int(img_opt, "sample.steps", steps) != SD_STATUS_OK ||
                    sd_opt_set_string(img_opt, "sample.method", "euler_a") != SD_STATUS_OK ||
                    // SD-Turbo is distilled for guidance-free sampling.
-                   sd_opt_set_float(img_opt, "sample.guidance.txt_cfg", 1.0) != SD_STATUS_OK) {
+                   sd_opt_set_float(img_opt, "sample.guidance.txt_cfg", 1.0) != SD_STATUS_OK ||
+                   // Without TAESD, decode the full VAE in tiles: the untiled decode needs a
+                   // 1.6 GB buffer, which pushes the phone into swapping.
+                   (taesd_path.empty() &&
+                    sd_opt_set_bool(img_opt, "vae_tiling.enabled", true) != SD_STATUS_OK)) {
             fail("opciones de generación");
         } else if (sd_generate_image(ctx, img_opt, &result) != SD_STATUS_OK || result == nullptr) {
             fail("falló la generación");

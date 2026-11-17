@@ -99,6 +99,7 @@ class ModelManager(
         ModelCatalog.models.forEach { m ->
             append("• ${m.displayName} (≈${m.approxSizeGb} GB) — ${m.description}\n  ${m.repoUrl}\n")
         }
+        append("\n⚡ Las versiones «· GPU» (Q4_0) aparecen en la app al activar la aceleración por GPU.")
         append("\n🎙️ La voz (Whisper) ya viene incluida en la app.")
     }
 

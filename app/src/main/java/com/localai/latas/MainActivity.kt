@@ -39,6 +39,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import com.localai.latas.db.AppDatabase
 import com.localai.latas.image.ImageModelManager
 import com.localai.latas.image.ImageVariant
 import com.localai.latas.llama.CatalogModel
@@ -46,6 +47,7 @@ import com.localai.latas.llama.DownloadState
 import com.localai.latas.llama.ModelCatalog
 import com.localai.latas.llama.ModelDownloader
 import com.localai.latas.llama.ModelManager
+import com.localai.latas.memory.AdvancedMemoryManager
 import com.localai.latas.service.TelegramLlamaService
 import com.localai.latas.voice.WhisperModelInstaller
 import kotlinx.coroutines.delay
@@ -100,6 +102,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var imageManager: ImageModelManager
     private lateinit var toggleImageModel: com.google.android.material.button.MaterialButtonToggleGroup
     private var lastImageState: Any? = null
+
+    private lateinit var tvMemoryStatus: TextView
+    private lateinit var switchWipeOnStart: MaterialSwitch
+    private lateinit var btnWipeMemory: MaterialButton
 
     private lateinit var tvWhisperStatus: TextView
     private lateinit var tvWhisperBadge: TextView
@@ -204,6 +210,8 @@ class MainActivity : AppCompatActivity() {
         switchGpu.isChecked = prefs.getBoolean(TelegramLlamaService.PREF_GPU_ACCEL, false)
         switchGpu.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(TelegramLlamaService.PREF_GPU_ACCEL, checked).apply()
+            // The model list switches between the GPU (Q4_0) builds and the regular ones.
+            reloadOptions(selected?.key)
             if (TelegramLlamaService.isRunning) {
                 Toast.makeText(this, "Se aplicará al reiniciar el servidor.", Toast.LENGTH_SHORT).show()
             }
@@ -219,7 +227,7 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putString(PREF_LOCAL_MMPROJ, selectedMmproj?.name).apply()
         }
 
-        reloadOptions(prefs.getString(PREF_SELECTED, null) ?: "catalog:${ModelCatalog.models.first().id}")
+        reloadOptions(prefs.getString(PREF_SELECTED, null))
 
         btnToggleServer.setOnClickListener { onToggleServer() }
         btnDownload.setOnClickListener { onDownloadButton() }
@@ -242,6 +250,22 @@ class MainActivity : AppCompatActivity() {
             renderWhisper(preparing = false)
         }
 
+        switchWipeOnStart.isChecked = prefs.getBoolean(TelegramLlamaService.PREF_WIPE_MEMORY_ON_START, false)
+        switchWipeOnStart.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean(TelegramLlamaService.PREF_WIPE_MEMORY_ON_START, checked).apply()
+        }
+        btnWipeMemory.setOnClickListener { confirmWipeMemory() }
+
+        // Memory counts while the screen is visible (the bot writes to it in the background).
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    renderMemory()
+                    delay(3000)
+                }
+            }
+        }
+
         // Poll download progress while the screen is visible.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -251,6 +275,32 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private suspend fun renderMemory() {
+        val dao = AppDatabase.getDatabase(this).chatDao()
+        val messages = dao.countMessages()
+        val summaries = dao.countSummaries()
+        tvMemoryStatus.text = if (messages == 0 && summaries == 0) {
+            "Vacía: el bot no recuerda ninguna conversación."
+        } else {
+            "$messages mensajes recientes" + if (summaries > 0) " y un resumen de lo anterior." else "."
+        }
+    }
+
+    private fun confirmWipeMemory() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("¿Borrar toda la memoria?")
+            .setMessage("Se eliminan todas las conversaciones y resúmenes guardados. El bot empezará de cero. No se puede deshacer.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Borrar") { _, _ ->
+                lifecycleScope.launch {
+                    AdvancedMemoryManager.wipeAll(AppDatabase.getDatabase(this@MainActivity))
+                    renderMemory()
+                    Toast.makeText(this@MainActivity, "Memoria borrada.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .show()
     }
 
     override fun onStart() {
@@ -286,6 +336,9 @@ class MainActivity : AppCompatActivity() {
         btnOpenRepo = findViewById(R.id.btnOpenRepo)
         switchVision = findViewById(R.id.switchVision)
         switchGpu = findViewById(R.id.switchGpu)
+        tvMemoryStatus = findViewById(R.id.tvMemoryStatus)
+        switchWipeOnStart = findViewById(R.id.switchWipeOnStart)
+        btnWipeMemory = findViewById(R.id.btnWipeMemory)
         tilMmproj = findViewById(R.id.tilMmproj)
         actvMmproj = findViewById(R.id.actvMmproj)
         btnImportModel = findViewById(R.id.btnImportModel)
@@ -316,7 +369,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------ model list
 
     private fun reloadOptions(selectKey: String?) {
-        options = ModelCatalog.models.map { ModelOption.Catalog(it) } +
+        options = ModelCatalog.forGpu(switchGpu.isChecked).map { ModelOption.Catalog(it) } +
             modelManager.getImportedBaseModels().map { ModelOption.Local(it) }
         ModelCatalog.models.forEach { m -> downloadStates[m.id] = downloader.state(m) }
 
@@ -352,6 +405,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val state = imageManager.state(variant)
+        // Also fetches the small fast decoder for models downloaded before it was added.
+        if (state is DownloadState.Downloaded) imageManager.ensureDecoder(variant)
         val key = variant to state
         if (key == lastImageState) return
         lastImageState = key

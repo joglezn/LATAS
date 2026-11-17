@@ -109,3 +109,19 @@ Java_com_localai_latas_llama_LlamaApiClient_isVisionLoadedNative(
         jobject /* this */) {
     return latas::is_vision_loaded() ? JNI_TRUE : JNI_FALSE;
 }
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_backendInfoNative(
+        JNIEnv * env,
+        jobject /* this */) {
+    return env->NewStringUTF(latas::backend_info().c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_benchNative(
+        JNIEnv * env,
+        jobject /* this */,
+        jint nPrompt,
+        jint nGen) {
+    return env->NewStringUTF(latas::bench(nPrompt, nGen).c_str());
+}

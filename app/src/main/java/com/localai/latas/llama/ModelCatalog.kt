@@ -14,7 +14,13 @@ data class CatalogModel(
     val approxSizeGb: Double,
     val quantPreference: List<String> = listOf("Q4_K_M", "Q4_0", "Q8_0"),
     val mmprojPreference: List<String> = listOf("Q8_0", "F16", "BF16", "F32"),
-    val hasVision: Boolean = true
+    val hasVision: Boolean = true,
+    /**
+     * Quantized with a type the Adreno OpenCL backend runs fast (Q4_0). Only these are
+     * listed while GPU acceleration is on; the download fails rather than falling back
+     * to another quantization, which would silently run on the CPU.
+     */
+    val gpuOptimized: Boolean = false
 ) {
     val repoUrl: String get() = "https://huggingface.co/$repo"
 }
@@ -56,8 +62,35 @@ object ModelCatalog {
             description = "Gemma 4 compacto y rápido. Texto + visión.",
             repo = "ggml-org/gemma-4-E2B-it-GGUF",
             approxSizeGb = 3.5
+        ),
+        // GPU builds (Q4_0). The Adreno OpenCL kernels are tuned for Q4_0; K-quants (the
+        // Q4_K_M files above) are no faster there than on the CPU. The vision projector
+        // stays on the CPU, so its format does not matter. 8B and larger do not fit next to
+        // the GPU's compute buffers on a 12 GB phone, so they are not offered here.
+        CatalogModel(
+            id = "qwen3-vl-4b-instruct-q4_0",
+            displayName = "Qwen3-VL 4B · GPU",
+            description = "Versión Q4_0 para la aceleración por GPU (Adreno). Texto + visión.",
+            repo = "unsloth/Qwen3-VL-4B-Instruct-GGUF",
+            approxSizeGb = 3.2,
+            quantPreference = listOf("Q4_0"),
+            mmprojPreference = listOf("F16", "BF16", "F32"),
+            gpuOptimized = true
+        ),
+        CatalogModel(
+            id = "qwen3-vl-2b-instruct-q4_0",
+            displayName = "Qwen3-VL 2B · GPU",
+            description = "Versión Q4_0 mínima para GPU. Respuestas casi instantáneas.",
+            repo = "unsloth/Qwen3-VL-2B-Instruct-GGUF",
+            approxSizeGb = 1.9,
+            quantPreference = listOf("Q4_0"),
+            mmprojPreference = listOf("F16", "BF16", "F32"),
+            gpuOptimized = true
         )
     )
 
     fun byId(id: String): CatalogModel? = models.firstOrNull { it.id == id }
+
+    /** The models offered for the current GPU setting: Q4_0 builds with GPU on, the rest with it off. */
+    fun forGpu(gpuEnabled: Boolean): List<CatalogModel> = models.filter { it.gpuOptimized == gpuEnabled }
 }

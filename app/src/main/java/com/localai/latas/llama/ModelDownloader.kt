@@ -59,8 +59,8 @@ class ModelDownloader(context: Context) {
             if (activeIds(m).isNotEmpty()) return@withContext Result.success(Unit)
 
             val files = listRepoGgufFiles(m.repo)
-            val modelPath = pickFile(files.filterNot { it.contains("mmproj", true) }, m.quantPreference)
-                ?: throw IOException("No se encontró un .gguf ${m.quantPreference.first()} en ${m.repo}")
+            val modelPath = pickFile(files.filterNot { it.contains("mmproj", true) }, m.quantPreference, strict = m.gpuOptimized)
+                ?: throw IOException("No se encontró un .gguf ${m.quantPreference.joinToString("/")} en ${m.repo}")
             val mmprojPath = if (m.hasVision) {
                 pickFile(files.filter { it.contains("mmproj", true) }, m.mmprojPreference)
                     ?: throw IOException("No se encontró el mmproj en ${m.repo}")
@@ -189,10 +189,17 @@ class ModelDownloader(context: Context) {
         }
     }
 
-    private fun pickFile(candidates: List<String>, preference: List<String>): String? {
+    /**
+     * Picks the file for the first available quantization. A name that ends in exactly
+     * "<quant>.gguf" wins over one that merely contains it ("Q4_0" must not pick
+     * "Q4_0_4_4" or "IQ4_0"-style variants). With [strict] nothing else is accepted.
+     */
+    private fun pickFile(candidates: List<String>, preference: List<String>, strict: Boolean = false): String? {
         for (pref in preference) {
-            candidates.firstOrNull { it.contains(pref, ignoreCase = true) }?.let { return it }
+            val exact = Regex("(^|[-_./])${Regex.escape(pref)}\\.gguf$", RegexOption.IGNORE_CASE)
+            candidates.firstOrNull { exact.containsMatchIn(it.substringAfterLast('/')) }?.let { return it }
+            if (!strict) candidates.firstOrNull { it.contains(pref, ignoreCase = true) }?.let { return it }
         }
-        return candidates.firstOrNull()
+        return if (strict) null else candidates.firstOrNull()
     }
 }

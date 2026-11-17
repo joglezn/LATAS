@@ -1,98 +1,198 @@
 package com.localai.latas.memory
 
-import com.localai.latas.db.ChatDao
+import androidx.room.withTransaction
+import com.localai.latas.db.AppDatabase
 import com.localai.latas.db.MessageEntity
 import com.localai.latas.db.SessionEntity
 import com.localai.latas.llama.LlamaApiClient
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** One question and its answer, kept in RAM until it is written to memory. */
+data class PendingTurn(
+    val sessionId: String,
+    val userText: String,
+    val reply: String,
+    /** [AdvancedMemoryManager.wipeEpoch] when the turn started; a wipe since then discards it. */
+    val epoch: Long
+)
+
+/**
+ * Conversation memory: a rolling summary plus the most recent messages, per session.
+ *
+ * Order of a turn: the prompt is built from memory (read-only), the reply is generated and
+ * sent, and only then is memory updated: the summary first (when the history has grown and
+ * nothing else is waiting), then the turn, both in one transaction. A failed or cancelled
+ * reply is never stored, and a half-written turn cannot exist.
+ */
 class AdvancedMemoryManager(
-    private val chatDao: ChatDao,
+    private val db: AppDatabase,
     private val llamaClient: LlamaApiClient
 ) {
-    suspend fun prepareCompressedPayload(sessionId: String, userPrompt: String): JSONArray {
-        chatDao.insertMessage(
-            MessageEntity(
-                sessionId = sessionId,
-                role = "user",
-                content = userPrompt,
-                timestamp = System.currentTimeMillis()
-            )
-        )
+    private val chatDao = db.chatDao()
 
-        val allMessages = chatDao.getMessages(sessionId)
-        if (allMessages.size > 10) {
-            forceCompactHistory(sessionId)
-        }
-
-        val session = chatDao.getSession(sessionId)
-        val recentMessages = chatDao.getMessages(sessionId).takeLast(6)
+    /** Builds the prompt for [userPrompt] from memory without writing anything. */
+    suspend fun buildPayload(sessionId: String, userPrompt: String): JSONArray {
+        val summary = chatDao.getSession(sessionId)?.summary.orEmpty()
+        val recent = recentWithinBudget(chatDao.getMessages(sessionId))
 
         val payload = JSONArray()
         val systemPrompt = buildString {
             append("Eres LATAS, un asistente de IA local preciso y útil.")
-            if (!session?.summary.isNullOrBlank()) {
-                append("\nResumen de contexto previo: ${session?.summary}")
-            }
+            if (summary.isNotBlank()) append("\nResumen de contexto previo: $summary")
         }
-        payload.put(JSONObject().apply {
-            put("role", "system")
-            put("content", systemPrompt)
-        })
-
-        for (msg in recentMessages) {
-            payload.put(JSONObject().apply {
-                put("role", msg.role)
-                put("content", msg.content)
-            })
+        payload.put(JSONObject().put("role", "system").put("content", systemPrompt))
+        for (msg in recent) {
+            payload.put(JSONObject().put("role", msg.role).put("content", clip(msg.content, MAX_PROMPT_MESSAGE_CHARS)))
         }
+        payload.put(JSONObject().put("role", "user").put("content", userPrompt))
         return payload
     }
 
-    suspend fun saveAssistantResponse(sessionId: String, content: String) {
-        chatDao.insertMessage(
-            MessageEntity(
-                sessionId = sessionId,
-                role = "assistant",
-                content = content,
-                timestamp = System.currentTimeMillis()
-            )
-        )
+    /** Starts a turn; pass the result to [commitTurn] once the reply has been sent. */
+    fun newTurn(sessionId: String, userText: String, reply: String) =
+        PendingTurn(sessionId, userText, reply, wipeEpoch)
+
+    /**
+     * Writes a finished turn to memory. With [summarize], and once the history has grown
+     * past [COMPACT_THRESHOLD], the oldest messages are first folded into the summary.
+     * Returns what was done, for the log.
+     */
+    suspend fun commitTurn(turn: PendingTurn, summarize: Boolean): String {
+        if (turn.epoch != wipeEpoch) return "descartado (memoria borrada)"
+        if (!isStorableReply(turn.reply)) return "no guardado (respuesta fallida)"
+
+        val stored = chatDao.getMessages(turn.sessionId)
+        // Keep KEEP_RECENT messages after adding the 2 of this turn.
+        val old: List<MessageEntity> =
+            if (summarize && stored.size + 2 > COMPACT_THRESHOLD) stored.dropLast(KEEP_RECENT - 2) else emptyList()
+        val newSummary: String? = summarize(turn.sessionId, old)
+        val summarized: List<MessageEntity> = if (newSummary != null) old else emptyList()
+        if (turn.epoch != wipeEpoch) return "descartado (memoria borrada)"
+
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            if (newSummary != null) {
+                chatDao.upsertSession(SessionEntity(turn.sessionId, newSummary, now))
+                chatDao.deleteMessagesByIds(summarized.map { it.id })
+            }
+            chatDao.insertMessage(MessageEntity(sessionId = turn.sessionId, role = "user", content = turn.userText, timestamp = now))
+            chatDao.insertMessage(MessageEntity(sessionId = turn.sessionId, role = "assistant", content = turn.reply, timestamp = now + 1))
+        }
+        return if (newSummary != null) "guardado y resumido (${summarized.size} mensajes al resumen)" else "guardado"
     }
 
+    /**
+     * Folds old messages into the summary if a busy moment made [commitTurn] skip it.
+     * Returns true if it compacted.
+     */
+    suspend fun compactIfNeeded(sessionId: String): Boolean {
+        if (chatDao.getMessages(sessionId).size <= COMPACT_THRESHOLD) return false
+        return forceCompactHistory(sessionId)
+    }
+
+    /** /compact: summarise everything but the recent messages, now. */
+    suspend fun forceCompactHistory(sessionId: String): Boolean {
+        val epoch = wipeEpoch
+        val messages = chatDao.getMessages(sessionId)
+        if (messages.size <= KEEP_RECENT) return false
+        val old = messages.dropLast(KEEP_RECENT)
+        val summary = summarize(sessionId, old) ?: return false
+        if (epoch != wipeEpoch) return false
+        db.withTransaction {
+            chatDao.upsertSession(SessionEntity(sessionId, summary, System.currentTimeMillis()))
+            chatDao.deleteMessagesByIds(old.map { it.id })
+        }
+        return true
+    }
+
+    /** New summary covering the existing one plus [old], or null if the model failed. */
+    private suspend fun summarize(sessionId: String, old: List<MessageEntity>): String? {
+        if (old.isEmpty()) return null
+        val existingSummary = chatDao.getSession(sessionId)?.summary.orEmpty()
+        val summaryReq = JSONArray()
+            .put(JSONObject().put("role", "system").put("content",
+                "Resume brevemente los hechos clave de esta conversación en español: " +
+                    "datos del usuario, preferencias, decisiones y temas pendientes."))
+            .put(JSONObject().put("role", "user").put("content",
+                // Messages are clipped: the summary needs the gist, and every prompt token
+                // costs time on the phone (1335 tokens took 94 s to read).
+                "Resumen previo: ${existingSummary.take(MAX_SUMMARY_CHARS)}\nNuevos mensajes:\n" +
+                    old.joinToString("\n") { "${it.role}: ${clip(it.content, MAX_SUMMARY_MESSAGE_CHARS)}" }))
+        val summary = llamaClient.generateChatCompletion(summaryReq, maxTokens = 160, temperature = 0.2f).trim()
+        return summary.takeIf { isStorableReply(it) }
+    }
+
+    /** Message count and summary size of a session, for /stats. */
+    suspend fun describe(sessionId: String): String {
+        val count = chatDao.getMessages(sessionId).size
+        val summary = chatDao.getSession(sessionId)?.summary.orEmpty()
+        return "$count mensajes recientes" + if (summary.isNotBlank()) " + resumen (${summary.length} caracteres)" else ", sin resumen"
+    }
+
+    /** /clear: forget the recent messages, keep the summary. */
     suspend fun clearRecentHistory(sessionId: String) {
         chatDao.deleteMessagesForSession(sessionId)
     }
 
-    suspend fun forceCompactHistory(sessionId: String): Boolean {
-        val messages = chatDao.getMessages(sessionId)
-        if (messages.size < 4) return false
-
-        val oldMessages = messages.dropLast(4)
-        val existingSummary = chatDao.getSession(sessionId)?.summary ?: ""
-
-        val summaryReq = JSONArray().apply {
-            put(JSONObject().apply {
-                put("role", "system")
-                put("content", "Resume brevemente los hechos clave de esta conversación en español.")
-            })
-            put(JSONObject().apply {
-                put("role", "user")
-                put("content", "Resumen previo: $existingSummary\nNuevos mensajes:\n" +
-                        oldMessages.joinToString("\n") { "${it.role}: ${it.content}" })
-            })
+    /** /reset: forget this chat completely. */
+    suspend fun deleteFullSession(sessionId: String) {
+        wipeEpoch++
+        db.withTransaction {
+            chatDao.deleteMessagesForSession(sessionId)
+            chatDao.deleteSession(sessionId)
         }
-
-        val newSummary = llamaClient.generateChatCompletion(summaryReq, maxTokens = 256, temperature = 0.2f)
-        chatDao.upsertSession(SessionEntity(sessionId, newSummary, System.currentTimeMillis()))
-        chatDao.deleteMessagesForSession(sessionId)
-        messages.takeLast(4).forEach { chatDao.insertMessage(it.copy(id = 0)) }
-        return true
     }
 
-    suspend fun deleteFullSession(sessionId: String) {
-        chatDao.deleteMessagesForSession(sessionId)
-        chatDao.deleteSession(sessionId)
+    /** Most recent messages, at most [KEEP_RECENT] and [RECENT_CHAR_BUDGET] characters. */
+    private fun recentWithinBudget(messages: List<MessageEntity>): List<MessageEntity> {
+        val out = ArrayDeque<MessageEntity>()
+        var chars = 0
+        for (msg in messages.asReversed()) {
+            if (out.size >= KEEP_RECENT) break
+            val len = minOf(msg.content.length, MAX_PROMPT_MESSAGE_CHARS)
+            if (out.isNotEmpty() && chars + len > RECENT_CHAR_BUDGET) break
+            out.addFirst(msg)
+            chars += len
+        }
+        // Chat templates expect a user message first after the system prompt.
+        while (out.isNotEmpty() && out.first().role != "user") out.removeFirst()
+        return out
+    }
+
+    private fun isStorableReply(text: String): Boolean {
+        val t = text.trim()
+        return t.isNotEmpty() && !t.startsWith("⚠️") && !t.startsWith("(El modelo no generó")
+    }
+
+    private fun clip(text: String, max: Int): String =
+        if (text.length <= max) text else text.take(max) + "…"
+
+    companion object {
+        /** Messages sent verbatim with every prompt; older ones live only in the summary. */
+        const val KEEP_RECENT = 6
+        /** Summarise once this many messages are stored (every ~4 exchanges). */
+        const val COMPACT_THRESHOLD = 14
+        /** ~1700 tokens of recent history, so the 4096-token context keeps room to answer. */
+        const val RECENT_CHAR_BUDGET = 6000
+        const val MAX_PROMPT_MESSAGE_CHARS = 2000
+        const val MAX_SUMMARY_MESSAGE_CHARS = 400
+        const val MAX_SUMMARY_CHARS = 1200
+
+        /**
+         * Bumped by every wipe. A turn started before a wipe is dropped instead of being
+         * written back into the freshly emptied memory.
+         */
+        @Volatile var wipeEpoch: Long = 0L
+            private set
+
+        /** Deletes every conversation and summary (app button and "wipe on start"). */
+        suspend fun wipeAll(db: AppDatabase) {
+            wipeEpoch++
+            db.withTransaction {
+                db.chatDao().deleteAllMessages()
+                db.chatDao().deleteAllSessions()
+            }
+        }
     }
 }

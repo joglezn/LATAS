@@ -31,6 +31,12 @@ std::string generate_with_image(
     float temperature
 );
 
+/** Where the loaded model runs, e.g. "GPU (OpenCL)" or "CPU (reason)". */
+std::string backend_info();
+
+/** Synthetic prompt + generation benchmark: a readable result line, or "ERROR: …". */
+std::string bench(int n_prompt, int n_gen);
+
 void unload_model();
 bool is_model_loaded();
 bool is_vision_loaded();

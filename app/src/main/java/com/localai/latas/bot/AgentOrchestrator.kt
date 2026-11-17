@@ -2,19 +2,40 @@ package com.localai.latas.bot
 
 import com.localai.latas.llama.LlamaApiClient
 import com.localai.latas.memory.AdvancedMemoryManager
+import com.localai.latas.memory.PendingTurn
 
 class AgentOrchestrator(
     private val llamaClient: LlamaApiClient,
     private val memoryManager: AdvancedMemoryManager
 ) {
+    /** The last answered turn, written to memory by [afterReply] once the reply was sent. */
+    private var pendingTurn: PendingTurn? = null
+
     suspend fun processUserPrompt(sessionId: String, userPrompt: String): String {
         val t0 = System.currentTimeMillis()
-        val messagesPayload = memoryManager.prepareCompressedPayload(sessionId, userPrompt)
+        val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)
         android.util.Log.i("LATAS_AGENT", "Contexto preparado (${messagesPayload.length()} mensajes) en ${System.currentTimeMillis() - t0} ms; generando…")
         val response = llamaClient.generateChatCompletion(messagesPayload)
         android.util.Log.i("LATAS_AGENT", "Respuesta lista: ${response.length} caracteres, ${System.currentTimeMillis() - t0} ms en total")
-        memoryManager.saveAssistantResponse(sessionId, response)
+        pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
         return response
+    }
+
+    /**
+     * Memory upkeep after a reply went out: summary (only when [idle], i.e. no message is
+     * waiting), then the turn is saved. With nothing pending, an idle moment catches up on
+     * a summary skipped earlier.
+     */
+    suspend fun afterReply(sessionId: String, idle: Boolean) {
+        val t0 = System.currentTimeMillis()
+        val turn = pendingTurn
+        pendingTurn = null
+        if (turn != null) {
+            val result = memoryManager.commitTurn(turn, summarize = idle)
+            android.util.Log.i("LATAS_AGENT", "Memoria: $result en ${System.currentTimeMillis() - t0} ms")
+        } else if (idle && memoryManager.compactIfNeeded(sessionId)) {
+            android.util.Log.i("LATAS_AGENT", "Memoria: historial compactado en ${System.currentTimeMillis() - t0} ms")
+        }
     }
 
     /**
@@ -45,14 +66,12 @@ class AgentOrchestrator(
     }
 
     suspend fun processImagePrompt(sessionId: String, userPrompt: String, imagePath: String): String {
-        val messagesPayload = memoryManager.prepareCompressedPayload(sessionId, "[Imagen enviada] $userPrompt")
-        if (messagesPayload.length() > 0) {
-            val lastIdx = messagesPayload.length() - 1
-            val lastMsg = messagesPayload.getJSONObject(lastIdx)
-            lastMsg.put("content", "<__media__>\n$userPrompt")
-        }
+        val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)
+        // The new user message is last; the vision path needs the media marker in it.
+        val last = messagesPayload.getJSONObject(messagesPayload.length() - 1)
+        last.put("content", "<__media__>\n$userPrompt")
         val response = llamaClient.generateVisionCompletion(messagesPayload, imagePath)
-        memoryManager.saveAssistantResponse(sessionId, response)
+        pendingTurn = memoryManager.newTurn(sessionId, "[Imagen enviada] $userPrompt", response)
         return response
     }
 }

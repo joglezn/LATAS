@@ -14,7 +14,13 @@ enum class ImageVariant(
     val url: String,
     val approxGb: Double,
     /** Sampling steps: both models are distilled for very few steps. */
-    val steps: Int
+    val steps: Int,
+    /**
+     * Tiny autoencoder (TAESD, ~10 MB) that replaces the full VAE for decoding: the VAE
+     * decode took 240 s and 1.6 GB on the phone, TAESD takes a second or two.
+     */
+    val decoderFileName: String,
+    val decoderUrl: String
 ) {
     LITE(
         key = "lite",
@@ -22,7 +28,10 @@ enum class ImageVariant(
         fileName = "image-sd-turbo.gguf",
         url = "https://huggingface.co/Green-Sky/SD-Turbo-GGUF/resolve/main/sd_turbo-f16-q8_0.gguf?download=true",
         approxGb = 2.0,
-        steps = 4
+        steps = 4,
+        // SD 2.x shares the SD 1.x latent space, so it uses the original TAESD.
+        decoderFileName = "image-taesd.safetensors",
+        decoderUrl = "https://huggingface.co/madebyollin/taesd/resolve/main/diffusion_pytorch_model.safetensors?download=true"
     ),
     XL(
         key = "xl",
@@ -30,12 +39,19 @@ enum class ImageVariant(
         fileName = "image-sdxl-turbo.gguf",
         url = "https://huggingface.co/OlegSkutte/sdxl-turbo-GGUF/resolve/main/sd_xl_turbo_1.0.q8_0.gguf?download=true",
         approxGb = 4.1,
-        steps = 2
+        steps = 2,
+        decoderFileName = "image-taesdxl.safetensors",
+        decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true"
     )
 }
 
 /** The model the bot should draw with right now. */
-data class ImageSelection(val variant: ImageVariant, val file: File)
+data class ImageSelection(
+    val variant: ImageVariant,
+    val file: File,
+    /** Tiny decoder, or null while it is not downloaded (the full VAE is used then). */
+    val decoder: File? = null
+)
 
 /**
  * Downloads the text-to-image checkpoints with the system DownloadManager and stores which
@@ -65,7 +81,59 @@ class ImageModelManager(context: Context) {
         appPrefs.edit().putString(PREF_IMAGE_MODEL, v?.key ?: "off").apply()
     }
 
-    fun currentSelection(): ImageSelection? = selectedVariant()?.let { ImageSelection(it, modelFile(it)) }
+    fun currentSelection(): ImageSelection? = selectedVariant()?.let { v ->
+        ensureDecoder(v)
+        ImageSelection(v, modelFile(v), decoderFile(v).takeIf { isDecoderReady(v) })
+    }
+
+    fun decoderFile(v: ImageVariant): File = File(modelsDir ?: appContext.filesDir, v.decoderFileName)
+    private fun decoderPart(v: ImageVariant) = File(decoderFile(v).parentFile, "${v.decoderFileName}.part")
+    fun isDecoderReady(v: ImageVariant) = decoderFile(v).let { it.exists() && it.length() > 1_000_000 }
+
+    /**
+     * Makes sure the tiny decoder is downloaded or downloading, and finalizes it when done.
+     * Separate from the main download so models fetched before it existed also get it.
+     */
+    fun ensureDecoder(v: ImageVariant) {
+        if (isDecoderReady(v) || modelsDir == null) return
+        val id = dlPrefs.getLong(decoderKey(v), -1L)
+        if (id >= 0) {
+            var status = -1
+            try {
+                dm.query(DownloadManager.Query().setFilterById(id))?.use { c ->
+                    if (c.moveToFirst()) status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                }
+            } catch (_: Exception) {
+            }
+            when (status) {
+                DownloadManager.STATUS_SUCCESSFUL -> {
+                    val part = decoderPart(v)
+                    if (part.exists() && !part.renameTo(decoderFile(v))) {
+                        part.copyTo(decoderFile(v), overwrite = true)
+                        part.delete()
+                    }
+                    dlPrefs.edit().remove(decoderKey(v)).apply()
+                    return
+                }
+                DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> return
+                else -> dlPrefs.edit().remove(decoderKey(v)).apply()  // failed or gone: retry below
+            }
+        }
+        try {
+            decoderPart(v).delete()
+            val request = DownloadManager.Request(Uri.parse(v.decoderUrl))
+                .setTitle("LATAS · decodificador rápido")
+                .setDescription(v.decoderFileName)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
+                .setDestinationInExternalFilesDir(appContext, null, "models/${v.decoderFileName}.part")
+                .setAllowedOverMetered(true)
+            dlPrefs.edit().putLong(decoderKey(v), dm.enqueue(request)).apply()
+        } catch (e: Exception) {
+            android.util.Log.w("ImageModelManager", "No se pudo descargar el decodificador: ${e.message}")
+        }
+    }
+
+    private fun decoderKey(v: ImageVariant) = "image_dl_dec_${v.key}"
 
     fun isDownloaded(v: ImageVariant) = modelFile(v).let { it.exists() && it.length() > 1_000_000 }
 
@@ -81,6 +149,7 @@ class ImageModelManager(context: Context) {
                 .setDestinationInExternalFilesDir(appContext, null, "models/${v.fileName}.part")
                 .setAllowedOverMetered(true)
             dlPrefs.edit().putLong(key(v), dm.enqueue(request)).apply()
+            ensureDecoder(v)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -122,6 +191,10 @@ class ImageModelManager(context: Context) {
     fun delete(v: ImageVariant) {
         cancel(v)
         modelFile(v).delete()
+        dlPrefs.getLong(decoderKey(v), -1L).takeIf { it >= 0 }?.let { dm.remove(it) }
+        dlPrefs.edit().remove(decoderKey(v)).apply()
+        decoderPart(v).delete()
+        decoderFile(v).delete()
     }
 
     private fun finalizePart(v: ImageVariant) {
