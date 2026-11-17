@@ -30,6 +30,14 @@ Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`m
    - Enter your **Bot Token** (`@BotFather`) and numeric **Chat ID** (`@userinfobot`).
    - Optional: **Importar un .gguf propio** to use any other GGUF (and its `mmproj` for vision).
 
+## Updating the app without losing the models
+
+The downloaded models live in the app's own storage, which Android deletes when the app is uninstalled. Two things keep them:
+- **Same signature:** debug builds are signed with the shared key in `app/debug.keystore` (the standard Android debug key, public by design), so a new APK installs *over* the old one without uninstalling. Builds made before this change were signed with each machine's own key; the first install of a build signed with the shared key still needs one uninstall.
+- **Keep data on uninstall:** the app sets `hasFragileUserData`, so on Android 10+ the uninstall dialog asks whether to keep the app's data. Answer yes to keep the models. (`adb uninstall -k com.localai.latas` also keeps them.)
+
+Release builds must use their own private signing key, never this one.
+
 ## Model Catalog (Hugging Face)
 These are the dropdown entries; the app picks the `Q4_K_M` file and the `mmproj` from each repo automatically.
 

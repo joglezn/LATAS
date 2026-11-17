@@ -206,6 +206,18 @@ android {
         }
     }
 
+    signingConfigs {
+        // The standard Android debug key, kept in the repository on purpose: debug APKs from any
+        // machine then share one signature, so installing a new build over the old one works and
+        // the downloaded models survive. Release builds must use their own private key.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     sourceSets {
         named("main") {
             jniLibs.srcDir(latasJniLibsRoot)
