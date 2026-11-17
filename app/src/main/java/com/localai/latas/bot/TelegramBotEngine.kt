@@ -46,6 +46,7 @@ class TelegramBotEngine(
 
     private var workerJob: Job? = null
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)  // Channel.isEmpty
     fun start(scope: CoroutineScope) {
         pollingJob?.cancel()
         workerJob?.cancel()
@@ -64,6 +65,17 @@ class TelegramBotEngine(
                 } catch (t: Throwable) {
                     Log.e(TAG, "Error procesando el mensaje", t)
                     reportError(update, t)
+                }
+                // Housekeeping after the reply went out, and only when no message is waiting.
+                // It runs in this same worker, so it never overlaps a message's DB writes.
+                if (queue.isEmpty) {
+                    try {
+                        agentOrchestrator.compactMemoryIfNeeded("telegram_$allowedChatId")
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "Error compactando el historial", t)
+                    }
                 }
             }
         }
@@ -140,7 +152,7 @@ class TelegramBotEngine(
         }
         Log.i(TAG, "Mensaje recibido: " + listOf("photo", "voice", "text").filter { message.has(it) }.joinToString())
 
-        val sessionId = "telegram_$chatId"
+        val sessionId = "telegram_$chatId"  // keep in sync with the compaction call in start()
 
         when {
             message.has("photo") -> {

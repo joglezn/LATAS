@@ -21,13 +21,11 @@ class AdvancedMemoryManager(
             )
         )
 
-        val allMessages = chatDao.getMessages(sessionId)
-        if (allMessages.size > 10) {
-            forceCompactHistory(sessionId)
-        }
-
+        // No compaction here: it used to run before every reply once the history passed 10
+        // messages, and summarising took ~3 minutes on the phone while the user waited.
+        // The bot now calls compactIfNeeded() after the reply has been sent, when idle.
         val session = chatDao.getSession(sessionId)
-        val recentMessages = chatDao.getMessages(sessionId).takeLast(6)
+        val recentMessages = chatDao.getMessages(sessionId).takeLast(KEEP_RECENT)
 
         val payload = JSONArray()
         val systemPrompt = buildString {
@@ -65,11 +63,21 @@ class AdvancedMemoryManager(
         chatDao.deleteMessagesForSession(sessionId)
     }
 
+    /**
+     * Folds old messages into the summary once enough have piled up. Meant to run after the
+     * reply was delivered, so it never delays one. Returns true if it compacted.
+     */
+    suspend fun compactIfNeeded(sessionId: String): Boolean {
+        if (chatDao.getMessages(sessionId).size <= COMPACT_THRESHOLD) return false
+        return forceCompactHistory(sessionId)
+    }
+
     suspend fun forceCompactHistory(sessionId: String): Boolean {
         val messages = chatDao.getMessages(sessionId)
-        if (messages.size < 4) return false
+        if (messages.size <= KEEP_RECENT) return false
 
-        val oldMessages = messages.dropLast(4)
+        // The messages still sent verbatim (the last KEEP_RECENT) stay out of the summary.
+        val oldMessages = messages.dropLast(KEEP_RECENT)
         val existingSummary = chatDao.getSession(sessionId)?.summary ?: ""
 
         val summaryReq = JSONArray().apply {
@@ -79,16 +87,31 @@ class AdvancedMemoryManager(
             })
             put(JSONObject().apply {
                 put("role", "user")
-                put("content", "Resumen previo: $existingSummary\nNuevos mensajes:\n" +
-                        oldMessages.joinToString("\n") { "${it.role}: ${it.content}" })
+                // Long messages are clipped: the summary needs the gist, and every prompt
+                // token costs time on the phone (1335 tokens took 94 s to read).
+                put("content", "Resumen previo: ${existingSummary.take(MAX_SUMMARY_CHARS)}\nNuevos mensajes:\n" +
+                        oldMessages.joinToString("\n") { "${it.role}: ${clip(it.content)}" })
             })
         }
 
-        val newSummary = llamaClient.generateChatCompletion(summaryReq, maxTokens = 256, temperature = 0.2f)
+        val newSummary = llamaClient.generateChatCompletion(summaryReq, maxTokens = 160, temperature = 0.2f)
+        if (newSummary.isBlank() || newSummary.startsWith("⚠️")) return false  // keep history intact
         chatDao.upsertSession(SessionEntity(sessionId, newSummary, System.currentTimeMillis()))
-        chatDao.deleteMessagesForSession(sessionId)
-        messages.takeLast(4).forEach { chatDao.insertMessage(it.copy(id = 0)) }
+        // Delete exactly the summarised messages, so nothing written meanwhile is lost.
+        chatDao.deleteMessagesByIds(oldMessages.map { it.id })
         return true
+    }
+
+    private fun clip(text: String): String =
+        if (text.length <= MAX_MESSAGE_CHARS) text else text.take(MAX_MESSAGE_CHARS) + "…"
+
+    private companion object {
+        /** Messages sent verbatim with every prompt; older ones live only in the summary. */
+        const val KEEP_RECENT = 6
+        /** Compact once this many messages are stored (every ~4 exchanges, not every 1-2). */
+        const val COMPACT_THRESHOLD = 14
+        const val MAX_MESSAGE_CHARS = 400
+        const val MAX_SUMMARY_CHARS = 1200
     }
 
     suspend fun deleteFullSession(sessionId: String) {

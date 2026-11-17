@@ -17,6 +17,14 @@ class AgentOrchestrator(
         return response
     }
 
+    /** Summarises old history if it has grown; call after the reply was sent. */
+    suspend fun compactMemoryIfNeeded(sessionId: String) {
+        val t0 = System.currentTimeMillis()
+        if (memoryManager.compactIfNeeded(sessionId)) {
+            android.util.Log.i("LATAS_AGENT", "Historial compactado en ${System.currentTimeMillis() - t0} ms")
+        }
+    }
+
     /**
      * Turns the user's request (any language) into a short English prompt for the image
      * model, using the loaded LLM. Falls back to the raw text if the LLM is unavailable.
