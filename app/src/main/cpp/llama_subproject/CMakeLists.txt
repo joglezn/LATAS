@@ -59,6 +59,9 @@ set(HEXAGON_SDK_ROOT "" CACHE PATH "Qualcomm Hexagon SDK root; empty = no NPU ba
 if(HEXAGON_SDK_ROOT AND EXISTS "${HEXAGON_SDK_ROOT}/hexagon_sdk.json")
     message(STATUS "LATAS: Hexagon NPU backend enabled (SDK at ${HEXAGON_SDK_ROOT})")
     set(GGML_HEXAGON ON CACHE BOOL "" FORCE)
+    # The SDK's hexagon_fun.cmake (included by ggml-hexagon for the Android host side) reads
+    # this; llama.cpp's own Snapdragon preset sets the same value.
+    set(PREBUILT_LIB_DIR "android_aarch64" CACHE STRING "" FORCE)
     set(LATAS_HEXAGON ON)
 else()
     message(STATUS "LATAS: Hexagon NPU backend disabled (HEXAGON_SDK_ROOT not set)")
