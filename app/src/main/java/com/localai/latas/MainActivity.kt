@@ -42,6 +42,7 @@ import com.google.android.material.textfield.TextInputLayout
 import com.localai.latas.db.AppDatabase
 import com.localai.latas.image.ImageModelManager
 import com.localai.latas.image.ImageVariant
+import com.localai.latas.image.NpuSupport
 import com.localai.latas.llama.CatalogModel
 import com.localai.latas.llama.DownloadState
 import com.localai.latas.llama.ModelCatalog
@@ -162,10 +163,14 @@ class MainActivity : AppCompatActivity() {
         modelManager = ModelManager(File(filesDir, "models"), listOfNotNull(downloader.modelsDir))
         whisperInstaller = WhisperModelInstaller(this)
         imageManager = ImageModelManager(this)
+        // The NPU option only appears on Snapdragons with a published NPU model.
+        findViewById<View>(R.id.btnImgNpu).isVisible =
+            NpuSupport.modelUrl() != null || imageManager.selectedVariant() == ImageVariant.NPU
         toggleImageModel.check(
             when (imageManager.selectedVariant()) {
                 null -> R.id.btnImgOff
                 ImageVariant.XL -> R.id.btnImgXl
+                ImageVariant.NPU -> R.id.btnImgNpu
                 else -> R.id.btnImgLite
             }
         )
@@ -175,6 +180,7 @@ class MainActivity : AppCompatActivity() {
                 when (checkedId) {
                     R.id.btnImgOff -> null
                     R.id.btnImgXl -> ImageVariant.XL
+                    R.id.btnImgNpu -> ImageVariant.NPU
                     else -> ImageVariant.LITE
                 }
             )
@@ -398,11 +404,24 @@ class MainActivity : AppCompatActivity() {
             if (lastImageState == NO_IMAGE_STATE) return
             lastImageState = NO_IMAGE_STATE
             tvImageStatus.text = "🚫 Desactivada: el bot no dibuja y no se usa memoria para imágenes.\n" +
-                "Lite: SD-Turbo, ≈ ${ImageVariant.LITE.approxGb} GB, más rápido. XL Turbo: SDXL-Turbo, ≈ ${ImageVariant.XL.approxGb} GB, más calidad y más lento."
+                "Lite: SD-Turbo, ≈ ${ImageVariant.LITE.approxGb} GB, más rápido. XL Turbo: SDXL-Turbo, ≈ ${ImageVariant.XL.approxGb} GB, más calidad y más lento." +
+                (if (NpuSupport.modelUrl() != null) "\nNPU: Stable Diffusion 1.5 en el NPU Snapdragon, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen." else "")
             progressImage.isVisible = false
             btnImageDownload.isVisible = false
             btnImageDelete.isVisible = false
             return
+        }
+        if (variant.npu) {
+            val reason = NpuSupport.unsupportedReason(this)
+            if (reason != null) {
+                if (lastImageState == reason) return
+                lastImageState = reason
+                tvImageStatus.text = "⚠️ $reason\nElige Lite o XL Turbo para generar en la CPU."
+                progressImage.isVisible = false
+                btnImageDownload.isVisible = false
+                btnImageDelete.isVisible = imageManager.isDownloaded(variant)
+                return
+            }
         }
         val state = imageManager.state(variant)
         // Also fetches the small fast decoder for models downloaded before it was added.
@@ -410,11 +429,16 @@ class MainActivity : AppCompatActivity() {
         val key = variant to state
         if (key == lastImageState) return
         lastImageState = key
-        val size = ModelManager.formatSize(imageManager.modelFile(variant).length())
+        val modelPath = imageManager.modelFile(variant)
+        val size = ModelManager.formatSize(
+            if (modelPath.isDirectory) modelPath.listFiles()?.sumOf { it.length() } ?: 0L else modelPath.length()
+        )
         tvImageStatus.text = when (state) {
             is DownloadState.Downloaded ->
                 "✅ ${variant.label} listo · $size\nPide una imagen por Telegram: \"dibuja un gato astronauta\" o /imagen …"
-            is DownloadState.Downloading -> {
+            is DownloadState.Downloading -> if (imageManager.isExtracting(variant)) {
+                "📦 Descomprimiendo el modelo NPU (≈ 1,1 GB)…"
+            } else {
                 val pct = if (state.percent >= 0) "${state.percent} %" else "…"
                 "⏳ Descargando $pct · ${ModelManager.formatSize(state.downloadedBytes)}" +
                     (if (state.totalBytes > 0) " de ${ModelManager.formatSize(state.totalBytes)}" else "")

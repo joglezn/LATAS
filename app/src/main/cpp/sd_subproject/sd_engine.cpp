@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <mutex>
 
+#include "npu_engine.h"
 #include "stable-diffusion.h"
 
 // Private (static) copy of the stb PNG writer so it cannot clash with the one inside sd.cpp.
@@ -118,6 +119,31 @@ std::string generate(
     sd_opt_free(ctx_opt);
     sd_opt_free(img_opt);
     return out;
+}
+
+std::string generate_npu(
+        const std::string & model_dir,
+        const std::string & lib_dir,
+        const std::string & prompt,
+        const std::string & negative_prompt,
+        int steps,
+        float guidance,
+        long long seed,
+        const std::string & out_png_path) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    LOGI("NPU generation: %d steps, guidance %.1f, model %s", steps, guidance, model_dir.c_str());
+    latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
+                                               (uint64_t) seed);
+    if (!img.error.empty()) return "ERROR: " + img.error;
+    if (stbi_write_png(out_png_path.c_str(), img.width, img.height, 3, img.rgb.data(), img.width * 3) == 0) {
+        return "ERROR: no se pudo guardar el PNG";
+    }
+    LOGI("Image written: %s (%dx%d, NPU)", out_png_path.c_str(), img.width, img.height);
+    return "OK";
+}
+
+bool npu_compiled_in() {
+    return latas_npu::compiled_in();
 }
 
 }  // namespace latas_sd

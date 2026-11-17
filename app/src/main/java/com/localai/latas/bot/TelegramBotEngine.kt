@@ -222,7 +222,7 @@ class TelegramBotEngine(
     /** Text-to-image: LLM writes the English prompt, stable-diffusion.cpp draws it, Telegram gets the photo. */
     private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection) {
         val imageModelFile = sel.file
-        if (!imageModelFile.exists()) {
+        if (!sel.ready) {
             sendTelegramMessage(
                 chatId,
                 "🎨 Aún no tengo el modelo de imágenes ${sel.variant.label}.\n" +
@@ -232,14 +232,19 @@ class TelegramBotEngine(
         }
         val statusId = sendTelegramMessage(chatId, "🎨 Preparando la descripción…")
         val prompt = agentOrchestrator.buildImagePrompt(subject)
-        editOrSend(chatId, statusId, "🎨 Generando imagen (puede tardar 1-3 minutos)…\n«$prompt»")
+        val eta = if (sel.variant.npu) "unos segundos, en el NPU" else "1-3 minutos"
+        editOrSend(chatId, statusId, "🎨 Generando imagen (puede tardar $eta)…\n«$prompt»")
 
         val out = File(cacheDir, "gen_${System.currentTimeMillis()}.png")
         // The text model and the image model do not fit in RAM together (a 6 GB LLM plus
         // Android leaves too little for Stable Diffusion), so the LLM is unloaded while drawing.
         unloadLlm()
         try {
-            val result = imageGenerator.generate(imageModelFile, prompt, out, steps = sel.variant.steps, decoder = sel.decoder)
+            val result = if (sel.variant.npu) {
+                imageGenerator.generateNpu(imageModelFile, sel.libDir, prompt, out, sel.variant.steps, sel.variant.guidance)
+            } else {
+                imageGenerator.generate(imageModelFile, prompt, out, steps = sel.variant.steps, decoder = sel.decoder)
+            }
             result.onSuccess { file ->
                 if (sendTelegramPhoto(chatId, file, "🎨 $prompt".take(1000))) {
                     editOrSend(chatId, statusId, "✅ Imagen lista.")

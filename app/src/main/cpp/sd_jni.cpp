@@ -30,3 +30,26 @@ Java_com_localai_latas_image_ImageGenerator_generateImageNative(
             to_str(env, taesdPathJ), to_str(env, outPathJ));
     return env->NewStringUTF(res.c_str());
 }
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_image_ImageGenerator_generateNpuNative(
+        JNIEnv * env,
+        jobject /* this */,
+        jstring modelDirJ,
+        jstring libDirJ,
+        jstring promptJ,
+        jstring negativeJ,
+        jint steps,
+        jfloat guidance,
+        jlong seed,
+        jstring outPathJ) {
+    std::string res = latas_sd::generate_npu(
+            to_str(env, modelDirJ), to_str(env, libDirJ), to_str(env, promptJ), to_str(env, negativeJ),
+            steps, guidance, (long long) seed, to_str(env, outPathJ));
+    return env->NewStringUTF(res.c_str());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_localai_latas_image_ImageGenerator_npuCompiledInNative(JNIEnv *, jobject) {
+    return latas_sd::npu_compiled_in() ? JNI_TRUE : JNI_FALSE;
+}

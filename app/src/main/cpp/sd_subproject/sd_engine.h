@@ -18,4 +18,19 @@ std::string generate(
         const std::string & taesd_path,
         const std::string & out_png_path);
 
+// Stable Diffusion 1.5 on the Snapdragon NPU (see npu_engine.h); writes a PNG.
+// Returns "OK" or a message starting with "ERROR:".
+std::string generate_npu(
+        const std::string & model_dir,
+        const std::string & lib_dir,
+        const std::string & prompt,
+        const std::string & negative_prompt,
+        int steps,
+        float guidance,
+        long long seed,
+        const std::string & out_png_path);
+
+// True if this build includes the NPU engine (compiled against the QNN SDK).
+bool npu_compiled_in();
+
 }  // namespace latas_sd
