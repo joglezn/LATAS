@@ -117,7 +117,11 @@ class TelegramLlamaService : Service() {
             updateLiveState(activeText, true)
 
             val db = AppDatabase.getDatabase(applicationContext)
-            val memoryManager = AdvancedMemoryManager(db.chatDao(), llamaClient)
+            if (prefs.getBoolean(PREF_WIPE_MEMORY_ON_START, false)) {
+                AdvancedMemoryManager.wipeAll(db)
+                android.util.Log.i("LATAS_SVC", "Memoria borrada al iniciar (opción de pruebas)")
+            }
+            val memoryManager = AdvancedMemoryManager(db, llamaClient)
             val modelManager = ModelManager(modelsDir, listOfNotNull(getExternalFilesDir(null)?.let { File(it, "models") }))
             val orchestrator = AgentOrchestrator(llamaClient, memoryManager)
             val voiceManager = VoiceManager(botToken, cacheDir, whisperEngine)
@@ -278,6 +282,8 @@ class TelegramLlamaService : Service() {
         const val PREF_MODEL_PATH = "MODEL_PATH"
         const val PREF_MMPROJ_PATH = "MMPROJ_PATH"
         const val PREF_GPU_ACCEL = "GPU_ACCEL"
+        /** Testing aid: start every server run with empty conversation memory. */
+        const val PREF_WIPE_MEMORY_ON_START = "WIPE_MEMORY_ON_START"
     }
 
     /** Android's thermal state (API 29+); throttling makes speed measurements meaningless. */

@@ -33,7 +33,7 @@ class CommandProcessor(
                 val loaded = if (llamaClient.isLoaded()) "Sí (Activo en RAM)" else "No"
                 val vision = if (llamaClient.isVisionLoaded()) "Activa (mmproj cargado)" else "Inactiva"
                 val voice = if (whisperEngine.isLoaded()) "Activo (Whisper cargado)" else "Inactivo"
-                "📊 Estado LATAS:\n- Modelo LLM: $loaded\n- Ejecución: ${llamaClient.backendInfo()}\n- Visión: $vision\n- Voz: $voice\n- Contexto: 4096 tokens (Reserva 2 GB)"
+                "📊 Estado LATAS:\n- Modelo LLM: $loaded\n- Ejecución: ${llamaClient.backendInfo()}\n- Memoria: ${memoryManager.describe(sessionId)}\n- Visión: $vision\n- Voz: $voice\n- Contexto: 4096 tokens (Reserva 2 GB)"
             }
             command.startsWith("/bench") -> {
                 if (!llamaClient.isLoaded()) return "⚠️ No hay ningún modelo cargado."

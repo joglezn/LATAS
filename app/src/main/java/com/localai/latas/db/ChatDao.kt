@@ -27,4 +27,16 @@ interface ChatDao {
 
     @Query("DELETE FROM messages WHERE id IN (:ids)")
     suspend fun deleteMessagesByIds(ids: List<Long>)
+
+    @Query("DELETE FROM messages")
+    suspend fun deleteAllMessages()
+
+    @Query("DELETE FROM sessions")
+    suspend fun deleteAllSessions()
+
+    @Query("SELECT COUNT(*) FROM messages")
+    suspend fun countMessages(): Int
+
+    @Query("SELECT COUNT(*) FROM sessions WHERE summary != ''")
+    suspend fun countSummaries(): Int
 }
