@@ -100,6 +100,12 @@ Separate from image generation: the text model (any GGUF) can run on the Hexagon
   - It stays off and says why when the APK was built without the NPU kernels (`libggml-htp-v*.so`).
   - With the NPU on, the regular model list is shown (K-quants are supported there); with the GPU on, only the Q4_0 builds.
   - If the NPU fails to start, the model loads on the CPU and `/stats` says why.
+- **How it runs:**
+  - The Hexagon backend is **registered only when the NPU is chosen** (`GGML_HEXAGON_LAZY_REGISTER`, a small change in `ggml-backend-reg.cpp`). Registered at start-up it opened an NPU session and took part in every graph (`HTP0` buffers appeared even in CPU mode).
+  - "CPU" now means CPU only: the model gets an explicit empty device list, so neither the GPU nor the NPU is used.
+  - A Snapdragon 8 Gen 2 (Hexagon V73) NPU session can map about 3000 MiB (weights + KV cache + buffers), and the backend aborts the whole app when an operation does not fit. The model is therefore split by layers over **4 virtual sessions** of the same NPU (`HTP0`…`HTP3`). Models above ≈ 5.5 GB (e.g. Gemma 4 12B) are refused for the NPU and load on the CPU, with the reason in `/stats`.
+  - After loading on the NPU the app runs a short self-test (one prompt batch and one token). If it fails, the model loads on the CPU.
+  - **Crash guard:** an "attempt in progress" flag is stored before every NPU load and cleared when the load (with its self-test) ends. If the app dies in between, the next start switches the NPU off by itself and the app says so under the switch; otherwise a crash would repeat on every start.
 - **Building:**
   1. Get the **Qualcomm Hexagon SDK 6.4 or newer**. Two sources:
      - Qualcomm's official one, from Qualcomm Package Manager, which needs a Qualcomm account;

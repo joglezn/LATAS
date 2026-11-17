@@ -224,11 +224,15 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.tvNpuTextHint).isVisible = npuTextChip
         switchNpuText.isEnabled = npuTextReason == null
         switchNpuText.isChecked = npuTextReason == null && prefs.getBoolean(TelegramLlamaService.PREF_NPU_TEXT, false)
+        val npuNote = prefs.getString(TelegramLlamaService.PREF_NPU_NOTE, null)
         if (npuTextReason != null) {
             findViewById<TextView>(R.id.tvNpuTextHint).text = "⚠️ $npuTextReason"
+        } else if (npuNote != null) {
+            findViewById<TextView>(R.id.tvNpuTextHint).text = "⚠️ $npuNote Puedes volver a activarlo."
         }
         switchNpuText.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean(TelegramLlamaService.PREF_NPU_TEXT, checked).apply()
+            prefs.edit().putBoolean(TelegramLlamaService.PREF_NPU_TEXT, checked)
+                .remove(TelegramLlamaService.PREF_NPU_NOTE).apply()
             if (checked && switchGpu.isChecked) switchGpu.isChecked = false  // one accelerator at a time
             if (TelegramLlamaService.isRunning) {
                 Toast.makeText(this, "Se aplicará al reiniciar el servidor.", Toast.LENGTH_SHORT).show()

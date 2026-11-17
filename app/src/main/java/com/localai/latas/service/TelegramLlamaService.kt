@@ -42,6 +42,27 @@ class TelegramLlamaService : Service() {
     private var botEngine: TelegramBotEngine? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
+    /**
+     * Loads the text model. For the NPU an "attempt in progress" flag is stored first and cleared
+     * when loading (which includes a short self-test run) finishes. If the process dies in
+     * between, the flag survives and the next start turns the NPU off (see onStartCommand).
+     */
+    private suspend fun loadLlm(modelPath: String, mmprojPath: String?, accel: Accel, libDir: String): Result<String> {
+        val prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
+        if (accel == Accel.NPU) prefs.edit().putBoolean(PREF_NPU_PENDING, true).commit()
+        try {
+            return llamaClient.loadModel(
+                modelPath = modelPath,
+                mmprojPath = mmprojPath?.takeIf { File(it).exists() },
+                nCtx = 4096,
+                accel = accel,
+                libDir = libDir
+            )
+        } finally {
+            if (accel == Accel.NPU) prefs.edit().putBoolean(PREF_NPU_PENDING, false).commit()
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         com.localai.latas.AppLog.start(this)
         android.util.Log.i("LATAS_SVC", "Servicio iniciado (onStartCommand)")
@@ -64,11 +85,24 @@ class TelegramLlamaService : Service() {
         }
         val whisperInstaller = WhisperModelInstaller(this)
         // Native code falls back to the CPU if the chosen device fails.
-        val accel = when {
+        var accel = when {
             prefs.getBoolean(PREF_NPU_TEXT, false) -> Accel.NPU
             prefs.getBoolean(PREF_GPU_ACCEL, false) -> Accel.GPU
             else -> Accel.CPU
         }
+        if (accel == Accel.NPU && prefs.getBoolean(PREF_NPU_PENDING, false)) {
+            // The previous NPU attempt never finished: the process died while loading or testing
+            // the model there (the NPU backend aborts the app on some failures). Switch the NPU
+            // off instead of crashing again on every start, and tell the user in the app.
+            android.util.Log.w("LATAS_SVC", "El intento anterior de usar el NPU no terminó (la app se cerró): NPU desactivado")
+            prefs.edit()
+                .putBoolean(PREF_NPU_TEXT, false)
+                .putBoolean(PREF_NPU_PENDING, false)
+                .putString(PREF_NPU_NOTE, "La última vez, la app se cerró al cargar el modelo en el NPU, así que se ha desactivado.")
+                .commit()
+            accel = if (prefs.getBoolean(PREF_GPU_ACCEL, false)) Accel.GPU else Accel.CPU
+        }
+        val chosenAccel = accel
         val libDir = applicationInfo.nativeLibraryDir
 
         acquireWakeLock()
@@ -92,13 +126,7 @@ class TelegramLlamaService : Service() {
                 Result.failure(IllegalStateException("No existe el archivo del modelo: ${modelFile.name}. Vuelve a importarlo."))
             } else {
                 try {
-                    llamaClient.loadModel(
-                        modelPath = modelPath,
-                        mmprojPath = mmprojPath?.takeIf { File(it).exists() },
-                        nCtx = 4096,
-                        accel = accel,
-                        libDir = libDir
-                    )
+                    loadLlm(modelPath, mmprojPath, chosenAccel, libDir)
                 } catch (t: Throwable) {
                     // Errors thrown in LlamaApiClient's static init arrive wrapped in ExceptionInInitializerError.
                     val root = t.cause ?: t
@@ -154,15 +182,7 @@ class TelegramLlamaService : Service() {
                     com.localai.latas.image.ImageModelManager(this@TelegramLlamaService).currentSelection()
                 },
                 unloadLlm = { llamaClient.unload() },
-                reloadLlm = {
-                    llamaClient.loadModel(
-                        modelPath = modelPath,
-                        mmprojPath = mmprojPath?.takeIf { File(it).exists() },
-                        nCtx = 4096,
-                        accel = accel,
-                        libDir = libDir
-                    )
-                }
+                reloadLlm = { loadLlm(modelPath, mmprojPath, chosenAccel, libDir) }
             )
             botEngine?.start(serviceScope)
             android.util.Log.i("LATAS_SVC", "Bot iniciado (chat $chatId, modelo $modelName$visionTag)")
@@ -292,6 +312,10 @@ class TelegramLlamaService : Service() {
         const val PREF_GPU_ACCEL = "GPU_ACCEL"
         /** Text model on the Hexagon NPU (llama.cpp ggml-hexagon); excludes PREF_GPU_ACCEL. */
         const val PREF_NPU_TEXT = "NPU_TEXT"
+        /** True while an NPU model load is running; still true at the next start = the app died there. */
+        const val PREF_NPU_PENDING = "NPU_TEXT_PENDING"
+        /** Why the NPU was switched off automatically (shown in the app). */
+        const val PREF_NPU_NOTE = "NPU_TEXT_NOTE"
         /** Testing aid: start every server run with empty conversation memory. */
         const val PREF_WIPE_MEMORY_ON_START = "WIPE_MEMORY_ON_START"
     }

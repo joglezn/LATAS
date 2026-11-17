@@ -11,6 +11,9 @@
 #include "llama.h"
 #include "gguf.h"
 #include "ggml-backend.h"
+#if defined(LATAS_HAS_HEXAGON)
+#include "ggml-hexagon.h"
+#endif
 
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
 #include "mtmd.h"
@@ -242,15 +245,52 @@ static QuantReport inspect_quant(const std::string & path) {
     return r;
 }
 
-// First accelerator device whose name starts with prefix ("GPUOpenCL", "HTP"), or null.
-static ggml_backend_dev_t find_device(const char * prefix) {
+// Every device whose name starts with prefix ("GPUOpenCL", "HTP"), in registry order.
+static std::vector<ggml_backend_dev_t> find_devices(const char * prefix) {
+    std::vector<ggml_backend_dev_t> out;
     for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
         ggml_backend_dev_t dev = ggml_backend_dev_get(i);
         const char * name = ggml_backend_dev_name(dev);
-        if (name && strncmp(name, prefix, strlen(prefix)) == 0) return dev;
+        if (name && strncmp(name, prefix, strlen(prefix)) == 0) out.push_back(dev);
     }
-    return nullptr;
+    return out;
 }
+
+#if defined(LATAS_HAS_HEXAGON)
+// The NPU (Hexagon HTP) backend is registered on demand, the first time the NPU is chosen.
+//
+// On a Snapdragon 8 Gen 2 (Hexagon V73) one NPU session can map about 3000 MiB of memory
+// in total (weights + KV cache + buffers), and the backend aborts the whole process when an
+// operation does not fit. A model is therefore split by layers over several virtual sessions
+// of the same NPU ("HTP0".."HTP3"); the session count can only be chosen when the backend
+// is registered, so a fixed number is used.
+static constexpr int    NPU_SESSIONS        = 4;
+static constexpr double NPU_MAX_MODEL_BYTES = 5.5 * 1024.0 * 1024.0 * 1024.0;
+static bool g_hexagon_registered = false;
+
+// Registers the backend if needed. Returns "" when the NPU devices are available, otherwise why not.
+static std::string ensure_hexagon(const std::string & model_path) {
+    struct stat st {};
+    if (stat(model_path.c_str(), &st) == 0 && (double) st.st_size > NPU_MAX_MODEL_BYTES) {
+        char buf[160];
+        snprintf(buf, sizeof(buf), "el modelo (%.1f GB) es demasiado grande para el NPU de este chip (máximo ≈ %.1f GB)",
+                 st.st_size / 1073741824.0, NPU_MAX_MODEL_BYTES / 1073741824.0);
+        return buf;
+    }
+    if (!g_hexagon_registered) {
+        setenv("GGML_HEXAGON_DEVICES", std::to_string(NPU_SESSIONS).c_str(), 1);
+        ggml_backend_reg_t reg = ggml_backend_hexagon_reg();
+        if (reg == nullptr) return "no se pudo abrir el NPU (falta libcdsprpc.so o no hay acceso al DSP)";
+        ggml_backend_register(reg);
+        g_hexagon_registered = true;
+        for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+            ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+            LOGI("ggml device %zu: %s (%s)", i, ggml_backend_dev_name(dev), ggml_backend_dev_description(dev));
+        }
+    }
+    return find_devices("HTP").empty() ? "el NPU Hexagon no tiene ninguna sesión (revisa el log LATAS_LLAMA)" : "";
+}
+#endif
 
 static void init_backends_once(const std::string & lib_dir) {
     if (g_backend_initialized) return;
@@ -275,10 +315,12 @@ static std::string load_model_locked(
         int n_ctx,
         int n_threads,
         int n_gpu_layers,
-        ggml_backend_dev_t device) {
+        const std::vector<ggml_backend_dev_t> & devs) {
+    std::string dev_names;
+    for (ggml_backend_dev_t d : devs) dev_names += std::string(dev_names.empty() ? "" : ",") + ggml_backend_dev_name(d);
     LOGI("Loading GGUF model: %s (mmproj=%s, n_ctx=%d, threads=%d, gpu_layers=%d, device=%s)",
          model_path.c_str(), mmproj_path.c_str(), n_ctx, n_threads, n_gpu_layers,
-         device ? ggml_backend_dev_name(device) : "CPU");
+         dev_names.empty() ? "CPU" : dev_names.c_str());
 
     free_llama_locked();
 
@@ -293,10 +335,12 @@ static std::string load_model_locked(
     }
 
     llama_model_params model_params = llama_model_default_params();
-    model_params.n_gpu_layers = device ? n_gpu_layers : 0;
-    // Offload only to the chosen device: a build can register both the GPU and the NPU.
-    ggml_backend_dev_t devices[2] = {device, nullptr};
-    if (device) model_params.devices = devices;
+    model_params.n_gpu_layers = devs.empty() ? 0 : n_gpu_layers;
+    // Always give an explicit, null-terminated device list. The default selection would
+    // pick the GPU even for "CPU", and an empty list means really CPU only.
+    std::vector<ggml_backend_dev_t> device_list(devs);
+    device_list.push_back(nullptr);
+    model_params.devices = device_list.data();
 
     g_model = llama_model_load_from_file(model_path.c_str(), model_params);
     if (g_model == nullptr) {
@@ -348,6 +392,28 @@ static std::string load_model_locked(
     return "OK";
 }
 
+// Quick check that the chosen device really runs the model: one prompt batch and one
+// generated token. A hard crash here (the NPU backend aborts the process on some failures)
+// is caught by the caller's "attempt in progress" flag at the next start instead of
+// happening in the middle of a chat.
+static bool run_self_test() {
+    const llama_vocab * vocab = llama_model_get_vocab(g_model);
+    const char * text = "Hola, ¿qué tal?";
+    std::vector<llama_token> toks(32);
+    const int n = llama_tokenize(vocab, text, (int) strlen(text), toks.data(), (int) toks.size(), true, true);
+    if (n <= 0) return true;  // cannot build a test prompt: do not block the model
+    clear_kv_cache(g_ctx);
+    const double t0 = now_ms();
+    bool ok = llama_decode(g_ctx, llama_batch_get_one(toks.data(), n)) == 0;
+    if (ok) {
+        llama_token t = toks[n - 1];
+        ok = llama_decode(g_ctx, llama_batch_get_one(&t, 1)) == 0;
+    }
+    clear_kv_cache(g_ctx);
+    LOGI("Self-test %s in %.1fs", ok ? "passed" : "FAILED", (now_ms() - t0) / 1000.0);
+    return ok;
+}
+
 std::string load_model(
         const std::string & model_path,
         const std::string & mmproj_path,
@@ -361,43 +427,45 @@ std::string load_model(
     if (n_gpu_layers <= 0) accel = ACCEL_CPU;
 
     std::string cpu_reason;
-    ggml_backend_dev_t device = nullptr;
+    std::vector<ggml_backend_dev_t> devs;
     if (accel == ACCEL_GPU) {
-        device = find_device("GPUOpenCL");
-        if (!device) cpu_reason = "no hay GPU OpenCL disponible";
-        const QuantReport q = device ? inspect_quant(model_path) : QuantReport{};
+        devs = find_devices("GPUOpenCL");
+        if (devs.size() > 1) devs.resize(1);
+        if (devs.empty()) cpu_reason = "no hay GPU OpenCL disponible";
+        const QuantReport q = devs.empty() ? QuantReport{} : inspect_quant(model_path);
         if (q.ok) {
             LOGI("Quantization: mostly %s, %.0f%% of layer weights in GPU-friendly types (q4_0/q8_0/f16)",
                  q.dominant.c_str(), q.gpu_friendly * 100.0);
             if (q.gpu_friendly < 0.8) {
                 cpu_reason = q.dominant + " no tiene kernels rápidos en GPU; usa una versión Q4_0";
                 LOGI("GPU requested but the model is mostly %s: loading on CPU instead", q.dominant.c_str());
-                device = nullptr;
+                devs.clear();
             }
         }
     } else if (accel == ACCEL_NPU) {
-        device = find_device("HTP");
-        if (!device) {
 #if defined(LATAS_HAS_HEXAGON)
-            cpu_reason = "el NPU Hexagon no respondió (revisa el log LATAS_LLAMA)";
+        cpu_reason = ensure_hexagon(model_path);
+        if (cpu_reason.empty()) devs = find_devices("HTP");
 #else
-            cpu_reason = "esta compilación no incluye el backend NPU (falta el Hexagon SDK al compilar)";
+        cpu_reason = "esta compilación no incluye el backend NPU (falta el Hexagon SDK al compilar)";
 #endif
-        }
     }
 
-    std::string res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, n_gpu_layers, device);
-    if (device && res.rfind("ERROR", 0) == 0) {
-        LOGE("%s load failed (%s), retrying on CPU", ggml_backend_dev_name(device), res.c_str());
+    std::string res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, n_gpu_layers, devs);
+    if (!devs.empty() && res.rfind("ERROR", 0) != 0 && accel == ACCEL_NPU && !run_self_test()) {
+        res = "ERROR: falló la prueba de ejecución en el NPU";
+    }
+    if (!devs.empty() && res.rfind("ERROR", 0) == 0) {
+        LOGE("%s load failed (%s), retrying on CPU", ggml_backend_dev_name(devs[0]), res.c_str());
         cpu_reason = accel == ACCEL_NPU ? "falló la carga en el NPU" : "falló la carga en GPU";
-        device = nullptr;
-        res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, 0, nullptr);
+        devs.clear();
+        res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, 0, devs);
     }
 
     if (res.rfind("ERROR", 0) == 0) {
         g_backend_info = "sin modelo";
-    } else if (device) {
-        g_backend_info = accel == ACCEL_NPU ? std::string("NPU (Hexagon ") + ggml_backend_dev_name(device) + ")"
+    } else if (!devs.empty()) {
+        g_backend_info = accel == ACCEL_NPU ? "NPU (Hexagon, " + std::to_string(devs.size()) + " sesiones)"
                                             : std::string("GPU (OpenCL)");
     } else {
         g_backend_info = cpu_reason.empty() ? "CPU" : "CPU (" + cpu_reason + ")";

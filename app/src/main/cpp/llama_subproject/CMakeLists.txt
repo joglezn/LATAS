@@ -62,6 +62,8 @@ if(HEXAGON_SDK_ROOT AND EXISTS "${HEXAGON_SDK_ROOT}/hexagon_sdk.json")
     # The SDK's hexagon_fun.cmake (included by ggml-hexagon for the Android host side) reads
     # this; llama.cpp's own Snapdragon preset sets the same value.
     set(PREBUILT_LIB_DIR "android_aarch64" CACHE STRING "" FORCE)
+    # Do not register the Hexagon backend at start-up (see ggml-backend-reg.cpp); the app does it on demand.
+    add_compile_definitions(GGML_HEXAGON_LAZY_REGISTER)
     set(LATAS_HEXAGON ON)
 else()
     message(STATUS "LATAS: Hexagon NPU backend disabled (HEXAGON_SDK_ROOT not set)")

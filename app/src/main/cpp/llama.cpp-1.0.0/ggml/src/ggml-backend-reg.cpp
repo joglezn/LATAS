@@ -150,9 +150,13 @@ struct ggml_backend_registry {
 #ifdef GGML_USE_ZENDNN
         register_backend(ggml_backend_zendnn_reg());
 #endif
-#ifdef GGML_USE_HEXAGON
+#if defined(GGML_USE_HEXAGON) && !defined(GGML_HEXAGON_LAZY_REGISTER)
         register_backend(ggml_backend_hexagon_reg());
 #endif
+        // LATAS: with GGML_HEXAGON_LAZY_REGISTER the Hexagon backend is not registered here.
+        // Registering it opens NPU sessions at once, and (as an ACCEL backend) it then takes
+        // part in every graph, even when the NPU is not wanted. The app registers it itself,
+        // with the session count it needs, only when the user chooses the NPU.
 #ifdef GGML_USE_CANN
         register_backend(ggml_backend_cann_reg());
 #endif
