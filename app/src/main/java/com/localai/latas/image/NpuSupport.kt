@@ -58,4 +58,11 @@ object NpuSupport {
     }
 
     fun isSupported(context: Context): Boolean = unsupportedReason(context) == null
+
+    /**
+     * The text model can use the NPU: the build packaged llama.cpp's Hexagon kernels
+     * (built with the Hexagon SDK) and the phone has one of the Snapdragons above.
+     */
+    fun textBackendAvailable(context: Context): Boolean =
+        CHIPSETS.containsKey(soc()) && File(nativeLibDir(context), "libggml-htp-v73.so").exists()
 }

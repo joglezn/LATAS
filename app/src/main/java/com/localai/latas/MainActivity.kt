@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnOpenRepo: MaterialButton
     private lateinit var switchVision: MaterialSwitch
     private lateinit var switchGpu: MaterialSwitch
+    private lateinit var switchNpuText: MaterialSwitch
     private lateinit var tilMmproj: TextInputLayout
     private lateinit var actvMmproj: MaterialAutoCompleteTextView
     private lateinit var btnImportModel: MaterialButton
@@ -214,8 +215,22 @@ class MainActivity : AppCompatActivity() {
         prefs.getLong("CHAT_ID", 0L).takeIf { it != 0L }?.let { etChatId.setText(it.toString()) }
         switchVision.isChecked = prefs.getBoolean(PREF_VISION, true)
         switchGpu.isChecked = prefs.getBoolean(TelegramLlamaService.PREF_GPU_ACCEL, false)
+        // NPU for the text model: only when the build packaged llama.cpp's Hexagon kernels
+        // and the phone has a Snapdragon NPU we know.
+        val npuTextAvailable = NpuSupport.textBackendAvailable(this)
+        switchNpuText.isVisible = npuTextAvailable
+        findViewById<View>(R.id.tvNpuTextHint).isVisible = npuTextAvailable
+        switchNpuText.isChecked = npuTextAvailable && prefs.getBoolean(TelegramLlamaService.PREF_NPU_TEXT, false)
+        switchNpuText.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean(TelegramLlamaService.PREF_NPU_TEXT, checked).apply()
+            if (checked && switchGpu.isChecked) switchGpu.isChecked = false  // one accelerator at a time
+            if (TelegramLlamaService.isRunning) {
+                Toast.makeText(this, "Se aplicará al reiniciar el servidor.", Toast.LENGTH_SHORT).show()
+            }
+        }
         switchGpu.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(TelegramLlamaService.PREF_GPU_ACCEL, checked).apply()
+            if (checked && switchNpuText.isChecked) switchNpuText.isChecked = false
             // The model list switches between the GPU (Q4_0) builds and the regular ones.
             reloadOptions(selected?.key)
             if (TelegramLlamaService.isRunning) {
@@ -342,6 +357,7 @@ class MainActivity : AppCompatActivity() {
         btnOpenRepo = findViewById(R.id.btnOpenRepo)
         switchVision = findViewById(R.id.switchVision)
         switchGpu = findViewById(R.id.switchGpu)
+        switchNpuText = findViewById(R.id.switchNpuText)
         tvMemoryStatus = findViewById(R.id.tvMemoryStatus)
         switchWipeOnStart = findViewById(R.id.switchWipeOnStart)
         btnWipeMemory = findViewById(R.id.btnWipeMemory)

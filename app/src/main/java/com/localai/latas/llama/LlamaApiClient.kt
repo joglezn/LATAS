@@ -7,6 +7,15 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
 
+/** Where the text model's layers are offloaded. */
+enum class Accel(val code: Int) {
+    CPU(0),
+    /** Adreno GPU through OpenCL. */
+    GPU(1),
+    /** Hexagon NPU through llama.cpp's ggml-hexagon backend. */
+    NPU(2)
+}
+
 class LlamaApiClient {
 
     private val inferenceMutex = Mutex()
@@ -16,7 +25,9 @@ class LlamaApiClient {
         mmprojPath: String?,
         nCtx: Int,
         nThreads: Int,
-        nGpuLayers: Int
+        nGpuLayers: Int,
+        accel: Int,
+        libDir: String
     ): String
 
     private external fun formatChatNative(
@@ -44,11 +55,15 @@ class LlamaApiClient {
         mmprojPath: String? = null,
         nCtx: Int = 4096,
         nThreads: Int = recommendedThreads(),
-        /** 0 = CPU only; > 0 offloads that many layers to the GPU (OpenCL on Adreno). */
-        nGpuLayers: Int = 0
+        /** Device for the offloaded layers; CPU keeps everything on the CPU. */
+        accel: Accel = Accel.CPU,
+        /** App native library directory (the NPU loads its kernels from there). */
+        libDir: String = ""
     ): Result<String> = withContext(Dispatchers.IO) {
         inferenceMutex.withLock {
-            val res = loadModelNative(modelPath, mmprojPath, nCtx, nThreads, nGpuLayers)
+            // 99 = every layer; native code falls back to the CPU if the device fails.
+            val layers = if (accel == Accel.CPU) 0 else 99
+            val res = loadModelNative(modelPath, mmprojPath, nCtx, nThreads, layers, accel.code, libDir)
             if (res == "OK" || res == "OK_NO_VISION") Result.success(res)
             else Result.failure(IllegalStateException(res))
         }
@@ -114,6 +129,7 @@ class LlamaApiClient {
     }
 
     companion object {
+
         /** CPU features the native library is compiled for (see llama_subproject/CMakeLists.txt). */
         private val REQUIRED_CPU_FEATURES = listOf("asimddp", "fphp", "asimdhp", "i8mm")
 

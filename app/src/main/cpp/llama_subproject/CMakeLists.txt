@@ -51,6 +51,21 @@ set(GGML_OPENCL ON CACHE BOOL "" FORCE)
 set(GGML_OPENCL_EMBED_KERNELS ON CACHE BOOL "" FORCE)
 set(GGML_OPENCL_USE_ADRENO_KERNELS ON CACHE BOOL "" FORCE)
 
+# NPU (Hexagon) backend for the text model. Optional: needs the Qualcomm Hexagon SDK
+# (6.4+, e.g. 6.7.0.0) on the build machine, passed as -DHEXAGON_SDK_ROOT=<...>. It also
+# builds the NPU-side kernels (libggml-htp-v73..v85.so) with the SDK's Hexagon compiler,
+# which runs on Linux x86-64 (or a Linux container / WSL). Gradle copies them into the APK.
+set(HEXAGON_SDK_ROOT "" CACHE PATH "Qualcomm Hexagon SDK root; empty = no NPU backend")
+if(HEXAGON_SDK_ROOT AND EXISTS "${HEXAGON_SDK_ROOT}/hexagon_sdk.json")
+    message(STATUS "LATAS: Hexagon NPU backend enabled (SDK at ${HEXAGON_SDK_ROOT})")
+    set(GGML_HEXAGON ON CACHE BOOL "" FORCE)
+    set(LATAS_HEXAGON ON)
+else()
+    message(STATUS "LATAS: Hexagon NPU backend disabled (HEXAGON_SDK_ROOT not set)")
+    set(GGML_HEXAGON OFF CACHE BOOL "" FORCE)
+    set(LATAS_HEXAGON OFF)
+endif()
+
 add_subdirectory("${LATAS_LLAMA_DIR}" llama_local_bin)
 
 find_library(log-lib log)
@@ -69,6 +84,9 @@ target_include_directories(latas_llama PRIVATE
 
 # Vision support was previously never compiled in (LATAS_HAS_MTMD was not defined).
 target_compile_definitions(latas_llama PRIVATE LATAS_HAS_MTMD=1)
+if(LATAS_HEXAGON)
+    target_compile_definitions(latas_llama PRIVATE LATAS_HAS_HEXAGON=1)
+endif()
 
 target_link_libraries(latas_llama PRIVATE
     mtmd

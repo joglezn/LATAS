@@ -5,12 +5,18 @@
 
 namespace latas {
 
+enum Accel { ACCEL_CPU = 0, ACCEL_GPU = 1, ACCEL_NPU = 2 };
+
+// accel picks the offload device (GPU = OpenCL, NPU = Hexagon); lib_dir is the app's
+// native library directory, where the NPU-side libraries live.
 std::string load_model(
     const std::string & model_path,
     const std::string & mmproj_path,
     int n_ctx,
     int n_threads,
-    int n_gpu_layers
+    int n_gpu_layers,
+    int accel,
+    const std::string & lib_dir
 );
 
 std::string format_chat(
