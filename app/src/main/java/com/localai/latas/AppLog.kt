@@ -40,6 +40,11 @@ object AppLog {
                 while (true) {
                     val line = reader.readLine() ?: break
                     if (!isRelevant(line)) continue
+                    val b = body(line)
+                    if (b == lastBody) { repeats++; continue }
+                    if (repeats > 0) { writer.write("   (… repetida $repeats veces)"); writer.newLine() }
+                    lastBody = b
+                    repeats = 0
                     writer.write(line)
                     writer.newLine()
                     // Flush every line: a native abort kills the process, and the lines just
@@ -72,6 +77,17 @@ object AppLog {
         RegexOption.IGNORE_CASE
     )
 
+    /** Known harmless chatter (graphics stack, a missing optional vendor lib, tokenizer notes). Dropped even if it is a warning or an error. */
+    private val NOISE = Regex(
+        "libpenguin|BufferQueueProducer|ViewRootImpl|InputDispatcher|OpenGLRenderer|Choreographer|" +
+            "control-looking token|avc: +denied|Skipped \\d+ frames|Unable to open lib(?!Qnn|ggml|cdsprpc)|" +
+            "hiddenapi|Compat change id|chatty|Davey|nativeloader.*not found",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** Errors from other tags are kept only for these (the rest of the system's errors say nothing about this app). */
+    private val ERROR_TAGS = Regex("^(m\\.localai\\.latas|AndroidRuntime|DEBUG|libc|art|.*adsprpc.*|.*fastrpc.*|.*cdsp.*)$", RegexOption.IGNORE_CASE)
+
     private val KEEP_TAGS = setOf(
         "TelegramLlamaService", "ImageGenerator", "AndroidRuntime", "DEBUG", "ActivityManager"
     )
@@ -83,6 +99,7 @@ object AppLog {
      */
     private fun isRelevant(line: String): Boolean {
         if (line.startsWith("---")) return false
+        if (NOISE.containsMatchIn(line)) return false
         val m = LINE.find(line) ?: return true // continuation lines (stack traces, etc.)
         val level = m.groupValues[1]
         val tag = m.groupValues[2]
@@ -95,8 +112,15 @@ object AppLog {
         if (tag.startsWith("LATAS")) return true
         if (tag in KEEP_TAGS) return true
         if (tag == "libc" && (line.contains("Fatal signal") || line.contains("abort"))) return true
-        return level == "E" || level == "F"
+        return (level == "E" || level == "F") && ERROR_TAGS.matches(tag)
     }
+
+    // The same message repeated back to back (a warning every token, say) is written once.
+    private var lastBody = ""
+    private var repeats = 0
+
+    /** Message without the timestamp/pid prefix, to spot immediate repeats. */
+    private fun body(line: String): String = LINE.find(line)?.let { line.substring(it.range.first).substringAfter(": ").trim() } ?: line.trim()
 
     /**
      * Why did the previous process die? (API 30+). A native abort shows as a signal
