@@ -54,29 +54,35 @@ data class DirectImage(
 }
 
 /**
- * Default look of every picture: realistic proportions and nothing the user did not ask for. It is
- * dropped when the request is clearly stylised or fantastical (cartoon, anime, dragon, surreal…)
- * or when `/img` gets `--free`.
+ * Default look of every picture, in two layers:
+ *  - always (unless `/img --free`): nothing the user did not ask for, no floating objects, anatomy and
+ *    proportions that stay consistent *for the requested style* (anime proportions in an anime, a
+ *    dragon's anatomy for a dragon, a muscular build for a bodybuilder);
+ *  - only for photographic requests: realistic human proportions. Stylised or fantastical requests
+ *    (anime, cartoon, dragon, painting…) skip this layer, because "realistic" would fight the style.
  */
 object RealismGuard {
     private val stylised = Regex(
         "fantas|surreal|cartoon|caricatur|anime|manga|chibi|c[oó]mic|abstract|monster|monstruo|dragon|drag[oó]n|" +
             "alien|gigante|giant|sci-?fi|ciencia ficci|cyberpunk|steampunk|m[ií]tic|mythic|pixel ?art|low ?poly|" +
-            "cubis|pintura|painting|ilustraci|illustration|dibujo|drawing|sketch|boceto|cartoon|pixar|disney",
+            "cubis|pintura|painting|ilustraci|illustration|dibujo|drawing|sketch|boceto|pixar|disney|musculos|muscular",
         RegexOption.IGNORE_CASE
     )
 
-    /** True when the realism defaults should be applied to a request with this [text]. */
+    /** True for a photographic / ordinary request, where realistic human proportions are wanted. */
     fun applies(text: String) = !stylised.containsMatchIn(text)
 
-    /** Added to the default negative prompt while the guard applies. */
-    const val NEGATIVE =
-        "unrealistic proportions, distorted proportions, oversized hands, tiny head, giant head, " +
-            "extra objects, random objects, invented objects, floating objects, duplicate, cloned, " +
-            "extra people, extra animals"
+    /** Negative prompt layer for every style. */
+    const val NEGATIVE_ALWAYS =
+        "extra objects, random objects, invented objects, floating objects, duplicate, cloned, " +
+            "extra people, extra animals, inconsistent proportions, malformed anatomy"
+
+    /** Negative prompt layer for photographic requests only. */
+    const val NEGATIVE_REALISTIC = "unrealistic proportions, distorted proportions, oversized hands, giant head, tiny head"
 
     /** Added to the prompt the model writes (not to a prompt typed with /img). */
-    const val POSITIVE = "realistic proportions, natural"
+    const val POSITIVE_REALISTIC = "realistic proportions, natural"
+    const val POSITIVE_STYLED = "consistent proportions, coherent anatomy"
 }
 
 /** Detects "draw me X" style requests in free text (Spanish and English). */

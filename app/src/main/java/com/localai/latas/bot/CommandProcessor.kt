@@ -95,7 +95,7 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>--x4</code>: ampliar a 2048 px (se envía como archivo)
 • <code>--noup</code>: sin ampliar (512 px)
 • <code>--free</code>: sin las reglas por defecto
-Por defecto las imágenes mantienen proporciones realistas y no añaden objetos que no pediste; se desactiva solo si pides algo fantástico o de estilo (dibujo, anime, dragón…) o con <code>--free</code>.
+Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
 En el NPU las imágenes se amplían a 1024 px con Real-ESRGAN.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockquote>
 

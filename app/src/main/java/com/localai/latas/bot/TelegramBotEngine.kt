@@ -213,7 +213,7 @@ class TelegramBotEngine(
                                 "/img zorro rojo --seed 42   ← misma semilla, misma imagen\n" +
                                 "/img zorro rojo --x4   ← ampliada a 2048 px (se envía como archivo)\n" +
                                 "/img zorro rojo --noup   ← sin ampliar (512 px)\n" +
-                                "/img zorro rojo --free   ← sin las reglas por defecto (proporciones realistas, sin objetos inventados)\n" +
+                                "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
                                 "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n\n" +
                                 "Mejor en inglés. Con \"NPU 1.5/2.1\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
                         )
@@ -263,7 +263,8 @@ class TelegramBotEngine(
             return
         }
         // Realistic proportions and no invented objects, unless the request is stylised or has --free.
-        val realistic = direct?.free != true && RealismGuard.applies(subject)
+        val guarded = direct?.free != true
+        val realistic = guarded && RealismGuard.applies(subject)
         val statusId: Int?
         val prompt: String
         if (direct != null) {
@@ -271,7 +272,7 @@ class TelegramBotEngine(
             prompt = direct.prompt
         } else {
             statusId = sendTelegramMessage(chatId, "🎨 Preparando la descripción…")
-            prompt = agentOrchestrator.buildImagePrompt(subject, realistic)
+            prompt = agentOrchestrator.buildImagePrompt(subject, guarded, realistic)
         }
         val count = direct?.count ?: 1
         val eta = if (sel.variant.npu) "unos segundos por imagen, en el NPU" else "1-3 minutos por imagen"
@@ -297,18 +298,18 @@ class TelegramBotEngine(
                         // A prompt written by the LLM gets SD quality tags; a direct one is used as typed
                         // (the CLIP encoder cuts anything past 77 tokens).
                         val npuPrompt = if (direct != null) prompt
-                            else "$prompt, masterpiece, best quality, highly detailed, sharp focus" + if (realistic) ", ${RealismGuard.POSITIVE}" else ""
+                            else "$prompt, masterpiece, best quality, highly detailed, sharp focus" + if (!guarded) "" else if (realistic) ", ${RealismGuard.POSITIVE_REALISTIC}" else ", ${RealismGuard.POSITIVE_STYLED}"
                         imageGenerator.generateNpu(
                             imageModelFile, sel.libDir, npuPrompt, out, sel.variant.steps, sel.variant.guidance,
                             sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative,
                             upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             refineSteps = if (direct?.refine == true) 10 else 0,
-                            realistic = realistic
+                            guarded = guarded, realistic = realistic
                         )
                     } else {
                         imageGenerator.generate(
                             imageModelFile, prompt, out, steps = sel.variant.steps, decoder = sel.decoder,
-                            seed = seed, negativePrompt = direct?.negative, realistic = realistic
+                            seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic
                         )
                     }
                     var failed = false
