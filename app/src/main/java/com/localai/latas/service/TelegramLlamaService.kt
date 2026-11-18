@@ -284,7 +284,24 @@ class TelegramLlamaService : Service() {
         manager.notify(1001, notification)
     }
 
+    // Lifecycle lines so a log shows who stopped the service (the system, the user or the app itself).
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        android.util.Log.w("LATAS_SVC", "onTrimMemory nivel $level")
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        android.util.Log.w("LATAS_SVC", "onLowMemory")
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        android.util.Log.w("LATAS_SVC", "onTaskRemoved (la app se quitó de recientes)")
+    }
+
     override fun onDestroy() {
+        android.util.Log.w("LATAS_SVC", "onDestroy: el servicio se detiene")
         try { botEngine?.stop() } catch (_: Throwable) {}
         try { llamaClient.unload() } catch (_: Throwable) {}
         try { whisperEngine.release() } catch (_: Throwable) {}
