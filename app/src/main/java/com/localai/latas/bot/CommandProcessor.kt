@@ -63,9 +63,37 @@ class CommandProcessor(
                 serviceCallback.invoke()
                 "🛑 Apagando servidor LATAS..."
             }
-            else -> "⚠️ Comandos disponibles: /reset, /clear, /compact, /stats, /bench, /recommend, /ls_models, /rm_model, /imagen, /img, /stop"
+            command.startsWith("/help") || command.startsWith("/start") -> HELP
+            else -> "⚠️ Comando desconocido.\n\n$HELP"
         }
     }
 
     fun isCommand(text: String): Boolean = text.trim().startsWith("/")
+
+    companion object {
+        /** What every command does; shown by /help and for unknown commands. */
+        const val HELP = """📖 Comandos de LATAS
+
+🎨 Imágenes
+/imagen <descripción>: el modelo de texto convierte tu idea en un prompt en inglés (más detallado) y la dibuja. Ej: /imagen un gato astronauta
+/img <prompt>: dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones: "| negativo" (lo que no quieres, se suma al de serie), --n 1-4 (variantes), --seed N (repetir una imagen). Ej: /img red fox, snow, 85mm photo | blurry --n 3
+
+💬 Conversación y memoria
+/reset: borra todo: historial y resumen.
+/clear: borra los mensajes recientes pero conserva el resumen.
+/compact: resume ahora la conversación para liberar contexto.
+
+📊 Estado y velocidad
+/stats: modelo cargado, dónde corre (CPU/GPU/NPU), memoria, visión y voz.
+/bench: mide la velocidad del modelo (512 tokens de prompt + 64 generados).
+
+📦 Modelos
+/recommend (o /modelos): modelos recomendados para tu teléfono.
+/ls_models: modelos descargados y su tamaño.
+/rm_model <nombre>: borra un modelo descargado.
+
+🛑 Servidor
+/stop: apaga el servidor LATAS del teléfono (hay que volver a encenderlo desde la app).
+/help: esta ayuda."""
+    }
 }
