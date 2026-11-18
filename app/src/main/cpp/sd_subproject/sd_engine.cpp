@@ -153,6 +153,10 @@ std::string generate(
                    sd_opt_set_int(img_opt, "seed", seed) != SD_STATUS_OK ||
                    sd_opt_set_int(img_opt, "sample.steps", steps) != SD_STATUS_OK ||
                    sd_opt_set_string(img_opt, "sample.method", "euler_a") != SD_STATUS_OK ||
+                   // "Trailing" timesteps (999, 499 for 2 steps), as the Turbo models are run in diffusers.
+                   // The default "discrete" schedule spaces them 999 -> 0, so with 2 steps the second UNet
+                   // pass ran at t = 0 and did almost nothing: half the time for a 1-step picture.
+                   sd_opt_set_string(img_opt, "sample.scheduler", "sgm_uniform") != SD_STATUS_OK ||
                    // SD-Turbo is distilled for guidance-free sampling.
                    sd_opt_set_float(img_opt, "sample.guidance.txt_cfg", 1.0) != SD_STATUS_OK ||
                    // Without TAESD, decode the full VAE in tiles: the untiled decode needs a

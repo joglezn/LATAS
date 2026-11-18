@@ -213,6 +213,7 @@ class TelegramBotEngine(
                                 "/img zorro rojo --seed 42   ← misma semilla, misma imagen\n" +
                                 "/img zorro rojo --x4   ← ampliada a 2048 px (se envía como archivo)\n" +
                                 "/img zorro rojo --noup   ← sin ampliar (512 px)\n" +
+                                "/img zorro rojo --steps 4   ← más pasos: más detalle, más tiempo (XL/Lite 1-6, NPU 8-50)\n" +
                                 "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
                                 "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n\n" +
                                 "Mejor en inglés. Con \"NPU 1.5/2.1\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
@@ -287,6 +288,9 @@ class TelegramBotEngine(
                 if (count > 1) editOrSend(chatId, statusId, "🎨 Imagen ${k + 1} de $count…\n«$prompt»")
                 val seed = direct?.seed?.plus(k) ?: ((System.currentTimeMillis() and 0x7fffffff) + k)
                 // Pictures (NPU and CPU models) are upscaled by Real-ESRGAN on the NPU when this chip has a build (1024 px, or 2048 with --x4).
+                // Steps: the model's default, or --steps (Turbo models 1-6, NPU models 8-50).
+                val steps = direct?.steps?.let { if (sel.variant.npu) it.coerceIn(8, 50) else it.coerceIn(1, 6) }
+                    ?: sel.variant.steps
                 val upscaleTo = when {
                     sel.upscaler == null || direct?.noUpscale == true -> 0
                     direct?.big == true -> 2048
@@ -300,15 +304,18 @@ class TelegramBotEngine(
                         val npuPrompt = if (direct != null) prompt
                             else "$prompt, masterpiece, best quality, highly detailed, sharp focus" + if (!guarded) "" else if (realistic) ", ${RealismGuard.POSITIVE_REALISTIC}" else ", ${RealismGuard.POSITIVE_STYLED}"
                         imageGenerator.generateNpu(
-                            imageModelFile, sel.libDir, npuPrompt, out, sel.variant.steps, sel.variant.guidance,
+                            imageModelFile, sel.libDir, npuPrompt, out, steps, sel.variant.guidance,
                             sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative,
                             upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             refineSteps = if (direct?.refine == true) 10 else 0,
                             guarded = guarded, realistic = realistic
                         )
                     } else {
+                        // Turbo models ignore the negative prompt (no guidance), so the default rules go in the prompt.
+                        val cpuPrompt = if (direct != null || !guarded) prompt
+                            else "$prompt, " + if (realistic) RealismGuard.POSITIVE_REALISTIC else RealismGuard.POSITIVE_STYLED
                         imageGenerator.generate(
-                            imageModelFile, prompt, out, steps = sel.variant.steps, decoder = sel.decoder,
+                            imageModelFile, cpuPrompt, out, steps = steps, decoder = sel.decoder,
                             seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
                         )

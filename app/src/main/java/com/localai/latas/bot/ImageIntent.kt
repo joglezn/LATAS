@@ -19,9 +19,12 @@ data class DirectImage(
     /** `--refine`: an extra low-noise pass over the whole picture (NPU models). */
     val refine: Boolean = false,
     /** `--free`: no realism defaults (proportions / invented objects); the prompt is taken at its word. */
-    val free: Boolean = false
+    val free: Boolean = false,
+    /** `--steps N`: sampling steps instead of the model's default (clamped per model). */
+    val steps: Int? = null
 ) {
     companion object {
+        private val stepsOpt = Regex("--steps\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val countOpt = Regex("--n\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val bigOpt = Regex("--x4\\b", RegexOption.IGNORE_CASE)
         private val freeOpt = Regex("--free\\b", RegexOption.IGNORE_CASE)
@@ -32,6 +35,8 @@ data class DirectImage(
         /** Parses what follows "/img"; null when there is no prompt. */
         fun parse(args: String): DirectImage? {
             var rest = args
+            val steps = stepsOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()
+            rest = stepsOpt.replace(rest, " ")
             val count = countOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 4) ?: 1
             rest = countOpt.replace(rest, " ")
             val seed = seedOpt.find(rest)?.groupValues?.get(1)?.toLongOrNull()
@@ -48,7 +53,7 @@ data class DirectImage(
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps)
         }
     }
 }
