@@ -70,7 +70,7 @@ Official Qwen page: https://huggingface.co/Qwen
 
 ## Image generation on the NPU (experimental)
 
-Image generation (stable-diffusion.cpp) runs on the CPU by default. The OpenCL GPU build was tested and was about 1 min 40 s **slower** than the CPU, so it is not used. The **NPU** option runs Stable Diffusion 1.5 on the Snapdragon NPU (Hexagon HTP) through Qualcomm's QNN runtime, with LATAS's own engine (option B below, commercial-friendly). It has not been tested on a phone yet.
+Image generation (stable-diffusion.cpp) runs on the CPU by default. The OpenCL GPU build was tested and was about 1 min 40 s **slower** than the CPU, so it is not used. On the CPU (SD-Turbo / SDXL-Turbo) the drawing threads are limited to the performance cores, the UNet uses flash attention (`diffusion_flash_attn`), the weights are memory-mapped (`enable_mmap`, the model is loaded per picture), and the result goes through the same Real-ESRGAN upscaler on the NPU as the NPU models (1024 px, `--x4` / `--noup`) when the build has the QNN runtime. Not measured on a phone yet. The **NPU** option runs Stable Diffusion 1.5 on the Snapdragon NPU (Hexagon HTP) through Qualcomm's QNN runtime, with LATAS's own engine (option B below, commercial-friendly). It has not been tested on a phone yet.
 
 **How it works**
 - **Model:** Qualcomm AI Hub's `stable_diffusion_v1_5` w8a16 export, compiled as QNN context binaries per chip (`text_encoder.bin`, `unet.bin`, `vae.bin`, ~710 MB zip, ~1.1 GB unpacked, fixed 512×512). The app downloads the build that matches the phone (`Build.SOC_MODEL`):

@@ -286,9 +286,9 @@ class TelegramBotEngine(
             for (k in 0 until count) {
                 if (count > 1) editOrSend(chatId, statusId, "🎨 Imagen ${k + 1} de $count…\n«$prompt»")
                 val seed = direct?.seed?.plus(k) ?: ((System.currentTimeMillis() and 0x7fffffff) + k)
-                // NPU pictures are upscaled by Real-ESRGAN when this chip has a build (1024 px, or 2048 with --x4).
+                // Pictures (NPU and CPU models) are upscaled by Real-ESRGAN on the NPU when this chip has a build (1024 px, or 2048 with --x4).
                 val upscaleTo = when {
-                    !sel.variant.npu || sel.upscaler == null || direct?.noUpscale == true -> 0
+                    sel.upscaler == null || direct?.noUpscale == true -> 0
                     direct?.big == true -> 2048
                     else -> 1024
                 }
@@ -309,7 +309,8 @@ class TelegramBotEngine(
                     } else {
                         imageGenerator.generate(
                             imageModelFile, prompt, out, steps = sel.variant.steps, decoder = sel.decoder,
-                            seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic
+                            seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
+                            libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
                         )
                     }
                     var failed = false

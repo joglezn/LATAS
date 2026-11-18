@@ -11,6 +11,9 @@
 
 namespace latas_npu {
 bool compiled_in() { return false; }
+std::string upscale_image(const std::string &, const std::string &, std::vector<uint8_t> &, int &, int &, int) {
+    return "esta compilación no incluye el soporte de NPU";
+}
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
                int, float, uint64_t, int, const std::string &, int, int) {
     Image img;
@@ -542,6 +545,31 @@ void halve(std::vector<uint8_t> & rgb, int & w, int & h) {
 }
 
 }  // namespace
+
+std::string upscale_image(const std::string & lib_dir, const std::string & upscaler_model,
+                          std::vector<uint8_t> & rgb, int & width, int & height, int upscale_to) {
+    if (upscaler_model.empty() || upscale_to <= width) return "";
+    const double t0 = now_ms();
+    Runtime rt;
+    std::string err = rt.init(lib_dir);
+    if (!err.empty()) return err;
+    Graph up;
+    err = rt.load(upscaler_model, up);
+    if (err.empty()) {
+        int w = width, h = height;
+        std::vector<uint8_t> big = rgb;
+        err = upscale4x(rt, up, big, w, h);
+        if (err.empty()) {
+            if (upscale_to <= w / 2) halve(big, w, h);
+            rgb.swap(big);
+            width = w;
+            height = h;
+            LOGI("NPU upscale to %dx%d in %.2fs", w, h, (now_ms() - t0) / 1000.0);
+        }
+    }
+    rt.free_graph(up);
+    return err;
+}
 
 Image generate(const std::string & model_dir,
                const std::string & lib_dir,

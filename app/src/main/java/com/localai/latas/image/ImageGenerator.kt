@@ -21,6 +21,9 @@ class ImageGenerator {
         seed: Long,
         nThreads: Int,
         taesdPath: String,
+        libDir: String,
+        upscaler: String,
+        upscaleTo: Int,
         outPath: String
     ): String
 
@@ -111,7 +114,11 @@ class ImageGenerator {
         seed: Long? = null,
         negativePrompt: String? = null,
         guarded: Boolean = true,
-        realistic: Boolean = true
+        realistic: Boolean = true,
+        /** App native library dir (QNN runtime) and Real-ESRGAN model, to upscale on the NPU; null = no upscaling. */
+        libDir: String = "",
+        upscaler: File? = null,
+        upscaleTo: Int = 1024
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -131,6 +138,9 @@ class ImageGenerator {
                     // slow efficiency cores make every other thread wait (UNet steps took 74-103 s).
                     nThreads = com.localai.latas.llama.LlamaApiClient.recommendedThreads(),
                     taesdPath = decoder?.takeIf { it.exists() }?.absolutePath ?: "",
+                    libDir = libDir,
+                    upscaler = upscaler?.absolutePath ?: "",
+                    upscaleTo = if (upscaler != null) upscaleTo else 0,
                     outPath = out.absolutePath
                 )
                 if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)

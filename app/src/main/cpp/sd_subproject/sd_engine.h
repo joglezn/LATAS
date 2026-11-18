@@ -16,6 +16,9 @@ std::string generate(
         int n_threads,
         // Tiny autoencoder (TAESD) used instead of the full VAE to decode; "" = full VAE.
         const std::string & taesd_path,
+        const std::string & lib_dir,
+        const std::string & upscaler_model,
+        int upscale_to,
         const std::string & out_png_path);
 
 // Stable Diffusion 1.5 on the Snapdragon NPU (see npu_engine.h); writes a PNG.

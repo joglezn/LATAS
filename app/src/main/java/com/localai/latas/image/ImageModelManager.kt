@@ -142,7 +142,13 @@ class ImageModelManager(context: Context) {
         if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext),
             upscaler = NpuSupport.upscalerModel(appContext))
         ensureDecoder(v)
-        ImageSelection(v, modelFile(v), decoderFile(v).takeIf { isDecoderReady(v) })
+        // The CPU models also get the NPU upscaler when this build has the QNN runtime.
+        val npuUp = NpuSupport.runtimeInstalled(appContext)
+        ImageSelection(
+            v, modelFile(v), decoderFile(v).takeIf { isDecoderReady(v) },
+            libDir = NpuSupport.nativeLibDir(appContext),
+            upscaler = if (npuUp) NpuSupport.upscalerModel(appContext) else null
+        )
     }
 
     fun decoderFile(v: ImageVariant): File = File(modelsDir ?: appContext.filesDir, v.decoderFileName)
