@@ -24,6 +24,8 @@ Image generate(const std::string &, const std::string &, const std::string &, co
 
 #else  // LATAS_HAS_QNN
 
+#include "progress.h"
+
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -667,7 +669,9 @@ Image generate(const std::string & model_dir,
         };
 
         auto denoise = [&](const Dpm & sd, int count) {
+            const double t_loop = now_ms();
             for (int i = 0; i < count && img.error.empty(); ++i) {
+                latas_progress::set(latas_progress::SAMPLING, i, count, i > 0 ? (float) ((now_ms() - t_loop) / 1000.0 / i) : 0.0f);
                 const float sigma = sd.sigmas[i];
                 const float c_in = 1.0f / std::sqrt(sigma * sigma + 1.0f);
                 for (size_t j = 0; j < n; ++j) in_f[j] = x[j] * c_in;
@@ -699,6 +703,7 @@ Image generate(const std::string & model_dir,
         const double t_unet = now_ms();
 
         // 3. Decode (the model divides by the 0.18215 scaling factor itself).
+        latas_progress::set(latas_progress::DECODING);
         if (img.error.empty()) {
             std::vector<uint16_t> lat_v(n);
             v_in->quantize(x.data(), lat_v.data());
@@ -728,6 +733,7 @@ Image generate(const std::string & model_dir,
     // 4. Optional Real-ESRGAN upscale on the NPU: x4 (2048 px), or x2 (1024 px) averaged down from it.
     // A failure here keeps the original picture; it is only logged.
     if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
+        latas_progress::set(latas_progress::UPSCALING);
         const double t0 = now_ms();
         Graph up;
         std::string uerr = rt.load(upscaler_model, up);

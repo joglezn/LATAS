@@ -45,4 +45,7 @@ std::string generate_npu(
 // True if this build includes the NPU engine (compiled against the QNN SDK).
 bool npu_compiled_in();
 
+// "stage|step|steps|seconds_per_step" of the picture being made (stage: see progress.h).
+std::string progress();
+
 }  // namespace latas_sd

@@ -3,6 +3,7 @@
 #include <android/log.h>
 #include <cstdint>
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "npu_engine.h"
+#include "progress.h"
 #include "stable-diffusion.h"
 
 // Private (static) copy of the stb PNG writer so it cannot clash with the one inside sd.cpp.
@@ -33,8 +35,18 @@ static void log_cb(enum sd_log_level_t level, const char * text, void * /*data*/
     __android_log_print(prio, LOG_TAG, "%s", text);
 }
 
+// Steps of the current picture: progress reports with this count are sampling steps; other
+// counts are model loading or VAE tiles.
+static std::atomic<int> g_sample_steps{0};
+
 static void progress_cb(int step, int steps, float time, void * /*data*/) {
     LOGI("step %d/%d (%.1fs/it)", step, steps, time);
+    using namespace latas_progress;
+    if (steps == g_sample_steps.load()) {
+        set(step >= steps ? DECODING : SAMPLING, step, steps, time);
+    } else {
+        set(stage.load() >= SAMPLING ? DECODING : LOADING, step, steps, time);
+    }
 }
 
 // Restricts the calling thread (and so the worker threads ggml creates from it, which inherit the
@@ -109,6 +121,8 @@ std::string generate(
     std::lock_guard<std::mutex> lock(g_mutex);
     FastCores fast_cores;
     const bool split = !llm_path.empty();
+    g_sample_steps = steps;
+    latas_progress::set(latas_progress::LOADING);
     std::vector<uint8_t> pixels;
     int pw = 0, ph = 0;
 
@@ -207,6 +221,7 @@ std::string generate(
     if (out == "OK") {
         // Same Real-ESRGAN upscaler as the NPU models, when this phone has it (only logged if it fails).
         if (!upscaler_model.empty() && upscale_to > pw) {
+            latas_progress::set(latas_progress::UPSCALING);
             const std::string err = latas_npu::upscale_image(lib_dir, upscaler_model, pixels, pw, ph, upscale_to);
             if (!err.empty()) LOGE("upscale skipped: %s", err.c_str());
         }
@@ -216,6 +231,7 @@ std::string generate(
             LOGI("Image written: %s (%dx%d)", out_png_path.c_str(), pw, ph);
         }
     }
+    latas_progress::set(latas_progress::IDLE);
     return out;
 }
 
@@ -235,8 +251,10 @@ std::string generate_npu(
     std::lock_guard<std::mutex> lock(g_mutex);
     LOGI("NPU generation: SD %s, %d steps, guidance %.1f, model %s", sd_version == 2 ? "2.1" : "1.5", steps, guidance,
          model_dir.c_str());
+    latas_progress::set(latas_progress::LOADING);
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
                                                (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps);
+    latas_progress::set(latas_progress::IDLE);
     if (!img.error.empty()) return "ERROR: " + img.error;
     // A .jpg path (the big x4 pictures) is written as JPEG: a 2048 px PNG is too heavy for Telegram.
     if (!write_image(out_png_path, img.width, img.height, img.rgb.data())) {
@@ -244,6 +262,12 @@ std::string generate_npu(
     }
     LOGI("Image written: %s (%dx%d, NPU)", out_png_path.c_str(), img.width, img.height);
     return "OK";
+}
+
+std::string progress() {
+    using namespace latas_progress;
+    return std::to_string(stage.load()) + "|" + std::to_string(step.load()) + "|" + std::to_string(steps.load()) + "|" +
+           std::to_string(sec_per_step.load());
 }
 
 bool npu_compiled_in() {

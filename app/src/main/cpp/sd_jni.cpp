@@ -61,6 +61,11 @@ Java_com_localai_latas_image_ImageGenerator_generateNpuNative(
     return env->NewStringUTF(res.c_str());
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_image_ImageGenerator_progressNative(JNIEnv * env, jobject) {
+    return env->NewStringUTF(latas_sd::progress().c_str());
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_localai_latas_image_ImageGenerator_npuCompiledInNative(JNIEnv *, jobject) {
     return latas_sd::npu_compiled_in() ? JNI_TRUE : JNI_FALSE;

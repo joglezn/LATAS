@@ -270,12 +270,17 @@ class TelegramBotEngine(
         val realistic = guarded && RealismGuard.applies(subject)
         val statusId: Int?
         val prompt: String
+        // Timings of each phase, shown at the end ("⏱ prompt 14 s · carga 20 s · 8 pasos 160 s …").
+        val phases = mutableListOf<String>()
         if (direct != null) {
             statusId = sendTelegramMessage(chatId, "🎨 Preparando…")
             prompt = direct.prompt
         } else {
-            statusId = sendTelegramMessage(chatId, "🎨 Preparando la descripción…")
+            statusId = sendTelegramMessage(chatId, "✍️ El modelo de texto escribe el prompt…")
+            val t0 = System.currentTimeMillis()
             prompt = agentOrchestrator.buildImagePrompt(subject, guarded, realistic)
+            val speed = agentOrchestrator.speedLine().removePrefix("⏱ ").substringBefore("\n").substringBefore(" · prompt")
+            phases += "prompt ${secs(t0)}" + if (speed.isNotBlank()) " ($speed)" else ""
         }
         val count = direct?.count ?: 1
         val eta = when {
@@ -284,7 +289,8 @@ class TelegramBotEngine(
                 "varios minutos por imagen"
             else -> "1-3 minutos por imagen"
         }
-        editOrSend(chatId, statusId, "🎨 Generando ${if (count > 1) "$count imágenes" else "imagen"} (puede tardar $eta)…\n«$prompt»")
+        val header = "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)\n«$prompt»"
+        editOrSend(chatId, statusId, "$header\n📤 Liberando la RAM del modelo de texto…")
 
         // The text model and the image model do not fit in RAM together (a 6 GB LLM plus
         // Android leaves too little for Stable Diffusion), so the LLM is unloaded while drawing.
@@ -292,7 +298,7 @@ class TelegramBotEngine(
         try {
             var sent = 0
             for (k in 0 until count) {
-                if (count > 1) editOrSend(chatId, statusId, "🎨 Imagen ${k + 1} de $count…\n«$prompt»")
+                val picLabel = if (count > 1) "Imagen ${k + 1} de $count · " else ""
                 val seed = direct?.seed?.plus(k) ?: ((System.currentTimeMillis() and 0x7fffffff) + k)
                 // Pictures (NPU and CPU models) are upscaled by Real-ESRGAN on the NPU when this chip has a build (1024 px, or 2048 with --x4).
                 // Steps: the model's default, or --steps (Turbo models 1-6, NPU models 8-50).
@@ -305,7 +311,7 @@ class TelegramBotEngine(
                 }
                 val out = File(cacheDir, "gen_${System.currentTimeMillis()}_$k.${if (upscaleTo >= 2048) "jpg" else "png"}")
                 try {
-                    val result = if (sel.variant.npu) {
+                    val result = withProgress(chatId, statusId, header, picLabel, phases.takeIf { k == 0 }) { if (sel.variant.npu) {
                         // A prompt written by the LLM gets SD quality tags; a direct one is used as typed
                         // (the CLIP encoder cuts anything past 77 tokens).
                         val npuPrompt = if (direct != null) prompt
@@ -331,7 +337,7 @@ class TelegramBotEngine(
                             seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
                         )
-                    }
+                    } }
                     var failed = false
                     result.onSuccess { file ->
                         val caption = "🎨 $prompt · semilla $seed".take(1000)
@@ -351,13 +357,99 @@ class TelegramBotEngine(
                     if (out.exists()) out.delete()
                 }
             }
-            if (sent == count) editOrSend(chatId, statusId, if (count > 1) "✅ $count imágenes listas." else "✅ Imagen lista.")
-        } finally {
-            reloadLlm().onFailure { err ->
+            if (sent == count) {
+                val done = if (count > 1) "✅ $count imágenes listas." else "✅ Imagen lista."
+                editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}\n📥 Recargando el modelo de texto…")
+            }
+            val t0 = System.currentTimeMillis()
+            val reload = reloadLlm()
+            reload.onFailure { err ->
                 sendTelegramMessage(
                     chatId,
                     "⚠️ No pude volver a cargar el modelo de texto: ${err.message}\nReinicia el servidor desde la app."
                 )
+            }
+            if (sent == count && reload.isSuccess) {
+                phases += "recarga del modelo de texto ${secs(t0)}"
+                val done = if (count > 1) "✅ $count imágenes listas." else "✅ Imagen lista."
+                editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}")
+            }
+        } catch (t: Throwable) {
+            reloadLlm()
+            throw t
+        }
+    }
+
+    private fun secs(t0: Long) = "${(System.currentTimeMillis() - t0 + 500) / 1000} s"
+
+    /**
+     * Runs [block] (one picture) while showing in the status message what the image engine is
+     * doing: loading the model, step i/N with seconds per step and time left, decoding, upscaling.
+     * With [phases], the time of each stage is added to it.
+     */
+    private suspend fun <T> withProgress(
+        chatId: Long,
+        statusId: Int?,
+        header: String,
+        picLabel: String,
+        phases: MutableList<String>?,
+        block: suspend () -> T
+    ): T = kotlinx.coroutines.coroutineScope {
+        val start = System.currentTimeMillis()
+        val stageStart = LongArray(5) { 0L }
+        var lastSteps = 0
+        var lastSps = 0f
+        val poller = launch(Dispatchers.IO) {
+            var lastText = ""
+            var lastEdit = 0L
+            while (isActive) {
+                val p = imageGenerator.progress()
+                val now = System.currentTimeMillis()
+                if (p != null && p.stage in 1..4 && stageStart[p.stage] == 0L) stageStart[p.stage] = now
+                if (p != null && p.stage == com.localai.latas.image.ImageProgress.SAMPLING) {
+                    lastSteps = p.steps
+                    if (p.secPerStep > 0f) lastSps = p.secPerStep
+                }
+                val line = when (p?.stage) {
+                    com.localai.latas.image.ImageProgress.LOADING ->
+                        "📥 Cargando el modelo de imagen… ${(now - start) / 1000} s"
+                    com.localai.latas.image.ImageProgress.SAMPLING -> {
+                        val left = if (p.secPerStep > 0f) " · quedan ~${((p.steps - p.step) * p.secPerStep).toInt()} s" else ""
+                        val sps = if (p.secPerStep > 0f) String.format(java.util.Locale.US, " · %.1f s/paso", p.secPerStep) else ""
+                        "🎨 Paso ${p.step}/${p.steps}$sps$left"
+                    }
+                    com.localai.latas.image.ImageProgress.DECODING -> "🖼️ Decodificando la imagen…"
+                    com.localai.latas.image.ImageProgress.UPSCALING -> "🔍 Ampliando con Real-ESRGAN (NPU)…"
+                    else -> ""
+                }
+                // Telegram limits edits; one every ~3 s is plenty.
+                if (line.isNotEmpty() && line != lastText && now - lastEdit >= 3000) {
+                    editOrSend(chatId, statusId, "$header\n$picLabel$line")
+                    lastText = line
+                    lastEdit = now
+                }
+                delay(1000)
+            }
+        }
+        try {
+            block()
+        } finally {
+            poller.cancel()
+            if (phases != null) {
+                val end = System.currentTimeMillis()
+                // Each stage lasts until the next one seen (or the end).
+                val order = (1..4).filter { stageStart[it] > 0L }
+                for ((i, st) in order.withIndex()) {
+                    val until = order.getOrNull(i + 1)?.let { stageStart[it] } ?: end
+                    val dur = "${(until - stageStart[st] + 500) / 1000} s"
+                    phases += when (st) {
+                        com.localai.latas.image.ImageProgress.LOADING -> "carga del modelo de imagen $dur"
+                        com.localai.latas.image.ImageProgress.SAMPLING ->
+                            "$lastSteps pasos $dur" + if (lastSps > 0f) String.format(java.util.Locale.US, " (%.1f s/paso)", lastSps) else ""
+                        com.localai.latas.image.ImageProgress.DECODING -> "decodificación $dur"
+                        else -> "ampliación $dur"
+                    }
+                }
             }
         }
     }

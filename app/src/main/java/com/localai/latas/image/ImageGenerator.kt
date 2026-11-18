@@ -49,6 +49,16 @@ class ImageGenerator {
 
     private external fun npuCompiledInNative(): Boolean
 
+    private external fun progressNative(): String
+
+    /** What the picture being made is at (polled while [generate] / [generateNpu] run), or null. */
+    fun progress(): ImageProgress? = if (!libraryLoaded) null else try {
+        val p = progressNative().split('|')
+        ImageProgress(p[0].toInt(), p[1].toInt(), p[2].toInt(), p[3].toFloat())
+    } catch (_: Throwable) {
+        null
+    }
+
     /**
      * Stable Diffusion 1.5 or 2.1 ([sdVersion]) on the Snapdragon NPU (QNN): [modelDir] holds the context
      * binaries, [libDir] the app's native library directory with the QNN runtime.
@@ -206,5 +216,16 @@ class ImageGenerator {
                 false
             }
         }
+    }
+}
+
+/** Stage of the picture being made: see progress.h (0 idle, 1 loading, 2 sampling, 3 decoding, 4 upscaling). */
+data class ImageProgress(val stage: Int, val step: Int, val steps: Int, val secPerStep: Float) {
+    companion object {
+        const val IDLE = 0
+        const val LOADING = 1
+        const val SAMPLING = 2
+        const val DECODING = 3
+        const val UPSCALING = 4
     }
 }
