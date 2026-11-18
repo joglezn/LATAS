@@ -63,37 +63,56 @@ class CommandProcessor(
                 serviceCallback.invoke()
                 "🛑 Apagando servidor LATAS..."
             }
-            command.startsWith("/help") || command.startsWith("/start") -> HELP
-            else -> "⚠️ Comando desconocido.\n\n$HELP"
+            command.startsWith("/help") || command.startsWith("/start") -> HELP_MARKER
+            else -> "⚠️ Comando desconocido. Escribe /help para ver todos."
         }
     }
 
     fun isCommand(text: String): Boolean = text.trim().startsWith("/")
 
     companion object {
-        /** What every command does; shown by /help and for unknown commands. */
-        const val HELP = """📖 Comandos de LATAS
+        /** Returned for /help: the bot sends [HELP_HTML] instead (Telegram HTML, with collapsible sections). */
+        const val HELP_MARKER = "\u0000help"
 
-🎨 Imágenes
-/imagen <descripción>: el modelo de texto convierte tu idea en un prompt en inglés (más detallado) y la dibuja. Ej: /imagen un gato astronauta
-/img <prompt>: dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones: "| negativo" (lo que no quieres, se suma al de serie), --n 1-4 (variantes), --seed N (repetir una imagen), --x4 (ampliar a 2048 px, se envía como archivo), --noup (sin ampliar), --refine (pasada extra de mejora general, +25 % de tiempo). En el NPU las imágenes se amplían a 1024 px con Real-ESRGAN. Ej: /img red fox, snow, 85mm photo | blurry --n 3
+        /**
+         * What every command does, as Telegram HTML: each group is an expandable quote (tap to open),
+         * so the list stays short now that there are many commands.
+         */
+        val HELP_HTML = """📖 <b>Comandos de LATAS</b>
+Toca cada grupo para ver qué hace cada comando.
 
-💬 Conversación y memoria
-/reset: borra todo: historial y resumen.
-/clear: borra los mensajes recientes pero conserva el resumen.
-/compact: resume ahora la conversación para liberar contexto.
+🎨 <b>Imágenes</b>
+<blockquote expandable><b>/imagen &lt;descripción&gt;</b>
+El modelo de texto convierte tu idea en un prompt en inglés (más detallado) y la dibuja.
+Ej: <code>/imagen un gato astronauta</code>
 
-📊 Estado y velocidad
-/stats: modelo cargado, dónde corre (CPU/GPU/NPU), memoria, visión y voz.
-/bench: mide la velocidad del modelo (512 tokens de prompt + 64 generados).
+<b>/img &lt;prompt&gt;</b>
+Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
+• <code>| negativo</code>: lo que no quieres (se suma al de serie)
+• <code>--n 1-4</code>: variantes
+• <code>--seed N</code>: repetir una imagen
+• <code>--refine</code>: pasada extra de mejora general (+25 % de tiempo)
+• <code>--x4</code>: ampliar a 2048 px (se envía como archivo)
+• <code>--noup</code>: sin ampliar (512 px)
+En el NPU las imágenes se amplían a 1024 px con Real-ESRGAN.
+Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockquote>
 
-📦 Modelos
-/recommend (o /modelos): modelos recomendados para tu teléfono.
-/ls_models: modelos descargados y su tamaño.
-/rm_model <nombre>: borra un modelo descargado.
+💬 <b>Conversación y memoria</b>
+<blockquote expandable><b>/reset</b>: borra todo: historial y resumen.
+<b>/clear</b>: borra los mensajes recientes pero conserva el resumen.
+<b>/compact</b>: resume ahora la conversación para liberar contexto.</blockquote>
 
-🛑 Servidor
-/stop: apaga el servidor LATAS del teléfono (hay que volver a encenderlo desde la app).
-/help: esta ayuda."""
+📊 <b>Estado y velocidad</b>
+<blockquote expandable><b>/stats</b>: modelo cargado, dónde corre (CPU/GPU/NPU), memoria, visión y voz.
+<b>/bench</b>: mide la velocidad del modelo (512 tokens de prompt + 64 generados).</blockquote>
+
+📦 <b>Modelos</b>
+<blockquote expandable><b>/recommend</b> (o /modelos): modelos recomendados para tu teléfono.
+<b>/ls_models</b>: modelos descargados y su tamaño.
+<b>/rm_model &lt;nombre&gt;</b>: borra un modelo descargado.</blockquote>
+
+🛑 <b>Servidor</b>
+<blockquote expandable><b>/stop</b>: apaga el servidor LATAS del teléfono (hay que volver a encenderlo desde la app).
+<b>/help</b>: esta ayuda.</blockquote>"""
     }
 }

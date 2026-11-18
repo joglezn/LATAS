@@ -235,7 +235,8 @@ class TelegramBotEngine(
                     handleImageRequest(chatId, autoSubject, imageSel)
                 } else if (commandProcessor.isCommand(text)) {
                     val reply = commandProcessor.processCommand(sessionId, text)
-                    sendTelegramMessage(chatId, reply)
+                    if (reply == CommandProcessor.HELP_MARKER) sendTelegramHtml(chatId, CommandProcessor.HELP_HTML)
+                    else sendTelegramMessage(chatId, reply)
                 } else {
                     val statusMsgId = sendTelegramMessage(chatId, "🧠 Pensando...")
                     val reply = agentOrchestrator.processUserPrompt(sessionId, text)
@@ -421,13 +422,35 @@ class TelegramBotEngine(
         }
     }
 
+    /** Sends Telegram-HTML text (used for the collapsible help). */
+    private fun sendTelegramHtml(chatId: Long, html: String) {
+        try {
+            val payload = JSONObject().apply {
+                put("chat_id", chatId)
+                put("text", html)
+                put("parse_mode", "HTML")
+            }
+            val body = payload.toString().toRequestBody("application/json".toMediaType())
+            val req = Request.Builder().url("https://api.telegram.org/bot$botToken/sendMessage").post(body).build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    Log.w(TAG, "sendMessage (HTML) HTTP ${resp.code}: ${resp.body?.string()?.take(200)}")
+                    // Fall back to plain text so /help never comes back empty.
+                    sendTelegramMessage(chatId, android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY).toString())
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "sendMessage (HTML) falló: ${t.message}")
+        }
+    }
+
     /** Fills Telegram's "/" menu so /imagen and /img are one tap away. */
     private fun registerCommandMenu() {
         try {
             val cmds = org.json.JSONArray()
             fun add(c: String, d: String) = cmds.put(JSONObject().put("command", c).put("description", d))
             add("imagen", "Dibujar: el modelo mejora tu descripción")
-            add("img", "Dibujar: tu texto tal cual (| negativo, --n, --seed)")
+            add("img", "Dibujar: tu texto tal cual (| negativo, --n, --seed, --refine, --x4)")
             add("help", "Explicación de todos los comandos")
             add("stats", "Modelo, dónde corre (CPU/GPU/NPU) y memoria")
             add("bench", "Medir la velocidad del modelo de texto")
