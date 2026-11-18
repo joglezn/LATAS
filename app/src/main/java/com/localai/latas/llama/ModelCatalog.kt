@@ -63,6 +63,32 @@ object ModelCatalog {
             repo = "ggml-org/gemma-4-E2B-it-GGUF",
             approxSizeGb = 3.5
         ),
+        // Newer small models (2026), all under 5 GB.
+        CatalogModel(
+            id = "qwen3.5-4b",
+            displayName = "Qwen3.5 4B",
+            description = "Sucesor de Qwen3-VL 4B (feb. 2026): más listo, también en código. Texto + visión. Cabe en RAM con visión.",
+            repo = "unsloth/Qwen3.5-4B-GGUF",
+            approxSizeGb = 3.4,
+            mmprojPreference = listOf("F16", "BF16", "F32")
+        ),
+        CatalogModel(
+            id = "gemma-4-e4b-it",
+            displayName = "Gemma 4 E4B",
+            description = "Gemma 4 mediano: buen español y conversación natural. Texto + visión.",
+            repo = "ggml-org/gemma-4-E4B-it-GGUF",
+            approxSizeGb = 5.2,
+            quantPreference = listOf("Q4_0", "Q8_0")
+        ),
+        CatalogModel(
+            id = "lfm2.5-8b-a1b",
+            displayName = "LFM2.5 8B-A1B",
+            description = "Liquid AI, MoE con ~1,5B activos: el más rápido de su tamaño en CPU. Solo texto.",
+            repo = "LiquidAI/LFM2.5-8B-A1B-GGUF",
+            approxSizeGb = 4.8,
+            quantPreference = listOf("Q4_0", "Q4_K_M"),
+            hasVision = false
+        ),
         // GPU builds (Q4_0). The Adreno OpenCL kernels are tuned for Q4_0; K-quants (the
         // Q4_K_M files above) are no faster there than on the CPU. The vision projector
         // stays on the CPU, so its format does not matter. 8B and larger do not fit next to

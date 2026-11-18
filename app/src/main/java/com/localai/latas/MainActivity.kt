@@ -102,7 +102,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnImageDownload: MaterialButton
     private lateinit var btnImageDelete: MaterialButton
     private lateinit var imageManager: ImageModelManager
-    private lateinit var toggleImageModel: com.google.android.material.button.MaterialButtonToggleGroup
+    private lateinit var toggleImageModel: com.google.android.material.chip.ChipGroup
     private var lastImageState: Any? = null
 
     private lateinit var tvMemoryStatus: TextView
@@ -180,8 +180,8 @@ class MainActivity : AppCompatActivity() {
                 else -> R.id.btnImgLite
             }
         )
-        toggleImageModel.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
+        toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
+            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             imageManager.select(
                 when (checkedId) {
                     R.id.btnImgOff -> null

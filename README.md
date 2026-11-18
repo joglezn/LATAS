@@ -50,7 +50,7 @@ The downloaded models live in the app's own storage, which Android deletes when 
 Release builds must use their own private signing key, never this one.
 
 ## Model Catalog (Hugging Face)
-These are the dropdown entries; the app picks the `Q4_K_M` file and the `mmproj` from each repo automatically.
+These are the dropdown entries; the app picks the quantization listed for each (`Q4_K_M` by default) and the `mmproj` from each repo automatically, skipping multi-token-prediction files (`mtp-*.gguf`).
 
 | Model | Notes | Link |
 |---|---|---|
@@ -59,6 +59,9 @@ These are the dropdown entries; the app picks the `Q4_K_M` file and the `mmproj`
 | Qwen3-VL 2B Instruct | Smallest | https://huggingface.co/ggml-org/Qwen3-VL-2B-Instruct-GGUF |
 | Gemma 4 12B | Most capable for 12 GB RAM | https://huggingface.co/ggml-org/gemma-4-12B-it-GGUF |
 | Gemma 4 E2B | Compact Gemma 4 | https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF |
+| Qwen3.5 4B | Successor of Qwen3-VL 4B (Feb 2026), also good at code; text + vision (≈ 3.4 GB), fits in RAM with vision. Thinking is switched off (empty `<think>` block, as its template does with `enable_thinking = false`) | https://huggingface.co/unsloth/Qwen3.5-4B-GGUF |
+| Gemma 4 E4B | Mid-size Gemma 4, good Spanish; `Q4_0` + vision (≈ 5.2 GB) | https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF |
+| LFM2.5 8B-A1B | Liquid AI mixture of experts, ~1.5B active per token: fast on the CPU; text only, `Q4_0` (≈ 4.8 GB). LFM Open licence (free for commercial use under USD 10 M revenue) | https://huggingface.co/LiquidAI/LFM2.5-8B-A1B-GGUF |
 | Qwen3-VL 4B · GPU | `Q4_0`, shown while GPU acceleration is on | https://huggingface.co/unsloth/Qwen3-VL-4B-Instruct-GGUF |
 | Qwen3-VL 2B · GPU | `Q4_0`, shown while GPU acceleration is on | https://huggingface.co/unsloth/Qwen3-VL-2B-Instruct-GGUF |
 
@@ -67,6 +70,10 @@ GPU acceleration (OpenCL, Adreno) only pays off with `Q4_0` / `Q8_0` / `F16` wei
 Voice: Whisper `ggml-base-q5_1.bin` is bundled in the APK (https://huggingface.co/ggerganov/whisper.cpp).
 
 Official Qwen page: https://huggingface.co/Qwen
+
+## Image models (app screen)
+
+The image model is picked with chips that wrap over several lines (a single row of seven buttons cut the labels): Off, Lite (SD-Turbo), XL (SDXL-Turbo), DreamShaper (DreamShaper XL v2 Turbo), Z-Image (Z-Image Turbo, three files), NPU 1.5 and NPU 2.1 (shown on Snapdragons with an NPU build). Details of each are below.
 
 ## Image generation on the NPU (experimental)
 

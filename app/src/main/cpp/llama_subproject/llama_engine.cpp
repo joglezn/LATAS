@@ -792,7 +792,17 @@ std::string format_chat(
                 std::vector<char> buf(needed + 1, 0);
                 int32_t written = llama_chat_apply_template(tmpl, chat_msgs.data(), chat_msgs.size(), true, buf.data(), buf.size());
                 if (written > 0) {
-                    return std::string(buf.data(), written);
+                    std::string out(buf.data(), written);
+                    // Hybrid-thinking models (Qwen3.5, Qwen3) think by default; on a phone that is a long
+                    // wait for every answer. An empty think block is what their template writes with
+                    // enable_thinking = false.
+                    const std::string t(tmpl);
+                    const std::string gen = "<|im_start|>assistant\n";
+                    if (t.find("enable_thinking") != std::string::npos && out.size() >= gen.size() &&
+                        out.compare(out.size() - gen.size(), gen.size(), gen) == 0) {
+                        out += "<think>\n\n</think>\n\n";
+                    }
+                    return out;
                 }
             }
         }

@@ -423,73 +423,73 @@
                     android:layout_height="wrap_content"
                     android:text="Generación de imágenes" />
 
-                <com.google.android.material.button.MaterialButtonToggleGroup
+                <!-- Chips instead of a single row of buttons: with seven options the labels did not fit. -->
+                <com.google.android.material.chip.ChipGroup
                     android:id="@+id/toggleImageModel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    app:checkedButton="@+id/btnImgLite"
+                    app:checkedChip="@+id/btnImgLite"
                     app:selectionRequired="true"
                     app:singleSelection="true">
 
-                    <com.google.android.material.button.MaterialButton
+                    <com.google.android.material.chip.Chip
                         android:id="@+id/btnImgOff"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:checkable="true"
                         android:text="Off" />
 
-                    <com.google.android.material.button.MaterialButton
+                    <com.google.android.material.chip.Chip
                         android:id="@+id/btnImgLite"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:checkable="true"
                         android:text="Lite" />
 
-                    <com.google.android.material.button.MaterialButton
+                    <com.google.android.material.chip.Chip
                         android:id="@+id/btnImgXl"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:checkable="true"
                         android:text="XL" />
 
-                    <com.google.android.material.button.MaterialButton
+                    <com.google.android.material.chip.Chip
                         android:id="@+id/btnImgDs"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="DS" />
+                        android:checkable="true"
+                        android:text="DreamShaper" />
 
-                    <com.google.android.material.button.MaterialButton
+                    <com.google.android.material.chip.Chip
                         android:id="@+id/btnImgZ"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Z" />
+                        android:checkable="true"
+                        android:text="Z-Image" />
 
-                    <com.google.android.material.button.MaterialButton
+                    <com.google.android.material.chip.Chip
                         android:id="@+id/btnImgNpu"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="NPU 1.5"
-                        android:visibility="gone" />
+                        android:checkable="true"
+                        android:text="NPU 1.5" />
 
-                    <com.google.android.material.button.MaterialButton
+                    <com.google.android.material.chip.Chip
                         android:id="@+id/btnImgNpu21"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="NPU 2.1"
-                        android:visibility="gone" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                        android:checkable="true"
+                        android:text="NPU 2.1" />
+
+                </com.google.android.material.chip.ChipGroup>
 
                 <TextView
                     android:id="@+id/tvImageStatus"
