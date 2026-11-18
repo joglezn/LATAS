@@ -422,8 +422,8 @@ class TelegramBotEngine(
                     com.localai.latas.image.ImageProgress.UPSCALING -> "🔍 Ampliando con Real-ESRGAN (NPU)…"
                     else -> ""
                 }
-                // Telegram limits edits; one every ~3 s is plenty.
-                if (line.isNotEmpty() && line != lastText && now - lastEdit >= 3000) {
+                // One update every 30 s is enough (and the summary at the end).
+                if (line.isNotEmpty() && line != lastText && now - lastEdit >= 30_000) {
                     editOrSend(chatId, statusId, "$header\n$picLabel$line")
                     lastText = line
                     lastEdit = now
