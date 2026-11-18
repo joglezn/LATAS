@@ -7,7 +7,7 @@
 // Stable Diffusion 1.5 on the Snapdragon NPU (Hexagon HTP) through Qualcomm's QNN runtime.
 //
 // Runs the three QNN context binaries of Qualcomm AI Hub's "stable_diffusion_v1_5"
-// w8a16 export (text_encoder.bin, unet.bin, vae.bin): the CLIP tokenizer, the Euler
+// w8a16 export (text_encoder.bin, unet.bin, vae.bin): the CLIP tokenizer, the DPM++ 2M Karras
 // scheduler and classifier-free guidance run on the CPU, every network on the NPU.
 // The QNN libraries are loaded at run time from lib_dir, so the app still starts on
 // phones without them.
@@ -30,6 +30,6 @@ Image generate(const std::string & model_dir,
                int steps,
                float guidance,
                uint64_t seed,
-               int sd_version);  // 1 = SD 1.5 (Euler, eps), 2 = SD 2.1 (DDIM, v-prediction)
+               int sd_version);  // 1 = SD 1.5 (epsilon), 2 = SD 2.1 (v-prediction)
 
 }  // namespace latas_npu

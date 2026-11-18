@@ -62,7 +62,7 @@ enum class ImageVariant(
         fileName = "image-sd15-npu",
         url = "",
         approxGb = 0.7,
-        // 28 steps (Euler): the base SD 1.5 is not distilled, so more steps still help; each step is
+        // 40 steps (DPM++ 2M Karras, which converges faster than the old Euler; lower the count to trade quality for speed): the base SD 1.5 is not distilled, so more steps still help; each step is
         // ~0.2 s on the NPU, so the cost is a couple of seconds.
         steps = 40,
         decoderFileName = "",

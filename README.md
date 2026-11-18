@@ -83,7 +83,7 @@ Image generation (stable-diffusion.cpp) runs on the CPU by default. The OpenCL G
   | Snapdragon 8 Elite Gen 5 (SM8850) | V81 | `snapdragon_8_elite_gen5_for_galaxy` |
 
 - **Engine** (`app/src/main/cpp/sd_subproject/npu_engine.cpp`):
-  - CPU: the CLIP tokenizer (stable-diffusion.cpp's, matches Hugging Face's), Euler sampling (the same schedule as Qualcomm's pipeline: "linspace", 20 steps), and guidance 7.5;
+  - CPU: the CLIP tokenizer (stable-diffusion.cpp's, matches Hugging Face's), DPM++ 2M Karras sampling, and guidance 7.5;
   - NPU: the text encoder, the UNet (twice per step) and the VAE decoder;
   - tensor names, shapes and int16 quantization are read from each context binary at run time and logged (tag `LATAS_NPU`);
   - the NPU is set to burst mode while generating.
@@ -91,9 +91,10 @@ Image generation (stable-diffusion.cpp) runs on the CPU by default. The OpenCL G
 - The QNN runtime is loaded at run time: an APK built without the SDK still works, and the NPU option then explains why it is unavailable.
 
 **Models for the NPU images** (the app shows both buttons, "NPU 1.5" and "NPU 2.1", to compare them):
-- **SD 1.5** (`stable_diffusion_v1_5`, ≈ 710 MB download): Euler sampler on the epsilon prediction, 40 steps with guidance 7.5. The base model is not distilled, so more steps and quality tags in the prompt help.
-- **SD 2.1** (`stable_diffusion_v2_1`, ≈ 873 MB download, 1.38 GB unpacked): Qualcomm's export of the 768 v-prediction model compiled at 512×512, 32 steps. It differs from 1.5 in the text encoder (OpenCLIP, 1024-d embeddings, padding with token 0 instead of end-of-text) and in the sampler (**DDIM with v-prediction**, as Qualcomm's pipeline builds it from the model's scheduler config). The UNet takes ~50 % longer per pass (162 ms vs 108 ms on the QCS8550 / Snapdragon 8 Gen 2, Qualcomm's figures). Licence: CreativeML Open RAIL++-M (`creativeml-openrail-m` on the card), plus Qualcomm's licence for the compiled files.
-- Checked against the references: the DDIM v-prediction schedule matches diffusers' `DDIMScheduler` (same timesteps, results within 3e-6 over a full loop) and the tokenizer padding matches the SD 2.1 tokenizer. Not checked on a phone: image quality and speed.
+- **SD 1.5** (`stable_diffusion_v1_5`, ≈ 710 MB download): DPM++ 2M Karras sampler on the epsilon prediction, 40 steps with guidance 7.5. The base model is not distilled, so more steps and quality tags in the prompt help.
+- **SD 2.1** (`stable_diffusion_v2_1`, ≈ 873 MB download, 1.38 GB unpacked): Qualcomm's export of the 768 v-prediction model compiled at 512×512, 32 steps. It differs from 1.5 in the text encoder (OpenCLIP, 1024-d embeddings, padding with token 0 instead of end-of-text) and in the sampler (v-prediction instead of epsilon; the same DPM++ 2M Karras solver works on both). The UNet takes ~50 % longer per pass (162 ms vs 108 ms on the QCS8550 / Snapdragon 8 Gen 2, Qualcomm's figures). Licence: CreativeML Open RAIL++-M (`creativeml-openrail-m` on the card), plus Qualcomm's licence for the compiled files.
+- Sampler: **DPM++ 2M Karras** (k-diffusion's `sample_dpmpp_2m` + Karras sigmas, rho 7) replaced Euler/DDIM for both models; it gets cleaner detail from the same number of steps. Checked numerically against an independent re-implementation of the k-diffusion algorithm (sigmas, timesteps and a full loop agree to 1e-6, epsilon and v-prediction).
+- Checked against the references: the tokenizer padding matches the SD 2.1 tokenizer. Not checked on a phone: image quality and speed.
 
 **Building with NPU support**
 1. Download the **Qualcomm AI Runtime SDK (QAIRT) 2.51** (Community edition, free): `https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.51.0.260929/v2.51.0.260929.zip` (~3 GB), and unzip it. The models were built with QAIRT 2.50, so the runtime must be 2.50 or newer.

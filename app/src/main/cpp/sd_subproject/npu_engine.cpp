@@ -384,16 +384,17 @@ private:
 
 // ---------------------------------------------------------------- scheduler
 
-// diffusers EulerDiscreteScheduler as Qualcomm's pipeline builds it from the SD 1.5
-// scheduler config: scaled_linear betas 0.00085..0.012 over 1000 steps, default
-// "linspace" timestep spacing (fractional timesteps 999 -> 0), sigmas linearly
-// interpolated, initial noise sigma = the largest sigma.
-struct Euler {
+// DPM++ 2M with Karras sigmas (k-diffusion's sample_dpmpp_2m / get_sigmas_karras, rho 7: the
+// "DPM++ 2M Karras" of AUTOMATIC1111). Both models work in sigma space: scaled_linear betas
+// 0.00085..0.012 over 1000 steps, sigma = sqrt((1 - a) / a). The UNet sees x / sqrt(sigma^2 + 1);
+// SD 1.5 predicts the noise (epsilon), SD 2.1 predicts v. Either one is turned into the
+// denoised image x0 the solver works with. It reaches in ~25-30 steps what Euler needed ~40 for.
+struct Dpm {
+    std::vector<float> sigmas;     // steps + 1 values, descending, ending at 0
     std::vector<float> timesteps;  // model timestep per step
-    std::vector<float> sigmas;     // one more than timesteps, ending at 0
     float init_sigma = 1.0f;
 
-    explicit Euler(int steps) {
+    explicit Dpm(int steps) {
         const int train = 1000;
         std::vector<double> full(train);
         const double b0 = std::sqrt(0.00085), b1 = std::sqrt(0.012);
@@ -403,55 +404,51 @@ struct Euler {
             prod *= 1.0 - b * b;
             full[i] = std::sqrt((1.0 - prod) / prod);
         }
+        const double smin = full[0], smax = full[train - 1], rho = 7.0;
+        const double inv_min = std::pow(smin, 1.0 / rho), inv_max = std::pow(smax, 1.0 / rho);
         for (int i = 0; i < steps; ++i) {
-            const double t = steps == 1 ? (train - 1) : (train - 1) * (1.0 - (double) i / (steps - 1));
-            const int lo = (int) std::floor(t);
-            const int hi = std::min(lo + 1, train - 1);
-            const double w = t - lo;
-            timesteps.push_back((float) t);
-            sigmas.push_back((float) (full[lo] * (1.0 - w) + full[hi] * w));
+            const double ramp = steps == 1 ? 0.0 : (double) i / (steps - 1);
+            const double sigma = std::pow(inv_max + ramp * (inv_min - inv_max), rho);
+            sigmas.push_back((float) sigma);
+            // sigma -> fractional timestep, interpolating log(sigma) between neighbouring steps.
+            int hi = 0;
+            while (hi < train - 2 && full[hi + 1] < sigma) ++hi;  // full[hi] < sigma <= full[hi+1]
+            const double l0 = std::log(full[hi]), l1 = std::log(full[hi + 1]);
+            const double w = std::min(1.0, std::max(0.0, (std::log(sigma) - l0) / (l1 - l0)));
+            timesteps.push_back((float) (hi + w));
         }
         sigmas.push_back(0.0f);
         init_sigma = sigmas[0];
     }
-};
 
-// diffusers DDIMScheduler as Qualcomm's SD 2.1 pipeline builds it from the model's scheduler
-// config: scaled_linear betas 0.00085..0.012, "leading" timestep spacing with steps_offset 1,
-// set_alpha_to_one false, eta 0, and **v-prediction** (SD 2.1 at 768 is a v-prediction model).
-struct DdimV {
-    std::vector<float> timesteps;   // model timestep per step
-    std::vector<double> a_t, a_prev;  // alphas_cumprod at t and at the previous timestep
-
-    explicit DdimV(int steps) {
-        const int train = 1000;
-        std::vector<double> ac(train);
-        const double b0 = std::sqrt(0.00085), b1 = std::sqrt(0.012);
-        double prod = 1.0;
-        for (int i = 0; i < train; ++i) {
-            const double b = b0 + (b1 - b0) * i / (train - 1);
-            prod *= 1.0 - b * b;
-            ac[i] = prod;
-        }
-        const int ratio = train / steps;
-        for (int i = 0; i < steps; ++i) {
-            const int t = (steps - 1 - i) * ratio + 1;  // (arange(steps) * ratio)[::-1] + steps_offset
-            const int prev = t - ratio;
-            timesteps.push_back((float) t);
-            a_t.push_back(ac[t]);
-            a_prev.push_back(prev >= 0 ? ac[prev] : ac[0]);  // final_alpha_cumprod = alphas_cumprod[0]
-        }
-    }
-
-    // Replaces x (the sample at step i) by the previous sample, given the model's v prediction.
-    void step(int i, const float * v, float * x, size_t n) const {
-        const double sa = std::sqrt(a_t[i]), sb = std::sqrt(1.0 - a_t[i]);
-        const double pa = std::sqrt(a_prev[i]), pb = std::sqrt(1.0 - a_prev[i]);
+    // One solver step. `x` is the sample at sigmas[i]; `out` is the UNet output (epsilon, or v
+    // when `vpred`) computed for the scaled input; `old` carries the previous denoised image
+    // (empty before the first step). Leaves x at sigmas[i + 1].
+    void step(int i, const float * out, bool vpred, float * x, std::vector<float> & old, size_t n) const {
+        const double sg = sigmas[i], sn = sigmas[i + 1];
+        const double c_in = 1.0 / std::sqrt(sg * sg + 1.0);
+        std::vector<float> den(n);
         for (size_t j = 0; j < n; ++j) {
-            const double orig = sa * x[j] - sb * v[j];  // predicted x0
-            const double eps = sa * v[j] + sb * x[j];   // predicted noise
-            x[j] = (float) (pa * orig + pb * eps);
+            den[j] = vpred ? (float) (c_in * c_in * x[j] - sg * c_in * out[j])  // x0 = a*x_in - sqrt(1-a)*v
+                           : (float) (x[j] - sg * out[j]);
         }
+        if (sn == 0.0) {
+            for (size_t j = 0; j < n; ++j) x[j] = den[j];  // last step: the denoised image itself
+        } else {
+            const double t = -std::log(sg), tn = -std::log(sn), h = tn - t;
+            const double ratio = sn / sg, e = std::expm1(-h);
+            if (old.empty()) {
+                for (size_t j = 0; j < n; ++j) x[j] = (float) (ratio * x[j] - e * den[j]);
+            } else {
+                const double r = (t - (-std::log(sigmas[i - 1]))) / h;
+                const double c1 = 1.0 + 1.0 / (2.0 * r), c2 = 1.0 / (2.0 * r);
+                for (size_t j = 0; j < n; ++j) {
+                    const double d = c1 * den[j] - c2 * old[j];
+                    x[j] = (float) (ratio * x[j] - e * d);
+                }
+            }
+        }
+        old = std::move(den);
     }
 };
 
@@ -547,13 +544,12 @@ Image generate(const std::string & model_dir,
 
         // 2. Denoising loop (latents NHWC, as the UNet expects).
         const size_t n = 64 * 64 * 4;
-        Euler sched(steps);
-        DdimV ddim(steps);
+        Dpm sched(steps);
+        std::vector<float> old_den;
         std::mt19937_64 rng(seed);
         std::normal_distribution<float> normal(0.0f, 1.0f);
         std::vector<float> x(n), in_f(n), eps_c(n), eps_u(n);
-        const float init_sigma = v2 ? 1.0f : sched.init_sigma;
-        for (auto & v : x) v = normal(rng) * init_sigma;
+        for (auto & v : x) v = normal(rng) * sched.init_sigma;
         std::vector<uint16_t> lat_q(n), out_q(n);
         uint16_t t_q = 0;
 
@@ -568,11 +564,11 @@ Image generate(const std::string & model_dir,
         };
 
         for (int i = 0; i < steps && img.error.empty(); ++i) {
-            const float sigma = v2 ? 0.0f : sched.sigmas[i];
-            const float c_in = v2 ? 1.0f : 1.0f / std::sqrt(sigma * sigma + 1.0f);
+            const float sigma = sched.sigmas[i];
+            const float c_in = 1.0f / std::sqrt(sigma * sigma + 1.0f);
             for (size_t j = 0; j < n; ++j) in_f[j] = x[j] * c_in;
             u_lat->quantize(in_f.data(), lat_q.data());
-            const float t = v2 ? ddim.timesteps[i] : sched.timesteps[i];
+            const float t = sched.timesteps[i];
             u_t->quantize(&t, &t_q);
 
             img.error = rt.execute(unet, unet_inputs(emb_q[0].data()), {out_q.data()});
@@ -584,13 +580,7 @@ Image generate(const std::string & model_dir,
                 u_out->dequantize(out_q.data(), eps_u.data());
                 for (size_t j = 0; j < n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
             }
-            if (v2) {
-                ddim.step(i, eps_c.data(), x.data(), n);  // eps_c holds the (guided) v prediction
-            } else {
-                // Euler step on the epsilon prediction: x += eps * (sigma_next - sigma).
-                const float dt = sched.sigmas[i + 1] - sigma;
-                for (size_t j = 0; j < n; ++j) x[j] += eps_c[j] * dt;
-            }
+            sched.step(i, eps_c.data(), v2, x.data(), old_den, n);  // eps_c: guided epsilon (1.5) or v (2.1)
         }
         const double t_unet = now_ms();
 
