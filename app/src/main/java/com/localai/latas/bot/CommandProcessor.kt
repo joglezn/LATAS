@@ -76,7 +76,7 @@ class CommandProcessor(
 
 🎨 Imágenes
 /imagen <descripción>: el modelo de texto convierte tu idea en un prompt en inglés (más detallado) y la dibuja. Ej: /imagen un gato astronauta
-/img <prompt>: dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones: "| negativo" (lo que no quieres, se suma al de serie), --n 1-4 (variantes), --seed N (repetir una imagen), --x4 (ampliar a 2048 px, se envía como archivo), --noup (sin ampliar). En el NPU las imágenes se amplían a 1024 px con Real-ESRGAN. Ej: /img red fox, snow, 85mm photo | blurry --n 3
+/img <prompt>: dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones: "| negativo" (lo que no quieres, se suma al de serie), --n 1-4 (variantes), --seed N (repetir una imagen), --x4 (ampliar a 2048 px, se envía como archivo), --noup (sin ampliar), --refine (pasada extra de mejora general, +25 % de tiempo). En el NPU las imágenes se amplían a 1024 px con Real-ESRGAN. Ej: /img red fox, snow, 85mm photo | blurry --n 3
 
 💬 Conversación y memoria
 /reset: borra todo: historial y resumen.

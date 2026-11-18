@@ -12,7 +12,7 @@
 namespace latas_npu {
 bool compiled_in() { return false; }
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
-               int, float, uint64_t, int, const std::string &, int) {
+               int, float, uint64_t, int, const std::string &, int, int) {
     Image img;
     img.error = "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)";
     return img;
@@ -394,7 +394,9 @@ struct Dpm {
     std::vector<float> timesteps;  // model timestep per step
     float init_sigma = 1.0f;
 
-    explicit Dpm(int steps) {
+    // `sigma_hi` > 0 starts the schedule there instead of at the model's largest sigma (used by the
+    // refine pass, which re-noises a finished picture only part of the way).
+    explicit Dpm(int steps, double sigma_hi = 0.0) {
         const int train = 1000;
         std::vector<double> full(train);
         const double b0 = std::sqrt(0.00085), b1 = std::sqrt(0.012);
@@ -404,7 +406,7 @@ struct Dpm {
             prod *= 1.0 - b * b;
             full[i] = std::sqrt((1.0 - prod) / prod);
         }
-        const double smin = full[0], smax = full[train - 1], rho = 7.0;
+        const double smin = full[0], smax = sigma_hi > 0.0 ? sigma_hi : full[train - 1], rho = 7.0;
         const double inv_min = std::pow(smin, 1.0 / rho), inv_max = std::pow(smax, 1.0 / rho);
         for (int i = 0; i < steps; ++i) {
             const double ramp = steps == 1 ? 0.0 : (double) i / (steps - 1);
@@ -550,7 +552,8 @@ Image generate(const std::string & model_dir,
                uint64_t seed,
                int sd_version,
                const std::string & upscaler_model,
-               int upscale_to) {
+               int upscale_to,
+               int refine_steps) {
     Image img;
     const bool v2 = sd_version == 2;  // SD 2.1: 1024-d text embeddings, DDIM with v-prediction
     const double t_start = now_ms();
@@ -635,24 +638,35 @@ Image generate(const std::string & model_dir,
             return v;
         };
 
-        for (int i = 0; i < steps && img.error.empty(); ++i) {
-            const float sigma = sched.sigmas[i];
-            const float c_in = 1.0f / std::sqrt(sigma * sigma + 1.0f);
-            for (size_t j = 0; j < n; ++j) in_f[j] = x[j] * c_in;
-            u_lat->quantize(in_f.data(), lat_q.data());
-            const float t = sched.timesteps[i];
-            u_t->quantize(&t, &t_q);
+        auto denoise = [&](const Dpm & sd, int count) {
+            for (int i = 0; i < count && img.error.empty(); ++i) {
+                const float sigma = sd.sigmas[i];
+                const float c_in = 1.0f / std::sqrt(sigma * sigma + 1.0f);
+                for (size_t j = 0; j < n; ++j) in_f[j] = x[j] * c_in;
+                u_lat->quantize(in_f.data(), lat_q.data());
+                const float t = sd.timesteps[i];
+                u_t->quantize(&t, &t_q);
 
-            img.error = rt.execute(unet, unet_inputs(emb_q[0].data()), {out_q.data()});
-            if (!img.error.empty()) break;
-            u_out->dequantize(out_q.data(), eps_c.data());
-            if (guidance > 1.0f) {
-                img.error = rt.execute(unet, unet_inputs(emb_q[1].data()), {out_q.data()});
+                img.error = rt.execute(unet, unet_inputs(emb_q[0].data()), {out_q.data()});
                 if (!img.error.empty()) break;
-                u_out->dequantize(out_q.data(), eps_u.data());
-                for (size_t j = 0; j < n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
+                u_out->dequantize(out_q.data(), eps_c.data());
+                if (guidance > 1.0f) {
+                    img.error = rt.execute(unet, unet_inputs(emb_q[1].data()), {out_q.data()});
+                    if (!img.error.empty()) break;
+                    u_out->dequantize(out_q.data(), eps_u.data());
+                    for (size_t j = 0; j < n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
+                }
+                sd.step(i, eps_c.data(), v2, x.data(), old_den, n);  // eps_c: guided epsilon (1.5) or v (2.1)
             }
-            sched.step(i, eps_c.data(), v2, x.data(), old_den, n);  // eps_c: guided epsilon (1.5) or v (2.1)
+        };
+        denoise(sched, steps);
+        // Optional refine pass ("restart" sampling): put part of the noise back into the finished latent
+        // and denoise it again, which cleans leftover artifacts and sharpens fine detail for ~25% more time.
+        if (refine_steps > 0 && img.error.empty()) {
+            const Dpm again(refine_steps, 1.2);
+            old_den.clear();
+            for (auto & v : x) v += normal(rng) * again.init_sigma;
+            denoise(again, refine_steps);
         }
         const double t_unet = now_ms();
 

@@ -32,6 +32,7 @@ Image generate(const std::string & model_dir,
                uint64_t seed,
                int sd_version,   // 1 = SD 1.5 (epsilon), 2 = SD 2.1 (v-prediction)
                const std::string & upscaler_model = "",  // Real-ESRGAN context binary; "" = no upscaling
-               int upscale_to = 0);  // 1024 or 2048 (pixels per side)
+               int upscale_to = 0,   // 1024 or 2048 (pixels per side)
+               int refine_steps = 0);  // extra low-noise steps after the main loop (0 = off)
 
 }  // namespace latas_npu

@@ -15,11 +15,14 @@ data class DirectImage(
     /** `--x4`: upscale to 2048 px (sent as a file) instead of the default 1024. */
     val big: Boolean = false,
     /** `--noup`: keep the plain 512 px picture. */
-    val noUpscale: Boolean = false
+    val noUpscale: Boolean = false,
+    /** `--refine`: an extra low-noise pass over the whole picture (NPU models). */
+    val refine: Boolean = false
 ) {
     companion object {
         private val countOpt = Regex("--n\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val bigOpt = Regex("--x4\\b", RegexOption.IGNORE_CASE)
+        private val refineOpt = Regex("--refine\\b", RegexOption.IGNORE_CASE)
         private val noUpOpt = Regex("--noup\\b", RegexOption.IGNORE_CASE)
         private val seedOpt = Regex("--seed\\s+(\\d+)", RegexOption.IGNORE_CASE)
 
@@ -34,11 +37,13 @@ data class DirectImage(
             rest = bigOpt.replace(rest, " ")
             val noUp = noUpOpt.containsMatchIn(rest)
             rest = noUpOpt.replace(rest, " ")
+            val refine = refineOpt.containsMatchIn(rest)
+            rest = refineOpt.replace(rest, " ")
             val parts = rest.split('|', limit = 2)
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine)
         }
     }
 }

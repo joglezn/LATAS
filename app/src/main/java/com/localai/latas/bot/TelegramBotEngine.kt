@@ -212,7 +212,8 @@ class TelegramBotEngine(
                                 "/img zorro rojo --n 3   ← 3 variantes\n" +
                                 "/img zorro rojo --seed 42   ← misma semilla, misma imagen\n" +
                                 "/img zorro rojo --x4   ← ampliada a 2048 px (se envía como archivo)\n" +
-                                "/img zorro rojo --noup   ← sin ampliar (512 px)\n\n" +
+                                "/img zorro rojo --noup   ← sin ampliar (512 px)\n" +
+                                "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n\n" +
                                 "Mejor en inglés. Con \"NPU 1.5/2.1\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
                         )
                     } else {
@@ -295,7 +296,8 @@ class TelegramBotEngine(
                         imageGenerator.generateNpu(
                             imageModelFile, sel.libDir, npuPrompt, out, sel.variant.steps, sel.variant.guidance,
                             sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative,
-                            upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
+                            upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
+                            refineSteps = if (direct?.refine == true) 10 else 0
                         )
                     } else {
                         imageGenerator.generate(

@@ -132,12 +132,13 @@ std::string generate_npu(
         int sd_version,
         const std::string & upscaler_model,
         int upscale_to,
+        int refine_steps,
         const std::string & out_png_path) {
     std::lock_guard<std::mutex> lock(g_mutex);
     LOGI("NPU generation: SD %s, %d steps, guidance %.1f, model %s", sd_version == 2 ? "2.1" : "1.5", steps, guidance,
          model_dir.c_str());
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
-                                               (uint64_t) seed, sd_version, upscaler_model, upscale_to);
+                                               (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps);
     if (!img.error.empty()) return "ERROR: " + img.error;
     // A .jpg path (the big x4 pictures) is written as JPEG: a 2048 px PNG is too heavy for Telegram.
     const bool jpg = out_png_path.size() > 4 && out_png_path.compare(out_png_path.size() - 4, 4, ".jpg") == 0;

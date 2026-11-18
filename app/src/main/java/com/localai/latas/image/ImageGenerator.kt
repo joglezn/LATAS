@@ -35,6 +35,7 @@ class ImageGenerator {
         sdVersion: Int,
         upscaler: String,
         upscaleTo: Int,
+        refineSteps: Int,
         outPath: String
     ): String
 
@@ -59,7 +60,9 @@ class ImageGenerator {
         /** Real-ESRGAN upscaler (x4 on the NPU); null = no upscaling. */
         upscaler: File? = null,
         /** Final size per side with an [upscaler]: 1024 or 2048. A ".jpg" [out] is written as JPEG. */
-        upscaleTo: Int = 1024
+        upscaleTo: Int = 1024,
+        /** Extra low-noise "restart" steps after sampling (0 = off); about +25% time for ~10. */
+        refineSteps: Int = 0
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -78,6 +81,7 @@ class ImageGenerator {
                     sdVersion = sdVersion,
                     upscaler = upscaler?.absolutePath ?: "",
                     upscaleTo = if (upscaler != null) upscaleTo else 0,
+                    refineSteps = refineSteps,
                     outPath = out.absolutePath
                 )
                 if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)
