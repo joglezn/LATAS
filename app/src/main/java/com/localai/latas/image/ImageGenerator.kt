@@ -62,7 +62,9 @@ class ImageGenerator {
         /** Final size per side with an [upscaler]: 1024 or 2048. A ".jpg" [out] is written as JPEG. */
         upscaleTo: Int = 1024,
         /** Extra low-noise "restart" steps after sampling (0 = off); about +25% time for ~10. */
-        refineSteps: Int = 0
+        refineSteps: Int = 0,
+        /** Add the realism defaults (proportions, no invented objects) to the negative prompt. */
+        realistic: Boolean = true
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -74,7 +76,7 @@ class ImageGenerator {
                     modelDir = modelDir.absolutePath,
                     libDir = libDir,
                     prompt = prompt,
-                    negativePrompt = withDefaults(negativePrompt, NPU_NEGATIVE_PROMPT),
+                    negativePrompt = withDefaults(negativePrompt, NPU_NEGATIVE_PROMPT, realistic),
                     steps = steps,
                     guidance = guidance,
                     seed = seed ?: (System.currentTimeMillis() and 0x7fffffff),
@@ -105,7 +107,8 @@ class ImageGenerator {
         /** Tiny autoencoder for fast decoding; null = full VAE (slow, decoded in tiles). */
         decoder: File? = null,
         seed: Long? = null,
-        negativePrompt: String? = null
+        negativePrompt: String? = null,
+        realistic: Boolean = true
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -116,7 +119,7 @@ class ImageGenerator {
                 val res = generateImageNative(
                     modelPath = modelFile.absolutePath,
                     prompt = prompt,
-                    negativePrompt = withDefaults(negativePrompt, NEGATIVE_PROMPT),
+                    negativePrompt = withDefaults(negativePrompt, NEGATIVE_PROMPT, realistic),
                     width = size,
                     height = size,
                     steps = steps,
@@ -137,8 +140,9 @@ class ImageGenerator {
 
     companion object {
         /** The user's negative prompt is added to the default one, so hands/faces protection is never lost. */
-        private fun withDefaults(user: String?, default: String) =
-            if (user.isNullOrBlank()) default else "$default, $user"
+        private fun withDefaults(user: String?, default: String, realistic: Boolean) =
+            listOfNotNull(default, com.localai.latas.bot.RealismGuard.NEGATIVE.takeIf { realistic }, user?.takeIf { it.isNotBlank() })
+                .joinToString(", ")
 
         private const val NEGATIVE_PROMPT = "blurry, low quality, deformed, text, watermark"
 

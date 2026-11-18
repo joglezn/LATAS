@@ -12,6 +12,7 @@
 #include "llama.h"
 #include "gguf.h"
 #include "ggml-backend.h"
+#include "ggml-cpu.h"
 #if defined(LATAS_HAS_HEXAGON)
 #include "ggml-hexagon.h"
 #endif
@@ -187,6 +188,44 @@ static void clear_kv_cache(llama_context * ctx) {
     }
 }
 
+// Thread pool pinned to the performance cores (CPU runs). Without pinning Android's scheduler is free to
+// move one of the worker threads onto an efficiency core, and every token then waits for it.
+static ggml_threadpool_t g_threadpool = nullptr;
+
+static void free_threadpool_locked() {
+    if (g_threadpool != nullptr) {
+        ggml_threadpool_free(g_threadpool);
+        g_threadpool = nullptr;
+    }
+}
+
+// Cores (allowed for this process) faster than the slowest cluster, e.g. 5 of 8 on a Snapdragon 8 Gen 2.
+static std::vector<int> performance_cores() {
+    std::vector<int> ids;
+    std::vector<long> freq;
+    cpu_set_t allowed;
+    CPU_ZERO(&allowed);
+    if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0) return ids;
+    for (int i = 0; i < 64 && i < GGML_MAX_N_THREADS; ++i) {
+        if (!CPU_ISSET(i, &allowed)) continue;
+        char path[96];
+        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i);
+        FILE * f = fopen(path, "r");
+        long khz = 0;
+        if (f) {
+            if (fscanf(f, "%ld", &khz) != 1) khz = 0;
+            fclose(f);
+        }
+        if (khz <= 0) return {};  // cannot tell the cores apart: leave scheduling to Android
+        ids.push_back(i);
+        freq.push_back(khz);
+    }
+    const long slowest = *std::min_element(freq.begin(), freq.end());
+    std::vector<int> fast;
+    for (size_t k = 0; k < ids.size(); ++k) if (freq[k] > slowest) fast.push_back(ids[k]);
+    return fast;
+}
+
 static void free_llama_locked() {
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
     if (g_mtmd_ctx != nullptr) {
@@ -198,6 +237,7 @@ static void free_llama_locked() {
         llama_free(g_ctx);
         g_ctx = nullptr;
     }
+    free_threadpool_locked();
     if (g_model != nullptr) {
         llama_model_free(g_model);
         g_model = nullptr;
@@ -555,6 +595,9 @@ static std::string load_model_locked(
             }
         }
     }
+    // CPU-only: use exactly the performance cores (the pool below is pinned to them).
+    const std::vector<int> fast_cores = devs.empty() ? performance_cores() : std::vector<int>();
+    if (fast_cores.size() >= 2) num_cpus = (int) fast_cores.size();
     log_cpu_state("at load");
     ctx_params.n_threads = num_cpus;
     ctx_params.n_threads_batch = num_cpus;
@@ -568,6 +611,23 @@ static std::string load_model_locked(
     }
 
     llama_set_abort_callback(g_ctx, abort_cb, nullptr);
+
+    // CPU-only runs: pin the workers to the performance cores (see g_threadpool).
+    if (devs.empty()) {
+        const std::vector<int> & fast = fast_cores;
+        if (fast.size() >= 2) {
+            ggml_threadpool_params tp = ggml_threadpool_params_default((int) fast.size());
+            for (int c : fast) tp.cpumask[c] = true;
+            tp.strict_cpu = true;
+            g_threadpool = ggml_threadpool_new(&tp);
+            if (g_threadpool) {
+                llama_attach_threadpool(g_ctx, g_threadpool, g_threadpool);
+                LOGI("CPU threads pinned to the %zu performance cores", fast.size());
+            } else {
+                LOGW("could not create the pinned thread pool; using the default one");
+            }
+        }
+    }
 
     if (!mmproj_use.empty()) {
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD

@@ -94,6 +94,8 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>--refine</code>: pasada extra de mejora general (+25 % de tiempo)
 • <code>--x4</code>: ampliar a 2048 px (se envía como archivo)
 • <code>--noup</code>: sin ampliar (512 px)
+• <code>--free</code>: sin las reglas por defecto
+Por defecto las imágenes mantienen proporciones realistas y no añaden objetos que no pediste; se desactiva solo si pides algo fantástico o de estilo (dibujo, anime, dragón…) o con <code>--free</code>.
 En el NPU las imágenes se amplían a 1024 px con Real-ESRGAN.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockquote>
 

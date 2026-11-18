@@ -45,7 +45,7 @@ class AgentOrchestrator(
      * Turns the user's request (any language) into a short English prompt for the image
      * model, using the loaded LLM. Falls back to the raw text if the LLM is unavailable.
      */
-    suspend fun buildImagePrompt(request: String): String {
+    suspend fun buildImagePrompt(request: String, realistic: Boolean = true): String {
         val messages = org.json.JSONArray()
             .put(
                 org.json.JSONObject()
@@ -55,6 +55,10 @@ class AgentOrchestrator(
                         "You write prompts for a text-to-image model (Stable Diffusion). " +
                             "Reply with ONLY one English prompt of at most 40 words: the subject, " +
                             "its setting, style and lighting, as comma-separated phrases. " +
+                            (if (realistic) {
+                                "Describe ONLY what the user asked for: do not add objects, people, animals or text " +
+                                    "they did not mention, and keep natural, realistic proportions. "
+                            } else "") +
                             "No quotes, no explanations, no line breaks."
                     )
             )

@@ -17,11 +17,14 @@ data class DirectImage(
     /** `--noup`: keep the plain 512 px picture. */
     val noUpscale: Boolean = false,
     /** `--refine`: an extra low-noise pass over the whole picture (NPU models). */
-    val refine: Boolean = false
+    val refine: Boolean = false,
+    /** `--free`: no realism defaults (proportions / invented objects); the prompt is taken at its word. */
+    val free: Boolean = false
 ) {
     companion object {
         private val countOpt = Regex("--n\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val bigOpt = Regex("--x4\\b", RegexOption.IGNORE_CASE)
+        private val freeOpt = Regex("--free\\b", RegexOption.IGNORE_CASE)
         private val refineOpt = Regex("--refine\\b", RegexOption.IGNORE_CASE)
         private val noUpOpt = Regex("--noup\\b", RegexOption.IGNORE_CASE)
         private val seedOpt = Regex("--seed\\s+(\\d+)", RegexOption.IGNORE_CASE)
@@ -39,13 +42,41 @@ data class DirectImage(
             rest = noUpOpt.replace(rest, " ")
             val refine = refineOpt.containsMatchIn(rest)
             rest = refineOpt.replace(rest, " ")
+            val free = freeOpt.containsMatchIn(rest)
+            rest = freeOpt.replace(rest, " ")
             val parts = rest.split('|', limit = 2)
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free)
         }
     }
+}
+
+/**
+ * Default look of every picture: realistic proportions and nothing the user did not ask for. It is
+ * dropped when the request is clearly stylised or fantastical (cartoon, anime, dragon, surreal…)
+ * or when `/img` gets `--free`.
+ */
+object RealismGuard {
+    private val stylised = Regex(
+        "fantas|surreal|cartoon|caricatur|anime|manga|chibi|c[oó]mic|abstract|monster|monstruo|dragon|drag[oó]n|" +
+            "alien|gigante|giant|sci-?fi|ciencia ficci|cyberpunk|steampunk|m[ií]tic|mythic|pixel ?art|low ?poly|" +
+            "cubis|pintura|painting|ilustraci|illustration|dibujo|drawing|sketch|boceto|cartoon|pixar|disney",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** True when the realism defaults should be applied to a request with this [text]. */
+    fun applies(text: String) = !stylised.containsMatchIn(text)
+
+    /** Added to the default negative prompt while the guard applies. */
+    const val NEGATIVE =
+        "unrealistic proportions, distorted proportions, oversized hands, tiny head, giant head, " +
+            "extra objects, random objects, invented objects, floating objects, duplicate, cloned, " +
+            "extra people, extra animals"
+
+    /** Added to the prompt the model writes (not to a prompt typed with /img). */
+    const val POSITIVE = "realistic proportions, natural"
 }
 
 /** Detects "draw me X" style requests in free text (Spanish and English). */
