@@ -442,7 +442,7 @@ class MainActivity : AppCompatActivity() {
             lastImageState = NO_IMAGE_STATE
             tvImageStatus.text = "🚫 Desactivada: el bot no dibuja y no se usa memoria para imágenes.\n" +
                 "Lite: SD-Turbo, ≈ ${ImageVariant.LITE.approxGb} GB, más rápido. XL Turbo: SDXL-Turbo, ≈ ${ImageVariant.XL.approxGb} GB, más calidad y más lento. " +
-                "DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, mejor anatomía y caras, 768 px, más lento que XL." +
+                "DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, mejor anatomía y caras, 768 px con guía 2 (cuenta el prompt negativo), bastante más lento que XL." +
                 (if (NpuSupport.modelUrl() != null) "\nNPU 1.5: Stable Diffusion 1.5 en el NPU, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen. " +
                     "NPU 2.1: Stable Diffusion 2.1 en el NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, algo más lento y normalmente más limpio." else "")
             progressImage.isVisible = false

@@ -61,19 +61,22 @@ enum class ImageVariant(
     // DreamShaper XL v2 Turbo (Lykon, openrail++: commercial use allowed, unlike SDXL-Turbo's
     // non-commercial licence), GGUF converted with stable-diffusion.cpp. A fine-tune with much
     // better anatomy and faces than base SDXL-Turbo, but trained at 1024 px: below ~768 it
-    // degrades, so it is drawn at 768 (2.25x the pixels of 512) with 4 steps. Slower than XL.
+    // degrades, so it is drawn at 768 (2.25x the pixels of 512). Settings from its model card
+    // (DPM++ SDE Karras, CFG 2, 4-8 steps): guidance 2 makes the negative prompt (extra limbs,
+    // bad hands…) count, at two UNet passes per step. Much slower than XL; `--cfg 1 --steps 4` is the fast mode.
     DSXL(
         key = "dsxl",
         label = "DreamShaper XL Turbo",
         fileName = "image-dreamshaper-xl-turbo.gguf",
         url = "https://huggingface.co/off-grid-ai/dreamshaper-xl-v2-turbo-GGUF/resolve/main/dreamshaper-xl-v2-turbo-Q8_0.gguf?download=true",
         approxGb = 4.2,
-        steps = 4,
+        steps = 5,
         decoderFileName = "image-taesdxl.safetensors",
         decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true",
+        guidance = 2.0f,
         size = 768,
-        // Its card recommends Karras sigmas (DPM++ SDE Karras); Euler ancestral is the closest
-        // stable-diffusion.cpp sampler for a few-step distilled model.
+        // stable-diffusion.cpp has no "DPM++ SDE"; DPM++ 2M SDE with Karras sigmas is the closest.
+        sampler = "dpm++2m_sde",
         scheduler = "karras"
     ),
     // Qualcomm AI Hub's Stable Diffusion 1.5 (w8a16), every network on the NPU: about

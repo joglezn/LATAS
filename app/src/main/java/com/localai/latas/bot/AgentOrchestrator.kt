@@ -57,7 +57,9 @@ class AgentOrchestrator(
                             "its setting, style and lighting, as comma-separated phrases. " +
                             (if (guarded) {
                                 "Describe ONLY what the user asked for: do not add objects, people, animals or text " +
-                                    "they did not mention, and nothing floating. Keep the proportions natural and " +
+                                    "they did not mention, and nothing floating. Name how many people or animals there are " +
+                                    "(e.g. 'one woman', 'two dogs') so none are duplicated, and do not add extra limbs. " +
+                                    "Keep the proportions natural and " +
                                     "consistent for the requested style and subject" +
                                     (if (realistic) " (realistic human proportions). "
                                     else " (e.g. anime proportions for anime, the anatomy of a dragon for a dragon, " +

@@ -171,11 +171,13 @@ class ImageGenerator {
                 user?.takeIf { it.isNotBlank() }
             ).joinToString(", ")
 
-        private const val NEGATIVE_PROMPT = "blurry, low quality, deformed, text, watermark"
+        private const val NEGATIVE_PROMPT = "blurry, low quality, deformed, text, watermark, bad anatomy, extra arms, extra legs, " +
+            "extra limbs, duplicate limbs, multiple heads, bad hands, extra fingers, mutated hands, conjoined"
 
         /** SD 1.5 uses classifier-free guidance, so a rich negative prompt really steers it (the Turbo models do not). */
         private const val NPU_NEGATIVE_PROMPT =
             "lowres, bad anatomy, bad hands, mutated hands, poorly drawn hands, extra fingers, fused fingers, " +
+                "extra arms, extra legs, third arm, third leg, duplicate limbs, multiple heads, conjoined, " +
                 "missing fingers, too many fingers, extra limbs, extra arms, extra legs, malformed limbs, " +
                 "deformed, disfigured, poorly drawn face, ugly face, asymmetrical eyes, cross-eyed, bad proportions, " +
                 "long neck, cropped, out of frame, worst quality, low quality, jpeg artifacts, blurry, " +
