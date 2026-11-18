@@ -100,12 +100,15 @@ std::string generate(
         float guidance,
         const std::string & sampler,
         const std::string & scheduler,
+        const std::string & llm_path,
+        const std::string & vae_path,
         const std::string & lib_dir,
         const std::string & upscaler_model,
         int upscale_to,
         const std::string & out_png_path) {
     std::lock_guard<std::mutex> lock(g_mutex);
     FastCores fast_cores;
+    const bool split = !llm_path.empty();
     std::vector<uint8_t> pixels;
     int pw = 0, ph = 0;
 
@@ -122,7 +125,13 @@ std::string generate(
 
     if (!ctx_opt || !img_opt) {
         out = "ERROR: sin memoria al crear las opciones";
-    } else if (sd_opt_set_string(ctx_opt, "model_path", model_path.c_str()) != SD_STATUS_OK) {
+    } else if (split && (sd_opt_set_string(ctx_opt, "diffusion_model_path", model_path.c_str()) != SD_STATUS_OK ||
+                         sd_opt_set_string(ctx_opt, "llm_path", llm_path.c_str()) != SD_STATUS_OK ||
+                         (!vae_path.empty() && sd_opt_set_string(ctx_opt, "vae_path", vae_path.c_str()) != SD_STATUS_OK))) {
+        // A model in parts (Z-Image: transformer, Qwen3 text encoder, Flux VAE). Each part is loaded
+        // when first used, so the text encoder runs before the transformer is read in.
+        fail("rutas del modelo por partes");
+    } else if (!split && sd_opt_set_string(ctx_opt, "model_path", model_path.c_str()) != SD_STATUS_OK) {
         fail("model_path");
     } else if (sd_opt_set_int(ctx_opt, "n_threads", n_threads > 0 ? n_threads : 4) != SD_STATUS_OK) {
         fail("n_threads");
@@ -134,7 +143,7 @@ std::string generate(
         // Map the weights instead of reading them into new buffers: faster to load each time
         // (the model is loaded per picture) and the pages can be dropped instead of swapped.
         fail("enable_mmap");
-    } else if (sd_opt_set_string(ctx_opt, "prediction", "eps") != SD_STATUS_OK) {
+    } else if (!split && sd_opt_set_string(ctx_opt, "prediction", "eps") != SD_STATUS_OK) {
         // Both SD-Turbo and SDXL-Turbo are eps-prediction models. Stating it skips the
         // automatic detection, a full UNet pass that took ~42 s on the phone.
         fail("prediction");
@@ -161,7 +170,7 @@ std::string generate(
                    // "Trailing" timesteps (999, 499 for 2 steps), as the Turbo models are run in diffusers.
                    // The default "discrete" schedule spaces them 999 -> 0, so with 2 steps the second UNet
                    // pass ran at t = 0 and did almost nothing: half the time for a 1-step picture.
-                   sd_opt_set_string(img_opt, "sample.scheduler", scheduler.empty() ? "sgm_uniform" : scheduler.c_str()) != SD_STATUS_OK ||
+                   (!scheduler.empty() && sd_opt_set_string(img_opt, "sample.scheduler", scheduler.c_str()) != SD_STATUS_OK) ||
                    // The Turbo models are distilled for guidance-free sampling (1); > 1 makes the
                    // negative prompt count, at two UNet passes per step.
                    sd_opt_set_float(img_opt, "sample.guidance.txt_cfg", guidance >= 1.0f ? guidance : 1.0f) != SD_STATUS_OK ||

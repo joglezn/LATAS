@@ -26,6 +26,8 @@ Java_com_localai_latas_image_ImageGenerator_generateImageNative(
         jfloat guidance,
         jstring samplerJ,
         jstring schedulerJ,
+        jstring llmPathJ,
+        jstring vaePathJ,
         jstring libDirJ,
         jstring upscalerJ,
         jint upscaleTo,
@@ -33,7 +35,7 @@ Java_com_localai_latas_image_ImageGenerator_generateImageNative(
     std::string res = latas_sd::generate(
             to_str(env, modelPathJ), to_str(env, promptJ), to_str(env, negativeJ),
             width, height, steps, (long long) seed, nThreads,
-            to_str(env, taesdPathJ), guidance, to_str(env, samplerJ), to_str(env, schedulerJ), to_str(env, libDirJ), to_str(env, upscalerJ), upscaleTo, to_str(env, outPathJ));
+            to_str(env, taesdPathJ), guidance, to_str(env, samplerJ), to_str(env, schedulerJ), to_str(env, llmPathJ), to_str(env, vaePathJ), to_str(env, libDirJ), to_str(env, upscalerJ), upscaleTo, to_str(env, outPathJ));
     return env->NewStringUTF(res.c_str());
 }
 

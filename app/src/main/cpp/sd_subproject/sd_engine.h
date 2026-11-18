@@ -19,6 +19,8 @@ std::string generate(
         float guidance,
         const std::string & sampler,
         const std::string & scheduler,
+        const std::string & llm_path,
+        const std::string & vae_path,
         const std::string & lib_dir,
         const std::string & upscaler_model,
         int upscale_to,

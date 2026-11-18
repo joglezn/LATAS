@@ -213,7 +213,7 @@ class TelegramBotEngine(
                                 "/img zorro rojo --seed 42   ← misma semilla, misma imagen\n" +
                                 "/img zorro rojo --x4   ← ampliada a 2048 px (se envía como archivo)\n" +
                                 "/img zorro rojo --noup   ← sin ampliar (512 px)\n" +
-                                "/img zorro rojo --steps 4   ← más pasos: más detalle, más tiempo (XL/Lite 1-6, NPU 8-50)\n" +
+                                "/img zorro rojo --steps 4   ← más pasos: más detalle, más tiempo (XL/DS/Lite 1-6, Z 2-12, NPU 8-50)\n" +
                                 "/img zorro rojo --cfg 1.5   ← (XL/DS/Lite) hace que cuente el prompt negativo; el doble de tiempo\n" +
                                 "/img zorro rojo --size 768   ← (XL/DS/Lite) tamaño 512-1024; más píxeles, más tiempo\n" +
                                 "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
@@ -278,7 +278,12 @@ class TelegramBotEngine(
             prompt = agentOrchestrator.buildImagePrompt(subject, guarded, realistic)
         }
         val count = direct?.count ?: 1
-        val eta = if (sel.variant.npu) "unos segundos por imagen, en el NPU" else "1-3 minutos por imagen"
+        val eta = when {
+            sel.variant.npu -> "unos segundos por imagen, en el NPU"
+            sel.variant == com.localai.latas.image.ImageVariant.ZIMG || sel.variant == com.localai.latas.image.ImageVariant.DSXL ->
+                "varios minutos por imagen"
+            else -> "1-3 minutos por imagen"
+        }
         editOrSend(chatId, statusId, "🎨 Generando ${if (count > 1) "$count imágenes" else "imagen"} (puede tardar $eta)…\n«$prompt»")
 
         // The text model and the image model do not fit in RAM together (a 6 GB LLM plus
@@ -291,7 +296,7 @@ class TelegramBotEngine(
                 val seed = direct?.seed?.plus(k) ?: ((System.currentTimeMillis() and 0x7fffffff) + k)
                 // Pictures (NPU and CPU models) are upscaled by Real-ESRGAN on the NPU when this chip has a build (1024 px, or 2048 with --x4).
                 // Steps: the model's default, or --steps (Turbo models 1-6, NPU models 8-50).
-                val steps = direct?.steps?.let { if (sel.variant.npu) it.coerceIn(8, 50) else it.coerceIn(1, 6) }
+                val steps = direct?.steps?.let { if (sel.variant.npu) it.coerceIn(8, 50) else it.coerceIn(sel.variant.stepRange.first, sel.variant.stepRange.last) }
                     ?: sel.variant.steps
                 val upscaleTo = when {
                     sel.upscaler == null || direct?.noUpscale == true -> 0
@@ -322,6 +327,7 @@ class TelegramBotEngine(
                         imageGenerator.generate(
                             imageModelFile, cpuPrompt, out, size = size, steps = steps, decoder = sel.decoder,
                             guidance = cfg, sampler = sel.variant.sampler, scheduler = sel.variant.scheduler,
+                            textEncoder = sel.textEncoder, vae = sel.vae,
                             seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
                         )

@@ -24,6 +24,8 @@ class ImageGenerator {
         guidance: Float,
         sampler: String,
         scheduler: String,
+        llmPath: String,
+        vaePath: String,
         libDir: String,
         upscaler: String,
         upscaleTo: Int,
@@ -122,6 +124,9 @@ class ImageGenerator {
         guidance: Float = 1.0f,
         sampler: String = "euler_a",
         scheduler: String = "sgm_uniform",
+        /** Text encoder and VAE files of a model in parts (Z-Image); null for single-file checkpoints. */
+        textEncoder: File? = null,
+        vae: File? = null,
         /** App native library dir (QNN runtime) and Real-ESRGAN model, to upscale on the NPU; null = no upscaling. */
         libDir: String = "",
         upscaler: File? = null,
@@ -148,6 +153,8 @@ class ImageGenerator {
                     guidance = guidance,
                     sampler = sampler,
                     scheduler = scheduler,
+                    llmPath = textEncoder?.absolutePath ?: "",
+                    vaePath = vae?.absolutePath ?: "",
                     libDir = libDir,
                     upscaler = upscaler?.absolutePath ?: "",
                     upscaleTo = if (upscaler != null) upscaleTo else 0,
