@@ -21,9 +21,15 @@ data class DirectImage(
     /** `--free`: no realism defaults (proportions / invented objects); the prompt is taken at its word. */
     val free: Boolean = false,
     /** `--steps N`: sampling steps instead of the model's default (clamped per model). */
-    val steps: Int? = null
+    val steps: Int? = null,
+    /** `--size N`: picture size for the CPU models (512-1024). */
+    val size: Int? = null,
+    /** `--cfg X`: guidance for the CPU models (1 = off; 1.5-2 makes the negative prompt count, at twice the time). */
+    val cfg: Float? = null
 ) {
     companion object {
+        private val sizeOpt = Regex("--size\\s+(\\d+)", RegexOption.IGNORE_CASE)
+        private val cfgOpt = Regex("--cfg\\s+(\\d+(?:[.,]\\d+)?)", RegexOption.IGNORE_CASE)
         private val stepsOpt = Regex("--steps\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val countOpt = Regex("--n\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val bigOpt = Regex("--x4\\b", RegexOption.IGNORE_CASE)
@@ -35,6 +41,10 @@ data class DirectImage(
         /** Parses what follows "/img"; null when there is no prompt. */
         fun parse(args: String): DirectImage? {
             var rest = args
+            val size = sizeOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()
+            rest = sizeOpt.replace(rest, " ")
+            val cfg = cfgOpt.find(rest)?.groupValues?.get(1)?.replace(',', '.')?.toFloatOrNull()
+            rest = cfgOpt.replace(rest, " ")
             val steps = stepsOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()
             rest = stepsOpt.replace(rest, " ")
             val count = countOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 4) ?: 1
@@ -53,7 +63,7 @@ data class DirectImage(
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg)
         }
     }
 }

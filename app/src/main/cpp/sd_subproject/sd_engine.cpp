@@ -97,6 +97,9 @@ std::string generate(
         long long seed,
         int n_threads,
         const std::string & taesd_path,
+        float guidance,
+        const std::string & sampler,
+        const std::string & scheduler,
         const std::string & lib_dir,
         const std::string & upscaler_model,
         int upscale_to,
@@ -142,6 +145,8 @@ std::string generate(
         // small, mostly invisible loss of detail.
         fail("taesd_path");
     } else {
+        LOGI("Image settings: %dx%d, %d steps, cfg %.1f, %s / %s", width, height, steps, guidance,
+             sampler.c_str(), scheduler.c_str());
         LOGI("Loading image model: %s (decoder: %s)", model_path.c_str(),
              taesd_path.empty() ? "full VAE, tiled" : taesd_path.c_str());
         if (sd_ctx_create(ctx_opt, &ctx) != SD_STATUS_OK || ctx == nullptr) {
@@ -152,13 +157,14 @@ std::string generate(
                    sd_opt_set_int(img_opt, "height", height) != SD_STATUS_OK ||
                    sd_opt_set_int(img_opt, "seed", seed) != SD_STATUS_OK ||
                    sd_opt_set_int(img_opt, "sample.steps", steps) != SD_STATUS_OK ||
-                   sd_opt_set_string(img_opt, "sample.method", "euler_a") != SD_STATUS_OK ||
+                   sd_opt_set_string(img_opt, "sample.method", sampler.empty() ? "euler_a" : sampler.c_str()) != SD_STATUS_OK ||
                    // "Trailing" timesteps (999, 499 for 2 steps), as the Turbo models are run in diffusers.
                    // The default "discrete" schedule spaces them 999 -> 0, so with 2 steps the second UNet
                    // pass ran at t = 0 and did almost nothing: half the time for a 1-step picture.
-                   sd_opt_set_string(img_opt, "sample.scheduler", "sgm_uniform") != SD_STATUS_OK ||
-                   // SD-Turbo is distilled for guidance-free sampling.
-                   sd_opt_set_float(img_opt, "sample.guidance.txt_cfg", 1.0) != SD_STATUS_OK ||
+                   sd_opt_set_string(img_opt, "sample.scheduler", scheduler.empty() ? "sgm_uniform" : scheduler.c_str()) != SD_STATUS_OK ||
+                   // The Turbo models are distilled for guidance-free sampling (1); > 1 makes the
+                   // negative prompt count, at two UNet passes per step.
+                   sd_opt_set_float(img_opt, "sample.guidance.txt_cfg", guidance >= 1.0f ? guidance : 1.0f) != SD_STATUS_OK ||
                    // Without TAESD, decode the full VAE in tiles: the untiled decode needs a
                    // 1.6 GB buffer, which pushes the phone into swapping.
                    (taesd_path.empty() &&

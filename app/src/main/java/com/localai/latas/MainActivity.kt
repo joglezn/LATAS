@@ -173,6 +173,7 @@ class MainActivity : AppCompatActivity() {
             when (imageManager.selectedVariant()) {
                 null -> R.id.btnImgOff
                 ImageVariant.XL -> R.id.btnImgXl
+                ImageVariant.DSXL -> R.id.btnImgDs
                 ImageVariant.NPU -> R.id.btnImgNpu
                 ImageVariant.NPU21 -> R.id.btnImgNpu21
                 else -> R.id.btnImgLite
@@ -184,6 +185,7 @@ class MainActivity : AppCompatActivity() {
                 when (checkedId) {
                     R.id.btnImgOff -> null
                     R.id.btnImgXl -> ImageVariant.XL
+                    R.id.btnImgDs -> ImageVariant.DSXL
                     R.id.btnImgNpu -> ImageVariant.NPU
                     R.id.btnImgNpu21 -> ImageVariant.NPU21
                     else -> ImageVariant.LITE
@@ -439,7 +441,8 @@ class MainActivity : AppCompatActivity() {
             if (lastImageState == NO_IMAGE_STATE) return
             lastImageState = NO_IMAGE_STATE
             tvImageStatus.text = "🚫 Desactivada: el bot no dibuja y no se usa memoria para imágenes.\n" +
-                "Lite: SD-Turbo, ≈ ${ImageVariant.LITE.approxGb} GB, más rápido. XL Turbo: SDXL-Turbo, ≈ ${ImageVariant.XL.approxGb} GB, más calidad y más lento." +
+                "Lite: SD-Turbo, ≈ ${ImageVariant.LITE.approxGb} GB, más rápido. XL Turbo: SDXL-Turbo, ≈ ${ImageVariant.XL.approxGb} GB, más calidad y más lento. " +
+                "DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, mejor anatomía y caras, 768 px, más lento que XL." +
                 (if (NpuSupport.modelUrl() != null) "\nNPU 1.5: Stable Diffusion 1.5 en el NPU, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen. " +
                     "NPU 2.1: Stable Diffusion 2.1 en el NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, algo más lento y normalmente más limpio." else "")
             progressImage.isVisible = false

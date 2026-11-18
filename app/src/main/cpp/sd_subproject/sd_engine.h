@@ -16,6 +16,9 @@ std::string generate(
         int n_threads,
         // Tiny autoencoder (TAESD) used instead of the full VAE to decode; "" = full VAE.
         const std::string & taesd_path,
+        float guidance,
+        const std::string & sampler,
+        const std::string & scheduler,
         const std::string & lib_dir,
         const std::string & upscaler_model,
         int upscale_to,

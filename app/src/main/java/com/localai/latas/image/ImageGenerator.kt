@@ -21,6 +21,9 @@ class ImageGenerator {
         seed: Long,
         nThreads: Int,
         taesdPath: String,
+        guidance: Float,
+        sampler: String,
+        scheduler: String,
         libDir: String,
         upscaler: String,
         upscaleTo: Int,
@@ -115,6 +118,10 @@ class ImageGenerator {
         negativePrompt: String? = null,
         guarded: Boolean = true,
         realistic: Boolean = true,
+        /** Classifier-free guidance: 1 = off (the negative prompt is then ignored); > 1 doubles the work per step. */
+        guidance: Float = 1.0f,
+        sampler: String = "euler_a",
+        scheduler: String = "sgm_uniform",
         /** App native library dir (QNN runtime) and Real-ESRGAN model, to upscale on the NPU; null = no upscaling. */
         libDir: String = "",
         upscaler: File? = null,
@@ -138,6 +145,9 @@ class ImageGenerator {
                     // slow efficiency cores make every other thread wait (UNet steps took 74-103 s).
                     nThreads = com.localai.latas.llama.LlamaApiClient.recommendedThreads(),
                     taesdPath = decoder?.takeIf { it.exists() }?.absolutePath ?: "",
+                    guidance = guidance,
+                    sampler = sampler,
+                    scheduler = scheduler,
                     libDir = libDir,
                     upscaler = upscaler?.absolutePath ?: "",
                     upscaleTo = if (upscaler != null) upscaleTo else 0,

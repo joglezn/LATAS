@@ -214,6 +214,8 @@ class TelegramBotEngine(
                                 "/img zorro rojo --x4   ← ampliada a 2048 px (se envía como archivo)\n" +
                                 "/img zorro rojo --noup   ← sin ampliar (512 px)\n" +
                                 "/img zorro rojo --steps 4   ← más pasos: más detalle, más tiempo (XL/Lite 1-6, NPU 8-50)\n" +
+                                "/img zorro rojo --cfg 1.5   ← (XL/DS/Lite) hace que cuente el prompt negativo; el doble de tiempo\n" +
+                                "/img zorro rojo --size 768   ← (XL/DS/Lite) tamaño 512-1024; más píxeles, más tiempo\n" +
                                 "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
                                 "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n\n" +
                                 "Mejor en inglés. Con \"NPU 1.5/2.1\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
@@ -314,8 +316,12 @@ class TelegramBotEngine(
                         // Turbo models ignore the negative prompt (no guidance), so the default rules go in the prompt.
                         val cpuPrompt = if (direct != null || !guarded) prompt
                             else "$prompt, " + if (realistic) RealismGuard.POSITIVE_REALISTIC else RealismGuard.POSITIVE_STYLED
+                        // --size: multiples of 64 between 512 and 1024; --cfg between 1 and 4.
+                        val size = direct?.size?.let { (it.coerceIn(512, 1024) / 64) * 64 } ?: sel.variant.size
+                        val cfg = direct?.cfg?.coerceIn(1f, 4f) ?: sel.variant.guidance
                         imageGenerator.generate(
-                            imageModelFile, cpuPrompt, out, steps = steps, decoder = sel.decoder,
+                            imageModelFile, cpuPrompt, out, size = size, steps = steps, decoder = sel.decoder,
+                            guidance = cfg, sampler = sel.variant.sampler, scheduler = sel.variant.scheduler,
                             seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
                         )
