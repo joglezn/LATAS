@@ -57,13 +57,20 @@ These are the dropdown entries; the app picks the quantization listed for each (
 | Qwen3-VL 8B Instruct | Text + vision | https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF |
 | Qwen3-VL 4B Instruct | Lighter / faster | https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF |
 | Qwen3-VL 2B Instruct | Smallest | https://huggingface.co/ggml-org/Qwen3-VL-2B-Instruct-GGUF |
-| Gemma 4 12B | Most capable for 12 GB RAM | https://huggingface.co/ggml-org/gemma-4-12B-it-GGUF |
-| Gemma 4 E2B | Compact Gemma 4 | https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF |
-| Qwen3.5 4B | Successor of Qwen3-VL 4B (Feb 2026), also good at code; text + vision (≈ 3.4 GB), fits in RAM with vision. Thinking is switched off (empty `<think>` block, as its template does with `enable_thinking = false`) | https://huggingface.co/unsloth/Qwen3.5-4B-GGUF |
-| Gemma 4 E4B | Mid-size Gemma 4, good Spanish; `Q4_0` + vision (≈ 5.2 GB) | https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF |
+| Gemma 4 12B | Most capable for 12 GB RAM; Google's QAT `Q4_0` (≈ 7.2 GB) | https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf |
+| Gemma 4 E2B | Compact Gemma 4; Google's QAT `Q4_0` (≈ 4.3 GB) | https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf |
+| Qwen3.5 4B | Successor of Qwen3-VL 4B (2026), also good at code; text + vision, `Q4_0` from the MTP build (≈ 3.3 GB), fits in RAM with vision. Thinking is switched off (empty `<think>` block, as its template does with `enable_thinking = false`) | https://huggingface.co/unsloth/Qwen3.5-4B-MTP-GGUF |
+| Gemma 4 E4B | Mid-size Gemma 4, good Spanish; Google's QAT `Q4_0` + vision (≈ 6.1 GB) | https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf |
 | LFM2.5 8B-A1B | Liquid AI mixture of experts, ~1.5B active per token: fast on the CPU; text only, `Q4_0` (≈ 4.8 GB). LFM Open licence (free for commercial use under USD 10 M revenue) | https://huggingface.co/LiquidAI/LFM2.5-8B-A1B-GGUF |
 | Qwen3-VL 4B · GPU | `Q4_0`, shown while GPU acceleration is on | https://huggingface.co/unsloth/Qwen3-VL-4B-Instruct-GGUF |
 | Qwen3-VL 2B · GPU | `Q4_0`, shown while GPU acceleration is on | https://huggingface.co/unsloth/Qwen3-VL-2B-Instruct-GGUF |
+
+Gemma 4 entries use Google's QAT builds (quantization-aware training: the model was trained for 4-bit `Q4_0`, which keeps more quality than a plain 4-bit conversion).
+
+**Speed on the CPU**
+- **Prompt cache:** the KV cache is kept between messages and only the part of the prompt that differs from the previous one is read (system prompt, memory and history usually match). The log shows `prompt = N tokens (M reused from the cache, K to read)`. Checked on the PC with Qwen3.5 4B: the second turn read 19 of 69 tokens (0.4 s instead of 1.7 s) and gave exactly the same reply as a cold run. Hybrid models (Qwen3.5, LFM2.5) keep a recurrent state that cannot be cut in the middle, so for them the cache only helps when the new prompt continues the previous one exactly (it falls back to a full read otherwise; also checked). For those models past replies get the same empty `<think>` block as the new one, so the history matches the cache.
+- **KV cache in 8 bits** (`q8_0` K and V, with flash attention): half the RAM of f16 for the attention cache; if a model cannot use it the context is created again in f16.
+- **Multi-token prediction (MTP) was tried and left out:** on the PC, Qwen3.5 4B with its MTP head ran at 6.9-7.6 tok/s against 9.0 without it (the hybrid model has to save and restore its state on every rejected draft), and Gemma 4 E2B with its MTP draft at 21.8-23.0 against 22.0. No gain worth the extra code on a CPU.
 
 GPU acceleration (OpenCL, Adreno) only pays off with `Q4_0` / `Q8_0` / `F16` weights: the Adreno kernels are tuned for `Q4_0`, and on the Adreno 740 (compiler E031.41) K-quants such as `Q4_K_M` were no faster than the CPU. With GPU on, a K-quant model is loaded on the CPU automatically and `/stats` says why. Use `/bench` in Telegram to compare GPU and CPU on a cool phone.
 

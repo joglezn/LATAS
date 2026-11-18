@@ -52,33 +52,38 @@ object ModelCatalog {
         CatalogModel(
             id = "gemma-4-12b-it",
             displayName = "Gemma 4 12B",
-            description = "El más capaz para 12 GB de RAM. Texto + visión.",
-            repo = "ggml-org/gemma-4-12B-it-GGUF",
-            approxSizeGb = 8.0
+            description = "El más capaz para 12 GB de RAM. Texto + visión. Versión QAT de Google (Q4_0 entrenado para 4 bits).",
+            repo = "google/gemma-4-12B-it-qat-q4_0-gguf",
+            approxSizeGb = 7.2,
+            quantPreference = listOf("Q4_0")
         ),
         CatalogModel(
             id = "gemma-4-e2b-it",
             displayName = "Gemma 4 E2B",
-            description = "Gemma 4 compacto y rápido. Texto + visión.",
-            repo = "ggml-org/gemma-4-E2B-it-GGUF",
-            approxSizeGb = 3.5
+            description = "Gemma 4 compacto y rápido. Texto + visión. Versión QAT de Google (Q4_0 entrenado para 4 bits).",
+            repo = "google/gemma-4-E2B-it-qat-q4_0-gguf",
+            approxSizeGb = 4.3,
+            quantPreference = listOf("q4_0")
         ),
         // Newer small models (2026), all under 5 GB.
         CatalogModel(
             id = "qwen3.5-4b",
             displayName = "Qwen3.5 4B",
-            description = "Sucesor de Qwen3-VL 4B (feb. 2026): más listo, también en código. Texto + visión. Cabe en RAM con visión.",
-            repo = "unsloth/Qwen3.5-4B-GGUF",
-            approxSizeGb = 3.4,
+            description = "Sucesor de Qwen3-VL 4B (2026): más listo, también en código. Texto + visión. Cabe en RAM con visión.",
+            // The MTP build (May 2026): same weights plus multi-token-prediction layers (unused here,
+            // they gave no speed-up on the CPU), Q4_0 so the CPU repacks it for its int8 kernels.
+            repo = "unsloth/Qwen3.5-4B-MTP-GGUF",
+            approxSizeGb = 3.3,
+            quantPreference = listOf("Q4_0", "Q4_K_M"),
             mmprojPreference = listOf("F16", "BF16", "F32")
         ),
         CatalogModel(
             id = "gemma-4-e4b-it",
             displayName = "Gemma 4 E4B",
-            description = "Gemma 4 mediano: buen español y conversación natural. Texto + visión.",
-            repo = "ggml-org/gemma-4-E4B-it-GGUF",
-            approxSizeGb = 5.2,
-            quantPreference = listOf("Q4_0", "Q8_0")
+            description = "Gemma 4 mediano: buen español y conversación natural. Texto + visión. Versión QAT de Google.",
+            repo = "google/gemma-4-E4B-it-qat-q4_0-gguf",
+            approxSizeGb = 6.1,
+            quantPreference = listOf("q4_0")
         ),
         CatalogModel(
             id = "lfm2.5-8b-a1b",
