@@ -2,9 +2,16 @@
 
 #include <android/log.h>
 #include <cstdint>
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <cstring>
 #include <mutex>
+#include <sched.h>
+#include <vector>
 
 #include "npu_engine.h"
+#include "progress.h"
 #include "stable-diffusion.h"
 
 // Private (static) copy of the stb PNG writer so it cannot clash with the one inside sd.cpp.
@@ -28,8 +35,63 @@ static void log_cb(enum sd_log_level_t level, const char * text, void * /*data*/
     __android_log_print(prio, LOG_TAG, "%s", text);
 }
 
+// Steps of the current picture: progress reports with this count are sampling steps; other
+// counts are model loading or VAE tiles.
+static std::atomic<int> g_sample_steps{0};
+
 static void progress_cb(int step, int steps, float time, void * /*data*/) {
     LOGI("step %d/%d (%.1fs/it)", step, steps, time);
+    using namespace latas_progress;
+    if (steps == g_sample_steps.load()) {
+        set(step >= steps ? DECODING : SAMPLING, step, steps, time);
+    } else {
+        set(stage.load() >= SAMPLING ? DECODING : LOADING, step, steps, time);
+    }
+}
+
+// Restricts the calling thread (and so the worker threads ggml creates from it, which inherit the
+// mask) to the phone's performance cores while drawing: the slow efficiency cores otherwise make
+// every step wait for them. The previous mask is put back by the destructor.
+struct FastCores {
+    cpu_set_t old{};
+    bool active = false;
+    FastCores() {
+        std::vector<int> ids;
+        std::vector<long> freq;
+        for (int i = 0; i < CPU_SETSIZE && i < 32; ++i) {
+            char path[96];
+            snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i);
+            FILE * f = fopen(path, "r");
+            if (!f) break;
+            long khz = 0;
+            if (fscanf(f, "%ld", &khz) != 1) khz = 0;
+            fclose(f);
+            if (khz <= 0) return;
+            ids.push_back(i);
+            freq.push_back(khz);
+        }
+        if (ids.size() < 2) return;
+        const long slowest = *std::min_element(freq.begin(), freq.end());
+        cpu_set_t fast;
+        CPU_ZERO(&fast);
+        int n = 0;
+        for (size_t k = 0; k < ids.size(); ++k) if (freq[k] > slowest) { CPU_SET(ids[k], &fast); ++n; }
+        if (n < 2 || sched_getaffinity(0, sizeof(old), &old) != 0) return;
+        active = sched_setaffinity(0, sizeof(fast), &fast) == 0;
+        if (active) LOGI("Image threads limited to the %d performance cores", n);
+    }
+    ~FastCores() { if (active) sched_setaffinity(0, sizeof(old), &old); }
+};
+
+static bool ends_with(const std::string & s, const char * suffix) {
+    const size_t n = strlen(suffix);
+    return s.size() >= n && s.compare(s.size() - n, n, suffix) == 0;
+}
+
+// Writes the picture: JPEG for a ".jpg" path (2048 px pictures), PNG otherwise.
+static bool write_image(const std::string & path, int w, int h, const uint8_t * rgb) {
+    return (ends_with(path, ".jpg") ? stbi_write_jpg(path.c_str(), w, h, 3, rgb, 93)
+                                    : stbi_write_png(path.c_str(), w, h, 3, rgb, w * 3)) != 0;
 }
 
 static std::string last_error(const char * what) {
@@ -47,8 +109,22 @@ std::string generate(
         long long seed,
         int n_threads,
         const std::string & taesd_path,
+        float guidance,
+        const std::string & sampler,
+        const std::string & scheduler,
+        const std::string & llm_path,
+        const std::string & vae_path,
+        const std::string & lib_dir,
+        const std::string & upscaler_model,
+        int upscale_to,
         const std::string & out_png_path) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    FastCores fast_cores;
+    const bool split = !llm_path.empty();
+    g_sample_steps = steps;
+    latas_progress::set(latas_progress::LOADING);
+    std::vector<uint8_t> pixels;
+    int pw = 0, ph = 0;
 
     sd_set_log_callback(log_cb, nullptr);
     sd_set_progress_callback(progress_cb, nullptr);
@@ -63,11 +139,25 @@ std::string generate(
 
     if (!ctx_opt || !img_opt) {
         out = "ERROR: sin memoria al crear las opciones";
-    } else if (sd_opt_set_string(ctx_opt, "model_path", model_path.c_str()) != SD_STATUS_OK) {
+    } else if (split && (sd_opt_set_string(ctx_opt, "diffusion_model_path", model_path.c_str()) != SD_STATUS_OK ||
+                         sd_opt_set_string(ctx_opt, "llm_path", llm_path.c_str()) != SD_STATUS_OK ||
+                         (!vae_path.empty() && sd_opt_set_string(ctx_opt, "vae_path", vae_path.c_str()) != SD_STATUS_OK))) {
+        // A model in parts (Z-Image: transformer, Qwen3 text encoder, Flux VAE). Each part is loaded
+        // when first used, so the text encoder runs before the transformer is read in.
+        fail("rutas del modelo por partes");
+    } else if (!split && sd_opt_set_string(ctx_opt, "model_path", model_path.c_str()) != SD_STATUS_OK) {
         fail("model_path");
     } else if (sd_opt_set_int(ctx_opt, "n_threads", n_threads > 0 ? n_threads : 4) != SD_STATUS_OK) {
         fail("n_threads");
-    } else if (sd_opt_set_string(ctx_opt, "prediction", "eps") != SD_STATUS_OK) {
+    } else if (sd_opt_set_bool(ctx_opt, "diffusion_flash_attn", true) != SD_STATUS_OK) {
+        // Flash attention in the UNet: the 4096x4096 attention matrices of a 64x64 latent are
+        // never built, which saves memory traffic (and RAM) on the CPU.
+        fail("diffusion_flash_attn");
+    } else if (sd_opt_set_bool(ctx_opt, "enable_mmap", true) != SD_STATUS_OK) {
+        // Map the weights instead of reading them into new buffers: faster to load each time
+        // (the model is loaded per picture) and the pages can be dropped instead of swapped.
+        fail("enable_mmap");
+    } else if (!split && sd_opt_set_string(ctx_opt, "prediction", "eps") != SD_STATUS_OK) {
         // Both SD-Turbo and SDXL-Turbo are eps-prediction models. Stating it skips the
         // automatic detection, a full UNet pass that took ~42 s on the phone.
         fail("prediction");
@@ -78,6 +168,8 @@ std::string generate(
         // small, mostly invisible loss of detail.
         fail("taesd_path");
     } else {
+        LOGI("Image settings: %dx%d, %d steps, cfg %.1f, %s / %s", width, height, steps, guidance,
+             sampler.c_str(), scheduler.c_str());
         LOGI("Loading image model: %s (decoder: %s)", model_path.c_str(),
              taesd_path.empty() ? "full VAE, tiled" : taesd_path.c_str());
         if (sd_ctx_create(ctx_opt, &ctx) != SD_STATUS_OK || ctx == nullptr) {
@@ -88,9 +180,14 @@ std::string generate(
                    sd_opt_set_int(img_opt, "height", height) != SD_STATUS_OK ||
                    sd_opt_set_int(img_opt, "seed", seed) != SD_STATUS_OK ||
                    sd_opt_set_int(img_opt, "sample.steps", steps) != SD_STATUS_OK ||
-                   sd_opt_set_string(img_opt, "sample.method", "euler_a") != SD_STATUS_OK ||
-                   // SD-Turbo is distilled for guidance-free sampling.
-                   sd_opt_set_float(img_opt, "sample.guidance.txt_cfg", 1.0) != SD_STATUS_OK ||
+                   sd_opt_set_string(img_opt, "sample.method", sampler.empty() ? "euler_a" : sampler.c_str()) != SD_STATUS_OK ||
+                   // "Trailing" timesteps (999, 499 for 2 steps), as the Turbo models are run in diffusers.
+                   // The default "discrete" schedule spaces them 999 -> 0, so with 2 steps the second UNet
+                   // pass ran at t = 0 and did almost nothing: half the time for a 1-step picture.
+                   (!scheduler.empty() && sd_opt_set_string(img_opt, "sample.scheduler", scheduler.c_str()) != SD_STATUS_OK) ||
+                   // The Turbo models are distilled for guidance-free sampling (1); > 1 makes the
+                   // negative prompt count, at two UNet passes per step.
+                   sd_opt_set_float(img_opt, "sample.guidance.txt_cfg", guidance >= 1.0f ? guidance : 1.0f) != SD_STATUS_OK ||
                    // Without TAESD, decode the full VAE in tiles: the untiled decode needs a
                    // 1.6 GB buffer, which pushes the phone into swapping.
                    (taesd_path.empty() &&
@@ -106,10 +203,12 @@ std::string generate(
             const int w = (int) sd_tensor_dim(img, 1);
             const int h = (int) sd_tensor_dim(img, 2);
             const void * data = sd_tensor_data(img);
-            if (!data || stbi_write_png(out_png_path.c_str(), w, h, channels, data, w * channels) == 0) {
-                out = "ERROR: no se pudo guardar el PNG";
+            if (!data || channels != 3) {
+                out = "ERROR: la imagen generada no tiene el formato esperado";
             } else {
-                LOGI("Image written: %s (%dx%d)", out_png_path.c_str(), w, h);
+                pixels.assign((const uint8_t *) data, (const uint8_t *) data + (size_t) w * h * 3);
+                pw = w;
+                ph = h;
             }
         }
     }
@@ -118,6 +217,21 @@ std::string generate(
     sd_ctx_free(ctx);  // free the weights right away: the LLM needs the RAM
     sd_opt_free(ctx_opt);
     sd_opt_free(img_opt);
+
+    if (out == "OK") {
+        // Same Real-ESRGAN upscaler as the NPU models, when this phone has it (only logged if it fails).
+        if (!upscaler_model.empty() && upscale_to > pw) {
+            latas_progress::set(latas_progress::UPSCALING);
+            const std::string err = latas_npu::upscale_image(lib_dir, upscaler_model, pixels, pw, ph, upscale_to);
+            if (!err.empty()) LOGE("upscale skipped: %s", err.c_str());
+        }
+        if (!write_image(out_png_path, pw, ph, pixels.data())) {
+            out = "ERROR: no se pudo guardar la imagen";
+        } else {
+            LOGI("Image written: %s (%dx%d)", out_png_path.c_str(), pw, ph);
+        }
+    }
+    latas_progress::set(latas_progress::IDLE);
     return out;
 }
 
@@ -137,17 +251,23 @@ std::string generate_npu(
     std::lock_guard<std::mutex> lock(g_mutex);
     LOGI("NPU generation: SD %s, %d steps, guidance %.1f, model %s", sd_version == 2 ? "2.1" : "1.5", steps, guidance,
          model_dir.c_str());
+    latas_progress::set(latas_progress::LOADING);
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
                                                (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps);
+    latas_progress::set(latas_progress::IDLE);
     if (!img.error.empty()) return "ERROR: " + img.error;
     // A .jpg path (the big x4 pictures) is written as JPEG: a 2048 px PNG is too heavy for Telegram.
-    const bool jpg = out_png_path.size() > 4 && out_png_path.compare(out_png_path.size() - 4, 4, ".jpg") == 0;
-    if ((jpg ? stbi_write_jpg(out_png_path.c_str(), img.width, img.height, 3, img.rgb.data(), 93)
-             : stbi_write_png(out_png_path.c_str(), img.width, img.height, 3, img.rgb.data(), img.width * 3)) == 0) {
+    if (!write_image(out_png_path, img.width, img.height, img.rgb.data())) {
         return "ERROR: no se pudo guardar el PNG";
     }
     LOGI("Image written: %s (%dx%d, NPU)", out_png_path.c_str(), img.width, img.height);
     return "OK";
+}
+
+std::string progress() {
+    using namespace latas_progress;
+    return std::to_string(stage.load()) + "|" + std::to_string(step.load()) + "|" + std::to_string(steps.load()) + "|" +
+           std::to_string(sec_per_step.load());
 }
 
 bool npu_compiled_in() {

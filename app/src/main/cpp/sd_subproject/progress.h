@@ -1,0 +1,23 @@
+#pragma once
+
+#include <atomic>
+
+// What the image engine is doing right now, read by the app (ImageGenerator.progress) while a
+// picture is being made, to show it in Telegram.
+namespace latas_progress {
+
+enum Stage { IDLE = 0, LOADING = 1, SAMPLING = 2, DECODING = 3, UPSCALING = 4 };
+
+inline std::atomic<int> stage{IDLE};
+inline std::atomic<int> step{0};
+inline std::atomic<int> steps{0};
+inline std::atomic<float> sec_per_step{0.0f};
+
+inline void set(int st, int s = 0, int n = 0, float sps = 0.0f) {
+    step = s;
+    steps = n;
+    sec_per_step = sps;
+    stage = st;
+}
+
+}  // namespace latas_progress

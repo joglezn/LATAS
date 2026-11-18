@@ -30,7 +30,21 @@ enum class ImageVariant(
     /** Classifier-free guidance; 1 = off (the Turbo models are distilled without it). */
     val guidance: Float = 1.0f,
     /** Stable Diffusion generation of an NPU model: 1 = SD 1.5, 2 = SD 2.1 (other text encoder and sampler). */
-    val sdVersion: Int = 1
+    val sdVersion: Int = 1,
+    /** Picture size in pixels (CPU models). */
+    val size: Int = 512,
+    /** stable-diffusion.cpp sampler and schedule (CPU models). */
+    val sampler: String = "euler_a",
+    /** "" = the model's own default schedule. */
+    val scheduler: String = "sgm_uniform",
+    /** Steps allowed with /img --steps. */
+    val stepRange: IntRange = 1..6,
+    /**
+     * Extra files for models split in parts (Z-Image: text encoder and VAE), downloaded next
+     * to the main file: (file name, URL). Empty for single-file checkpoints.
+     */
+    val textEncoder: Pair<String, String>? = null,
+    val vae: Pair<String, String>? = null
 ) {
     LITE(
         key = "lite",
@@ -52,6 +66,49 @@ enum class ImageVariant(
         steps = 2,
         decoderFileName = "image-taesdxl.safetensors",
         decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true"
+    ),
+    // DreamShaper XL v2 Turbo (Lykon, openrail++: commercial use allowed, unlike SDXL-Turbo's
+    // non-commercial licence), GGUF converted with stable-diffusion.cpp. A fine-tune with much
+    // better anatomy and faces than base SDXL-Turbo, but trained at 1024 px: below ~768 it
+    // degrades, so it is drawn at 768 (2.25x the pixels of 512). Settings from its model card
+    // (DPM++ SDE Karras, CFG 2, 4-8 steps): guidance 2 makes the negative prompt (extra limbs,
+    // bad hands…) count, at two UNet passes per step. Much slower than XL; `--cfg 1 --steps 4` is the fast mode.
+    DSXL(
+        key = "dsxl",
+        label = "DreamShaper XL Turbo",
+        fileName = "image-dreamshaper-xl-turbo.gguf",
+        url = "https://huggingface.co/off-grid-ai/dreamshaper-xl-v2-turbo-GGUF/resolve/main/dreamshaper-xl-v2-turbo-Q8_0.gguf?download=true",
+        approxGb = 4.2,
+        steps = 5,
+        decoderFileName = "image-taesdxl.safetensors",
+        decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true",
+        guidance = 2.0f,
+        size = 768,
+        // stable-diffusion.cpp has no "DPM++ SDE"; DPM++ 2M SDE with Karras sigmas is the closest.
+        sampler = "dpm++2m_sde",
+        scheduler = "karras"
+    ),
+    // Z-Image-Turbo (Tongyi-MAI, Apache-2.0): a 6B diffusion transformer with the best anatomy of
+    // the options, in three parts: the transformer (Q4_0), its text encoder Qwen3-4B (Q4_0) and
+    // the Flux VAE. stable-diffusion.cpp loads each part when it is first used, from mapped files
+    // (pages the kernel can drop), and the chat model is unloaded while drawing. 8 steps, no
+    // guidance, Euler on its flow schedule. Much slower than XL on the CPU.
+    ZIMG(
+        key = "z",
+        label = "Z-Image Turbo",
+        fileName = "image-z-image-turbo-q4_0.gguf",
+        url = "https://huggingface.co/leejet/Z-Image-Turbo-GGUF/resolve/main/z_image_turbo-Q4_0.gguf?download=true",
+        approxGb = 6.2,
+        steps = 8,
+        decoderFileName = "",
+        decoderUrl = "",
+        sampler = "euler",
+        scheduler = "",
+        stepRange = 2..12,
+        textEncoder = "image-z-qwen3-4b-q4_0.gguf" to
+            "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_0.gguf?download=true",
+        vae = "image-z-flux-ae.safetensors" to
+            "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors?download=true"
     ),
     // Qualcomm AI Hub's Stable Diffusion 1.5 (w8a16), every network on the NPU: about
     // 0.1 s per UNet pass on a Snapdragon 8 Gen 2 class NPU (Qualcomm's figures), so 20
@@ -99,7 +156,10 @@ data class ImageSelection(
     /** App native library directory, where the NPU runtime lives. */
     val libDir: String = "",
     /** Real-ESRGAN upscaler build for this chip (NPU variants only), or null. */
-    val upscaler: File? = null
+    val upscaler: File? = null,
+    /** Text encoder and VAE of a model in parts (Z-Image), or null. */
+    val textEncoder: File? = null,
+    val vae: File? = null
 )
 
 /**
@@ -129,6 +189,8 @@ class ImageModelManager(context: Context) {
     fun selectedVariant(): ImageVariant? = when (appPrefs.getString(PREF_IMAGE_MODEL, "off")) {
         "off" -> null
         "xl" -> ImageVariant.XL
+        "dsxl" -> ImageVariant.DSXL
+        "z" -> ImageVariant.ZIMG
         "npu" -> ImageVariant.NPU
         "npu21" -> ImageVariant.NPU21
         else -> ImageVariant.LITE
@@ -142,19 +204,89 @@ class ImageModelManager(context: Context) {
         if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext),
             upscaler = NpuSupport.upscalerModel(appContext))
         ensureDecoder(v)
-        ImageSelection(v, modelFile(v), decoderFile(v).takeIf { isDecoderReady(v) })
+        // The CPU models also get the NPU upscaler when this build has the QNN runtime.
+        val npuUp = NpuSupport.runtimeInstalled(appContext)
+        ensurePartsDownloading(v)
+        ImageSelection(
+            v, modelFile(v), decoderFile(v).takeIf { isDecoderReady(v) },
+            ready = isDownloaded(v),
+            libDir = NpuSupport.nativeLibDir(appContext),
+            upscaler = if (npuUp) NpuSupport.upscalerModel(appContext) else null,
+            textEncoder = v.textEncoder?.let { auxFile(it.first) },
+            vae = v.vae?.let { auxFile(it.first) }
+        )
     }
 
     fun decoderFile(v: ImageVariant): File = File(modelsDir ?: appContext.filesDir, v.decoderFileName)
     private fun decoderPart(v: ImageVariant) = File(decoderFile(v).parentFile, "${v.decoderFileName}.part")
-    fun isDecoderReady(v: ImageVariant) = decoderFile(v).let { it.exists() && it.length() > 1_000_000 }
+    fun isDecoderReady(v: ImageVariant) = v.decoderFileName.isNotEmpty() && decoderFile(v).let { it.exists() && it.length() > 1_000_000 }
+
+    // ---- Extra parts (text encoder, VAE) of models split in several files ----
+
+    private fun parts(v: ImageVariant) = listOfNotNull(v.textEncoder, v.vae)
+    private fun auxFile(name: String) = File(modelsDir ?: appContext.filesDir, name)
+    private fun auxReady(name: String) = auxFile(name).let { it.exists() && it.length() > 1_000_000 }
+    private fun auxKey(name: String) = "image_dl_aux_$name"
+
+    /**
+     * Starts (or finishes, when the system download is done) every missing part of [v].
+     * Returns the bytes done / total of the parts still downloading.
+     */
+    private fun ensurePartsDownloading(v: ImageVariant): Pair<Long, Long> {
+        var done = 0L
+        var total = 0L
+        if (modelsDir == null) return done to total
+        for ((name, url) in parts(v)) {
+            if (auxReady(name)) continue
+            val part = File(auxFile(name).parentFile, "$name.part")
+            val id = dlPrefs.getLong(auxKey(name), -1L)
+            var status = -1
+            if (id >= 0) {
+                try {
+                    dm.query(DownloadManager.Query().setFilterById(id))?.use { c ->
+                        if (c.moveToFirst()) {
+                            status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                            total += c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)).coerceAtLeast(0)
+                            done += c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).coerceAtLeast(0)
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            when (status) {
+                DownloadManager.STATUS_SUCCESSFUL -> {
+                    if (part.exists() && !part.renameTo(auxFile(name))) {
+                        part.copyTo(auxFile(name), overwrite = true)
+                        part.delete()
+                    }
+                    dlPrefs.edit().remove(auxKey(name)).apply()
+                }
+                DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> Unit
+                else -> try {
+                    // Not started, failed or gone: (re)start it.
+                    dlPrefs.edit().remove(auxKey(name)).apply()
+                    part.delete()
+                    val request = DownloadManager.Request(Uri.parse(url))
+                        .setTitle("LATAS · ${v.label} (parte)")
+                        .setDescription(name)
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                        .setDestinationInExternalFilesDir(appContext, null, "models/$name.part")
+                        .setAllowedOverMetered(true)
+                    dlPrefs.edit().putLong(auxKey(name), dm.enqueue(request)).apply()
+                } catch (e: Exception) {
+                    android.util.Log.w("ImageModelManager", "No se pudo descargar $name: ${e.message}")
+                }
+            }
+        }
+        return done to total
+    }
 
     /**
      * Makes sure the tiny decoder is downloaded or downloading, and finalizes it when done.
      * Separate from the main download so models fetched before it existed also get it.
      */
     fun ensureDecoder(v: ImageVariant) {
-        if (v.npu || isDecoderReady(v) || modelsDir == null) return
+        if (v.npu || v.decoderFileName.isEmpty() || isDecoderReady(v) || modelsDir == null) return
         val id = dlPrefs.getLong(decoderKey(v), -1L)
         if (id >= 0) {
             var status = -1
@@ -197,7 +329,7 @@ class ImageModelManager(context: Context) {
     fun isDownloaded(v: ImageVariant): Boolean = if (v.npu) {
         NpuSupport.MODEL_FILES.all { File(modelFile(v), it).let { f -> f.exists() && f.length() > 1_000_000 } }
     } else {
-        modelFile(v).let { it.exists() && it.length() > 1_000_000 }
+        modelFile(v).let { it.exists() && it.length() > 1_000_000 } && parts(v).all { auxReady(it.first) }
     }
 
     fun start(v: ImageVariant): Result<Unit> {
@@ -215,6 +347,7 @@ class ImageModelManager(context: Context) {
                 .setAllowedOverMetered(true)
             dlPrefs.edit().putLong(key(v), dm.enqueue(request)).apply()
             ensureDecoder(v)
+            ensurePartsDownloading(v)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -222,7 +355,15 @@ class ImageModelManager(context: Context) {
     }
 
     fun state(v: ImageVariant): DownloadState {
-        val id = activeId(v) ?: return if (isDownloaded(v)) DownloadState.Downloaded else DownloadState.NotDownloaded
+        val id = activeId(v) ?: return when {
+            isDownloaded(v) -> DownloadState.Downloaded
+            // Main file there, parts still coming: report their progress.
+            parts(v).isNotEmpty() && modelFile(v).exists() -> {
+                val (d, t) = ensurePartsDownloading(v)
+                if (isDownloaded(v)) DownloadState.Downloaded else DownloadState.Downloading(d, t)
+            }
+            else -> DownloadState.NotDownloaded
+        }
         var done = 0L
         var total = 0L
         var failure: String? = null
@@ -244,7 +385,15 @@ class ImageModelManager(context: Context) {
         return when {
             fail != null -> { clear(v); DownloadState.Failed(fail) }
             running -> DownloadState.Downloading(done, total)
-            else -> { clear(v); if (isDownloaded(v)) DownloadState.Downloaded else DownloadState.Failed("Descarga incompleta") }
+            else -> {
+                clear(v)
+                when {
+                    isDownloaded(v) -> DownloadState.Downloaded
+                    parts(v).isNotEmpty() && modelFile(v).exists() ->
+                        ensurePartsDownloading(v).let { (d, t) -> DownloadState.Downloading(d, t) }
+                    else -> DownloadState.Failed("Descarga incompleta")
+                }
+            }
         }
     }
 
@@ -258,6 +407,12 @@ class ImageModelManager(context: Context) {
         cancel(v)
         modelFile(v).deleteRecursively()
         if (v.npu) return  // no separate decoder file
+        for ((name, _) in parts(v)) {
+            dlPrefs.getLong(auxKey(name), -1L).takeIf { it >= 0 }?.let { dm.remove(it) }
+            dlPrefs.edit().remove(auxKey(name)).apply()
+            File(auxFile(name).parentFile, "$name.part").delete()
+            auxFile(name).delete()
+        }
         dlPrefs.getLong(decoderKey(v), -1L).takeIf { it >= 0 }?.let { dm.remove(it) }
         dlPrefs.edit().remove(decoderKey(v)).apply()
         decoderPart(v).delete()

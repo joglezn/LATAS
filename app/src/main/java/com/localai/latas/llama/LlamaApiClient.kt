@@ -68,6 +68,7 @@ class LlamaApiClient {
             // 99 = every layer; native code falls back to the CPU if the device fails.
             val layers = if (accel == Accel.CPU) 0 else 99
             val res = loadModelNative(modelPath, mmprojPath, nCtx, nThreads, layers, accel.code, libDir, npuSessions)
+            if (res == "OK" || res == "OK_NO_VISION") loadedModelName = File(modelPath).nameWithoutExtension
             if (res == "OK" || res == "OK_NO_VISION") Result.success(res)
             else Result.failure(IllegalStateException(res))
         }
@@ -106,6 +107,23 @@ class LlamaApiClient {
 
     fun isVisionLoaded(): Boolean = isVisionLoadedNative()
 
+    /** File name (no extension) of the loaded model, for the speed line. */
+    @Volatile private var loadedModelName: String = ""
+
+    /** "libre 4.5 GB, swap 1.8 GB": what the phone has left, which explains many slow runs. */
+    private fun memoryNote(): String {
+        return try {
+            val kb = File("/proc/meminfo").readLines().associate { l ->
+                l.substringBefore(':') to (l.substringAfter(':').trim().substringBefore(' ').toLongOrNull() ?: 0L)
+            }
+            val avail = (kb["MemAvailable"] ?: 0L) / 1048576.0
+            val swap = ((kb["SwapTotal"] ?: 0L) - (kb["SwapFree"] ?: 0L)) / 1048576.0
+            String.format(java.util.Locale.US, "RAM libre %.1f GB, swap %.1f GB", avail, swap)
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     /** One line with the speed of the last reply and where it ran, or "" if there is nothing to report yet. */
     fun speedLine(): String {
         val p = lastStatsNative().split('|')
@@ -116,10 +134,12 @@ class LlamaApiClient {
         val genSecs = p[3].toDoubleOrNull() ?: 0.0
         if (genTokens <= 0 || genSecs <= 0.0) return ""
         val device = backendInfo().substringBefore(" (").ifBlank { "?" }
-        return String.format(
+        val line = String.format(
             java.util.Locale.US, "⏱ %d tokens · %.1f tok/s · prompt %d tokens en %.1f s · %s",
             genTokens, genTokens / genSecs, promptTokens, promptSecs, device
         )
+        val extra = listOf(loadedModelName.take(40), memoryNote()).filter { it.isNotBlank() }.joinToString(" · ")
+        return if (extra.isBlank()) line else "$line\n📦 $extra"
     }
 
     /** Where the loaded model runs: "GPU (OpenCL)", "CPU" or "CPU (reason the GPU was not used)". */

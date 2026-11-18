@@ -59,7 +59,11 @@ class ModelDownloader(context: Context) {
             if (activeIds(m).isNotEmpty()) return@withContext Result.success(Unit)
 
             val files = listRepoGgufFiles(m.repo)
-            val modelPath = pickFile(files.filterNot { it.contains("mmproj", true) }, m.quantPreference, strict = m.gpuOptimized)
+            val modelPath = pickFile(
+                // Not the vision projector, nor the multi-token-prediction heads some repos ship (mtp-*.gguf).
+                files.filterNot { it.contains("mmproj", true) || it.substringAfterLast('/').startsWith("mtp-", true) },
+                m.quantPreference, strict = m.gpuOptimized
+            )
                 ?: throw IOException("No se encontró un .gguf ${m.quantPreference.joinToString("/")} en ${m.repo}")
             val mmprojPath = if (m.hasVision) {
                 pickFile(files.filter { it.contains("mmproj", true) }, m.mmprojPreference)

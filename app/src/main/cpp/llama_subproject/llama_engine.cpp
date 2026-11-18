@@ -12,6 +12,7 @@
 #include "llama.h"
 #include "gguf.h"
 #include "ggml-backend.h"
+#include "ggml-cpu.h"
 #if defined(LATAS_HAS_HEXAGON)
 #include "ggml-hexagon.h"
 #endif
@@ -181,13 +182,57 @@ static auto clear_kv_impl(Ctx * ctx, ...) -> decltype(llama_memory_clear(llama_g
     llama_memory_clear(llama_get_memory(ctx), true);
 }
 
+// Tokens currently held in the KV cache / recurrent state of g_ctx (sequence 0), in order: the
+// last prompt and the reply generated after it. The next prompt usually starts with exactly
+// these tokens (system prompt, memory, history), so only the new part needs to be read.
+// Empty when the cache holds something else (an image chunk, a benchmark) or nothing.
+static std::vector<llama_token> g_cache_tokens;
+
 static void clear_kv_cache(llama_context * ctx) {
     if (ctx != nullptr) {
         clear_kv_impl(ctx, 0);
     }
+    g_cache_tokens.clear();
+}
+
+// Thread pool pinned to the performance cores (CPU runs). Without pinning Android's scheduler is free to
+// move one of the worker threads onto an efficiency core, and every token then waits for it.
+static ggml_threadpool_t g_threadpool = nullptr;
+
+static void free_threadpool_locked() {
+    if (g_threadpool != nullptr) {
+        ggml_threadpool_free(g_threadpool);
+        g_threadpool = nullptr;
+    }
+}
+
+// Cores of the whole phone faster than the slowest cluster (e.g. 5 of 8 on a Snapdragon 8 Gen 2). It must not
+// depend on the cores this process may use right now: in the background Android restricts the process to
+// fewer cores (seen: 0-6 at load, 0-7 later), and a mask taken then would stay too small for the whole session.
+static std::vector<int> performance_cores() {
+    std::vector<int> ids;
+    std::vector<long> freq;
+    for (int i = 0; i < 32 && i < GGML_MAX_N_THREADS; ++i) {
+        char path[96];
+        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i);
+        FILE * f = fopen(path, "r");
+        if (!f) break;
+        long khz = 0;
+        if (fscanf(f, "%ld", &khz) != 1) khz = 0;
+        fclose(f);
+        if (khz <= 0) return {};  // cannot tell the cores apart: leave scheduling to Android
+        ids.push_back(i);
+        freq.push_back(khz);
+    }
+    if (ids.empty()) return {};
+    const long slowest = *std::min_element(freq.begin(), freq.end());
+    std::vector<int> fast;
+    for (size_t k = 0; k < ids.size(); ++k) if (freq[k] > slowest) fast.push_back(ids[k]);
+    return fast;
 }
 
 static void free_llama_locked() {
+    g_cache_tokens.clear();  // the cache dies with the context
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
     if (g_mtmd_ctx != nullptr) {
         mtmd_free(g_mtmd_ctx);
@@ -198,6 +243,7 @@ static void free_llama_locked() {
         llama_free(g_ctx);
         g_ctx = nullptr;
     }
+    free_threadpool_locked();
     if (g_model != nullptr) {
         llama_model_free(g_model);
         g_model = nullptr;
@@ -209,7 +255,8 @@ static std::string run_token_generation_loop(
         const llama_vocab * vocab,
         llama_pos start_pos,
         int max_tokens,
-        float temperature) {
+        float temperature,
+        std::vector<llama_token> * cache_tokens = nullptr) {
     auto sparams = llama_sampler_chain_default_params();
     llama_sampler * smpl = llama_sampler_chain_init(sparams);
     llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.9f, 1));
@@ -253,8 +300,10 @@ static std::string run_token_generation_loop(
         llama_batch next_batch = llama_batch_get_one(&new_token, 1);
         if (llama_decode(ctx, next_batch) != 0) {
             LOGE("llama_decode failed during generation at step %d", n_decoded);
+            if (cache_tokens) cache_tokens->clear();
             break;
         }
+        if (cache_tokens) cache_tokens->push_back(new_token);
         n_decoded++;
         // Progress in the log: tells a slow model from a stuck one ("Pensando…" can last minutes).
         if (n_decoded % 32 == 0) {
@@ -490,9 +539,12 @@ static std::string load_model_locked(
                 estimate_npu_bytes(model_path, ctx, 0, &kv);
                 // weights (repacked in RAM, ~ file size) + KV cache + compute buffer (~0.93 MiB per
                 // micro-batch token, measured) + vision projector + app, Whisper and runtime overhead
-                return st.st_size / 1048576.0 + kv / 1048576.0 + 0.93 * ub + mm_mb * 1.05 + 300.0;
+                // KV in q8_0 (8.5 bits per value instead of 16).
+                return st.st_size / 1048576.0 + kv * 0.54 / 1048576.0 + 0.93 * ub + mm_mb * 1.05 + 300.0;
             };
-            const double budget = mem.avail * 0.90;
+            // Android kills an app (LOW_MEMORY) well before MemAvailable reaches zero, so keep ~2 GB of headroom
+            // instead of using almost all of it (an 8B vision model "fitting" in 90% was killed on a 12 GB phone).
+            const double budget = std::max(mem.avail * 0.60, mem.avail - 2048.0);
             double need = need_mb(eff_ctx, eff_ubatch, mmproj_mb);
             LOGI("CPU memory estimate: %.0f MiB needed, %.0f MiB available (budget %.0f)", need, mem.avail, budget);
             if (need > budget) {
@@ -507,6 +559,12 @@ static std::string load_model_locked(
                 vision_skipped = true;
                 need = need_mb(eff_ctx, eff_ubatch, 0.0);
                 g_ram_note += "; sin visión";
+            }
+            if (need > budget) {
+                eff_ctx = 1024;
+                eff_ubatch = 256;
+                need = need_mb(eff_ctx, eff_ubatch, 0.0);
+                g_ram_note += "; contexto 1024, lote 256";
             }
             if (need > budget) {
                 g_ram_note += std::string(g_ram_note.empty() ? "" : "; ") +
@@ -541,6 +599,13 @@ static std::string load_model_locked(
     // 1024 (not 2048): the compute buffer scales with n_ubatch and 2048 cost ~1.9 GB of RAM.
     ctx_params.n_batch = 1024;
     ctx_params.n_ubatch = eff_ubatch;
+    // CPU: KV cache in 8 bits (half the RAM of f16, quality loss negligible). A quantized V cache
+    // needs flash attention, which the CPU backend has.
+    if (devs.empty()) {
+        ctx_params.type_k = GGML_TYPE_Q8_0;
+        ctx_params.type_v = GGML_TYPE_Q8_0;
+        ctx_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+    }
     int num_cpus = n_threads > 0 ? n_threads : 6;
     // Never run more threads than cores the process may use: ggml's threads spin-wait on each
     // other, and oversubscribing the cores makes the whole thing many times slower.
@@ -555,11 +620,22 @@ static std::string load_model_locked(
             }
         }
     }
+    // CPU-only: use exactly the performance cores (the pool below is pinned to them).
+    const std::vector<int> fast_cores = devs.empty() ? performance_cores() : std::vector<int>();
+    if (fast_cores.size() >= 2) num_cpus = (int) fast_cores.size();
     log_cpu_state("at load");
     ctx_params.n_threads = num_cpus;
     ctx_params.n_threads_batch = num_cpus;
 
     g_ctx = llama_init_from_model(g_model, ctx_params);
+    if (g_ctx == nullptr && ctx_params.type_v != GGML_TYPE_F16) {
+        // Some models cannot use flash attention (and so a quantized V cache) on the CPU: retry in f16.
+        LOGW("Context with a q8_0 KV cache failed; retrying with f16");
+        ctx_params.type_k = GGML_TYPE_F16;
+        ctx_params.type_v = GGML_TYPE_F16;
+        ctx_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+        g_ctx = llama_init_from_model(g_model, ctx_params);
+    }
     if (g_ctx == nullptr) {
         LOGE("Failed to create llama_context");
         llama_model_free(g_model);
@@ -568,6 +644,23 @@ static std::string load_model_locked(
     }
 
     llama_set_abort_callback(g_ctx, abort_cb, nullptr);
+
+    // CPU-only runs: pin the workers to the performance cores (see g_threadpool).
+    if (devs.empty()) {
+        const std::vector<int> & fast = fast_cores;
+        if (fast.size() >= 2) {
+            ggml_threadpool_params tp = ggml_threadpool_params_default((int) fast.size());
+            for (int c : fast) tp.cpumask[c] = true;
+            tp.strict_cpu = true;
+            g_threadpool = ggml_threadpool_new(&tp);
+            if (g_threadpool) {
+                llama_attach_threadpool(g_ctx, g_threadpool, g_threadpool);
+                LOGI("CPU threads pinned to the %zu performance cores", fast.size());
+            } else {
+                LOGW("could not create the pinned thread pool; using the default one");
+            }
+        }
+    }
 
     if (!mmproj_use.empty()) {
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
@@ -698,13 +791,23 @@ std::string format_chat(
     std::lock_guard<std::mutex> lock(g_llama_mutex);
 
     const size_t count = std::min(roles.size(), contents.size());
+    const char * tmpl = g_model != nullptr ? llama_model_chat_template(g_model, nullptr) : nullptr;
+
+    // Hybrid-thinking models get an empty think block before each reply (see below). Past replies
+    // carry the same block, so the history is written exactly as it sits in the prompt cache;
+    // otherwise every turn would differ from the cache right after the previous question.
+    const bool no_think = tmpl != nullptr && std::string(tmpl).find("enable_thinking") != std::string::npos;
+    std::vector<std::string> texts(contents.begin(), contents.begin() + count);
+    if (no_think) {
+        for (size_t i = 0; i < count; ++i) {
+            if (roles[i] == "assistant" && texts[i].rfind("<think>", 0) != 0) texts[i] = "<think>\n\n</think>\n\n" + texts[i];
+        }
+    }
     std::vector<llama_chat_message> chat_msgs(count);
     for (size_t i = 0; i < count; ++i) {
         chat_msgs[i].role = roles[i].c_str();
-        chat_msgs[i].content = contents[i].c_str();
+        chat_msgs[i].content = texts[i].c_str();
     }
-
-    const char * tmpl = g_model != nullptr ? llama_model_chat_template(g_model, nullptr) : nullptr;
 
     // Gemma 4 uses "<|turn>role ... <turn|>", which the built-in (non-jinja)
     // llama_chat_apply_template does not know; build it by hand.
@@ -726,7 +829,17 @@ std::string format_chat(
                 std::vector<char> buf(needed + 1, 0);
                 int32_t written = llama_chat_apply_template(tmpl, chat_msgs.data(), chat_msgs.size(), true, buf.data(), buf.size());
                 if (written > 0) {
-                    return std::string(buf.data(), written);
+                    std::string out(buf.data(), written);
+                    // Hybrid-thinking models (Qwen3.5, Qwen3) think by default; on a phone that is a long
+                    // wait for every answer. An empty think block is what their template writes with
+                    // enable_thinking = false.
+                    const std::string t(tmpl);
+                    const std::string gen = "<|im_start|>assistant\n";
+                    if (t.find("enable_thinking") != std::string::npos && out.size() >= gen.size() &&
+                        out.compare(out.size() - gen.size(), gen.size(), gen) == 0) {
+                        out += "<think>\n\n</think>\n\n";
+                    }
+                    return out;
                 }
             }
         }
@@ -751,7 +864,6 @@ std::string generate_text(
     }
 
     g_abort = false;
-    clear_kv_cache(g_ctx);
 
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
     const int n_prompt = -llama_tokenize(vocab, prompt.c_str(), prompt.size(), nullptr, 0, true, true);
@@ -769,26 +881,44 @@ std::string generate_text(
         return "⚠️ Contexto lleno. Usa /compact o /clear para liberar tokens.";
     }
 
-    LOGI("generate_text: prompt = %d tokens", n_prompt);
+    // Prompt cache: keep the part of the KV cache that matches the start of this prompt and read
+    // only the rest. At least the last prompt token is always read (its logits start the reply).
+    int n_keep = 0;
+    while (n_keep < (int) g_cache_tokens.size() && n_keep < n_prompt && g_cache_tokens[n_keep] == prompt_tokens[n_keep]) {
+        ++n_keep;
+    }
+    if (n_keep >= n_prompt) n_keep = n_prompt - 1;
+    // Recurrent / hybrid models (Qwen3.5, LFM2) cannot cut their state in the middle: there
+    // seq_rm fails unless the prompt simply continues the cached tokens, and everything is read again.
+    if (n_keep > 0 && !llama_memory_seq_rm(llama_get_memory(g_ctx), 0, n_keep, -1)) n_keep = 0;
+    if (n_keep == 0) {
+        clear_kv_cache(g_ctx);
+    } else {
+        g_cache_tokens.resize(n_keep);
+    }
+
+    LOGI("generate_text: prompt = %d tokens (%d reused from the cache, %d to read)", n_prompt, n_keep, n_prompt - n_keep);
     log_cpu_state("before the prompt");
     const double t_prompt = now_ms();
     const int n_batch = 512;
-    for (int i = 0; i < n_prompt; i += n_batch) {
+    for (int i = n_keep; i < n_prompt; i += n_batch) {
         if (g_abort.load()) return "⚠️ Cancelado.";
         int cur_len = std::min(n_batch, n_prompt - i);
         llama_batch batch = llama_batch_get_one(prompt_tokens.data() + i, cur_len);
         if (llama_decode(g_ctx, batch) != 0) {
             LOGE("llama_decode failed on prompt chunk at %d", i);
+            clear_kv_cache(g_ctx);
             return "⚠️ Error durante llama_decode del prompt.";
         }
+        g_cache_tokens.insert(g_cache_tokens.end(), prompt_tokens.begin() + i, prompt_tokens.begin() + i + cur_len);
         LOGI("generate_text: prompt %d/%d tokens read (%.1fs)", std::min(i + n_batch, n_prompt), n_prompt,
              (now_ms() - t_prompt) / 1000.0);
     }
     LOGI("generate_text: prompt processed in %.1fs", (now_ms() - t_prompt) / 1000.0);
-    g_last.prompt_tokens = n_prompt;
+    g_last.prompt_tokens = n_prompt - n_keep;  // tokens actually read this time
     g_last.prompt_s = (now_ms() - t_prompt) / 1000.0;
 
-    std::string output = run_token_generation_loop(g_ctx, vocab, n_prompt, max_tokens, temperature);
+    std::string output = run_token_generation_loop(g_ctx, vocab, n_prompt, max_tokens, temperature, &g_cache_tokens);
     return output.empty() ? "(El modelo no generó texto)" : output;
 }
 

@@ -17,11 +17,23 @@ data class DirectImage(
     /** `--noup`: keep the plain 512 px picture. */
     val noUpscale: Boolean = false,
     /** `--refine`: an extra low-noise pass over the whole picture (NPU models). */
-    val refine: Boolean = false
+    val refine: Boolean = false,
+    /** `--free`: no realism defaults (proportions / invented objects); the prompt is taken at its word. */
+    val free: Boolean = false,
+    /** `--steps N`: sampling steps instead of the model's default (clamped per model). */
+    val steps: Int? = null,
+    /** `--size N`: picture size for the CPU models (512-1024). */
+    val size: Int? = null,
+    /** `--cfg X`: guidance for the CPU models (1 = off; 1.5-2 makes the negative prompt count, at twice the time). */
+    val cfg: Float? = null
 ) {
     companion object {
+        private val sizeOpt = Regex("--size\\s+(\\d+)", RegexOption.IGNORE_CASE)
+        private val cfgOpt = Regex("--cfg\\s+(\\d+(?:[.,]\\d+)?)", RegexOption.IGNORE_CASE)
+        private val stepsOpt = Regex("--steps\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val countOpt = Regex("--n\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val bigOpt = Regex("--x4\\b", RegexOption.IGNORE_CASE)
+        private val freeOpt = Regex("--free\\b", RegexOption.IGNORE_CASE)
         private val refineOpt = Regex("--refine\\b", RegexOption.IGNORE_CASE)
         private val noUpOpt = Regex("--noup\\b", RegexOption.IGNORE_CASE)
         private val seedOpt = Regex("--seed\\s+(\\d+)", RegexOption.IGNORE_CASE)
@@ -29,6 +41,12 @@ data class DirectImage(
         /** Parses what follows "/img"; null when there is no prompt. */
         fun parse(args: String): DirectImage? {
             var rest = args
+            val size = sizeOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()
+            rest = sizeOpt.replace(rest, " ")
+            val cfg = cfgOpt.find(rest)?.groupValues?.get(1)?.replace(',', '.')?.toFloatOrNull()
+            rest = cfgOpt.replace(rest, " ")
+            val steps = stepsOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()
+            rest = stepsOpt.replace(rest, " ")
             val count = countOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 4) ?: 1
             rest = countOpt.replace(rest, " ")
             val seed = seedOpt.find(rest)?.groupValues?.get(1)?.toLongOrNull()
@@ -39,13 +57,47 @@ data class DirectImage(
             rest = noUpOpt.replace(rest, " ")
             val refine = refineOpt.containsMatchIn(rest)
             rest = refineOpt.replace(rest, " ")
+            val free = freeOpt.containsMatchIn(rest)
+            rest = freeOpt.replace(rest, " ")
             val parts = rest.split('|', limit = 2)
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg)
         }
     }
+}
+
+/**
+ * Default look of every picture, in two layers:
+ *  - always (unless `/img --free`): nothing the user did not ask for, no floating objects, anatomy and
+ *    proportions that stay consistent *for the requested style* (anime proportions in an anime, a
+ *    dragon's anatomy for a dragon, a muscular build for a bodybuilder);
+ *  - only for photographic requests: realistic human proportions. Stylised or fantastical requests
+ *    (anime, cartoon, dragon, painting…) skip this layer, because "realistic" would fight the style.
+ */
+object RealismGuard {
+    private val stylised = Regex(
+        "fantas|surreal|cartoon|caricatur|anime|manga|chibi|c[oó]mic|abstract|monster|monstruo|dragon|drag[oó]n|" +
+            "alien|gigante|giant|sci-?fi|ciencia ficci|cyberpunk|steampunk|m[ií]tic|mythic|pixel ?art|low ?poly|" +
+            "cubis|pintura|painting|ilustraci|illustration|dibujo|drawing|sketch|boceto|pixar|disney|musculos|muscular",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** True for a photographic / ordinary request, where realistic human proportions are wanted. */
+    fun applies(text: String) = !stylised.containsMatchIn(text)
+
+    /** Negative prompt layer for every style. */
+    const val NEGATIVE_ALWAYS =
+        "extra objects, random objects, invented objects, floating objects, duplicate, cloned, " +
+            "extra people, extra animals, inconsistent proportions, malformed anatomy"
+
+    /** Negative prompt layer for photographic requests only. */
+    const val NEGATIVE_REALISTIC = "unrealistic proportions, distorted proportions, oversized hands, giant head, tiny head"
+
+    /** Added to the prompt the model writes (not to a prompt typed with /img). */
+    const val POSITIVE_REALISTIC = "realistic proportions, natural"
+    const val POSITIVE_STYLED = "consistent proportions, coherent anatomy"
 }
 
 /** Detects "draw me X" style requests in free text (Spanish and English). */

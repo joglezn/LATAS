@@ -21,6 +21,14 @@ class ImageGenerator {
         seed: Long,
         nThreads: Int,
         taesdPath: String,
+        guidance: Float,
+        sampler: String,
+        scheduler: String,
+        llmPath: String,
+        vaePath: String,
+        libDir: String,
+        upscaler: String,
+        upscaleTo: Int,
         outPath: String
     ): String
 
@@ -40,6 +48,16 @@ class ImageGenerator {
     ): String
 
     private external fun npuCompiledInNative(): Boolean
+
+    private external fun progressNative(): String
+
+    /** What the picture being made is at (polled while [generate] / [generateNpu] run), or null. */
+    fun progress(): ImageProgress? = if (!libraryLoaded) null else try {
+        val p = progressNative().split('|')
+        ImageProgress(p[0].toInt(), p[1].toInt(), p[2].toInt(), p[3].toFloat())
+    } catch (_: Throwable) {
+        null
+    }
 
     /**
      * Stable Diffusion 1.5 or 2.1 ([sdVersion]) on the Snapdragon NPU (QNN): [modelDir] holds the context
@@ -62,7 +80,11 @@ class ImageGenerator {
         /** Final size per side with an [upscaler]: 1024 or 2048. A ".jpg" [out] is written as JPEG. */
         upscaleTo: Int = 1024,
         /** Extra low-noise "restart" steps after sampling (0 = off); about +25% time for ~10. */
-        refineSteps: Int = 0
+        refineSteps: Int = 0,
+        /** Add the default guard (no invented or floating objects, consistent anatomy) to the negative prompt. */
+        guarded: Boolean = true,
+        /** Also add realistic human proportions (photographic requests, not anime / fantasy). */
+        realistic: Boolean = true
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -74,7 +96,7 @@ class ImageGenerator {
                     modelDir = modelDir.absolutePath,
                     libDir = libDir,
                     prompt = prompt,
-                    negativePrompt = withDefaults(negativePrompt, NPU_NEGATIVE_PROMPT),
+                    negativePrompt = withDefaults(negativePrompt, NPU_NEGATIVE_PROMPT, guarded, realistic),
                     steps = steps,
                     guidance = guidance,
                     seed = seed ?: (System.currentTimeMillis() and 0x7fffffff),
@@ -105,7 +127,20 @@ class ImageGenerator {
         /** Tiny autoencoder for fast decoding; null = full VAE (slow, decoded in tiles). */
         decoder: File? = null,
         seed: Long? = null,
-        negativePrompt: String? = null
+        negativePrompt: String? = null,
+        guarded: Boolean = true,
+        realistic: Boolean = true,
+        /** Classifier-free guidance: 1 = off (the negative prompt is then ignored); > 1 doubles the work per step. */
+        guidance: Float = 1.0f,
+        sampler: String = "euler_a",
+        scheduler: String = "sgm_uniform",
+        /** Text encoder and VAE files of a model in parts (Z-Image); null for single-file checkpoints. */
+        textEncoder: File? = null,
+        vae: File? = null,
+        /** App native library dir (QNN runtime) and Real-ESRGAN model, to upscale on the NPU; null = no upscaling. */
+        libDir: String = "",
+        upscaler: File? = null,
+        upscaleTo: Int = 1024
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -116,7 +151,7 @@ class ImageGenerator {
                 val res = generateImageNative(
                     modelPath = modelFile.absolutePath,
                     prompt = prompt,
-                    negativePrompt = withDefaults(negativePrompt, NEGATIVE_PROMPT),
+                    negativePrompt = withDefaults(negativePrompt, NEGATIVE_PROMPT, guarded, realistic),
                     width = size,
                     height = size,
                     steps = steps,
@@ -125,6 +160,14 @@ class ImageGenerator {
                     // slow efficiency cores make every other thread wait (UNet steps took 74-103 s).
                     nThreads = com.localai.latas.llama.LlamaApiClient.recommendedThreads(),
                     taesdPath = decoder?.takeIf { it.exists() }?.absolutePath ?: "",
+                    guidance = guidance,
+                    sampler = sampler,
+                    scheduler = scheduler,
+                    llmPath = textEncoder?.absolutePath ?: "",
+                    vaePath = vae?.absolutePath ?: "",
+                    libDir = libDir,
+                    upscaler = upscaler?.absolutePath ?: "",
+                    upscaleTo = if (upscaler != null) upscaleTo else 0,
                     outPath = out.absolutePath
                 )
                 if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)
@@ -137,14 +180,21 @@ class ImageGenerator {
 
     companion object {
         /** The user's negative prompt is added to the default one, so hands/faces protection is never lost. */
-        private fun withDefaults(user: String?, default: String) =
-            if (user.isNullOrBlank()) default else "$default, $user"
+        private fun withDefaults(user: String?, default: String, guarded: Boolean, realistic: Boolean) =
+            listOfNotNull(
+                default,
+                com.localai.latas.bot.RealismGuard.NEGATIVE_ALWAYS.takeIf { guarded },
+                com.localai.latas.bot.RealismGuard.NEGATIVE_REALISTIC.takeIf { guarded && realistic },
+                user?.takeIf { it.isNotBlank() }
+            ).joinToString(", ")
 
-        private const val NEGATIVE_PROMPT = "blurry, low quality, deformed, text, watermark"
+        private const val NEGATIVE_PROMPT = "blurry, low quality, deformed, text, watermark, bad anatomy, extra arms, extra legs, " +
+            "extra limbs, duplicate limbs, multiple heads, bad hands, extra fingers, mutated hands, conjoined"
 
         /** SD 1.5 uses classifier-free guidance, so a rich negative prompt really steers it (the Turbo models do not). */
         private const val NPU_NEGATIVE_PROMPT =
             "lowres, bad anatomy, bad hands, mutated hands, poorly drawn hands, extra fingers, fused fingers, " +
+                "extra arms, extra legs, third arm, third leg, duplicate limbs, multiple heads, conjoined, " +
                 "missing fingers, too many fingers, extra limbs, extra arms, extra legs, malformed limbs, " +
                 "deformed, disfigured, poorly drawn face, ugly face, asymmetrical eyes, cross-eyed, bad proportions, " +
                 "long neck, cropped, out of frame, worst quality, low quality, jpeg artifacts, blurry, " +
@@ -166,5 +216,16 @@ class ImageGenerator {
                 false
             }
         }
+    }
+}
+
+/** Stage of the picture being made: see progress.h (0 idle, 1 loading, 2 sampling, 3 decoding, 4 upscaling). */
+data class ImageProgress(val stage: Int, val step: Int, val steps: Int, val secPerStep: Float) {
+    companion object {
+        const val IDLE = 0
+        const val LOADING = 1
+        const val SAMPLING = 2
+        const val DECODING = 3
+        const val UPSCALING = 4
     }
 }

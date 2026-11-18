@@ -11,6 +11,9 @@
 
 namespace latas_npu {
 bool compiled_in() { return false; }
+std::string upscale_image(const std::string &, const std::string &, std::vector<uint8_t> &, int &, int &, int) {
+    return "esta compilación no incluye el soporte de NPU";
+}
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
                int, float, uint64_t, int, const std::string &, int, int) {
     Image img;
@@ -20,6 +23,8 @@ Image generate(const std::string &, const std::string &, const std::string &, co
 }  // namespace latas_npu
 
 #else  // LATAS_HAS_QNN
+
+#include "progress.h"
 
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -543,6 +548,31 @@ void halve(std::vector<uint8_t> & rgb, int & w, int & h) {
 
 }  // namespace
 
+std::string upscale_image(const std::string & lib_dir, const std::string & upscaler_model,
+                          std::vector<uint8_t> & rgb, int & width, int & height, int upscale_to) {
+    if (upscaler_model.empty() || upscale_to <= width) return "";
+    const double t0 = now_ms();
+    Runtime rt;
+    std::string err = rt.init(lib_dir);
+    if (!err.empty()) return err;
+    Graph up;
+    err = rt.load(upscaler_model, up);
+    if (err.empty()) {
+        int w = width, h = height;
+        std::vector<uint8_t> big = rgb;
+        err = upscale4x(rt, up, big, w, h);
+        if (err.empty()) {
+            if (upscale_to <= w / 2) halve(big, w, h);
+            rgb.swap(big);
+            width = w;
+            height = h;
+            LOGI("NPU upscale to %dx%d in %.2fs", w, h, (now_ms() - t0) / 1000.0);
+        }
+    }
+    rt.free_graph(up);
+    return err;
+}
+
 Image generate(const std::string & model_dir,
                const std::string & lib_dir,
                const std::string & prompt,
@@ -639,7 +669,9 @@ Image generate(const std::string & model_dir,
         };
 
         auto denoise = [&](const Dpm & sd, int count) {
+            const double t_loop = now_ms();
             for (int i = 0; i < count && img.error.empty(); ++i) {
+                latas_progress::set(latas_progress::SAMPLING, i, count, i > 0 ? (float) ((now_ms() - t_loop) / 1000.0 / i) : 0.0f);
                 const float sigma = sd.sigmas[i];
                 const float c_in = 1.0f / std::sqrt(sigma * sigma + 1.0f);
                 for (size_t j = 0; j < n; ++j) in_f[j] = x[j] * c_in;
@@ -671,6 +703,7 @@ Image generate(const std::string & model_dir,
         const double t_unet = now_ms();
 
         // 3. Decode (the model divides by the 0.18215 scaling factor itself).
+        latas_progress::set(latas_progress::DECODING);
         if (img.error.empty()) {
             std::vector<uint16_t> lat_v(n);
             v_in->quantize(x.data(), lat_v.data());
@@ -700,6 +733,7 @@ Image generate(const std::string & model_dir,
     // 4. Optional Real-ESRGAN upscale on the NPU: x4 (2048 px), or x2 (1024 px) averaged down from it.
     // A failure here keeps the original picture; it is only logged.
     if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
+        latas_progress::set(latas_progress::UPSCALING);
         const double t0 = now_ms();
         Graph up;
         std::string uerr = rt.load(upscaler_model, up);

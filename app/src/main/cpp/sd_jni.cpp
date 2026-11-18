@@ -23,11 +23,19 @@ Java_com_localai_latas_image_ImageGenerator_generateImageNative(
         jlong seed,
         jint nThreads,
         jstring taesdPathJ,
+        jfloat guidance,
+        jstring samplerJ,
+        jstring schedulerJ,
+        jstring llmPathJ,
+        jstring vaePathJ,
+        jstring libDirJ,
+        jstring upscalerJ,
+        jint upscaleTo,
         jstring outPathJ) {
     std::string res = latas_sd::generate(
             to_str(env, modelPathJ), to_str(env, promptJ), to_str(env, negativeJ),
             width, height, steps, (long long) seed, nThreads,
-            to_str(env, taesdPathJ), to_str(env, outPathJ));
+            to_str(env, taesdPathJ), guidance, to_str(env, samplerJ), to_str(env, schedulerJ), to_str(env, llmPathJ), to_str(env, vaePathJ), to_str(env, libDirJ), to_str(env, upscalerJ), upscaleTo, to_str(env, outPathJ));
     return env->NewStringUTF(res.c_str());
 }
 
@@ -51,6 +59,11 @@ Java_com_localai_latas_image_ImageGenerator_generateNpuNative(
             to_str(env, modelDirJ), to_str(env, libDirJ), to_str(env, promptJ), to_str(env, negativeJ),
             steps, guidance, (long long) seed, sdVersion, to_str(env, upscalerJ), upscaleTo, refineSteps, to_str(env, outPathJ));
     return env->NewStringUTF(res.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_image_ImageGenerator_progressNative(JNIEnv * env, jobject) {
+    return env->NewStringUTF(latas_sd::progress().c_str());
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

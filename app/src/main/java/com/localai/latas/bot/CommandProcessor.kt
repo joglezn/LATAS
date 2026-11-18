@@ -94,7 +94,12 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>--refine</code>: pasada extra de mejora general (+25 % de tiempo)
 • <code>--x4</code>: ampliar a 2048 px (se envía como archivo)
 • <code>--noup</code>: sin ampliar (512 px)
-En el NPU las imágenes se amplían a 1024 px con Real-ESRGAN.
+• <code>--free</code>: sin las reglas por defecto
+• <code>--cfg X</code>: (XL/DS/Lite/Z) guía 1-4; con 1.5-2 cuenta el prompt negativo (mejor anatomía), el doble de tiempo
+• <code>--size N</code>: (XL/DS/Lite/Z) tamaño 512-1024
+• <code>--steps N</code>: pasos de muestreo (XL/DS/Lite 1-6, por defecto 2/5/4; Z 2-12, por defecto 8; NPU 8-50). Más pasos, más detalle y más tiempo
+Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
+Las imágenes (también SD-Turbo y SDXL-Turbo) se amplían a 1024 px con Real-ESRGAN en el NPU.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockquote>
 
 💬 <b>Conversación y memoria</b>

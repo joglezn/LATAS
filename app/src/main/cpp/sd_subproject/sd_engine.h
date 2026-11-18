@@ -16,6 +16,14 @@ std::string generate(
         int n_threads,
         // Tiny autoencoder (TAESD) used instead of the full VAE to decode; "" = full VAE.
         const std::string & taesd_path,
+        float guidance,
+        const std::string & sampler,
+        const std::string & scheduler,
+        const std::string & llm_path,
+        const std::string & vae_path,
+        const std::string & lib_dir,
+        const std::string & upscaler_model,
+        int upscale_to,
         const std::string & out_png_path);
 
 // Stable Diffusion 1.5 on the Snapdragon NPU (see npu_engine.h); writes a PNG.
@@ -36,5 +44,8 @@ std::string generate_npu(
 
 // True if this build includes the NPU engine (compiled against the QNN SDK).
 bool npu_compiled_in();
+
+// "stage|step|steps|seconds_per_step" of the picture being made (stage: see progress.h).
+std::string progress();
 
 }  // namespace latas_sd

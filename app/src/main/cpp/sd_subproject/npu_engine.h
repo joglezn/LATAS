@@ -35,4 +35,9 @@ Image generate(const std::string & model_dir,
                int upscale_to = 0,   // 1024 or 2048 (pixels per side)
                int refine_steps = 0);  // extra low-noise steps after the main loop (0 = off)
 
+// Real-ESRGAN x4 on the NPU for any RGB picture (e.g. the CPU models' output): replaces rgb/w/h
+// with a picture of upscale_to px per side (x4, or x4 averaged down to x2). Returns "" on success.
+std::string upscale_image(const std::string & lib_dir, const std::string & upscaler_model,
+                          std::vector<uint8_t> & rgb, int & width, int & height, int upscale_to);
+
 }  // namespace latas_npu
