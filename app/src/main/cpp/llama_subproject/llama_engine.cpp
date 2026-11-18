@@ -199,27 +199,25 @@ static void free_threadpool_locked() {
     }
 }
 
-// Cores (allowed for this process) faster than the slowest cluster, e.g. 5 of 8 on a Snapdragon 8 Gen 2.
+// Cores of the whole phone faster than the slowest cluster (e.g. 5 of 8 on a Snapdragon 8 Gen 2). It must not
+// depend on the cores this process may use right now: in the background Android restricts the process to
+// fewer cores (seen: 0-6 at load, 0-7 later), and a mask taken then would stay too small for the whole session.
 static std::vector<int> performance_cores() {
     std::vector<int> ids;
     std::vector<long> freq;
-    cpu_set_t allowed;
-    CPU_ZERO(&allowed);
-    if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0) return ids;
-    for (int i = 0; i < 64 && i < GGML_MAX_N_THREADS; ++i) {
-        if (!CPU_ISSET(i, &allowed)) continue;
+    for (int i = 0; i < 32 && i < GGML_MAX_N_THREADS; ++i) {
         char path[96];
         snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i);
         FILE * f = fopen(path, "r");
+        if (!f) break;
         long khz = 0;
-        if (f) {
-            if (fscanf(f, "%ld", &khz) != 1) khz = 0;
-            fclose(f);
-        }
+        if (fscanf(f, "%ld", &khz) != 1) khz = 0;
+        fclose(f);
         if (khz <= 0) return {};  // cannot tell the cores apart: leave scheduling to Android
         ids.push_back(i);
         freq.push_back(khz);
     }
+    if (ids.empty()) return {};
     const long slowest = *std::min_element(freq.begin(), freq.end());
     std::vector<int> fast;
     for (size_t k = 0; k < ids.size(); ++k) if (freq[k] > slowest) fast.push_back(ids[k]);
@@ -532,7 +530,9 @@ static std::string load_model_locked(
                 // micro-batch token, measured) + vision projector + app, Whisper and runtime overhead
                 return st.st_size / 1048576.0 + kv / 1048576.0 + 0.93 * ub + mm_mb * 1.05 + 300.0;
             };
-            const double budget = mem.avail * 0.90;
+            // Android kills an app (LOW_MEMORY) well before MemAvailable reaches zero, so keep ~2 GB of headroom
+            // instead of using almost all of it (an 8B vision model "fitting" in 90% was killed on a 12 GB phone).
+            const double budget = std::max(mem.avail * 0.60, mem.avail - 2048.0);
             double need = need_mb(eff_ctx, eff_ubatch, mmproj_mb);
             LOGI("CPU memory estimate: %.0f MiB needed, %.0f MiB available (budget %.0f)", need, mem.avail, budget);
             if (need > budget) {
@@ -547,6 +547,12 @@ static std::string load_model_locked(
                 vision_skipped = true;
                 need = need_mb(eff_ctx, eff_ubatch, 0.0);
                 g_ram_note += "; sin visión";
+            }
+            if (need > budget) {
+                eff_ctx = 1024;
+                eff_ubatch = 256;
+                need = need_mb(eff_ctx, eff_ubatch, 0.0);
+                g_ram_note += "; contexto 1024, lote 256";
             }
             if (need > budget) {
                 g_ram_note += std::string(g_ram_note.empty() ? "" : "; ") +
