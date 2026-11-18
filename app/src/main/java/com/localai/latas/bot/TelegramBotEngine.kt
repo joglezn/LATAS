@@ -210,7 +210,9 @@ class TelegramBotEngine(
                                 "/img un zorro rojo en la nieve, foto de estudio\n" +
                                 "/img zorro rojo | borroso, texto   ← lo de después de | es el prompt negativo\n" +
                                 "/img zorro rojo --n 3   ← 3 variantes\n" +
-                                "/img zorro rojo --seed 42   ← misma semilla, misma imagen\n\n" +
+                                "/img zorro rojo --seed 42   ← misma semilla, misma imagen\n" +
+                                "/img zorro rojo --x4   ← ampliada a 2048 px (se envía como archivo)\n" +
+                                "/img zorro rojo --noup   ← sin ampliar (512 px)\n\n" +
                                 "Mejor en inglés. Con \"NPU 1.5/2.1\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
                         )
                     } else {
@@ -278,7 +280,13 @@ class TelegramBotEngine(
             for (k in 0 until count) {
                 if (count > 1) editOrSend(chatId, statusId, "🎨 Imagen ${k + 1} de $count…\n«$prompt»")
                 val seed = direct?.seed?.plus(k) ?: ((System.currentTimeMillis() and 0x7fffffff) + k)
-                val out = File(cacheDir, "gen_${System.currentTimeMillis()}_$k.png")
+                // NPU pictures are upscaled by Real-ESRGAN when this chip has a build (1024 px, or 2048 with --x4).
+                val upscaleTo = when {
+                    !sel.variant.npu || sel.upscaler == null || direct?.noUpscale == true -> 0
+                    direct?.big == true -> 2048
+                    else -> 1024
+                }
+                val out = File(cacheDir, "gen_${System.currentTimeMillis()}_$k.${if (upscaleTo >= 2048) "jpg" else "png"}")
                 try {
                     val result = if (sel.variant.npu) {
                         // A prompt written by the LLM gets SD quality tags; a direct one is used as typed
@@ -286,7 +294,8 @@ class TelegramBotEngine(
                         val npuPrompt = if (direct != null) prompt else "$prompt, masterpiece, best quality, highly detailed, sharp focus"
                         imageGenerator.generateNpu(
                             imageModelFile, sel.libDir, npuPrompt, out, sel.variant.steps, sel.variant.guidance,
-                            sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative
+                            sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative,
+                            upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
                         )
                     } else {
                         imageGenerator.generate(
@@ -296,7 +305,10 @@ class TelegramBotEngine(
                     }
                     var failed = false
                     result.onSuccess { file ->
-                        if (sendTelegramPhoto(chatId, file, "🎨 $prompt · semilla $seed".take(1000))) sent++
+                        val caption = "🎨 $prompt · semilla $seed".take(1000)
+                        // 2048 px goes as a file: Telegram shrinks and recompresses photos.
+                        val ok = if (upscaleTo >= 2048) sendTelegramDocument(chatId, file, caption) else sendTelegramPhoto(chatId, file, caption)
+                        if (ok) sent++
                         else {
                             failed = true
                             editOrSend(chatId, statusId, "⚠️ La imagen se generó pero no se pudo enviar a Telegram.")
@@ -318,6 +330,21 @@ class TelegramBotEngine(
                     "⚠️ No pude volver a cargar el modelo de texto: ${err.message}\nReinicia el servidor desde la app."
                 )
             }
+        }
+    }
+
+    private fun sendTelegramDocument(chatId: Long, file: File, caption: String): Boolean {
+        return try {
+            val body = okhttp3.MultipartBody.Builder()
+                .setType(okhttp3.MultipartBody.FORM)
+                .addFormDataPart("chat_id", chatId.toString())
+                .addFormDataPart("caption", caption)
+                .addFormDataPart("document", file.name, file.asRequestBody("image/jpeg".toMediaType()))
+                .build()
+            val req = Request.Builder().url("https://api.telegram.org/bot$botToken/sendDocument").post(body).build()
+            client.newBuilder().writeTimeout(180, TimeUnit.SECONDS).build().newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
         }
     }
 

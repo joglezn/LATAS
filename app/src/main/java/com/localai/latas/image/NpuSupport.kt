@@ -54,6 +54,37 @@ object NpuSupport {
      */
     fun npuSessions(): Int = if (CHIPSETS[soc()] == "qcs8550_proxy") 1 else 4
 
+    /** Hexagon generation of this phone's chip, for the Real-ESRGAN upscaler build that matches it. */
+    private val HEXAGON_ARCH = mapOf(
+        "qcs8550_proxy" to "v73",
+        "snapdragon_8gen3" to "v75",
+        "snapdragon_8_elite_for_galaxy" to "v79",
+        "snapdragon_8_elite_gen5_for_galaxy" to "v81",
+    )
+
+    /**
+     * Real-ESRGAN-General-x4v3 compiled for this chip's NPU (bundled in the APK, see assets/upscaler),
+     * copied out of the APK once so the native code can map it. Null if there is no build for this chip.
+     */
+    fun upscalerModel(context: Context): File? {
+        val arch = CHIPSETS[soc()]?.let { HEXAGON_ARCH[it] } ?: return null
+        val name = "esrgan_$arch.bin"
+        val dest = File(File(context.filesDir, "upscaler").apply { mkdirs() }, name)
+        return try {
+            val size = context.assets.openFd("upscaler/$name").use { it.length }
+            if (!dest.exists() || dest.length() != size) {
+                context.assets.open("upscaler/$name").use { input ->
+                    val tmp = File(dest.parentFile, "$name.part")
+                    tmp.outputStream().use { input.copyTo(it) }
+                    tmp.renameTo(dest)
+                }
+            }
+            dest.takeIf { it.exists() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun nativeLibDir(context: Context): String = context.applicationInfo.nativeLibraryDir
 
     /** The QNN runtime libraries were packaged (the app was built with the QAIRT SDK). */

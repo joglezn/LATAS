@@ -29,6 +29,8 @@ std::string generate_npu(
         float guidance,
         long long seed,
         int sd_version,
+        const std::string & upscaler_model,
+        int upscale_to,
         const std::string & out_png_path);
 
 // True if this build includes the NPU engine (compiled against the QNN SDK).

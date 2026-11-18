@@ -33,6 +33,8 @@ class ImageGenerator {
         guidance: Float,
         seed: Long,
         sdVersion: Int,
+        upscaler: String,
+        upscaleTo: Int,
         outPath: String
     ): String
 
@@ -53,7 +55,11 @@ class ImageGenerator {
         /** Null = random. A fixed seed reproduces an image (same prompt, steps and model). */
         seed: Long? = null,
         /** Null = the default for SD 1.5 / 2.1. */
-        negativePrompt: String? = null
+        negativePrompt: String? = null,
+        /** Real-ESRGAN upscaler (x4 on the NPU); null = no upscaling. */
+        upscaler: File? = null,
+        /** Final size per side with an [upscaler]: 1024 or 2048. A ".jpg" [out] is written as JPEG. */
+        upscaleTo: Int = 1024
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -70,6 +76,8 @@ class ImageGenerator {
                     guidance = guidance,
                     seed = seed ?: (System.currentTimeMillis() and 0x7fffffff),
                     sdVersion = sdVersion,
+                    upscaler = upscaler?.absolutePath ?: "",
+                    upscaleTo = if (upscaler != null) upscaleTo else 0,
                     outPath = out.absolutePath
                 )
                 if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)

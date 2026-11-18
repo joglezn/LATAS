@@ -97,7 +97,9 @@ data class ImageSelection(
     /** The model is completely downloaded (and unpacked, for the NPU). */
     val ready: Boolean = file.exists(),
     /** App native library directory, where the NPU runtime lives. */
-    val libDir: String = ""
+    val libDir: String = "",
+    /** Real-ESRGAN upscaler build for this chip (NPU variants only), or null. */
+    val upscaler: File? = null
 )
 
 /**
@@ -137,7 +139,8 @@ class ImageModelManager(context: Context) {
     }
 
     fun currentSelection(): ImageSelection? = selectedVariant()?.let { v ->
-        if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext))
+        if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext),
+            upscaler = NpuSupport.upscalerModel(appContext))
         ensureDecoder(v)
         ImageSelection(v, modelFile(v), decoderFile(v).takeIf { isDecoderReady(v) })
     }

@@ -12,7 +12,7 @@
 namespace latas_npu {
 bool compiled_in() { return false; }
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
-               int, float, uint64_t, int) {
+               int, float, uint64_t, int, const std::string &, int) {
     Image img;
     img.error = "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)";
     return img;
@@ -469,6 +469,76 @@ std::vector<int32_t> clip_tokens(CLIPTokenizer & tok, const std::string & text, 
     return out;
 }
 
+// Real-ESRGAN-General-x4v3 (Qualcomm AI Hub, float, QNN context binary): 128x128 tile in,
+// 512x512 out, float32 RGB in 0..1. The picture is cut into overlapping tiles; only the
+// central part of each (8 px margin per side, except at the picture border) is kept, which
+// hides the seams. Returns an empty string on success; `rgb` is replaced by the x4 picture.
+std::string upscale4x(Runtime & rt, Graph & g, std::vector<uint8_t> & rgb, int & w, int & h) {
+    const int T = 128, S = 4, M = 8;
+    if (g.inputs.size() != 1 || g.outputs.size() != 1 ||
+        g.inputs[0]->elements != (size_t) T * T * 3 || g.outputs[0]->elements != (size_t) T * S * T * S * 3 ||
+        base(g.inputs[0]->desc).dataType != QNN_DATATYPE_FLOAT_32 ||
+        base(g.outputs[0]->desc).dataType != QNN_DATATYPE_FLOAT_32) {
+        return "el modelo del ampliador no tiene la forma esperada (128x128 float32 -> x4)";
+    }
+    if (w < T || h < T) return "imagen demasiado pequeña para ampliar";
+    const int W = w * S, H = h * S;
+    std::vector<uint8_t> out((size_t) W * H * 3);
+    std::vector<float> in(T * T * 3), res((size_t) T * S * T * S * 3);
+    auto starts = [&](int len) {
+        std::vector<int> v;
+        for (int p = 0;; p += T - 2 * M) {
+            if (p + T >= len) { v.push_back(len - T); break; }
+            v.push_back(p);
+        }
+        return v;
+    };
+    for (int y0 : starts(h)) {
+        for (int x0 : starts(w)) {
+            for (int y = 0; y < T; ++y) {
+                for (int x = 0; x < T; ++x) {
+                    const uint8_t * p = &rgb[((size_t) (y0 + y) * w + (x0 + x)) * 3];
+                    float * d = &in[((size_t) y * T + x) * 3];
+                    d[0] = p[0] / 255.0f; d[1] = p[1] / 255.0f; d[2] = p[2] / 255.0f;
+                }
+            }
+            std::string err = rt.execute(g, {in.data()}, {res.data()});
+            if (!err.empty()) return err;
+            const int kx0 = x0 > 0 ? M : 0, kx1 = (x0 + T < w) ? T - M : T;
+            const int ky0 = y0 > 0 ? M : 0, ky1 = (y0 + T < h) ? T - M : T;
+            for (int y = ky0 * S; y < ky1 * S; ++y) {
+                for (int x = kx0 * S; x < kx1 * S; ++x) {
+                    const float * s = &res[((size_t) y * T * S + x) * 3];
+                    uint8_t * d = &out[((size_t) (y0 * S + y) * W + (x0 * S + x)) * 3];
+                    for (int c = 0; c < 3; ++c) d[c] = (uint8_t) std::lround(std::min(1.0f, std::max(0.0f, s[c])) * 255.0f);
+                }
+            }
+        }
+    }
+    rgb.swap(out);
+    w = W;
+    h = H;
+    return "";
+}
+
+// Halves a picture by averaging 2x2 blocks (the x4 result becomes a cleaner x2).
+void halve(std::vector<uint8_t> & rgb, int & w, int & h) {
+    const int nw = w / 2, nh = h / 2;
+    std::vector<uint8_t> o((size_t) nw * nh * 3);
+    for (int y = 0; y < nh; ++y) {
+        for (int x = 0; x < nw; ++x) {
+            for (int c = 0; c < 3; ++c) {
+                const int s = rgb[((size_t) (2 * y) * w + 2 * x) * 3 + c] + rgb[((size_t) (2 * y) * w + 2 * x + 1) * 3 + c] +
+                              rgb[((size_t) (2 * y + 1) * w + 2 * x) * 3 + c] + rgb[((size_t) (2 * y + 1) * w + 2 * x + 1) * 3 + c];
+                o[((size_t) y * nw + x) * 3 + c] = (uint8_t) ((s + 2) / 4);
+            }
+        }
+    }
+    rgb.swap(o);
+    w = nw;
+    h = nh;
+}
+
 }  // namespace
 
 Image generate(const std::string & model_dir,
@@ -478,7 +548,9 @@ Image generate(const std::string & model_dir,
                int steps,
                float guidance,
                uint64_t seed,
-               int sd_version) {
+               int sd_version,
+               const std::string & upscaler_model,
+               int upscale_to) {
     Image img;
     const bool v2 = sd_version == 2;  // SD 2.1: 1024-d text embeddings, DDIM with v-prediction
     const double t_start = now_ms();
@@ -610,6 +682,28 @@ Image generate(const std::string & model_dir,
     rt.free_graph(te);
     rt.free_graph(unet);
     rt.free_graph(vae);
+
+    // 4. Optional Real-ESRGAN upscale on the NPU: x4 (2048 px), or x2 (1024 px) averaged down from it.
+    // A failure here keeps the original picture; it is only logged.
+    if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
+        const double t0 = now_ms();
+        Graph up;
+        std::string uerr = rt.load(upscaler_model, up);
+        if (uerr.empty()) {
+            int w = img.width, h = img.height;
+            std::vector<uint8_t> big = img.rgb;
+            uerr = upscale4x(rt, up, big, w, h);
+            if (uerr.empty()) {
+                if (upscale_to <= w / 2) halve(big, w, h);
+                img.rgb.swap(big);
+                img.width = w;
+                img.height = h;
+                LOGI("NPU upscale to %dx%d in %.2fs", w, h, (now_ms() - t0) / 1000.0);
+            }
+        }
+        if (!uerr.empty()) LOGW("upscale skipped: %s", uerr.c_str());
+        rt.free_graph(up);
+    }
     if (!img.error.empty()) LOGE("%s", img.error.c_str());
     return img;
 }
