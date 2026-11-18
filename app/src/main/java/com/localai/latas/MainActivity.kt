@@ -107,6 +107,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tvMemoryStatus: TextView
     private lateinit var switchWipeOnStart: MaterialSwitch
+    private lateinit var switchShowSpeed: MaterialSwitch
     private lateinit var btnWipeMemory: MaterialButton
 
     private lateinit var tvWhisperStatus: TextView
@@ -165,13 +166,15 @@ class MainActivity : AppCompatActivity() {
         whisperInstaller = WhisperModelInstaller(this)
         imageManager = ImageModelManager(this)
         // The NPU option only appears on Snapdragons with a published NPU model.
-        findViewById<View>(R.id.btnImgNpu).isVisible =
-            NpuSupport.modelUrl() != null || imageManager.selectedVariant() == ImageVariant.NPU
+        val npuImages = NpuSupport.modelUrl() != null
+        findViewById<View>(R.id.btnImgNpu).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPU
+        findViewById<View>(R.id.btnImgNpu21).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPU21
         toggleImageModel.check(
             when (imageManager.selectedVariant()) {
                 null -> R.id.btnImgOff
                 ImageVariant.XL -> R.id.btnImgXl
                 ImageVariant.NPU -> R.id.btnImgNpu
+                ImageVariant.NPU21 -> R.id.btnImgNpu21
                 else -> R.id.btnImgLite
             }
         )
@@ -182,6 +185,7 @@ class MainActivity : AppCompatActivity() {
                     R.id.btnImgOff -> null
                     R.id.btnImgXl -> ImageVariant.XL
                     R.id.btnImgNpu -> ImageVariant.NPU
+                    R.id.btnImgNpu21 -> ImageVariant.NPU21
                     else -> ImageVariant.LITE
                 }
             )
@@ -224,11 +228,15 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.tvNpuTextHint).isVisible = npuTextChip
         switchNpuText.isEnabled = npuTextReason == null
         switchNpuText.isChecked = npuTextReason == null && prefs.getBoolean(TelegramLlamaService.PREF_NPU_TEXT, false)
+        val npuNote = prefs.getString(TelegramLlamaService.PREF_NPU_NOTE, null)
         if (npuTextReason != null) {
             findViewById<TextView>(R.id.tvNpuTextHint).text = "⚠️ $npuTextReason"
+        } else if (npuNote != null) {
+            findViewById<TextView>(R.id.tvNpuTextHint).text = "⚠️ $npuNote Puedes volver a activarlo."
         }
         switchNpuText.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean(TelegramLlamaService.PREF_NPU_TEXT, checked).apply()
+            prefs.edit().putBoolean(TelegramLlamaService.PREF_NPU_TEXT, checked)
+                .remove(TelegramLlamaService.PREF_NPU_NOTE).apply()
             if (checked && switchGpu.isChecked) switchGpu.isChecked = false  // one accelerator at a time
             if (TelegramLlamaService.isRunning) {
                 Toast.makeText(this, "Se aplicará al reiniciar el servidor.", Toast.LENGTH_SHORT).show()
@@ -277,6 +285,10 @@ class MainActivity : AppCompatActivity() {
             renderWhisper(preparing = false)
         }
 
+        switchShowSpeed.isChecked = prefs.getBoolean(TelegramLlamaService.PREF_SHOW_SPEED, true)
+        switchShowSpeed.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean(TelegramLlamaService.PREF_SHOW_SPEED, checked).apply()
+        }
         switchWipeOnStart.isChecked = prefs.getBoolean(TelegramLlamaService.PREF_WIPE_MEMORY_ON_START, false)
         switchWipeOnStart.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(TelegramLlamaService.PREF_WIPE_MEMORY_ON_START, checked).apply()
@@ -366,6 +378,7 @@ class MainActivity : AppCompatActivity() {
         switchNpuText = findViewById(R.id.switchNpuText)
         tvMemoryStatus = findViewById(R.id.tvMemoryStatus)
         switchWipeOnStart = findViewById(R.id.switchWipeOnStart)
+        switchShowSpeed = findViewById(R.id.switchShowSpeed)
         btnWipeMemory = findViewById(R.id.btnWipeMemory)
         tilMmproj = findViewById(R.id.tilMmproj)
         actvMmproj = findViewById(R.id.actvMmproj)
@@ -427,7 +440,8 @@ class MainActivity : AppCompatActivity() {
             lastImageState = NO_IMAGE_STATE
             tvImageStatus.text = "🚫 Desactivada: el bot no dibuja y no se usa memoria para imágenes.\n" +
                 "Lite: SD-Turbo, ≈ ${ImageVariant.LITE.approxGb} GB, más rápido. XL Turbo: SDXL-Turbo, ≈ ${ImageVariant.XL.approxGb} GB, más calidad y más lento." +
-                (if (NpuSupport.modelUrl() != null) "\nNPU: Stable Diffusion 1.5 en el NPU Snapdragon, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen." else "")
+                (if (NpuSupport.modelUrl() != null) "\nNPU 1.5: Stable Diffusion 1.5 en el NPU, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen. " +
+                    "NPU 2.1: Stable Diffusion 2.1 en el NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, algo más lento y normalmente más limpio." else "")
             progressImage.isVisible = false
             btnImageDownload.isVisible = false
             btnImageDelete.isVisible = false

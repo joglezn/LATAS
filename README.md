@@ -18,6 +18,7 @@ Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`m
 3. **Resilient `START_STICKY` Service Recovery (`TelegramLlamaService.kt`):**
    - Automatically restores `BOT_TOKEN`, `CHAT_ID`, and model paths from `SharedPreferences` if Android restarts the foreground service with a `null` intent, and uses explicit `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` on Android 14+.
 4. **Clean Multimodal History (`AgentOrchestrator.kt`):**
+   - `/img <prompt>` draws exactly what you type (no LLM rewriting, no automatic quality tags). Options: `| negative prompt`, `--n 1-4` variants, `--seed S` to reproduce an image; the caption shows the seed used.
    - Stores `[Imagen enviada]` in Room history instead of raw `<__media__>` tokens so follow-up text-only turns remain clean.
 
 ## Setup Instructions
@@ -29,6 +30,24 @@ Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`m
    - Tap **Descargar**, or just **Iniciar servidor**: missing files (model + `mmproj` for vision) are downloaded with Android's download manager (keeps going if you close the app, progress in the notification shade) and the server starts by itself when done. Downloaded models are never downloaded again.
    - Enter your **Bot Token** (`@BotFather`) and numeric **Chat ID** (`@userinfobot`).
    - Optional: **Importar un .gguf propio** to use any other GGUF (and its `mmproj` for vision).
+
+## Big models on the CPU: RAM matters
+
+A model that does not stay in RAM is paged in from storage on every token, which is 10-40x slower. On a phone with 12 GB, Android leaves roughly 5-7 GB to a foreground app, and a Qwen3-VL 8B Q4_K_M needs about 7 GB on the CPU (4.5 GB of repacked weights, 0.6 GB KV cache at context 4096, 0.9 GB compute buffer at micro-batch 1024, ~0.8 GB vision projector, Whisper and the app). A device log showed the signature: reading a 31-token prompt took 14 s and each generated token ~10 s, i.e. one pass over the weights at ~0.3-0.45 GB/s.
+
+In CPU mode the app now reads the phone's free RAM (`MemAvailable`) when it loads a model and tightens what it can: first context 2048 and micro-batch 512 (images limited to 512 tokens), then it skips the vision projector, and if the model still does not fit it says so ("RAM insuficiente, puede ir muy lento: usa un modelo más pequeño"). The decision is in `/stats`, and the log has `Memory before/after loading` and `CPU memory estimate` lines plus the free RAM every 32 generated tokens. The Qwen3-VL 4B (≈ 2.3 GB) is the realistic CPU model on a 12 GB phone.
+
+## Seeing the speed of each answer
+
+The "Mostrar velocidad en cada respuesta" switch (on by default, in the memory card) appends to every Telegram answer a line such as `⏱ 38 tokens · 4.2 tok/s · prompt 69 tokens en 21.6 s · CPU`, so a slow or unstable model can be told apart without reading logs. The log also records, while generating, the free RAM, which CPUs the process may use and their frequencies (`CPU state …`).
+
+## Updating the app without losing the models
+
+The downloaded models live in the app's own storage, which Android deletes when the app is uninstalled. Two things keep them:
+- **Same signature:** debug builds are signed with the shared key in `app/debug.keystore` (the standard Android debug key, public by design), so a new APK installs *over* the old one without uninstalling. Builds made before this change were signed with each machine's own key; the first install of a build signed with the shared key still needs one uninstall.
+- **Keep data on uninstall:** the app sets `hasFragileUserData`, so on Android 10+ the uninstall dialog asks whether to keep the app's data. Answer yes to keep the models. (`adb uninstall -k com.localai.latas` also keeps them.)
+
+Release builds must use their own private signing key, never this one.
 
 ## Model Catalog (Hugging Face)
 These are the dropdown entries; the app picks the `Q4_K_M` file and the `mmproj` from each repo automatically.
@@ -64,12 +83,22 @@ Image generation (stable-diffusion.cpp) runs on the CPU by default. The OpenCL G
   | Snapdragon 8 Elite Gen 5 (SM8850) | V81 | `snapdragon_8_elite_gen5_for_galaxy` |
 
 - **Engine** (`app/src/main/cpp/sd_subproject/npu_engine.cpp`):
-  - CPU: the CLIP tokenizer (stable-diffusion.cpp's, matches Hugging Face's), Euler sampling (the same schedule as Qualcomm's pipeline: "linspace", 20 steps), and guidance 7.5;
+  - CPU: the CLIP tokenizer (stable-diffusion.cpp's, matches Hugging Face's), DPM++ 2M Karras sampling, and guidance 7.5;
   - NPU: the text encoder, the UNet (twice per step) and the VAE decoder;
   - tensor names, shapes and int16 quantization are read from each context binary at run time and logged (tag `LATAS_NPU`);
   - the NPU is set to burst mode while generating.
 - Qualcomm's published timing for the UNet on the QCS8550 is about 0.11 s per pass, so 20 steps should take a few seconds instead of minutes.
 - The QNN runtime is loaded at run time: an APK built without the SDK still works, and the NPU option then explains why it is unavailable.
+
+**Models for the NPU images** (the app shows both buttons, "NPU 1.5" and "NPU 2.1", to compare them):
+- **SD 1.5** (`stable_diffusion_v1_5`, ≈ 710 MB download): DPM++ 2M Karras sampler on the epsilon prediction, 40 steps with guidance 7.5. The base model is not distilled, so more steps and quality tags in the prompt help.
+- **SD 2.1** (`stable_diffusion_v2_1`, ≈ 873 MB download, 1.38 GB unpacked): Qualcomm's export of the 768 v-prediction model compiled at 512×512, 32 steps. It differs from 1.5 in the text encoder (OpenCLIP, 1024-d embeddings, padding with token 0 instead of end-of-text) and in the sampler (v-prediction instead of epsilon; the same DPM++ 2M Karras solver works on both). The UNet takes ~50 % longer per pass (162 ms vs 108 ms on the QCS8550 / Snapdragon 8 Gen 2, Qualcomm's figures). Licence: CreativeML Open RAIL++-M (`creativeml-openrail-m` on the card), plus Qualcomm's licence for the compiled files.
+- Sampler: **DPM++ 2M Karras** (k-diffusion's `sample_dpmpp_2m` + Karras sigmas, rho 7) replaced Euler/DDIM for both models; it gets cleaner detail from the same number of steps. Checked numerically against an independent re-implementation of the k-diffusion algorithm (sigmas, timesteps and a full loop agree to 1e-6, epsilon and v-prediction).
+- **Refine pass** (`--refine`, NPU models): after sampling, noise is put back into the finished latent up to sigma 1.2 (timestep ≈ 400) and 10 more DPM++ steps denoise it again ("restart" sampling, Xu et al. 2023). It works on the latent we already hold, so it needs no VAE encoder (a real img2img over the decoded picture would). Cost ≈ +25 %. Expect cleaner fine detail and fewer leftover artifacts, not fixed anatomy. To judge it, repeat a prompt with the same `--seed` with and without `--refine`. Not checked on a phone.
+- **Upscaler** (NPU 1.5 / 2.1): the finished 512×512 picture goes through **Real-ESRGAN-General-x4v3** on the NPU (Qualcomm AI Hub export, 128×128 tiles → ×4, float, ≈ 2 ms per tile on a Snapdragon 8 Gen 2 according to Qualcomm; 25 tiles per picture) and is returned at 1024×1024 (averaged down from the 2048 ×4 result, which is cleaner than a plain ×2). `--x4` keeps 2048×2048 (sent as a file), `--noup` skips it. It adds texture and sharpness; it does not fix anatomy (hands, faces).
+  - The model is bundled in the APK (`app/src/main/assets/upscaler/esrgan_v73|v75|v79|v81.bin`, ≈ 2.7 MB each, one per Hexagon generation) so there is nothing to download. Licence: the card says BSD-3-Clause (original Real-ESRGAN, xinntao), so redistribution is allowed with the licence notice.
+  - How the `.bin` files were made (the AI Hub release only ships DLC/ONNX/TFLite): download `real_esrgan_general_x4v3-qnn_dlc-float.zip` from the model card, then with the QAIRT 2.51 x86 tools: `qnn-context-binary-generator --backend libQnnHtp.so --model libQnnModelDlc.so --dlc_path real_esrgan_general_x4v3.dlc --binary_file esrgan --config_file be.json`, where `be.json` points to `libQnnHtpNetRunExtensions.so` and an HTP config with `"devices":[{"soc_id":43,"dsp_arch":"v73"}]` (SoC ids 43 / 57 / 69 / 87 for v73 / v75 / v79 / v81). The tiling (8 px margin discarded per tile side) is checked on the PC against a fake model: every output pixel is written exactly once and matches. Not checked on a phone: the real output quality and speed, and the v75/v79/v81 builds.
+- Checked against the references: the tokenizer padding matches the SD 2.1 tokenizer. Not checked on a phone: image quality and speed.
 
 **Building with NPU support**
 1. Download the **Qualcomm AI Runtime SDK (QAIRT) 2.51** (Community edition, free): `https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.51.0.260929/v2.51.0.260929.zip` (~3 GB), and unzip it. The models were built with QAIRT 2.50, so the runtime must be 2.50 or newer.
@@ -92,6 +121,14 @@ Separate from image generation: the text model (any GGUF) can run on the Hexagon
   - It stays off and says why when the APK was built without the NPU kernels (`libggml-htp-v*.so`).
   - With the NPU on, the regular model list is shown (K-quants are supported there); with the GPU on, only the Q4_0 builds.
   - If the NPU fails to start, the model loads on the CPU and `/stats` says why.
+- **How it runs:**
+  - The Hexagon backend is **registered only when the NPU is chosen** (`GGML_HEXAGON_LAZY_REGISTER`, a small change in `ggml-backend-reg.cpp`). Registered at start-up it opened an NPU session and took part in every graph (`HTP0` buffers appeared even in CPU mode).
+  - "CPU" now means CPU only: the model gets an explicit empty device list, so neither the GPU nor the NPU is used.
+  - **The NPU has very little memory.** Everything the model needs there (weights, KV cache, compute buffers) must be mapped into the DSP's address space: about **3000 MiB per session on Hexagon V73** (Snapdragon 8 Gen 2). When it runs out, `fastrpc_mmap` fails ("possibly out of IOVA space") and the backend throws, which aborts the app. On V73 the backend also forces **one** session ("forcing ndev to 1 for SoCs archs lower than v75"), so a model cannot be split; newer chips (8 Gen 3 and up) can split it by layers over up to 4 sessions.
+  - Before touching the NPU the app estimates what the model needs from its GGUF header (weights +10%, KV cache from layers and heads, ~1 MiB of compute buffer per micro-batch token) and refuses the NPU if it exceeds ≈ 2.6 GB per session. The model then loads on the CPU and `/stats` says why. On an 8 Gen 2 that means: **Qwen3-VL 2B fits (≈ 1.7 GB), the 4B (≈ 3.1 GB) and the 8B (≈ 5.7 GB) do not.**
+  - NPU mode uses a smaller context (2048) and micro-batch (256), images limited to 256 tokens, and tensors kept on the CPU stay in normal memory (`no_host`, `GGML_HEXAGON_HOSTBUF=0`).
+  - After loading on the NPU the app runs a short self-test (one prompt batch and one token). C++ exceptions from the NPU backend are caught there and the model loads on the CPU instead.
+  - **Crash guard:** an "attempt in progress" flag is stored before every NPU load and cleared when the load (with its self-test) ends. If the app dies in between, the next start switches the NPU off by itself and the app says so under the switch; otherwise a crash would repeat on every start.
 - **Building:**
   1. Get the **Qualcomm Hexagon SDK 6.4 or newer**. Two sources:
      - Qualcomm's official one, from Qualcomm Package Manager, which needs a Qualcomm account;

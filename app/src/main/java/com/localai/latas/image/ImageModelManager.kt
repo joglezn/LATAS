@@ -28,7 +28,9 @@ enum class ImageVariant(
      */
     val npu: Boolean = false,
     /** Classifier-free guidance; 1 = off (the Turbo models are distilled without it). */
-    val guidance: Float = 1.0f
+    val guidance: Float = 1.0f,
+    /** Stable Diffusion generation of an NPU model: 1 = SD 1.5, 2 = SD 2.1 (other text encoder and sampler). */
+    val sdVersion: Int = 1
 ) {
     LITE(
         key = "lite",
@@ -60,11 +62,29 @@ enum class ImageVariant(
         fileName = "image-sd15-npu",
         url = "",
         approxGb = 0.7,
-        steps = 20,
+        // 40 steps (DPM++ 2M Karras, which converges faster than the old Euler; lower the count to trade quality for speed): the base SD 1.5 is not distilled, so more steps still help; each step is
+        // ~0.2 s on the NPU, so the cost is a couple of seconds.
+        steps = 40,
         decoderFileName = "",
         decoderUrl = "",
         npu = true,
         guidance = 7.5f
+    ),
+    // Qualcomm AI Hub's Stable Diffusion 2.1 (the 768 v-prediction model, w8a16, compiled at
+    // 512x512): OpenCLIP text encoder (1024-d), DDIM sampler. About 50% slower per UNet pass
+    // than 1.5 (162 ms vs 108 ms on this chip, Qualcomm's figures), usually cleaner images.
+    NPU21(
+        key = "npu21",
+        label = "SD 2.1 · NPU",
+        fileName = "image-sd21-npu",
+        url = "",
+        approxGb = 0.9,
+        steps = 32,
+        decoderFileName = "",
+        decoderUrl = "",
+        npu = true,
+        guidance = 7.5f,
+        sdVersion = 2
     )
 }
 
@@ -77,7 +97,9 @@ data class ImageSelection(
     /** The model is completely downloaded (and unpacked, for the NPU). */
     val ready: Boolean = file.exists(),
     /** App native library directory, where the NPU runtime lives. */
-    val libDir: String = ""
+    val libDir: String = "",
+    /** Real-ESRGAN upscaler build for this chip (NPU variants only), or null. */
+    val upscaler: File? = null
 )
 
 /**
@@ -98,7 +120,7 @@ class ImageModelManager(context: Context) {
     private fun partFile(v: ImageVariant) = File(modelFile(v).parentFile, "${v.fileName}.part")
 
     /** URL to download [v] from on this phone; null for an NPU model on an unsupported chip. */
-    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl() else v.url
+    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl(v.sdVersion) else v.url
 
     /** True while a finished NPU download is being unpacked. */
     fun isExtracting(v: ImageVariant) = v.key in extracting
@@ -108,6 +130,7 @@ class ImageModelManager(context: Context) {
         "off" -> null
         "xl" -> ImageVariant.XL
         "npu" -> ImageVariant.NPU
+        "npu21" -> ImageVariant.NPU21
         else -> ImageVariant.LITE
     }
 
@@ -116,7 +139,8 @@ class ImageModelManager(context: Context) {
     }
 
     fun currentSelection(): ImageSelection? = selectedVariant()?.let { v ->
-        if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext))
+        if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext),
+            upscaler = NpuSupport.upscalerModel(appContext))
         ensureDecoder(v)
         ImageSelection(v, modelFile(v), decoderFile(v).takeIf { isDecoderReady(v) })
     }

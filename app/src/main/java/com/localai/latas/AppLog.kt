@@ -42,7 +42,9 @@ object AppLog {
                     if (!isRelevant(line)) continue
                     writer.write(line)
                     writer.newLine()
-                    if (!reader.ready()) writer.flush()
+                    // Flush every line: a native abort kills the process, and the lines just
+                    // before it are the ones that explain it.
+                    writer.flush()
                     if (++count % 300 == 0 && f.length() > MAX_BYTES) {
                         writer.flush()
                         writer.close()
@@ -63,7 +65,10 @@ object AppLog {
     private val LLAMA_KEEP = Regex(
         "Loading GGUF model|loaded successfully|mmproj|opencl|adreno|gpu|generate_text|Generated \\d+ tokens|" +
             "model params|file size|n_ctx +=|n_batch +=|n_ubatch +=|KV buffer size|compute buffer size|" +
-            "model buffer size = +[1-9]\\d*\\.|n_threads|flash_attn +=",
+            "model buffer size = +[1-9]\\d*\\.|n_threads|flash_attn +=|" +
+            // Device choice and NPU diagnostics: which backend ran the model, and why not.
+            "Backend:|ggml device|ggml-hex|\\bHTP\\d*\\b|\\bNPU\\b|Self-test|Quantization:|offloaded|llama_prepare_model_devices|" +
+            "Memory (before|after)|memory estimate|CPU state",
         RegexOption.IGNORE_CASE
     )
 

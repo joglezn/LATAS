@@ -26,6 +26,9 @@ class AgentOrchestrator(
      * waiting), then the turn is saved. With nothing pending, an idle moment catches up on
      * a summary skipped earlier.
      */
+    /** Speed of the last reply (see LlamaApiClient.speedLine). */
+    fun speedLine(): String = llamaClient.speedLine()
+
     suspend fun afterReply(sessionId: String, idle: Boolean) {
         val t0 = System.currentTimeMillis()
         val turn = pendingTurn

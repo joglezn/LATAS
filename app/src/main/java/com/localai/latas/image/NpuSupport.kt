@@ -31,9 +31,7 @@ object NpuSupport {
         "SM8850P" to "snapdragon_8_elite_gen5_for_galaxy",
     )
 
-    private const val MODEL_URL_PREFIX =
-        "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/" +
-            "stable_diffusion_v1_5/releases/v0.66.0/stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_"
+    private const val MODELS_BASE = "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/"
 
     /** Files the native engine needs in the model directory. */
     val MODEL_FILES = listOf("text_encoder.bin", "unet.bin", "vae.bin")
@@ -42,7 +40,50 @@ object NpuSupport {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.uppercase().takeIf { it.isNotBlank() } else null
 
     /** Download URL of the model built for this phone's NPU, or null if there is none. */
-    fun modelUrl(): String? = soc()?.let { CHIPSETS[it] }?.let { "$MODEL_URL_PREFIX$it.zip" }
+    fun modelUrl(sdVersion: Int = 1): String? {
+        val model = if (sdVersion == 2) "stable_diffusion_v2_1" else "stable_diffusion_v1_5"
+        return soc()?.let { CHIPSETS[it] }?.let {
+            "$MODELS_BASE$model/releases/v0.66.0/$model-qnn_context_binary-w8a16-qualcomm_$it.zip"
+        }
+    }
+
+    /**
+     * Virtual NPU sessions llama.cpp's Hexagon backend can use. It forces a single one on
+     * Hexagon V73 (Snapdragon 8 Gen 2, "SoCs archs lower than v75"); newer chips can split a
+     * model by layers over several.
+     */
+    fun npuSessions(): Int = if (CHIPSETS[soc()] == "qcs8550_proxy") 1 else 4
+
+    /** Hexagon generation of this phone's chip, for the Real-ESRGAN upscaler build that matches it. */
+    private val HEXAGON_ARCH = mapOf(
+        "qcs8550_proxy" to "v73",
+        "snapdragon_8gen3" to "v75",
+        "snapdragon_8_elite_for_galaxy" to "v79",
+        "snapdragon_8_elite_gen5_for_galaxy" to "v81",
+    )
+
+    /**
+     * Real-ESRGAN-General-x4v3 compiled for this chip's NPU (bundled in the APK, see assets/upscaler),
+     * copied out of the APK once so the native code can map it. Null if there is no build for this chip.
+     */
+    fun upscalerModel(context: Context): File? {
+        val arch = CHIPSETS[soc()]?.let { HEXAGON_ARCH[it] } ?: return null
+        val name = "esrgan_$arch.bin"
+        val dest = File(File(context.filesDir, "upscaler").apply { mkdirs() }, name)
+        return try {
+            val size = context.assets.openFd("upscaler/$name").use { it.length }
+            if (!dest.exists() || dest.length() != size) {
+                context.assets.open("upscaler/$name").use { input ->
+                    val tmp = File(dest.parentFile, "$name.part")
+                    tmp.outputStream().use { input.copyTo(it) }
+                    tmp.renameTo(dest)
+                }
+            }
+            dest.takeIf { it.exists() }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun nativeLibDir(context: Context): String = context.applicationInfo.nativeLibraryDir
 

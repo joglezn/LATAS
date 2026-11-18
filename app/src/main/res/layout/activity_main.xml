@@ -328,6 +328,22 @@
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchShowSpeed"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:checked="true"
+                    android:text="Mostrar velocidad en cada respuesta"
+                    android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Para pruebas: añade al final de cada respuesta los tokens, los tokens por segundo, el tiempo del prompt y el dispositivo (CPU, GPU o NPU)."
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnWipeMemory"
                     style="@style/Widget.Material3.Button.OutlinedButton"
@@ -422,7 +438,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Sin imágenes" />
+                        android:text="Off" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnImgLite"
@@ -438,7 +454,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="XL Turbo" />
+                        android:text="XL" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnImgNpu"
@@ -446,7 +462,16 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="NPU"
+                        android:text="NPU 1.5"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnImgNpu21"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="NPU 2.1"
                         android:visibility="gone" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 

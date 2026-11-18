@@ -30,6 +30,8 @@ class TelegramBotEngine(
     private val imageGenerator: ImageGenerator,
     /** Current image-model choice, read on every request (null = image generation is off). */
     private val imageSelection: () -> ImageSelection?,
+    /** Add a line with the reply's speed and device to every answer (a testing aid). */
+    private val showSpeed: () -> Boolean = { false },
     private val unloadLlm: () -> Unit,
     private val reloadLlm: suspend () -> Result<String>
 ) {
@@ -80,6 +82,7 @@ class TelegramBotEngine(
         }
 
         pollingJob = scope.launch(Dispatchers.IO) {
+            registerCommandMenu()
             var offset = 0L
             var loggedOk = false
             Log.i(TAG, "Polling de Telegram iniciado (chat permitido: $allowedChatId)")
@@ -168,7 +171,7 @@ class TelegramBotEngine(
 
                 try {
                     val reply = agentOrchestrator.processImagePrompt(sessionId, caption, imgFile.absolutePath)
-                    deliverReply(chatId, statusMsgId, reply)
+                    deliverReply(chatId, statusMsgId, reply + speedFooter())
                 } finally {
                     if (imgFile.exists()) imgFile.delete()
                 }
@@ -182,7 +185,7 @@ class TelegramBotEngine(
                 voiceResult.onSuccess { transcript ->
                     editOrSend(chatId, statusMsgId, "🗣️ Tú: \"$transcript\"\n\n🧠 Pensando...")
                     val reply = agentOrchestrator.processUserPrompt(sessionId, transcript)
-                    deliverReply(chatId, statusMsgId, "🗣️ \"$transcript\"\n\n$reply")
+                    deliverReply(chatId, statusMsgId, "🗣️ \"$transcript\"\n\n$reply" + speedFooter())
                 }.onFailure { err ->
                     deliverReply(chatId, statusMsgId, "⚠️ ${err.message}")
                 }
@@ -193,7 +196,30 @@ class TelegramBotEngine(
                 val trimmed = text.trim()
                 val imageSel = imageSelection()
                 val autoSubject = if (imageSel != null && !commandProcessor.isCommand(text)) ImageIntent.extractPrompt(text) else null
-                if (trimmed.equals("/imagen", ignoreCase = true) || trimmed.startsWith("/imagen ", ignoreCase = true)) {
+                if (trimmed.equals("/img", ignoreCase = true) || trimmed.startsWith("/img ", ignoreCase = true)) {
+                    val direct = DirectImage.parse(trimmed.substring("/img".length))
+                    if (imageSel == null) {
+                        sendTelegramMessage(
+                            chatId,
+                            "🎨 La generación de imágenes está desactivada.\nActívala en la app LATAS → \"Generación de imágenes\"."
+                        )
+                    } else if (direct == null) {
+                        sendTelegramMessage(
+                            chatId,
+                            "🎨 /img dibuja exactamente lo que escribas, sin reescribirlo con el modelo de texto.\n\n" +
+                                "/img un zorro rojo en la nieve, foto de estudio\n" +
+                                "/img zorro rojo | borroso, texto   ← lo de después de | es el prompt negativo\n" +
+                                "/img zorro rojo --n 3   ← 3 variantes\n" +
+                                "/img zorro rojo --seed 42   ← misma semilla, misma imagen\n" +
+                                "/img zorro rojo --x4   ← ampliada a 2048 px (se envía como archivo)\n" +
+                                "/img zorro rojo --noup   ← sin ampliar (512 px)\n" +
+                                "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n\n" +
+                                "Mejor en inglés. Con \"NPU 1.5/2.1\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
+                        )
+                    } else {
+                        handleImageRequest(chatId, direct.prompt, imageSel, direct)
+                    }
+                } else if (trimmed.equals("/imagen", ignoreCase = true) || trimmed.startsWith("/imagen ", ignoreCase = true)) {
                     val subject = trimmed.substring("/imagen".length).trim()
                     if (imageSel == null) {
                         sendTelegramMessage(
@@ -209,18 +235,23 @@ class TelegramBotEngine(
                     handleImageRequest(chatId, autoSubject, imageSel)
                 } else if (commandProcessor.isCommand(text)) {
                     val reply = commandProcessor.processCommand(sessionId, text)
-                    sendTelegramMessage(chatId, reply)
+                    if (reply == CommandProcessor.HELP_MARKER) sendTelegramHtml(chatId, CommandProcessor.HELP_HTML)
+                    else sendTelegramMessage(chatId, reply)
                 } else {
                     val statusMsgId = sendTelegramMessage(chatId, "🧠 Pensando...")
                     val reply = agentOrchestrator.processUserPrompt(sessionId, text)
-                    deliverReply(chatId, statusMsgId, reply)
+                    deliverReply(chatId, statusMsgId, reply + speedFooter())
                 }
             }
         }
     }
 
-    /** Text-to-image: LLM writes the English prompt, stable-diffusion.cpp draws it, Telegram gets the photo. */
-    private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection) {
+    /**
+     * Text-to-image. By default the LLM writes the English prompt from [subject]; with [direct] (the
+     * `/img` command) the prompt is used exactly as typed, with its own negative prompt, seed and
+     * number of variants.
+     */
+    private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null) {
         val imageModelFile = sel.file
         if (!sel.ready) {
             sendTelegramMessage(
@@ -230,38 +261,93 @@ class TelegramBotEngine(
             )
             return
         }
-        val statusId = sendTelegramMessage(chatId, "🎨 Preparando la descripción…")
-        val prompt = agentOrchestrator.buildImagePrompt(subject)
-        val eta = if (sel.variant.npu) "unos segundos, en el NPU" else "1-3 minutos"
-        editOrSend(chatId, statusId, "🎨 Generando imagen (puede tardar $eta)…\n«$prompt»")
+        val statusId: Int?
+        val prompt: String
+        if (direct != null) {
+            statusId = sendTelegramMessage(chatId, "🎨 Preparando…")
+            prompt = direct.prompt
+        } else {
+            statusId = sendTelegramMessage(chatId, "🎨 Preparando la descripción…")
+            prompt = agentOrchestrator.buildImagePrompt(subject)
+        }
+        val count = direct?.count ?: 1
+        val eta = if (sel.variant.npu) "unos segundos por imagen, en el NPU" else "1-3 minutos por imagen"
+        editOrSend(chatId, statusId, "🎨 Generando ${if (count > 1) "$count imágenes" else "imagen"} (puede tardar $eta)…\n«$prompt»")
 
-        val out = File(cacheDir, "gen_${System.currentTimeMillis()}.png")
         // The text model and the image model do not fit in RAM together (a 6 GB LLM plus
         // Android leaves too little for Stable Diffusion), so the LLM is unloaded while drawing.
         unloadLlm()
         try {
-            val result = if (sel.variant.npu) {
-                imageGenerator.generateNpu(imageModelFile, sel.libDir, prompt, out, sel.variant.steps, sel.variant.guidance)
-            } else {
-                imageGenerator.generate(imageModelFile, prompt, out, steps = sel.variant.steps, decoder = sel.decoder)
-            }
-            result.onSuccess { file ->
-                if (sendTelegramPhoto(chatId, file, "🎨 $prompt".take(1000))) {
-                    editOrSend(chatId, statusId, "✅ Imagen lista.")
-                } else {
-                    editOrSend(chatId, statusId, "⚠️ La imagen se generó pero no se pudo enviar a Telegram.")
+            var sent = 0
+            for (k in 0 until count) {
+                if (count > 1) editOrSend(chatId, statusId, "🎨 Imagen ${k + 1} de $count…\n«$prompt»")
+                val seed = direct?.seed?.plus(k) ?: ((System.currentTimeMillis() and 0x7fffffff) + k)
+                // NPU pictures are upscaled by Real-ESRGAN when this chip has a build (1024 px, or 2048 with --x4).
+                val upscaleTo = when {
+                    !sel.variant.npu || sel.upscaler == null || direct?.noUpscale == true -> 0
+                    direct?.big == true -> 2048
+                    else -> 1024
                 }
-            }.onFailure { err ->
-                editOrSend(chatId, statusId, "⚠️ No se pudo generar la imagen: ${err.message}")
+                val out = File(cacheDir, "gen_${System.currentTimeMillis()}_$k.${if (upscaleTo >= 2048) "jpg" else "png"}")
+                try {
+                    val result = if (sel.variant.npu) {
+                        // A prompt written by the LLM gets SD quality tags; a direct one is used as typed
+                        // (the CLIP encoder cuts anything past 77 tokens).
+                        val npuPrompt = if (direct != null) prompt else "$prompt, masterpiece, best quality, highly detailed, sharp focus"
+                        imageGenerator.generateNpu(
+                            imageModelFile, sel.libDir, npuPrompt, out, sel.variant.steps, sel.variant.guidance,
+                            sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative,
+                            upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
+                            refineSteps = if (direct?.refine == true) 10 else 0
+                        )
+                    } else {
+                        imageGenerator.generate(
+                            imageModelFile, prompt, out, steps = sel.variant.steps, decoder = sel.decoder,
+                            seed = seed, negativePrompt = direct?.negative
+                        )
+                    }
+                    var failed = false
+                    result.onSuccess { file ->
+                        val caption = "🎨 $prompt · semilla $seed".take(1000)
+                        // 2048 px goes as a file: Telegram shrinks and recompresses photos.
+                        val ok = if (upscaleTo >= 2048) sendTelegramDocument(chatId, file, caption) else sendTelegramPhoto(chatId, file, caption)
+                        if (ok) sent++
+                        else {
+                            failed = true
+                            editOrSend(chatId, statusId, "⚠️ La imagen se generó pero no se pudo enviar a Telegram.")
+                        }
+                    }.onFailure { err ->
+                        failed = true
+                        editOrSend(chatId, statusId, "⚠️ No se pudo generar la imagen: ${err.message}")
+                    }
+                    if (failed) break
+                } finally {
+                    if (out.exists()) out.delete()
+                }
             }
+            if (sent == count) editOrSend(chatId, statusId, if (count > 1) "✅ $count imágenes listas." else "✅ Imagen lista.")
         } finally {
-            if (out.exists()) out.delete()
             reloadLlm().onFailure { err ->
                 sendTelegramMessage(
                     chatId,
                     "⚠️ No pude volver a cargar el modelo de texto: ${err.message}\nReinicia el servidor desde la app."
                 )
             }
+        }
+    }
+
+    private fun sendTelegramDocument(chatId: Long, file: File, caption: String): Boolean {
+        return try {
+            val body = okhttp3.MultipartBody.Builder()
+                .setType(okhttp3.MultipartBody.FORM)
+                .addFormDataPart("chat_id", chatId.toString())
+                .addFormDataPart("caption", caption)
+                .addFormDataPart("document", file.name, file.asRequestBody("image/jpeg".toMediaType()))
+                .build()
+            val req = Request.Builder().url("https://api.telegram.org/bot$botToken/sendDocument").post(body).build()
+            client.newBuilder().writeTimeout(180, TimeUnit.SECONDS).build().newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -303,6 +389,13 @@ class TelegramBotEngine(
         }
     }
 
+    /** "\n\n⏱ …" with the speed of the last answer when the setting is on, otherwise "". */
+    private fun speedFooter(): String {
+        if (!showSpeed()) return ""
+        val line = agentOrchestrator.speedLine()
+        return if (line.isBlank()) "" else "\n\n$line"
+    }
+
     private fun deliverReply(chatId: Long, placeholderMsgId: Int?, fullText: String) {
         val cleanText = fullText.ifBlank { "(Sin respuesta)" }
         if (cleanText.length <= 4000 && placeholderMsgId != null) {
@@ -326,6 +419,52 @@ class TelegramBotEngine(
     private fun editOrSend(chatId: Long, messageId: Int?, text: String) {
         if (messageId == null || !editTelegramMessage(chatId, messageId, text)) {
             sendTelegramMessage(chatId, text)
+        }
+    }
+
+    /** Sends Telegram-HTML text (used for the collapsible help). */
+    private fun sendTelegramHtml(chatId: Long, html: String) {
+        try {
+            val payload = JSONObject().apply {
+                put("chat_id", chatId)
+                put("text", html)
+                put("parse_mode", "HTML")
+            }
+            val body = payload.toString().toRequestBody("application/json".toMediaType())
+            val req = Request.Builder().url("https://api.telegram.org/bot$botToken/sendMessage").post(body).build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    Log.w(TAG, "sendMessage (HTML) HTTP ${resp.code}: ${resp.body?.string()?.take(200)}")
+                    // Fall back to plain text so /help never comes back empty.
+                    sendTelegramMessage(chatId, android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY).toString())
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "sendMessage (HTML) falló: ${t.message}")
+        }
+    }
+
+    /** Fills Telegram's "/" menu so /imagen and /img are one tap away. */
+    private fun registerCommandMenu() {
+        try {
+            val cmds = org.json.JSONArray()
+            fun add(c: String, d: String) = cmds.put(JSONObject().put("command", c).put("description", d))
+            add("imagen", "Dibujar: el modelo mejora tu descripción")
+            add("img", "Dibujar: tu texto tal cual (| negativo, --n, --seed, --refine, --x4)")
+            add("help", "Explicación de todos los comandos")
+            add("stats", "Modelo, dónde corre (CPU/GPU/NPU) y memoria")
+            add("bench", "Medir la velocidad del modelo de texto")
+            add("reset", "Borrar historial y resumen")
+            add("clear", "Borrar mensajes recientes, conservar resumen")
+            add("compact", "Resumir ahora la conversación")
+            add("recommend", "Modelos recomendados para tu teléfono")
+            add("ls_models", "Modelos descargados")
+            add("stop", "Apagar el servidor LATAS")
+            val body = JSONObject().put("commands", cmds).toString().toRequestBody("application/json".toMediaType())
+            val req = Request.Builder().url("https://api.telegram.org/bot$botToken/setMyCommands").post(body).build()
+            client.newCall(req).execute().use { }
+        } catch (t: Throwable) {
+            Log.w(TAG, "No se pudo registrar el menú de comandos: ${t.message}")
         }
     }
 

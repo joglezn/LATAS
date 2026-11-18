@@ -32,13 +32,17 @@ class ImageGenerator {
         steps: Int,
         guidance: Float,
         seed: Long,
+        sdVersion: Int,
+        upscaler: String,
+        upscaleTo: Int,
+        refineSteps: Int,
         outPath: String
     ): String
 
     private external fun npuCompiledInNative(): Boolean
 
     /**
-     * Stable Diffusion 1.5 on the Snapdragon NPU (QNN): [modelDir] holds the context
+     * Stable Diffusion 1.5 or 2.1 ([sdVersion]) on the Snapdragon NPU (QNN): [modelDir] holds the context
      * binaries, [libDir] the app's native library directory with the QNN runtime.
      */
     suspend fun generateNpu(
@@ -47,7 +51,18 @@ class ImageGenerator {
         prompt: String,
         out: File,
         steps: Int,
-        guidance: Float
+        guidance: Float,
+        sdVersion: Int = 1,
+        /** Null = random. A fixed seed reproduces an image (same prompt, steps and model). */
+        seed: Long? = null,
+        /** Null = the default for SD 1.5 / 2.1. */
+        negativePrompt: String? = null,
+        /** Real-ESRGAN upscaler (x4 on the NPU); null = no upscaling. */
+        upscaler: File? = null,
+        /** Final size per side with an [upscaler]: 1024 or 2048. A ".jpg" [out] is written as JPEG. */
+        upscaleTo: Int = 1024,
+        /** Extra low-noise "restart" steps after sampling (0 = off); about +25% time for ~10. */
+        refineSteps: Int = 0
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -59,10 +74,14 @@ class ImageGenerator {
                     modelDir = modelDir.absolutePath,
                     libDir = libDir,
                     prompt = prompt,
-                    negativePrompt = NEGATIVE_PROMPT,
+                    negativePrompt = withDefaults(negativePrompt, NPU_NEGATIVE_PROMPT),
                     steps = steps,
                     guidance = guidance,
-                    seed = System.currentTimeMillis() and 0x7fffffff,
+                    seed = seed ?: (System.currentTimeMillis() and 0x7fffffff),
+                    sdVersion = sdVersion,
+                    upscaler = upscaler?.absolutePath ?: "",
+                    upscaleTo = if (upscaler != null) upscaleTo else 0,
+                    refineSteps = refineSteps,
                     outPath = out.absolutePath
                 )
                 if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)
@@ -84,7 +103,9 @@ class ImageGenerator {
         size: Int = 512,
         steps: Int = 4,
         /** Tiny autoencoder for fast decoding; null = full VAE (slow, decoded in tiles). */
-        decoder: File? = null
+        decoder: File? = null,
+        seed: Long? = null,
+        negativePrompt: String? = null
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -95,11 +116,11 @@ class ImageGenerator {
                 val res = generateImageNative(
                     modelPath = modelFile.absolutePath,
                     prompt = prompt,
-                    negativePrompt = NEGATIVE_PROMPT,
+                    negativePrompt = withDefaults(negativePrompt, NEGATIVE_PROMPT),
                     width = size,
                     height = size,
                     steps = steps,
-                    seed = System.currentTimeMillis() and 0x7fffffff,
+                    seed = seed ?: (System.currentTimeMillis() and 0x7fffffff),
                     // Performance cores only (5 on this phone), like the LLM: with all 8 threads the
                     // slow efficiency cores make every other thread wait (UNet steps took 74-103 s).
                     nThreads = com.localai.latas.llama.LlamaApiClient.recommendedThreads(),
@@ -115,7 +136,19 @@ class ImageGenerator {
     }
 
     companion object {
+        /** The user's negative prompt is added to the default one, so hands/faces protection is never lost. */
+        private fun withDefaults(user: String?, default: String) =
+            if (user.isNullOrBlank()) default else "$default, $user"
+
         private const val NEGATIVE_PROMPT = "blurry, low quality, deformed, text, watermark"
+
+        /** SD 1.5 uses classifier-free guidance, so a rich negative prompt really steers it (the Turbo models do not). */
+        private const val NPU_NEGATIVE_PROMPT =
+            "lowres, bad anatomy, bad hands, mutated hands, poorly drawn hands, extra fingers, fused fingers, " +
+                "missing fingers, too many fingers, extra limbs, extra arms, extra legs, malformed limbs, " +
+                "deformed, disfigured, poorly drawn face, ugly face, asymmetrical eyes, cross-eyed, bad proportions, " +
+                "long neck, cropped, out of frame, worst quality, low quality, jpeg artifacts, blurry, " +
+                "text, watermark, signature"
 
         /** True if liblatas_sd.so was built against the QNN SDK (NPU engine compiled in). */
         fun npuCompiledIn(): Boolean = libraryLoaded && try {

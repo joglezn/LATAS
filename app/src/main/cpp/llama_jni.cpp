@@ -13,7 +13,8 @@ Java_com_localai_latas_llama_LlamaApiClient_loadModelNative(
         jint nThreads,
         jint nGpuLayers,
         jint accel,
-        jstring libDirJ) {
+        jstring libDirJ,
+        jint nNpuSessions) {
     const char * modelPath = env->GetStringUTFChars(modelPathJ, nullptr);
     std::string pathStr(modelPath);
     env->ReleaseStringUTFChars(modelPathJ, modelPath);
@@ -31,7 +32,7 @@ Java_com_localai_latas_llama_LlamaApiClient_loadModelNative(
         libDir = s;
         env->ReleaseStringUTFChars(libDirJ, s);
     }
-    std::string res = latas::load_model(pathStr, mmprojStr, nCtx, nThreads, nGpuLayers, accel, libDir);
+    std::string res = latas::load_model(pathStr, mmprojStr, nCtx, nThreads, nGpuLayers, accel, libDir, nNpuSessions);
     return env->NewStringUTF(res.c_str());
 }
 
@@ -123,6 +124,13 @@ Java_com_localai_latas_llama_LlamaApiClient_backendInfoNative(
         JNIEnv * env,
         jobject /* this */) {
     return env->NewStringUTF(latas::backend_info().c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_lastStatsNative(
+        JNIEnv * env,
+        jobject /* this */) {
+    return env->NewStringUTF(latas::last_stats().c_str());
 }
 
 extern "C" JNIEXPORT jstring JNICALL

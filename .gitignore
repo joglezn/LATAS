@@ -35,6 +35,9 @@ local.properties
 # Signing
 *.jks
 *.keystore
+# Shared debug key (public by design, password "android"): every debug build, whoever
+# compiles it, is signed alike, so a new APK installs over the old one and keeps the models.
+!app/debug.keystore
 
 # OS files
 .DS_Store

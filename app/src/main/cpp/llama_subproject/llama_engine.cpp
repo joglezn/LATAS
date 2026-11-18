@@ -5,12 +5,16 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <sched.h>
 #include <vector>
 #include <sys/stat.h>
 #include <android/log.h>
 #include "llama.h"
 #include "gguf.h"
 #include "ggml-backend.h"
+#if defined(LATAS_HAS_HEXAGON)
+#include "ggml-hexagon.h"
+#endif
 
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
 #include "mtmd.h"
@@ -19,6 +23,7 @@
 
 #define LOG_TAG "LATAS_LLAMA"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 namespace latas {
@@ -44,6 +49,70 @@ static double now_ms() {
     using namespace std::chrono;
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
+
+// Free memory of the phone, from /proc/meminfo (MiB). A big model that does not stay in RAM is read
+// back from storage on every token: ~0.3-0.5 GB/s instead of tens of GB/s.
+struct MemInfo {
+    bool ok = false;
+    double avail = 0, swap_free = 0, swap_total = 0;
+};
+
+static MemInfo read_meminfo() {
+    MemInfo m;
+    FILE * f = fopen("/proc/meminfo", "r");
+    if (!f) return m;
+    char line[160];
+    while (fgets(line, sizeof(line), f)) {
+        double kb = 0;
+        if (sscanf(line, "MemAvailable: %lf kB", &kb) == 1) { m.avail = kb / 1024.0; m.ok = true; }
+        else if (sscanf(line, "SwapTotal: %lf kB", &kb) == 1) m.swap_total = kb / 1024.0;
+        else if (sscanf(line, "SwapFree: %lf kB", &kb) == 1) m.swap_free = kb / 1024.0;
+    }
+    fclose(f);
+    return m;
+}
+
+static void log_memory(const char * when) {
+    const MemInfo m = read_meminfo();
+    if (m.ok) LOGI("Memory %s: %.0f MiB available, swap %.0f of %.0f MiB free", when, m.avail, m.swap_free, m.swap_total);
+}
+
+// Which cores this process may use and how fast they run. A big model on the CPU can be 10x slower
+// than expected when Android confines the process to the small cores (background / power saving)
+// or the phone throttles; the numbers show it.
+static void log_cpu_state(const char * when) {
+    char allowed[64] = "?", adj[16] = "?";
+    if (FILE * f = fopen("/proc/self/status", "r")) {
+        char line[256];
+        while (fgets(line, sizeof(line), f)) {
+            if (strncmp(line, "Cpus_allowed_list:", 18) == 0) sscanf(line + 18, " %63[^\n]", allowed);
+        }
+        fclose(f);
+    }
+    if (FILE * f = fopen("/proc/self/oom_score_adj", "r")) {
+        if (fscanf(f, "%15s", adj) != 1) strcpy(adj, "?");
+        fclose(f);
+    }
+    char freqs[160] = "";
+    size_t off = 0;
+    for (int i = 0; i < 16 && off < sizeof(freqs) - 8; ++i) {
+        char path[96];
+        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", i);
+        FILE * f = fopen(path, "r");
+        if (!f) break;
+        long khz = 0;
+        if (fscanf(f, "%ld", &khz) == 1) off += snprintf(freqs + off, sizeof(freqs) - off, "%s%ld", i ? " " : "", khz / 1000);
+        fclose(f);
+    }
+    LOGI("CPU state %s: allowed CPUs %s, oom_score_adj %s, MHz [%s]", when, allowed, adj, freqs);
+}
+
+// Set when a model was loaded with less than planned because RAM was short (shown in /stats).
+static std::string g_ram_note;
+
+// Speed of the last reply, for the footer the bot can add to each answer.
+struct LastStats { int prompt_tokens = 0; double prompt_s = 0; int gen_tokens = 0; double gen_s = 0; };
+static LastStats g_last;
 
 // Forward llama.cpp / ggml / mtmd logs to logcat so load failures
 // (unknown architecture, out of memory, bad file...) are visible.
@@ -187,12 +256,21 @@ static std::string run_token_generation_loop(
             break;
         }
         n_decoded++;
+        // Progress in the log: tells a slow model from a stuck one ("Pensando…" can last minutes).
+        if (n_decoded % 32 == 0) {
+            const double e = (now_ms() - t0) / 1000.0;
+            LOGI("Generated %d tokens so far (%.2f tok/s, %.0f MiB RAM available)", n_decoded,
+                 e > 0 ? n_decoded / e : 0.0, read_meminfo().avail);
+            if (n_decoded % 64 == 0) log_cpu_state("while generating");
+        }
     }
 
     llama_sampler_free(smpl);
     const double secs = (now_ms() - t0) / 1000.0;
     LOGI("Generated %d tokens in %.1fs (%.2f tok/s)%s", n_decoded, secs,
          secs > 0 ? n_decoded / secs : 0.0, g_abort.load() ? " [aborted]" : "");
+    g_last.gen_tokens = n_decoded;
+    g_last.gen_s = secs;
     return clean_output(output);
 }
 
@@ -242,15 +320,113 @@ static QuantReport inspect_quant(const std::string & path) {
     return r;
 }
 
-// First accelerator device whose name starts with prefix ("GPUOpenCL", "HTP"), or null.
-static ggml_backend_dev_t find_device(const char * prefix) {
+// Every device whose name starts with prefix ("GPUOpenCL", "HTP"), in registry order.
+static std::vector<ggml_backend_dev_t> find_devices(const char * prefix) {
+    std::vector<ggml_backend_dev_t> out;
     for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
         ggml_backend_dev_t dev = ggml_backend_dev_get(i);
         const char * name = ggml_backend_dev_name(dev);
-        if (name && strncmp(name, prefix, strlen(prefix)) == 0) return dev;
+        if (name && strncmp(name, prefix, strlen(prefix)) == 0) out.push_back(dev);
     }
-    return nullptr;
+    return out;
 }
+
+// What the NPU runs with: a smaller context and micro-batch than the CPU/GPU, because everything
+// the model needs on the NPU (weights, KV cache, compute buffers) must be mapped into the
+// DSP's address space, which is tiny: about 3000 MiB per session on Hexagon V73
+// (Snapdragon 8 Gen 2). The compute buffer grows with the micro-batch, the KV cache with the context.
+static constexpr int    NPU_N_CTX        = 2048;
+static constexpr int    NPU_N_UBATCH     = 256;
+static constexpr int    NPU_IMAGE_TOKENS = 256;  // an image chunk must fit one micro-batch
+[[maybe_unused]] static constexpr double NPU_SESSION_BYTES = 2.6 * 1024.0 * 1024.0 * 1024.0;  // usable per session
+
+// Estimated bytes the model needs mapped on the NPU, from the GGUF header (no tensor data read):
+// the weights, the KV cache for n_ctx and the compute buffer (about 1 MiB per micro-batch token,
+// measured: 809 MiB at 1024 for a 4B model, 913 MiB for an 8B one).
+[[maybe_unused]] static double estimate_npu_bytes(const std::string & path, int n_ctx, int n_ubatch, double * kv_out) {
+    struct stat st {};
+    const double weights = stat(path.c_str(), &st) == 0 ? (double) st.st_size : 0.0;
+    double kv = weights * 0.12;  // fallback when the metadata is missing
+    gguf_init_params params = { /*no_alloc =*/ true, /*ctx =*/ nullptr };
+    if (gguf_context * g = gguf_init_from_file(path.c_str(), params)) {
+        auto u32 = [&](const std::string & key) -> double {
+            const int64_t id = gguf_find_key(g, key.c_str());
+            if (id < 0) return 0.0;
+            switch (gguf_get_kv_type(g, id)) {
+                case GGUF_TYPE_UINT32: return gguf_get_val_u32(g, id);
+                case GGUF_TYPE_INT32:  return gguf_get_val_i32(g, id);
+                case GGUF_TYPE_UINT64: return (double) gguf_get_val_u64(g, id);
+                case GGUF_TYPE_ARRAY: {  // per-layer values: use the largest
+                    const gguf_type t = gguf_get_arr_type(g, id);
+                    const size_t n = gguf_get_arr_n(g, id);
+                    const void * d = gguf_get_arr_data(g, id);
+                    double m = 0.0;
+                    for (size_t i = 0; i < n; ++i) {
+                        if (t == GGUF_TYPE_UINT32) m = std::max(m, (double) ((const uint32_t *) d)[i]);
+                        if (t == GGUF_TYPE_INT32)  m = std::max(m, (double) ((const int32_t *) d)[i]);
+                    }
+                    return m;
+                }
+                default: return 0.0;
+            }
+        };
+        const int64_t arch_id = gguf_find_key(g, "general.architecture");
+        if (arch_id >= 0) {
+            const std::string a = gguf_get_val_str(g, arch_id);
+            const double layers = u32(a + ".block_count");
+            const double heads = u32(a + ".attention.head_count");
+            const double kv_heads = std::max(u32(a + ".attention.head_count_kv"), 0.0);
+            const double emb = u32(a + ".embedding_length");
+            double klen = u32(a + ".attention.key_length");
+            double vlen = u32(a + ".attention.value_length");
+            if (klen <= 0 && heads > 0) klen = emb / heads;
+            if (vlen <= 0) vlen = klen;
+            if (layers > 0 && kv_heads > 0 && klen > 0) kv = layers * (double) n_ctx * kv_heads * (klen + vlen) * 2.0;
+        }
+        gguf_free(g);
+    }
+    if (kv_out) *kv_out = kv;
+    // Weights take ~10% more on the NPU than the file size (measured: 2609 MiB for a 2.32 GiB file).
+    return weights * 1.10 + kv + (double) n_ubatch * 1024.0 * 1024.0 + 64.0 * 1024.0 * 1024.0;
+}
+
+#if defined(LATAS_HAS_HEXAGON)
+static bool g_hexagon_registered = false;
+
+// Registers the backend if needed. Returns "" when the NPU devices are available, otherwise why not.
+// `sessions` is how many virtual sessions of the NPU can be used: 1 on Hexagon V73 (the backend
+// forces it: "forcing ndev to 1 for SoCs archs lower than v75"), more on newer chips, where a
+// model is split by layers over them.
+static std::string ensure_hexagon(const std::string & model_path, int sessions) {
+    sessions = std::max(1, std::min(sessions, 4));
+    double kv = 0.0;
+    const double need = estimate_npu_bytes(model_path, NPU_N_CTX, NPU_N_UBATCH, &kv);
+    const double have = NPU_SESSION_BYTES * sessions;
+    LOGI("NPU memory estimate: %.2f GB needed (context %d, micro-batch %d), %.2f GB available in %d session(s)",
+         need / 1073741824.0, NPU_N_CTX, NPU_N_UBATCH, have / 1073741824.0, sessions);
+    if (need > have) {
+        char buf[200];
+        snprintf(buf, sizeof(buf), "el modelo necesita ≈ %.1f GB en el NPU y este chip admite ≈ %.1f GB; usa un modelo más pequeño (p. ej. 2B)",
+                 need / 1073741824.0, have / 1073741824.0);
+        return buf;
+    }
+    if (!g_hexagon_registered) {
+        setenv("GGML_HEXAGON_DEVICES", std::to_string(sessions).c_str(), 1);
+        // CPU-assigned tensors (token embeddings) stay in normal memory instead of being mapped
+        // into the DSP's address space as well.
+        setenv("GGML_HEXAGON_HOSTBUF", "0", 1);
+        ggml_backend_reg_t reg = ggml_backend_hexagon_reg();
+        if (reg == nullptr) return "no se pudo abrir el NPU (falta libcdsprpc.so o no hay acceso al DSP)";
+        ggml_backend_register(reg);
+        g_hexagon_registered = true;
+        for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+            ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+            LOGI("ggml device %zu: %s (%s)", i, ggml_backend_dev_name(dev), ggml_backend_dev_description(dev));
+        }
+    }
+    return find_devices("HTP").empty() ? "el NPU Hexagon no tiene ninguna sesión (revisa el log LATAS_LLAMA)" : "";
+}
+#endif
 
 static void init_backends_once(const std::string & lib_dir) {
     if (g_backend_initialized) return;
@@ -275,10 +451,13 @@ static std::string load_model_locked(
         int n_ctx,
         int n_threads,
         int n_gpu_layers,
-        ggml_backend_dev_t device) {
+        const std::vector<ggml_backend_dev_t> & devs,
+        bool npu) {
+    std::string dev_names;
+    for (ggml_backend_dev_t d : devs) dev_names += std::string(dev_names.empty() ? "" : ",") + ggml_backend_dev_name(d);
     LOGI("Loading GGUF model: %s (mmproj=%s, n_ctx=%d, threads=%d, gpu_layers=%d, device=%s)",
          model_path.c_str(), mmproj_path.c_str(), n_ctx, n_threads, n_gpu_layers,
-         device ? ggml_backend_dev_name(device) : "CPU");
+         dev_names.empty() ? "CPU" : dev_names.c_str());
 
     free_llama_locked();
 
@@ -292,11 +471,60 @@ static std::string load_model_locked(
                std::to_string(st.st_size) + " bytes). Vuelve a importarlo.";
     }
 
+    // Effective parameters. On the CPU they are tightened when the phone's free RAM is short,
+    // because a model that does not stay in memory runs 10-40x slower (it is paged in from storage).
+    int eff_ctx = n_ctx > 0 ? n_ctx : 4096;
+    int eff_ubatch = npu ? NPU_N_UBATCH : 1024;
+    int eff_image_tokens = npu ? NPU_IMAGE_TOKENS : 1024;
+    std::string mmproj_use = mmproj_path;
+    bool vision_skipped = false;
+    g_ram_note.clear();
+    log_memory("before loading");
+    if (!npu && devs.empty()) {
+        const MemInfo mem = read_meminfo();
+        if (mem.ok) {
+            struct stat ms {};
+            const double mmproj_mb = (!mmproj_use.empty() && stat(mmproj_use.c_str(), &ms) == 0) ? ms.st_size / 1048576.0 : 0.0;
+            auto need_mb = [&](int ctx, int ub, double mm_mb) {
+                double kv = 0.0;
+                estimate_npu_bytes(model_path, ctx, 0, &kv);
+                // weights (repacked in RAM, ~ file size) + KV cache + compute buffer (~0.93 MiB per
+                // micro-batch token, measured) + vision projector + app, Whisper and runtime overhead
+                return st.st_size / 1048576.0 + kv / 1048576.0 + 0.93 * ub + mm_mb * 1.05 + 300.0;
+            };
+            const double budget = mem.avail * 0.90;
+            double need = need_mb(eff_ctx, eff_ubatch, mmproj_mb);
+            LOGI("CPU memory estimate: %.0f MiB needed, %.0f MiB available (budget %.0f)", need, mem.avail, budget);
+            if (need > budget) {
+                eff_ctx = std::min(eff_ctx, 2048);
+                eff_ubatch = 512;
+                eff_image_tokens = 512;
+                need = need_mb(eff_ctx, eff_ubatch, mmproj_mb);
+                g_ram_note = "RAM justa: contexto 2048, lote 512";
+            }
+            if (need > budget && mmproj_mb > 0.0) {
+                mmproj_use.clear();
+                vision_skipped = true;
+                need = need_mb(eff_ctx, eff_ubatch, 0.0);
+                g_ram_note += "; sin visión";
+            }
+            if (need > budget) {
+                g_ram_note += std::string(g_ram_note.empty() ? "" : "; ") +
+                              "RAM insuficiente, puede ir muy lento: usa un modelo más pequeño";
+            }
+            if (!g_ram_note.empty()) LOGW("%s (need %.0f MiB, available %.0f MiB)", g_ram_note.c_str(), need, mem.avail);
+        }
+    }
+
     llama_model_params model_params = llama_model_default_params();
-    model_params.n_gpu_layers = device ? n_gpu_layers : 0;
-    // Offload only to the chosen device: a build can register both the GPU and the NPU.
-    ggml_backend_dev_t devices[2] = {device, nullptr};
-    if (device) model_params.devices = devices;
+    model_params.n_gpu_layers = devs.empty() ? 0 : n_gpu_layers;
+    // Always give an explicit, null-terminated device list. The default selection would
+    // pick the GPU even for "CPU", and an empty list means really CPU only.
+    std::vector<ggml_backend_dev_t> device_list(devs);
+    device_list.push_back(nullptr);
+    model_params.devices = device_list.data();
+    // On the NPU, tensors kept on the CPU stay in normal memory instead of a DSP-mapped host buffer.
+    if (npu) model_params.no_host = true;
 
     g_model = llama_model_load_from_file(model_path.c_str(), model_params);
     if (g_model == nullptr) {
@@ -305,14 +533,29 @@ static std::string load_model_locked(
     }
 
     llama_context_params ctx_params = llama_context_default_params();
-    ctx_params.n_ctx = n_ctx > 0 ? n_ctx : 4096;
+    ctx_params.n_ctx = eff_ctx;
+    if (npu) ctx_params.n_ctx = std::min<int>(ctx_params.n_ctx, NPU_N_CTX);
     // Image chunks use non-causal attention, which llama.cpp only accepts when the whole
     // chunk fits in one micro-batch (n_ubatch >= image tokens); with 512 a larger image
     // hits a GGML_ASSERT and kills the process.
     // 1024 (not 2048): the compute buffer scales with n_ubatch and 2048 cost ~1.9 GB of RAM.
     ctx_params.n_batch = 1024;
-    ctx_params.n_ubatch = 1024;
+    ctx_params.n_ubatch = eff_ubatch;
     int num_cpus = n_threads > 0 ? n_threads : 6;
+    // Never run more threads than cores the process may use: ggml's threads spin-wait on each
+    // other, and oversubscribing the cores makes the whole thing many times slower.
+    {
+        cpu_set_t allowed;
+        CPU_ZERO(&allowed);
+        if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0) {
+            const int n_allowed = CPU_COUNT(&allowed);
+            if (n_allowed > 0 && n_allowed < num_cpus) {
+                LOGW("Only %d CPUs are allowed for this process: using %d threads instead of %d", n_allowed, n_allowed, num_cpus);
+                num_cpus = n_allowed;
+            }
+        }
+    }
+    log_cpu_state("at load");
     ctx_params.n_threads = num_cpus;
     ctx_params.n_threads_batch = num_cpus;
 
@@ -326,14 +569,14 @@ static std::string load_model_locked(
 
     llama_set_abort_callback(g_ctx, abort_cb, nullptr);
 
-    if (!mmproj_path.empty()) {
+    if (!mmproj_use.empty()) {
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
         mtmd_context_params mparams = mtmd_context_params_default();
         mparams.use_gpu = false;
         mparams.n_threads = ctx_params.n_threads;
         mparams.warmup = false;
-        mparams.image_max_tokens = 1024; // keep every image well inside n_ubatch / n_ctx
-        g_mtmd_ctx = mtmd_init_from_file(mmproj_path.c_str(), g_model, mparams);
+        mparams.image_max_tokens = eff_image_tokens; // keep every image well inside n_ubatch / n_ctx
+        g_mtmd_ctx = mtmd_init_from_file(mmproj_use.c_str(), g_model, mparams);
         if (g_mtmd_ctx == nullptr) {
             LOGE("Warning: Failed to load mmproj from %s", mmproj_path.c_str());
             return "OK_NO_VISION";
@@ -345,7 +588,30 @@ static std::string load_model_locked(
     }
 
     LOGI("Model and context loaded successfully.");
-    return "OK";
+    log_memory("after loading");
+    return vision_skipped ? "OK_NO_VISION" : "OK";
+}
+
+// Quick check that the chosen device really runs the model: one prompt batch and one
+// generated token. A hard crash here (the NPU backend aborts the process on some failures)
+// is caught by the caller's "attempt in progress" flag at the next start instead of
+// happening in the middle of a chat.
+static bool run_self_test() {
+    const llama_vocab * vocab = llama_model_get_vocab(g_model);
+    const char * text = "Hola, ¿qué tal?";
+    std::vector<llama_token> toks(32);
+    const int n = llama_tokenize(vocab, text, (int) strlen(text), toks.data(), (int) toks.size(), true, true);
+    if (n <= 0) return true;  // cannot build a test prompt: do not block the model
+    clear_kv_cache(g_ctx);
+    const double t0 = now_ms();
+    bool ok = llama_decode(g_ctx, llama_batch_get_one(toks.data(), n)) == 0;
+    if (ok) {
+        llama_token t = toks[n - 1];
+        ok = llama_decode(g_ctx, llama_batch_get_one(&t, 1)) == 0;
+    }
+    clear_kv_cache(g_ctx);
+    LOGI("Self-test %s in %.1fs", ok ? "passed" : "FAILED", (now_ms() - t0) / 1000.0);
+    return ok;
 }
 
 std::string load_model(
@@ -355,52 +621,72 @@ std::string load_model(
         int n_threads,
         int n_gpu_layers,
         int accel,
-        const std::string & lib_dir) {
+        const std::string & lib_dir,
+        int npu_sessions) {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
     init_backends_once(lib_dir);
     if (n_gpu_layers <= 0) accel = ACCEL_CPU;
 
     std::string cpu_reason;
-    ggml_backend_dev_t device = nullptr;
+    std::vector<ggml_backend_dev_t> devs;
     if (accel == ACCEL_GPU) {
-        device = find_device("GPUOpenCL");
-        if (!device) cpu_reason = "no hay GPU OpenCL disponible";
-        const QuantReport q = device ? inspect_quant(model_path) : QuantReport{};
+        devs = find_devices("GPUOpenCL");
+        if (devs.size() > 1) devs.resize(1);
+        if (devs.empty()) cpu_reason = "no hay GPU OpenCL disponible";
+        const QuantReport q = devs.empty() ? QuantReport{} : inspect_quant(model_path);
         if (q.ok) {
             LOGI("Quantization: mostly %s, %.0f%% of layer weights in GPU-friendly types (q4_0/q8_0/f16)",
                  q.dominant.c_str(), q.gpu_friendly * 100.0);
             if (q.gpu_friendly < 0.8) {
                 cpu_reason = q.dominant + " no tiene kernels rápidos en GPU; usa una versión Q4_0";
                 LOGI("GPU requested but the model is mostly %s: loading on CPU instead", q.dominant.c_str());
-                device = nullptr;
+                devs.clear();
             }
         }
     } else if (accel == ACCEL_NPU) {
-        device = find_device("HTP");
-        if (!device) {
 #if defined(LATAS_HAS_HEXAGON)
-            cpu_reason = "el NPU Hexagon no respondió (revisa el log LATAS_LLAMA)";
+        cpu_reason = ensure_hexagon(model_path, npu_sessions);
+        if (cpu_reason.empty()) devs = find_devices("HTP");
 #else
-            cpu_reason = "esta compilación no incluye el backend NPU (falta el Hexagon SDK al compilar)";
+        cpu_reason = "esta compilación no incluye el backend NPU (falta el Hexagon SDK al compilar)";
 #endif
-        }
     }
 
-    std::string res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, n_gpu_layers, device);
-    if (device && res.rfind("ERROR", 0) == 0) {
-        LOGE("%s load failed (%s), retrying on CPU", ggml_backend_dev_name(device), res.c_str());
+    // The NPU backend reports some failures (e.g. "fastrpc_mmap failed", out of address space)
+    // as C++ exceptions; uncaught, they kill the whole app. Catch them and fall back to the CPU.
+    const bool npu_run = accel == ACCEL_NPU && !devs.empty();
+    std::string res;
+    try {
+        res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, n_gpu_layers, devs, npu_run);
+        if (npu_run && res.rfind("ERROR", 0) != 0 && !run_self_test()) {
+            res = "ERROR: falló la prueba de ejecución en el NPU";
+        }
+    } catch (const std::exception & e) {
+        LOGE("Exception while loading with %s: %s", devs.empty() ? "CPU" : ggml_backend_dev_name(devs[0]), e.what());
+        res = std::string("ERROR: ") + e.what();
+    } catch (...) {
+        res = "ERROR: excepción desconocida";
+    }
+    if (!devs.empty() && res.rfind("ERROR", 0) == 0) {
+        LOGE("%s load failed (%s), retrying on CPU", ggml_backend_dev_name(devs[0]), res.c_str());
         cpu_reason = accel == ACCEL_NPU ? "falló la carga en el NPU" : "falló la carga en GPU";
-        device = nullptr;
-        res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, 0, nullptr);
+        devs.clear();
+        try {
+            res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, 0, devs, false);
+        } catch (const std::exception & e) {
+            res = std::string("ERROR: ") + e.what();
+        }
     }
 
     if (res.rfind("ERROR", 0) == 0) {
         g_backend_info = "sin modelo";
-    } else if (device) {
-        g_backend_info = accel == ACCEL_NPU ? std::string("NPU (Hexagon ") + ggml_backend_dev_name(device) + ")"
+    } else if (!devs.empty()) {
+        g_backend_info = accel == ACCEL_NPU ? "NPU (Hexagon, " + std::to_string(devs.size()) + " sesiones)"
                                             : std::string("GPU (OpenCL)");
     } else {
-        g_backend_info = cpu_reason.empty() ? "CPU" : "CPU (" + cpu_reason + ")";
+        std::string why = cpu_reason;
+        if (!g_ram_note.empty()) why += std::string(why.empty() ? "" : "; ") + g_ram_note;
+        g_backend_info = why.empty() ? "CPU" : "CPU (" + why + ")";
     }
     LOGI("Backend: %s", g_backend_info.c_str());
     return res;
@@ -484,6 +770,7 @@ std::string generate_text(
     }
 
     LOGI("generate_text: prompt = %d tokens", n_prompt);
+    log_cpu_state("before the prompt");
     const double t_prompt = now_ms();
     const int n_batch = 512;
     for (int i = 0; i < n_prompt; i += n_batch) {
@@ -494,8 +781,12 @@ std::string generate_text(
             LOGE("llama_decode failed on prompt chunk at %d", i);
             return "⚠️ Error durante llama_decode del prompt.";
         }
+        LOGI("generate_text: prompt %d/%d tokens read (%.1fs)", std::min(i + n_batch, n_prompt), n_prompt,
+             (now_ms() - t_prompt) / 1000.0);
     }
     LOGI("generate_text: prompt processed in %.1fs", (now_ms() - t_prompt) / 1000.0);
+    g_last.prompt_tokens = n_prompt;
+    g_last.prompt_s = (now_ms() - t_prompt) / 1000.0;
 
     std::string output = run_token_generation_loop(g_ctx, vocab, n_prompt, max_tokens, temperature);
     return output.empty() ? "(El modelo no generó texto)" : output;
@@ -548,8 +839,11 @@ std::string generate_with_image(
     }
 
     llama_pos new_n_past = 0;
+    const double t_eval = now_ms();
     int32_t eval_res = mtmd_helper_eval_chunks(g_mtmd_ctx, g_ctx, chunks, 0, 0, 1024, true, &new_n_past);
     mtmd_input_chunks_free(chunks);
+    g_last.prompt_tokens = (int) new_n_past;
+    g_last.prompt_s = (now_ms() - t_eval) / 1000.0;
 
     if (eval_res != 0) {
         return "⚠️ Error evaluando imagen en el contexto (verifica ventana de contexto).";
@@ -561,6 +855,13 @@ std::string generate_with_image(
 #else
     return "⚠️ Soporte multimodal no compilado en esta versión.";
 #endif
+}
+
+std::string last_stats() {
+    std::lock_guard<std::mutex> lock(g_llama_mutex);
+    char buf[128];
+    snprintf(buf, sizeof(buf), "%d|%.2f|%d|%.2f", g_last.prompt_tokens, g_last.prompt_s, g_last.gen_tokens, g_last.gen_s);
+    return buf;
 }
 
 std::string backend_info() {
