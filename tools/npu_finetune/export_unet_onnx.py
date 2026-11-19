@@ -20,6 +20,7 @@ default route below uses the dynamo exporter, which writes external data. If it 
 (1.7 GB, fits) or export in pieces.
 """
 import argparse
+import os
 import torch
 from diffusers import UNet2DConditionModel
 
@@ -53,6 +54,7 @@ def main():
     ap.add_argument("--fp16", action="store_true", help="export fp16 weights (1.7 GB: no external data needed)")
     ap.add_argument("--legacy", action="store_true", help="use the TorchScript exporter instead of dynamo")
     a = ap.parse_args()
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
 
     unet = tiny_unet() if a.tiny else UNet2DConditionModel.from_pretrained(
         a.model, subfolder="unet", torch_dtype=torch.float16 if a.fp16 else torch.float32, variant="fp16" if a.fp16 else None)
