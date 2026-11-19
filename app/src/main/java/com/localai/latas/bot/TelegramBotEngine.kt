@@ -361,7 +361,7 @@ class TelegramBotEngine(
                             imageModelFile, cpuPrompt, out, size = size, steps = steps, decoder = sel.decoder,
                             guidance = cfg, sampler = sel.variant.sampler, scheduler = sel.variant.scheduler,
                             textEncoder = sel.textEncoder, vae = sel.vae,
-                            gpu = direct?.gpu ?: imageGpu(),
+                            gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
                             stepCache = direct?.stepCache ?: sel.variant.stepCache,
                             keepLoaded = k < count - 1,
                             seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,

@@ -456,7 +456,7 @@
                     android:id="@+id/checkImageGpu"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Dibujar en la GPU (XL, DreamShaper, Z-Image)"
+                    android:text="Dibujar en la GPU (XL, DreamShaper, Lite). Z-Image ya la usa siempre"
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
 
                 <TextView

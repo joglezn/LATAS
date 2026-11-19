@@ -48,7 +48,12 @@ enum class ImageVariant(
     /** An older text-encoder file still accepted when it is already on the phone (no new download). */
     val legacyTextEncoder: String? = null,
     /** Step cache by default (diffusion transformers); /img --nocache turns it off. */
-    val stepCache: Boolean = false
+    val stepCache: Boolean = false,
+    /**
+     * Draws on the GPU unless /img --cpu says otherwise. Measured on the phone: Z-Image's CPU step took
+     * 492 s and the GPU step 68 s. The SD UNets are not here: they were slower on the GPU.
+     */
+    val gpuByDefault: Boolean = false
 ) {
     LITE(
         key = "lite",
@@ -111,6 +116,7 @@ enum class ImageVariant(
         decoderFileName = "image-taef1.safetensors",
         decoderUrl = "https://huggingface.co/madebyollin/taef1/resolve/main/diffusion_pytorch_model.safetensors?download=true",
         stepCache = true,
+        gpuByDefault = true,
         sampler = "euler",
         scheduler = "",
         stepRange = 2..12,
