@@ -32,6 +32,8 @@ class TelegramBotEngine(
     private val imageSelection: () -> ImageSelection?,
     /** Add a line with the reply's speed and device to every answer (a testing aid). */
     private val showSpeed: () -> Boolean = { false },
+    /** Search the web by itself when a message needs current information (keywords, then the model decides). */
+    private val autoWeb: () -> Boolean = { false },
     private val unloadLlm: () -> Unit,
     private val reloadLlm: suspend () -> Result<String>
 ) {
@@ -253,8 +255,12 @@ class TelegramBotEngine(
                     else sendTelegramMessage(chatId, reply)
                 } else {
                     val statusMsgId = sendTelegramMessage(chatId, "🧠 Pensando...")
-                    val reply = agentOrchestrator.processUserPrompt(sessionId, text)
-                    deliverReply(chatId, statusMsgId, reply + speedFooter())
+                    if (autoWeb() && wantsWeb(sessionId, text)) {
+                        handleWebRequest(chatId, sessionId, text, fallbackToChat = true, existingStatusId = statusMsgId)
+                    } else {
+                        val reply = agentOrchestrator.processUserPrompt(sessionId, text)
+                        deliverReply(chatId, statusMsgId, reply + speedFooter())
+                    }
                 }
             }
         }
@@ -390,12 +396,36 @@ class TelegramBotEngine(
         }
     }
 
-    /** Web search: DuckDuckGo (or Wikipedia), the first pages read, and the local model answers citing them. */
-    private suspend fun handleWebRequest(chatId: Long, sessionId: String, query: String) {
-        val statusId = sendTelegramMessage(chatId, "🔎 Buscando en internet: «$query»…")
-        val sources = kotlinx.coroutines.withContext(Dispatchers.IO) { webSearch.search(query) }
+    /** Automatic web search: keywords first; for other questions the text model decides. */
+    private suspend fun wantsWeb(sessionId: String, text: String): Boolean = when (WebIntent.needsWeb(text)) {
+        WebIntent.Need.YES -> true
+        WebIntent.Need.NO -> false
+        WebIntent.Need.MAYBE -> agentOrchestrator.needsWebSearch(sessionId, text)
+    }
+
+    /**
+     * Web search: DuckDuckGo (or Wikipedia), the first pages read, and the local model answers citing
+     * them. With [fallbackToChat] (automatic search) no results means a normal answer instead of an error.
+     */
+    private suspend fun handleWebRequest(
+        chatId: Long,
+        sessionId: String,
+        query: String,
+        fallbackToChat: Boolean = false,
+        existingStatusId: Int? = null
+    ) {
+        val searching = "🔎 Buscando en internet: «${query.take(120)}»…"
+        val statusId = if (existingStatusId != null) existingStatusId.also { editOrSend(chatId, it, searching) }
+            else sendTelegramMessage(chatId, searching)
+        val sources = kotlinx.coroutines.withContext(Dispatchers.IO) { webSearch.search(query.take(300)) }
         if (sources.isEmpty()) {
-            editOrSend(chatId, statusId, "⚠️ La búsqueda no devolvió resultados (¿sin conexión?). Prueba con otras palabras.")
+            if (fallbackToChat) {
+                editOrSend(chatId, statusId, "🧠 Sin resultados en internet; respondo con lo que sé…")
+                val reply = agentOrchestrator.processUserPrompt(sessionId, query)
+                deliverReply(chatId, statusId, reply + speedFooter())
+            } else {
+                editOrSend(chatId, statusId, "⚠️ La búsqueda no devolvió resultados (¿sin conexión?). Prueba con otras palabras.")
+            }
             return
         }
         editOrSend(chatId, statusId, "🧠 Leídas ${sources.size} fuentes; el modelo escribe la respuesta…")

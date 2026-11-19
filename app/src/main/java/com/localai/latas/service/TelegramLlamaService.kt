@@ -183,6 +183,7 @@ class TelegramLlamaService : Service() {
                     com.localai.latas.image.ImageModelManager(this@TelegramLlamaService).currentSelection()
                 },
                 showSpeed = { prefs.getBoolean(PREF_SHOW_SPEED, true) },
+                autoWeb = { prefs.getBoolean(PREF_AUTO_WEB, true) },
                 unloadLlm = { llamaClient.unload() },
                 reloadLlm = { loadLlm(modelPath, mmprojPath, chosenAccel, libDir) }
             )
@@ -333,6 +334,8 @@ class TelegramLlamaService : Service() {
         const val PREF_NPU_TEXT = "NPU_TEXT"
         /** Add the speed and device of each answer at the end of the reply (testing aid, on by default). */
         const val PREF_SHOW_SPEED = "SHOW_SPEED"
+        /** Search the web by itself when a question needs current information (on by default). */
+        const val PREF_AUTO_WEB = "AUTO_WEB_SEARCH"
         /** True while an NPU model load is running; still true at the next start = the app died there. */
         const val PREF_NPU_PENDING = "NPU_TEXT_PENDING"
         /** Why the NPU was switched off automatically (shown in the app). */

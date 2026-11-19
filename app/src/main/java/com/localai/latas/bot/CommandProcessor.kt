@@ -105,6 +105,7 @@ Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockqu
 🔎 <b>Internet</b>
 <blockquote expandable><b>/web &lt;consulta&gt;</b>
 Busca en internet (DuckDuckGo, o Wikipedia si falla), lee las primeras páginas y el modelo responde citando las fuentes. También vale escribir «busca en internet …».
+Con «Buscar en internet cuando haga falta» activado en la app, el bot busca solo: si la pregunta habla de algo actual (hoy, precio, noticias, resultados, el tiempo…) o, en otras preguntas, si el modelo decide que lo necesita.
 Solo la consulta y las páginas abiertas salen del teléfono; la respuesta la escribe el modelo local.
 Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
 

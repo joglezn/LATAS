@@ -503,6 +503,15 @@
             android:text="Empezar sin memoria en cada inicio"
             android:textAppearance="?attr/textAppearanceBodyLarge" />
 
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/checkAutoWeb"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:checked="true"
+            android:text="Buscar en internet cuando haga falta"
+            android:textAppearance="?attr/textAppearanceBodyLarge" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnHelp"
             style="@style/Widget.Material3.Button.TonalButton"

@@ -314,6 +314,12 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putBoolean(TelegramLlamaService.PREF_WIPE_MEMORY_ON_START, checked).apply()
         }
         btnWipeMemory.setOnClickListener { confirmWipeMemory() }
+        findViewById<CompoundButton>(R.id.checkAutoWeb).apply {
+            isChecked = prefs.getBoolean(TelegramLlamaService.PREF_AUTO_WEB, true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(TelegramLlamaService.PREF_AUTO_WEB, checked).apply()
+            }
+        }
 
         // Memory counts while the screen is visible (the bot writes to it in the background).
         lifecycleScope.launch {

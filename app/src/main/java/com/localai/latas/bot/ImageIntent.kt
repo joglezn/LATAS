@@ -112,6 +112,50 @@ object WebIntent {
     )
 
     fun extractQuery(text: String): String? = pattern.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.length >= 2 }
+
+    /** Automatic web search, first stage: does this message need current information? */
+    enum class Need { YES, MAYBE, NO }
+
+    // Things that change and a local model cannot know: news, prices, results, weather, "today"…
+    private val current = Regex(
+        "\\b(noticias?|[uú]ltima hora|actualidad|news|headlines|precios?|cotizaci[oó]n|cu[aá]nto (cuesta|vale|est[aá])|" +
+            "prices?|stock|bolsa|ibex|euribor|bitcoin|tipo de cambio|exchange rate|resultados?|marcador|" +
+            "qui[eé]n (gan[oó]|va ganando|juega)|score|partido de (hoy|ayer|ma[nñ]ana)|el tiempo|clima|pron[oó]stico|" +
+            "llover[aá]|weather|forecast|cartelera|estreno|elecciones|encuesta|" +
+            "[uú]ltim[oa]s? (versi[oó]n|modelo|partido|cap[ií]tulo)|latest version|breaking)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val question = Regex(
+        "\\?|^\\s*(¿\\s*)?(qu[eé]|qui[eé]n(es)?|cu[aá]l(es)?|cu[aá]ndo|d[oó]nde|c[oó]mo|cu[aá]nt[oa]s?|por qu[eé]|" +
+            "what|who|which|when|where|how|why|is|are|does|did)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    // Time words alone are a weak signal ("ayer fui al cine"): the model decides.
+    private val timeWords = Regex(
+        "\\b(hoy|ayer|ma[nñ]ana|ahora mismo|esta (semana|noche|tarde)|este (mes|fin de semana|a[nñ]o)|" +
+            "today|yesterday|tomorrow|tonight|this (week|month|year)|right now|horarios?|lanzamiento|" +
+            "reci[eé]n|recientes?|latest|recent|currently|actualmente)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    // Greetings and small talk never need the web.
+    private val smallTalk = Regex(
+        "^\\s*(¿\\s*)?(hola|buenas|buenos d[ií]as|qu[eé] tal|c[oó]mo est[aá]s|gracias|ok|vale|hello|hi|thanks|how are you)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val year = Regex("\\b(20[2-9]\\d)\\b")
+
+    /**
+     * YES when the message clearly asks for something current, MAYBE for other questions (the
+     * text model then decides), NO for chat, orders and very short messages.
+     */
+    fun needsWeb(text: String): Need {
+        val t = text.trim()
+        if (t.length < 8 || t.startsWith("/") || smallTalk.containsMatchIn(t)) return Need.NO
+        val thisYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        if (current.containsMatchIn(t)) return Need.YES
+        if (year.findAll(t).any { it.value.toInt() >= thisYear - 1 }) return Need.YES
+        return if ((question.containsMatchIn(t) || timeWords.containsMatchIn(t)) && t.length >= 12) Need.MAYBE else Need.NO
+    }
 }
 
 /** Detects "draw me X" style requests in free text (Spanish and English). */
