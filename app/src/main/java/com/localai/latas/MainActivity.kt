@@ -674,6 +674,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * With battery optimisation (or power saving) on, Android can confine the server to the slow
+     * cores while the screen is off: a log showed CPUs 0-2 only and 0.09 tok/s. Asks once to leave
+     * LATAS unrestricted; returns true when a dialog was shown (start again afterwards).
+     */
+    private fun askForUnrestrictedBattery(): Boolean {
+        val pm = getSystemService(android.os.PowerManager::class.java) ?: return false
+        if (pm.isPowerSaveMode) {
+            Toast.makeText(this, "El ahorro de energía está activado: Android limitará LATAS a los núcleos lentos.", Toast.LENGTH_LONG).show()
+        }
+        if (pm.isIgnoringBatteryOptimizations(packageName) || prefs.getBoolean(PREF_BATTERY_ASKED, false)) return false
+        prefs.edit().putBoolean(PREF_BATTERY_ASKED, true).apply()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Batería sin restricciones")
+            .setMessage(
+                "Con la optimización de batería, Android puede dejar a LATAS solo los núcleos lentos cuando la " +
+                    "pantalla está apagada, y el bot va muchísimo más lento. ¿Permitir que LATAS funcione sin restricciones de batería?"
+            )
+            .setNegativeButton("Ahora no") { _, _ -> onToggleServer() }
+            .setPositiveButton("Permitir") { _, _ ->
+                try {
+                    startActivity(
+                        Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+                    )
+                } catch (_: Exception) {
+                    startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+            }
+            .show()
+        return true
+    }
+
     private fun chipFor(v: ImageVariant?): Int = when (v) {
         null -> R.id.btnImgOff
         ImageVariant.XL -> R.id.btnImgXl
@@ -766,6 +798,7 @@ class MainActivity : AppCompatActivity() {
             renderServerState(false, "Estado: Apagado")
             return
         }
+        if (askForUnrestrictedBattery()) return
 
         val token = etBotToken.text.toString().trim()
         val chatId = etChatId.text.toString().trim().toLongOrNull() ?: 0L
@@ -1040,6 +1073,7 @@ class MainActivity : AppCompatActivity() {
         private const val PREF_SELECTED = "SELECTED_OPTION"
         private const val PREF_VISION = "VISION_ENABLED"
         private const val PREF_LAST_IMAGE = "LAST_IMAGE_MODEL"
+        private const val PREF_BATTERY_ASKED = "BATTERY_UNRESTRICTED_ASKED"
         private const val PREF_CONN_MODE = "CONNECTION_MODE"
         private const val PREF_ADVANCED_OPEN = "ADVANCED_OPEN"
         private const val PREF_LOCAL_MMPROJ = "LOCAL_MMPROJ"

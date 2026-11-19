@@ -126,6 +126,11 @@ Java_com_localai_latas_llama_LlamaApiClient_backendInfoNative(
     return env->NewStringUTF(latas::backend_info().c_str());
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_cpuNoteNative(JNIEnv * env, jobject) {
+    return env->NewStringUTF(latas::cpu_note().c_str());
+}
+
 extern "C" JNIEXPORT jint JNICALL
 Java_com_localai_latas_llama_LlamaApiClient_setCpuBusyNative(JNIEnv *, jobject, jboolean busy) {
     return latas::set_cpu_busy(busy == JNI_TRUE);
