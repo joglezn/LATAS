@@ -55,6 +55,8 @@ class TelegramBotEngine(
 
     private companion object {
         const val TAG = "LATAS_BOT"
+        /** Free RAM needed to draw with an NPU model while the text model stays loaded: ≈ 1.5 GB for the model plus ~2 GB for Android. */
+        const val KEEP_LLM_MIN_FREE_MIB = 3600L
     }
 
     private var workerJob: Job? = null
@@ -319,7 +321,10 @@ class TelegramBotEngine(
             else -> "1-3 minutos por imagen"
         }
         val header = "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)\n«$prompt»"
-        editOrSend(chatId, statusId, "$header\n📤 Liberando la RAM del modelo de texto…")
+        // NPU models are small (≈ 1.1 GB): with enough free RAM the text model can stay loaded, which saves
+        // unloading it and reading it again for every picture (and keeps its prompt cache).
+        val keepLlm = sel.variant.npu && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
+        if (!keepLlm) editOrSend(chatId, statusId, "$header\n📤 Liberando la RAM del modelo de texto…")
 
         // The tiny decoder (≈ 10 MB) must be there: without it the full VAE takes ≈ 30 minutes on the CPU.
         var decoderFile = sel.decoder
@@ -331,7 +336,7 @@ class TelegramBotEngine(
 
         // The text model and the image model do not fit in RAM together (a 6 GB LLM plus
         // Android leaves too little for Stable Diffusion), so the LLM is unloaded while drawing.
-        unloadLlm()
+        if (!keepLlm) unloadLlm()
         try {
             var sent = 0
             for (k in 0 until count) {
@@ -404,7 +409,12 @@ class TelegramBotEngine(
             }
             if (sent == count) {
                 val done = if (count > 1) "✅ $count imágenes listas." else "✅ Imagen lista."
-                editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}\n📥 Recargando el modelo de texto…")
+                editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}" + if (keepLlm) "" else "\n📥 Recargando el modelo de texto…")
+            }
+            if (keepLlm) {
+                phases += "modelo de texto sin descargar"
+                if (sent == count) editOrSend(chatId, statusId, "${if (count > 1) "✅ $count imágenes listas." else "✅ Imagen lista."}\n⏱ ${phases.joinToString(" · ")}")
+                return
             }
             val t0 = System.currentTimeMillis()
             val reload = reloadLlm()
@@ -421,9 +431,19 @@ class TelegramBotEngine(
             }
         } catch (t: Throwable) {
             imageGenerator.release()
-            reloadLlm()
+            if (!keepLlm) reloadLlm()
             throw t
         }
+    }
+
+    /** Free RAM in MiB (MemAvailable), or 0 if it cannot be read. */
+    private fun freeRamMib(): Long = try {
+        File("/proc/meminfo").useLines { lines ->
+            lines.firstOrNull { it.startsWith("MemAvailable:") }
+                ?.split(Regex("\\s+"))?.getOrNull(1)?.toLongOrNull()?.div(1024) ?: 0L
+        }
+    } catch (_: Exception) {
+        0L
     }
 
     /** Automatic web search: keywords first; for other questions the text model decides. */
