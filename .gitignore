@@ -48,3 +48,6 @@ Thumbs.db
 
 # Build cache (bundled Whisper model)
 .latas-cache/
+
+__pycache__/
+*.pyc
