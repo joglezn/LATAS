@@ -130,7 +130,8 @@ class WebSearch(base: OkHttpClient) {
                     .addQueryParameter("explaintext", "1")
                     .addQueryParameter("format", "json")
                     .build()
-                val json = client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build())
+                // Wikimedia answers 429 to browser-like user agents from apps; it wants one that names the client.
+                val json = client.newCall(Request.Builder().url(url).header("User-Agent", WIKI_USER_AGENT).build())
                     .execute().use { it.body?.string().orEmpty() }
                 val pages = JSONObject(json).optJSONObject("query")?.optJSONObject("pages") ?: continue
                 val out = mutableListOf<WebSource>()
@@ -150,7 +151,11 @@ class WebSearch(base: OkHttpClient) {
     }
 
     private fun clean(html: String): String =
-        decodeEntities(TAGS.replace(html, " ")).replace(Regex("\\s+"), " ").trim()
+        decodeEntities(TAGS.replace(html, " "))
+            .replace(REFS, "")  // "[1]", "[cita requerida]": they would mix with the [n] of the sources
+            .replace(Regex("\\s+"), " ")
+            .replace(SPACE_BEFORE_PUNCT, "$1")
+            .trim()
 
     private fun decodeEntities(s: String): String =
         if (!s.contains('&')) s else android.text.Html.fromHtml(s, android.text.Html.FROM_HTML_MODE_LEGACY).toString()
@@ -158,6 +163,7 @@ class WebSearch(base: OkHttpClient) {
     companion object {
         private const val TAG = "LATAS_WEB"
         private const val MAX_PAGE_BYTES = 600_000L
+        private const val WIKI_USER_AGENT = "LATAS/1.0 (Android app; on-device assistant)"
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
 
@@ -175,5 +181,7 @@ class WebSearch(base: OkHttpClient) {
         private val SCRIPTS = Regex("<(script|style|noscript|nav|header|footer|aside)[^>]*>.*?</\\1>",
             setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
         private val TAGS = Regex("<[^>]+>")
+        private val REFS = Regex("\\[\\s*[^\\]]{0,40}\\]")
+        private val SPACE_BEFORE_PUNCT = Regex("\\s+([.,;:!?)»])")
     }
 }

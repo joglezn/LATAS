@@ -83,7 +83,8 @@ Official Qwen page: https://huggingface.co/Qwen
 `/web <consulta>` (or "busca en internet …", "búscame en la web …") searches the web and the local model answers citing the sources:
 - The query goes to DuckDuckGo's HTML results page (no API key); the first three results are opened and their paragraphs read (≈ 900 characters each, the model's context is small). If DuckDuckGo returns nothing, Wikipedia's search API (Spanish, then English) is used.
 - The pages are given to the model for that turn only, with today's date; the answer ends with the list of sources. The memory keeps the question and the answer, not the pages.
-- Only the query and the pages opened leave the phone. The page parsing was checked against sample DuckDuckGo markup, not against the live site (it was not reachable from the build machine).
+- Only the query and the pages opened leave the phone.
+- Checked against the live sites: DuckDuckGo's results page parses (10 results with titles, real URLs and snippets for a Spanish query), paragraph extraction works on a Wikipedia article, and the Wikipedia API answers with the app's own user agent (it returns 429 to browser-like ones). Reference marks such as `[1]` are removed from page text so they do not mix with the source numbers.
 
 ## App screen
 
