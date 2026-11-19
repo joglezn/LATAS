@@ -34,6 +34,10 @@ class TelegramBotEngine(
     private val showSpeed: () -> Boolean = { false },
     /** Search the web by itself when a message needs current information (keywords, then the model decides). */
     private val autoWeb: () -> Boolean = { false },
+    /** Downloads the image model's tiny decoder now if missing; returns its file, or null if that failed. */
+    private val ensureDecoder: suspend (com.localai.latas.image.ImageVariant) -> File? = { null },
+    /** "Dibujar en la GPU" in the app (separate from the text model's GPU). */
+    private val imageGpu: () -> Boolean = { false },
     /** True while one of the app's downloads is running (it takes CPU and disk from the text model). */
     private val downloadsActive: () -> Boolean = { false },
     /** Tells the text model how many cores it may use (see LlamaApiClient.setCpuBusy). */
@@ -51,6 +55,8 @@ class TelegramBotEngine(
 
     private companion object {
         const val TAG = "LATAS_BOT"
+        /** Free RAM needed to draw with an NPU model while the text model stays loaded: ≈ 1.5 GB for the model plus ~2 GB for Android. */
+        const val KEEP_LLM_MIN_FREE_MIB = 3600L
     }
 
     private var workerJob: Job? = null
@@ -226,7 +232,7 @@ class TelegramBotEngine(
                                 "/img zorro rojo --steps 4   ← más pasos: más detalle, más tiempo (XL/DS/Lite 1-6, Z 2-12, NPU 8-50)\n" +
                                 "/img zorro rojo --cfg 1.5   ← (XL/DS/Lite) hace que cuente el prompt negativo; el doble de tiempo\n" +
                                 "/img zorro rojo --size 768   ← (XL/DS/Lite) tamaño 512-1024; más píxeles, más tiempo\n" +
-                                "/img zorro rojo --gpu   ← (XL/DS/Lite/Z) el modelo de imagen en la GPU; para comparar con la CPU\n" +
+                                "/img zorro rojo --gpu / --cpu   ← (XL/DS/Lite/Z) dibuja en la GPU o en la CPU esta vez, sin cambiar el ajuste de la app\n" +
                                 "/img zorro rojo --cache / --nocache   ← (Z) reutiliza cálculo entre pasos parecidos (por defecto en Z)\n" +
                                 "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
                                 "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n\n" +
@@ -315,11 +321,22 @@ class TelegramBotEngine(
             else -> "1-3 minutos por imagen"
         }
         val header = "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)\n«$prompt»"
-        editOrSend(chatId, statusId, "$header\n📤 Liberando la RAM del modelo de texto…")
+        // NPU models are small (≈ 1.1 GB): with enough free RAM the text model can stay loaded, which saves
+        // unloading it and reading it again for every picture (and keeps its prompt cache).
+        val keepLlm = sel.variant.npu && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
+        if (!keepLlm) editOrSend(chatId, statusId, "$header\n📤 Liberando la RAM del modelo de texto…")
+
+        // The tiny decoder (≈ 10 MB) must be there: without it the full VAE takes ≈ 30 minutes on the CPU.
+        var decoderFile = sel.decoder
+        if (!sel.variant.npu && decoderFile == null && sel.variant.decoderFileName.isNotEmpty()) {
+            editOrSend(chatId, statusId, "$header\n⬇️ Descargando el decodificador rápido (≈ 10 MB)…")
+            decoderFile = ensureDecoder(sel.variant)
+            if (decoderFile == null) editOrSend(chatId, statusId, "⚠️ No pude descargar el decodificador rápido; la decodificación será muy lenta.")
+        }
 
         // The text model and the image model do not fit in RAM together (a 6 GB LLM plus
         // Android leaves too little for Stable Diffusion), so the LLM is unloaded while drawing.
-        unloadLlm()
+        if (!keepLlm) unloadLlm()
         try {
             var sent = 0
             for (k in 0 until count) {
@@ -356,11 +373,13 @@ class TelegramBotEngine(
                         val size = direct?.size?.let { (it.coerceIn(512, 1024) / 64) * 64 } ?: sel.variant.size
                         val cfg = direct?.cfg?.coerceIn(1f, 4f) ?: sel.variant.guidance
                         imageGenerator.generate(
-                            imageModelFile, cpuPrompt, out, size = size, steps = steps, decoder = sel.decoder,
+                            imageModelFile, cpuPrompt, out, size = size, steps = steps, decoder = decoderFile,
                             guidance = cfg, sampler = sel.variant.sampler, scheduler = sel.variant.scheduler,
-                            textEncoder = sel.textEncoder, vae = sel.vae,
-                            gpu = direct?.gpu == true,
+                            // With the tiny decoder the full VAE is not needed at all.
+                            textEncoder = sel.textEncoder, vae = if (decoderFile != null) null else sel.vae,
+                            gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
                             stepCache = direct?.stepCache ?: sel.variant.stepCache,
+                            keepLoaded = k < count - 1,
                             seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
                         )
@@ -384,9 +403,18 @@ class TelegramBotEngine(
                     if (out.exists()) out.delete()
                 }
             }
+            imageGenerator.release()
+            if (imageGenerator.coresRestricted()) {
+                phases += "⚠️ Android solo dejó usar los núcleos lentos (quita el ahorro de energía y pon la batería de LATAS «Sin restricciones»)"
+            }
             if (sent == count) {
                 val done = if (count > 1) "✅ $count imágenes listas." else "✅ Imagen lista."
-                editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}\n📥 Recargando el modelo de texto…")
+                editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}" + if (keepLlm) "" else "\n📥 Recargando el modelo de texto…")
+            }
+            if (keepLlm) {
+                phases += "modelo de texto sin descargar"
+                if (sent == count) editOrSend(chatId, statusId, "${if (count > 1) "✅ $count imágenes listas." else "✅ Imagen lista."}\n⏱ ${phases.joinToString(" · ")}")
+                return
             }
             val t0 = System.currentTimeMillis()
             val reload = reloadLlm()
@@ -402,9 +430,20 @@ class TelegramBotEngine(
                 editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}")
             }
         } catch (t: Throwable) {
-            reloadLlm()
+            imageGenerator.release()
+            if (!keepLlm) reloadLlm()
             throw t
         }
+    }
+
+    /** Free RAM in MiB (MemAvailable), or 0 if it cannot be read. */
+    private fun freeRamMib(): Long = try {
+        File("/proc/meminfo").useLines { lines ->
+            lines.firstOrNull { it.startsWith("MemAvailable:") }
+                ?.split(Regex("\\s+"))?.getOrNull(1)?.toLongOrNull()?.div(1024) ?: 0L
+        }
+    } catch (_: Exception) {
+        0L
     }
 
     /** Automatic web search: keywords first; for other questions the text model decides. */
@@ -464,6 +503,7 @@ class TelegramBotEngine(
         val stageStart = LongArray(5) { 0L }
         var lastSteps = 0
         var lastSps = 0f
+        var where = ""
         val poller = launch(Dispatchers.IO) {
             var lastText = ""
             var lastEdit = 0L
@@ -475,21 +515,27 @@ class TelegramBotEngine(
                     lastSteps = p.steps
                     if (p.secPerStep > 0f) lastSps = p.secPerStep
                 }
+                if (p != null && p.info.isNotBlank()) where = p.info
                 val line = when (p?.stage) {
                     com.localai.latas.image.ImageProgress.LOADING ->
-                        "📥 Cargando el modelo de imagen… ${(now - start) / 1000} s"
+                        "📥 Cargando el modelo de imagen y codificando el prompt… ${(now - start) / 1000} s"
                     com.localai.latas.image.ImageProgress.SAMPLING -> {
                         val left = if (p.secPerStep > 0f) " · quedan ~${((p.steps - p.step) * p.secPerStep).toInt()} s" else ""
                         val sps = if (p.secPerStep > 0f) String.format(java.util.Locale.US, " · %.1f s/paso", p.secPerStep) else ""
-                        "🎨 Paso ${p.step}/${p.steps}$sps$left"
+                        // Before the first step ends there is no s/step yet: show how long it has been going.
+                        val running = if (p.secPerStep <= 0f && stageStart[p.stage] > 0L) " · ${(now - stageStart[p.stage]) / 1000} s en este paso" else ""
+                        "🎨 Paso ${p.step}/${p.steps}$sps$left$running"
                     }
                     com.localai.latas.image.ImageProgress.DECODING -> "🖼️ Decodificando la imagen…"
                     com.localai.latas.image.ImageProgress.UPSCALING -> "🔍 Ampliando con Real-ESRGAN (NPU)…"
                     else -> ""
                 }
-                // One update every 30 s is enough (and the summary at the end).
-                if (line.isNotEmpty() && line != lastText && now - lastEdit >= 30_000) {
-                    editOrSend(chatId, statusId, "$header\n$picLabel$line")
+                // One update every 30 s is enough (and the summary at the end); the first one as soon as
+                // the device is known, so it is visible at once where the picture runs.
+                val first = lastEdit == 0L && where.isNotBlank()
+                if (line.isNotEmpty() && line != lastText && (first || now - lastEdit >= 30_000)) {
+                    val device = if (where.isNotBlank()) "\n🖥️ $where" else ""
+                    editOrSend(chatId, statusId, "$header$device\n$picLabel$line")
                     lastText = line
                     lastEdit = now
                 }
@@ -501,6 +547,7 @@ class TelegramBotEngine(
         } finally {
             poller.cancel()
             if (phases != null) {
+                if (where.isNotBlank()) phases += "en $where"
                 val end = System.currentTimeMillis()
                 // Each stage lasts until the next one seen (or the end).
                 val order = (1..4).filter { stageStart[it] > 0L }

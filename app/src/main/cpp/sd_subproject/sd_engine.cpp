@@ -27,7 +27,28 @@ namespace latas_sd {
 
 static std::mutex g_mutex;
 
+// Steps of the current picture: progress reports with this count are sampling steps; other
+// counts are model loading or VAE tiles.
+static std::atomic<int> g_sample_steps{0};
+
+// Where the picture is, from the engine's own log lines (the progress callback alone cannot tell the
+// loading of a model, the sampling steps and the decoding tiles apart: a model with as many tensors
+// as steps looked like the end of sampling).
+static std::atomic<int> g_phase{0};  // 0 loading/encoding, 1 sampling, 2 decoding
+
+static void note_phase(const char * text) {
+    using namespace latas_progress;
+    if (strstr(text, "sampling using")) {
+        g_phase = 1;
+        set(SAMPLING, 0, g_sample_steps.load(), 0.0f);
+    } else if (strstr(text, "decoding ") && strstr(text, "latent")) {
+        g_phase = 2;
+        set(DECODING);
+    }
+}
+
 static void log_cb(enum sd_log_level_t level, const char * text, void * /*data*/) {
+    note_phase(text);
     int prio = ANDROID_LOG_INFO;
     if (level == SD_LOG_ERROR) prio = ANDROID_LOG_ERROR;
     else if (level == SD_LOG_WARN) prio = ANDROID_LOG_WARN;
@@ -35,18 +56,15 @@ static void log_cb(enum sd_log_level_t level, const char * text, void * /*data*/
     __android_log_print(prio, LOG_TAG, "%s", text);
 }
 
-// Steps of the current picture: progress reports with this count are sampling steps; other
-// counts are model loading or VAE tiles.
-static std::atomic<int> g_sample_steps{0};
-
 static void progress_cb(int step, int steps, float time, void * /*data*/) {
     LOGI("step %d/%d (%.1fs/it)", step, steps, time);
     using namespace latas_progress;
-    if (steps == g_sample_steps.load()) {
-        set(step >= steps ? DECODING : SAMPLING, step, steps, time);
-    } else {
-        set(stage.load() >= SAMPLING ? DECODING : LOADING, step, steps, time);
-    }
+    const int phase = g_phase.load();
+    if (phase == 1 && steps == g_sample_steps.load()) {
+        set(SAMPLING, step, steps, time);       // a sampling step
+    } else if (phase == 2) {
+        set(DECODING, step, steps, time);       // a decoding tile
+    }                                           // otherwise: tensors being loaded; the stage stays LOADING
 }
 
 // Restricts the calling thread (and so the worker threads ggml creates from it, which inherit the
@@ -70,18 +88,59 @@ struct FastCores {
             ids.push_back(i);
             freq.push_back(khz);
         }
-        if (ids.size() < 2) return;
+        if (ids.size() < 2 || sched_getaffinity(0, sizeof(old), &old) != 0) return;
+        allowed = CPU_COUNT(&old);
         const long slowest = *std::min_element(freq.begin(), freq.end());
         cpu_set_t fast;
         CPU_ZERO(&fast);
-        int n = 0;
-        for (size_t k = 0; k < ids.size(); ++k) if (freq[k] > slowest) { CPU_SET(ids[k], &fast); ++n; }
-        if (n < 2 || sched_getaffinity(0, sizeof(old), &old) != 0) return;
+        int n_fast = 0, n = 0;
+        // Only the performance cores Android lets the app use right now (in the background it can
+        // allow only the slow ones; the earlier version asked for cores the app could not have).
+        for (size_t k = 0; k < ids.size(); ++k) {
+            if (freq[k] <= slowest) continue;
+            ++n_fast;
+            if (CPU_ISSET(ids[k], &old)) { CPU_SET(ids[k], &fast); ++n; }
+        }
+        restricted = n_fast >= 2 && n < 2;
+        if (restricted) {
+            LOGE("CPU restricted by Android: %d allowed CPUs, no performance core; the image will be very slow", allowed);
+            return;
+        }
+        if (n < 2) return;
         active = sched_setaffinity(0, sizeof(fast), &fast) == 0;
-        if (active) LOGI("Image threads limited to the %d performance cores", n);
+        if (active) {
+            threads = n;
+            LOGI("Image threads limited to the %d allowed performance cores", n);
+        }
     }
+    int threads = 0;      // cores to use when limited (0 = no limit)
+    int allowed = 0;      // CPUs the app may use
+    bool restricted = false;
     ~FastCores() { if (active) sched_setaffinity(0, sizeof(old), &old); }
 };
+
+// Image model kept between the pictures of one request (see generate's keep_loaded).
+static sd_ctx_t * g_kept_ctx = nullptr;
+static std::string g_kept_key;
+static std::atomic<bool> g_cores_restricted{false};
+
+// Where the current picture runs, in words for the Telegram status ("CPU, 5 núcleos rápidos", …).
+static std::mutex g_info_mutex;
+static std::string g_info;
+
+static void set_info(const std::string & s) {
+    std::lock_guard<std::mutex> lock(g_info_mutex);
+    g_info = s;
+}
+
+static void release_kept_ctx() {
+    if (g_kept_ctx != nullptr) {
+        sd_ctx_free(g_kept_ctx);
+        g_kept_ctx = nullptr;
+        g_kept_key.clear();
+        LOGI("Image model released");
+    }
+}
 
 static bool ends_with(const std::string & s, const char * suffix) {
     const size_t n = strlen(suffix);
@@ -116,14 +175,33 @@ std::string generate(
         const std::string & vae_path,
         bool gpu,
         bool step_cache,
+        bool keep_loaded,
         const std::string & lib_dir,
         const std::string & upscaler_model,
         int upscale_to,
         const std::string & out_png_path) {
     std::lock_guard<std::mutex> lock(g_mutex);
     FastCores fast_cores;
+    g_cores_restricted = fast_cores.restricted;
+    if (gpu) {
+        set_info("GPU (OpenCL)");
+    } else if (fast_cores.restricted) {
+        set_info("CPU, ⚠️ Android solo deja " + std::to_string(fast_cores.allowed) + " núcleos lentos");
+    } else if (fast_cores.threads > 0) {
+        set_info("CPU, " + std::to_string(fast_cores.threads) + " núcleos rápidos");
+    } else {
+        set_info("CPU");
+    }
+    // Never more threads than cores to run them on: they wait for each other at every step.
+    if (fast_cores.threads > 0) n_threads = std::min(n_threads > 0 ? n_threads : fast_cores.threads, fast_cores.threads);
+    else if (fast_cores.allowed > 0 && n_threads > fast_cores.allowed) n_threads = fast_cores.allowed;
     const bool split = !llm_path.empty();
+    // A model kept loaded from the previous picture of the same request (/img --n) is reused when
+    // nothing that shapes the context changed.
+    const std::string key = model_path + "|" + llm_path + "|" + vae_path + "|" + taesd_path + "|" +
+                            (gpu ? "gpu" : "cpu") + "|" + std::to_string(n_threads);
     g_sample_steps = steps;
+    g_phase = 0;
     latas_progress::set(latas_progress::LOADING);
     std::vector<uint8_t> pixels;
     int pw = 0, ph = 0;
@@ -179,12 +257,21 @@ std::string generate(
         LOGI("Image settings: %dx%d, %d steps, cfg %.1f, %s / %s, %s%s", width, height, steps, guidance,
              sampler.c_str(), scheduler.empty() ? "model default" : scheduler.c_str(), gpu ? "GPU (OpenCL)" : "CPU",
              step_cache ? ", step cache" : "");
-        LOGI("Loading image model: %s (decoder: %s)", model_path.c_str(),
-             taesd_path.empty() ? "full VAE, tiled" : taesd_path.c_str());
-        bool created = sd_ctx_create(ctx_opt, &ctx) == SD_STATUS_OK && ctx != nullptr;
+        bool created = false;
+        if (g_kept_ctx != nullptr && g_kept_key == key) {
+            ctx = g_kept_ctx;
+            created = true;
+            LOGI("Reusing the image model already loaded");
+        } else {
+            release_kept_ctx();
+            LOGI("Loading image model: %s (decoder: %s)", model_path.c_str(),
+                 taesd_path.empty() ? "full VAE, tiled" : taesd_path.c_str());
+            created = sd_ctx_create(ctx_opt, &ctx) == SD_STATUS_OK && ctx != nullptr;
+        }
         if (!created && gpu) {
             // No usable OpenCL device (or the model does not fit there): draw on the CPU instead.
             LOGE("GPU context failed (%s); retrying on the CPU", sd_get_last_error() ? sd_get_last_error() : "?");
+            set_info("CPU (la GPU no se pudo usar)");
             if (ctx) { sd_ctx_free(ctx); ctx = nullptr; }
             created = sd_opt_set_string(ctx_opt, "backend", "CPU") == SD_STATUS_OK &&
                       sd_ctx_create(ctx_opt, &ctx) == SD_STATUS_OK && ctx != nullptr;
@@ -236,7 +323,14 @@ std::string generate(
     }
 
     sd_result_free(result);
-    sd_ctx_free(ctx);  // free the weights right away: the LLM needs the RAM
+    if (keep_loaded && ctx != nullptr && out == "OK") {
+        // More pictures follow in this request: keep the weights (released by release()).
+        g_kept_ctx = ctx;
+        g_kept_key = key;
+    } else {
+        if (ctx == g_kept_ctx) g_kept_ctx = nullptr;
+        sd_ctx_free(ctx);  // free the weights right away: the LLM needs the RAM
+    }
     sd_opt_free(ctx_opt);
     sd_opt_free(img_opt);
 
@@ -273,6 +367,7 @@ std::string generate_npu(
     std::lock_guard<std::mutex> lock(g_mutex);
     LOGI("NPU generation: SD %s, %d steps, guidance %.1f, model %s", sd_version == 2 ? "2.1" : "1.5", steps, guidance,
          model_dir.c_str());
+    set_info("NPU");
     latas_progress::set(latas_progress::LOADING);
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
                                                (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps);
@@ -286,10 +381,24 @@ std::string generate_npu(
     return "OK";
 }
 
+void release() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    release_kept_ctx();
+}
+
+bool cores_restricted() {
+    return g_cores_restricted.load();
+}
+
 std::string progress() {
     using namespace latas_progress;
+    std::string info;
+    {
+        std::lock_guard<std::mutex> lock(g_info_mutex);
+        info = g_info;
+    }
     return std::to_string(stage.load()) + "|" + std::to_string(step.load()) + "|" + std::to_string(steps.load()) + "|" +
-           std::to_string(sec_per_step.load());
+           std::to_string(sec_per_step.load()) + "|" + info;
 }
 
 bool npu_compiled_in() {

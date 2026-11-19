@@ -30,6 +30,7 @@ Java_com_localai_latas_image_ImageGenerator_generateImageNative(
         jstring vaePathJ,
         jboolean gpu,
         jboolean stepCache,
+        jboolean keepLoaded,
         jstring libDirJ,
         jstring upscalerJ,
         jint upscaleTo,
@@ -37,7 +38,7 @@ Java_com_localai_latas_image_ImageGenerator_generateImageNative(
     std::string res = latas_sd::generate(
             to_str(env, modelPathJ), to_str(env, promptJ), to_str(env, negativeJ),
             width, height, steps, (long long) seed, nThreads,
-            to_str(env, taesdPathJ), guidance, to_str(env, samplerJ), to_str(env, schedulerJ), to_str(env, llmPathJ), to_str(env, vaePathJ), gpu == JNI_TRUE, stepCache == JNI_TRUE, to_str(env, libDirJ), to_str(env, upscalerJ), upscaleTo, to_str(env, outPathJ));
+            to_str(env, taesdPathJ), guidance, to_str(env, samplerJ), to_str(env, schedulerJ), to_str(env, llmPathJ), to_str(env, vaePathJ), gpu == JNI_TRUE, stepCache == JNI_TRUE, keepLoaded == JNI_TRUE, to_str(env, libDirJ), to_str(env, upscalerJ), upscaleTo, to_str(env, outPathJ));
     return env->NewStringUTF(res.c_str());
 }
 
@@ -71,4 +72,14 @@ Java_com_localai_latas_image_ImageGenerator_progressNative(JNIEnv * env, jobject
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_localai_latas_image_ImageGenerator_npuCompiledInNative(JNIEnv *, jobject) {
     return latas_sd::npu_compiled_in() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_localai_latas_image_ImageGenerator_releaseNative(JNIEnv *, jobject) {
+    latas_sd::release();
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_localai_latas_image_ImageGenerator_coresRestrictedNative(JNIEnv *, jobject) {
+    return latas_sd::cores_restricted() ? JNI_TRUE : JNI_FALSE;
 }

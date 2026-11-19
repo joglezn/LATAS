@@ -67,6 +67,7 @@ class TelegramLlamaService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         com.localai.latas.AppLog.start(this)
         android.util.Log.i("LATAS_SVC", "Servicio iniciado (onStartCommand)")
+        enableOpenClKernelCache(this)
         val prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
         val modelsDir = File(filesDir, "models")
 
@@ -184,6 +185,11 @@ class TelegramLlamaService : Service() {
                 },
                 showSpeed = { prefs.getBoolean(PREF_SHOW_SPEED, true) },
                 autoWeb = { prefs.getBoolean(PREF_AUTO_WEB, true) },
+                ensureDecoder = { v ->
+                    val m = com.localai.latas.image.ImageModelManager(this@TelegramLlamaService)
+                    if (m.ensureDecoderNow(v)) m.decoderFile(v) else null
+                },
+                imageGpu = { prefs.getBoolean(PREF_IMAGE_GPU, false) },
                 downloadsActive = { downloadsRunning() },
                 setCpuBusy = { busy -> llamaClient.setCpuBusy(busy) },
                 unloadLlm = { llamaClient.unload() },
@@ -350,6 +356,8 @@ class TelegramLlamaService : Service() {
         const val PREF_SHOW_SPEED = "SHOW_SPEED"
         /** Search the web by itself when a question needs current information (on by default). */
         const val PREF_AUTO_WEB = "AUTO_WEB_SEARCH"
+        /** Draw with the GPU (OpenCL) on the CPU image models; separate from the text model's GPU setting. */
+        const val PREF_IMAGE_GPU = "IMAGE_GPU"
         /** True while an NPU model load is running; still true at the next start = the app died there. */
         const val PREF_NPU_PENDING = "NPU_TEXT_PENDING"
         /** Why the NPU was switched off automatically (shown in the app). */
@@ -369,5 +377,20 @@ class TelegramLlamaService : Service() {
             PowerManager.THERMAL_STATUS_SEVERE -> "muy caliente (limitación fuerte)"
             else -> "crítico"
         }
+    }
+}
+
+/**
+ * The OpenCL backend can save the compiled GPU kernels and skip compiling them the next time (one
+ * of the slow parts of loading a model on the GPU). Its default folder is the system temp
+ * directory, which an app cannot write to on Android, so the cache stayed off; this gives it one
+ * inside the app. Must run before the native libraries use OpenCL.
+ */
+internal fun enableOpenClKernelCache(context: android.content.Context) {
+    try {
+        val dir = java.io.File(context.filesDir, "cl-cache").apply { mkdirs() }
+        android.system.Os.setenv("GGML_OPENCL_KERNEL_CACHE_DIR", dir.absolutePath, true)
+    } catch (t: Throwable) {
+        android.util.Log.w("LATAS_SVC", "No se pudo activar la caché de kernels OpenCL: ${t.message}")
     }
 }

@@ -45,8 +45,15 @@ enum class ImageVariant(
      */
     val textEncoder: Pair<String, String>? = null,
     val vae: Pair<String, String>? = null,
+    /** An older text-encoder file still accepted when it is already on the phone (no new download). */
+    val legacyTextEncoder: String? = null,
     /** Step cache by default (diffusion transformers); /img --nocache turns it off. */
-    val stepCache: Boolean = false
+    val stepCache: Boolean = false,
+    /**
+     * Draws on the GPU unless /img --cpu says otherwise. Measured on the phone: Z-Image's CPU step took
+     * 492 s and the GPU step 68 s. The SD UNets are not here: they were slower on the GPU.
+     */
+    val gpuByDefault: Boolean = false
 ) {
     LITE(
         key = "lite",
@@ -81,7 +88,7 @@ enum class ImageVariant(
         fileName = "image-dreamshaper-xl-turbo.gguf",
         url = "https://huggingface.co/off-grid-ai/dreamshaper-xl-v2-turbo-GGUF/resolve/main/dreamshaper-xl-v2-turbo-Q8_0.gguf?download=true",
         approxGb = 4.2,
-        steps = 5,
+        steps = 4,
         decoderFileName = "image-taesdxl.safetensors",
         decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true",
         guidance = 2.0f,
@@ -101,19 +108,24 @@ enum class ImageVariant(
         fileName = "image-z-image-turbo-q4_0.gguf",
         url = "https://huggingface.co/leejet/Z-Image-Turbo-GGUF/resolve/main/z_image_turbo-Q4_0.gguf?download=true",
         approxGb = 6.2,
-        // 5 instead of the model's 8: the time goes down almost in proportion and the Turbo model
-        // holds up well; /img --steps 8 for the full quality.
+        // 4 instead of the model's 8: the time goes down almost in proportion, the Turbo model holds
+        // up well and the step cache covers part of the rest; /img --steps 8 for the full quality.
         steps = 5,
         // TAEF1 (MIT): tiny decoder for Flux-family latents, which Z-Image uses; the full Flux VAE
         // decoded in tiles on the CPU took much longer.
         decoderFileName = "image-taef1.safetensors",
         decoderUrl = "https://huggingface.co/madebyollin/taef1/resolve/main/diffusion_pytorch_model.safetensors?download=true",
         stepCache = true,
+        gpuByDefault = true,
         sampler = "euler",
         scheduler = "",
         stepRange = 2..12,
-        textEncoder = "image-z-qwen3-4b-q4_0.gguf" to
-            "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_0.gguf?download=true",
+        // Q3_K_M (2.08 GB) instead of Q4_0 (2.38 GB): it only encodes the prompt once, so the smaller
+        // file mostly saves loading time and RAM. Its per-token states stay close to Q5_K_M's
+        // (cosine 0.980 vs 0.989 for Q4_0, measured on the PC). An existing Q4_0 copy is still used.
+        textEncoder = "image-z-qwen3-4b-q3_k_m.gguf" to
+            "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q3_K_M.gguf?download=true",
+        legacyTextEncoder = "image-z-qwen3-4b-q4_0.gguf",
         vae = "image-z-flux-ae.safetensors" to
             "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors?download=true"
     ),
@@ -219,7 +231,7 @@ class ImageModelManager(context: Context) {
             ready = isDownloaded(v),
             libDir = NpuSupport.nativeLibDir(appContext),
             upscaler = if (npuUp) NpuSupport.upscalerModel(appContext) else null,
-            textEncoder = v.textEncoder?.let { auxFile(it.first) },
+            textEncoder = textEncoderFile(v),
             vae = v.vae?.let { auxFile(it.first) }
         )
     }
@@ -230,7 +242,17 @@ class ImageModelManager(context: Context) {
 
     // ---- Extra parts (text encoder, VAE) of models split in several files ----
 
-    private fun parts(v: ImageVariant) = listOfNotNull(v.textEncoder, v.vae)
+    /** An already downloaded older text encoder counts as the part (no new download for it). */
+    private fun legacyTextEncoderReady(v: ImageVariant) = v.legacyTextEncoder?.let { auxReady(it) } == true
+
+    private fun textEncoderFile(v: ImageVariant): File? = when {
+        v.textEncoder == null -> null
+        !auxReady(v.textEncoder.first) && legacyTextEncoderReady(v) -> auxFile(v.legacyTextEncoder!!)
+        else -> auxFile(v.textEncoder.first)
+    }
+
+    private fun parts(v: ImageVariant) =
+        listOfNotNull(v.textEncoder.takeIf { !legacyTextEncoderReady(v) || auxReady(it?.first ?: "") }, v.vae)
     private fun auxFile(name: String) = File(modelsDir ?: appContext.filesDir, name)
     private fun auxReady(name: String) = auxFile(name).let { it.exists() && it.length() > 1_000_000 }
     private fun auxKey(name: String) = "image_dl_aux_$name"
@@ -331,6 +353,34 @@ class ImageModelManager(context: Context) {
         }
     }
 
+    /**
+     * Makes sure the tiny decoder is on the phone before a picture is drawn, downloading it right now
+     * (≈ 10 MB) when it is not. Without it the full VAE decodes in tiles on the CPU: a phone log
+     * showed 196 s per tile, 9 tiles, ≈ 30 minutes for one Z-Image picture. Returns true when ready.
+     */
+    suspend fun ensureDecoderNow(v: ImageVariant): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (v.npu || v.decoderFileName.isEmpty()) return@withContext true
+        if (isDecoderReady(v)) return@withContext true
+        try {
+            // The system download (if one is pending) is replaced by a direct one.
+            dlPrefs.getLong(decoderKey(v), -1L).takeIf { it >= 0 }?.let { dm.remove(it) }
+            dlPrefs.edit().remove(decoderKey(v)).apply()
+            val part = decoderPart(v)
+            part.parentFile?.mkdirs()
+            part.delete()
+            val conn = java.net.URL(v.decoderUrl).openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 30_000
+            conn.instanceFollowRedirects = true
+            conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
+            conn.disconnect()
+            if (part.length() > 1_000_000 && part.renameTo(decoderFile(v))) true else { part.delete(); false }
+        } catch (e: Exception) {
+            android.util.Log.w("ImageModelManager", "No se pudo descargar el decodificador: ${e.message}")
+            false
+        }
+    }
+
     private fun decoderKey(v: ImageVariant) = "image_dl_dec_${v.key}"
 
     fun isDownloaded(v: ImageVariant): Boolean = if (v.npu) {
@@ -420,6 +470,7 @@ class ImageModelManager(context: Context) {
             File(auxFile(name).parentFile, "$name.part").delete()
             auxFile(name).delete()
         }
+        v.legacyTextEncoder?.let { auxFile(it).delete() }
         dlPrefs.getLong(decoderKey(v), -1L).takeIf { it >= 0 }?.let { dm.remove(it) }
         dlPrefs.edit().remove(decoderKey(v)).apply()
         decoderPart(v).delete()

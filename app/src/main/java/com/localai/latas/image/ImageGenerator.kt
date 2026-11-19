@@ -28,6 +28,7 @@ class ImageGenerator {
         vaePath: String,
         gpu: Boolean,
         stepCache: Boolean,
+        keepLoaded: Boolean,
         libDir: String,
         upscaler: String,
         upscaleTo: Int,
@@ -53,10 +54,22 @@ class ImageGenerator {
 
     private external fun progressNative(): String
 
+    private external fun releaseNative()
+
+    private external fun coresRestrictedNative(): Boolean
+
+    /** Frees an image model kept loaded between the pictures of a request. */
+    suspend fun release() = withContext(Dispatchers.IO) {
+        mutex.withLock { if (libraryLoaded) try { releaseNative() } catch (_: Throwable) {} }
+    }
+
+    /** The last picture ran while Android allowed only the slow cores. */
+    fun coresRestricted(): Boolean = libraryLoaded && try { coresRestrictedNative() } catch (_: Throwable) { false }
+
     /** What the picture being made is at (polled while [generate] / [generateNpu] run), or null. */
     fun progress(): ImageProgress? = if (!libraryLoaded) null else try {
-        val p = progressNative().split('|')
-        ImageProgress(p[0].toInt(), p[1].toInt(), p[2].toInt(), p[3].toFloat())
+        val p = progressNative().split('|', limit = 5)
+        ImageProgress(p[0].toInt(), p[1].toInt(), p[2].toInt(), p[3].toFloat(), p.getOrElse(4) { "" })
     } catch (_: Throwable) {
         null
     }
@@ -143,6 +156,8 @@ class ImageGenerator {
         gpu: Boolean = false,
         /** Reuse work between similar steps (diffusion transformers only, e.g. Z-Image). */
         stepCache: Boolean = false,
+        /** More pictures follow in this request: keep the model loaded (call [release] afterwards). */
+        keepLoaded: Boolean = false,
         /** App native library dir (QNN runtime) and Real-ESRGAN model, to upscale on the NPU; null = no upscaling. */
         libDir: String = "",
         upscaler: File? = null,
@@ -173,6 +188,7 @@ class ImageGenerator {
                     vaePath = vae?.absolutePath ?: "",
                     gpu = gpu,
                     stepCache = stepCache,
+                    keepLoaded = keepLoaded,
                     libDir = libDir,
                     upscaler = upscaler?.absolutePath ?: "",
                     upscaleTo = if (upscaler != null) upscaleTo else 0,
@@ -228,7 +244,14 @@ class ImageGenerator {
 }
 
 /** Stage of the picture being made: see progress.h (0 idle, 1 loading, 2 sampling, 3 decoding, 4 upscaling). */
-data class ImageProgress(val stage: Int, val step: Int, val steps: Int, val secPerStep: Float) {
+data class ImageProgress(
+    val stage: Int,
+    val step: Int,
+    val steps: Int,
+    val secPerStep: Float,
+    /** Where it runs, in words: "CPU, 5 núcleos rápidos", "GPU (OpenCL)", "NPU", or a warning. */
+    val info: String = ""
+) {
     companion object {
         const val IDLE = 0
         const val LOADING = 1

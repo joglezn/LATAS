@@ -23,6 +23,7 @@ std::string generate(
         const std::string & vae_path,
         bool gpu,
         bool step_cache,
+        bool keep_loaded,  // more pictures follow: keep the model loaded for them
         const std::string & lib_dir,
         const std::string & upscaler_model,
         int upscale_to,
@@ -46,6 +47,12 @@ std::string generate_npu(
 
 // True if this build includes the NPU engine (compiled against the QNN SDK).
 bool npu_compiled_in();
+
+// Frees an image model kept loaded by generate(keep_loaded = true).
+void release();
+
+// The last picture ran while Android allowed only the slow cores.
+bool cores_restricted();
 
 // "stage|step|steps|seconds_per_step" of the picture being made (stage: see progress.h).
 std::string progress();
