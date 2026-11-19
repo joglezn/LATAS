@@ -185,6 +185,10 @@ class TelegramLlamaService : Service() {
                 },
                 showSpeed = { prefs.getBoolean(PREF_SHOW_SPEED, true) },
                 autoWeb = { prefs.getBoolean(PREF_AUTO_WEB, true) },
+                ensureDecoder = { v ->
+                    val m = com.localai.latas.image.ImageModelManager(this@TelegramLlamaService)
+                    if (m.ensureDecoderNow(v)) m.decoderFile(v) else null
+                },
                 imageGpu = { prefs.getBoolean(PREF_IMAGE_GPU, false) },
                 downloadsActive = { downloadsRunning() },
                 setCpuBusy = { busy -> llamaClient.setCpuBusy(busy) },

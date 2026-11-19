@@ -353,6 +353,34 @@ class ImageModelManager(context: Context) {
         }
     }
 
+    /**
+     * Makes sure the tiny decoder is on the phone before a picture is drawn, downloading it right now
+     * (≈ 10 MB) when it is not. Without it the full VAE decodes in tiles on the CPU: a phone log
+     * showed 196 s per tile, 9 tiles, ≈ 30 minutes for one Z-Image picture. Returns true when ready.
+     */
+    suspend fun ensureDecoderNow(v: ImageVariant): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (v.npu || v.decoderFileName.isEmpty()) return@withContext true
+        if (isDecoderReady(v)) return@withContext true
+        try {
+            // The system download (if one is pending) is replaced by a direct one.
+            dlPrefs.getLong(decoderKey(v), -1L).takeIf { it >= 0 }?.let { dm.remove(it) }
+            dlPrefs.edit().remove(decoderKey(v)).apply()
+            val part = decoderPart(v)
+            part.parentFile?.mkdirs()
+            part.delete()
+            val conn = java.net.URL(v.decoderUrl).openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 30_000
+            conn.instanceFollowRedirects = true
+            conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
+            conn.disconnect()
+            if (part.length() > 1_000_000 && part.renameTo(decoderFile(v))) true else { part.delete(); false }
+        } catch (e: Exception) {
+            android.util.Log.w("ImageModelManager", "No se pudo descargar el decodificador: ${e.message}")
+            false
+        }
+    }
+
     private fun decoderKey(v: ImageVariant) = "image_dl_dec_${v.key}"
 
     fun isDownloaded(v: ImageVariant): Boolean = if (v.npu) {

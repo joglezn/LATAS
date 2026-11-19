@@ -34,6 +34,8 @@ class TelegramBotEngine(
     private val showSpeed: () -> Boolean = { false },
     /** Search the web by itself when a message needs current information (keywords, then the model decides). */
     private val autoWeb: () -> Boolean = { false },
+    /** Downloads the image model's tiny decoder now if missing; returns its file, or null if that failed. */
+    private val ensureDecoder: suspend (com.localai.latas.image.ImageVariant) -> File? = { null },
     /** "Dibujar en la GPU" in the app (separate from the text model's GPU). */
     private val imageGpu: () -> Boolean = { false },
     /** True while one of the app's downloads is running (it takes CPU and disk from the text model). */
@@ -319,6 +321,14 @@ class TelegramBotEngine(
         val header = "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)\n«$prompt»"
         editOrSend(chatId, statusId, "$header\n📤 Liberando la RAM del modelo de texto…")
 
+        // The tiny decoder (≈ 10 MB) must be there: without it the full VAE takes ≈ 30 minutes on the CPU.
+        var decoderFile = sel.decoder
+        if (!sel.variant.npu && decoderFile == null && sel.variant.decoderFileName.isNotEmpty()) {
+            editOrSend(chatId, statusId, "$header\n⬇️ Descargando el decodificador rápido (≈ 10 MB)…")
+            decoderFile = ensureDecoder(sel.variant)
+            if (decoderFile == null) editOrSend(chatId, statusId, "⚠️ No pude descargar el decodificador rápido; la decodificación será muy lenta.")
+        }
+
         // The text model and the image model do not fit in RAM together (a 6 GB LLM plus
         // Android leaves too little for Stable Diffusion), so the LLM is unloaded while drawing.
         unloadLlm()
@@ -358,9 +368,10 @@ class TelegramBotEngine(
                         val size = direct?.size?.let { (it.coerceIn(512, 1024) / 64) * 64 } ?: sel.variant.size
                         val cfg = direct?.cfg?.coerceIn(1f, 4f) ?: sel.variant.guidance
                         imageGenerator.generate(
-                            imageModelFile, cpuPrompt, out, size = size, steps = steps, decoder = sel.decoder,
+                            imageModelFile, cpuPrompt, out, size = size, steps = steps, decoder = decoderFile,
                             guidance = cfg, sampler = sel.variant.sampler, scheduler = sel.variant.scheduler,
-                            textEncoder = sel.textEncoder, vae = sel.vae,
+                            // With the tiny decoder the full VAE is not needed at all.
+                            textEncoder = sel.textEncoder, vae = if (decoderFile != null) null else sel.vae,
                             gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
                             stepCache = direct?.stepCache ?: sel.variant.stepCache,
                             keepLoaded = k < count - 1,
