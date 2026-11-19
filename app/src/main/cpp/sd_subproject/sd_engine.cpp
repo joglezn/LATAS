@@ -106,6 +106,15 @@ static sd_ctx_t * g_kept_ctx = nullptr;
 static std::string g_kept_key;
 static std::atomic<bool> g_cores_restricted{false};
 
+// Where the current picture runs, in words for the Telegram status ("CPU, 5 núcleos rápidos", …).
+static std::mutex g_info_mutex;
+static std::string g_info;
+
+static void set_info(const std::string & s) {
+    std::lock_guard<std::mutex> lock(g_info_mutex);
+    g_info = s;
+}
+
 static void release_kept_ctx() {
     if (g_kept_ctx != nullptr) {
         sd_ctx_free(g_kept_ctx);
@@ -156,6 +165,15 @@ std::string generate(
     std::lock_guard<std::mutex> lock(g_mutex);
     FastCores fast_cores;
     g_cores_restricted = fast_cores.restricted;
+    if (gpu) {
+        set_info("GPU (OpenCL)");
+    } else if (fast_cores.restricted) {
+        set_info("CPU, ⚠️ Android solo deja " + std::to_string(fast_cores.allowed) + " núcleos lentos");
+    } else if (fast_cores.threads > 0) {
+        set_info("CPU, " + std::to_string(fast_cores.threads) + " núcleos rápidos");
+    } else {
+        set_info("CPU");
+    }
     // Never more threads than cores to run them on: they wait for each other at every step.
     if (fast_cores.threads > 0) n_threads = std::min(n_threads > 0 ? n_threads : fast_cores.threads, fast_cores.threads);
     else if (fast_cores.allowed > 0 && n_threads > fast_cores.allowed) n_threads = fast_cores.allowed;
@@ -234,6 +252,7 @@ std::string generate(
         if (!created && gpu) {
             // No usable OpenCL device (or the model does not fit there): draw on the CPU instead.
             LOGE("GPU context failed (%s); retrying on the CPU", sd_get_last_error() ? sd_get_last_error() : "?");
+            set_info("CPU (la GPU no se pudo usar)");
             if (ctx) { sd_ctx_free(ctx); ctx = nullptr; }
             created = sd_opt_set_string(ctx_opt, "backend", "CPU") == SD_STATUS_OK &&
                       sd_ctx_create(ctx_opt, &ctx) == SD_STATUS_OK && ctx != nullptr;
@@ -329,6 +348,7 @@ std::string generate_npu(
     std::lock_guard<std::mutex> lock(g_mutex);
     LOGI("NPU generation: SD %s, %d steps, guidance %.1f, model %s", sd_version == 2 ? "2.1" : "1.5", steps, guidance,
          model_dir.c_str());
+    set_info("NPU");
     latas_progress::set(latas_progress::LOADING);
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
                                                (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps);
@@ -353,8 +373,13 @@ bool cores_restricted() {
 
 std::string progress() {
     using namespace latas_progress;
+    std::string info;
+    {
+        std::lock_guard<std::mutex> lock(g_info_mutex);
+        info = g_info;
+    }
     return std::to_string(stage.load()) + "|" + std::to_string(step.load()) + "|" + std::to_string(steps.load()) + "|" +
-           std::to_string(sec_per_step.load());
+           std::to_string(sec_per_step.load()) + "|" + info;
 }
 
 bool npu_compiled_in() {

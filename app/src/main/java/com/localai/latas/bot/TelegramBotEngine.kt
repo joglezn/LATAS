@@ -472,6 +472,7 @@ class TelegramBotEngine(
         val stageStart = LongArray(5) { 0L }
         var lastSteps = 0
         var lastSps = 0f
+        var where = ""
         val poller = launch(Dispatchers.IO) {
             var lastText = ""
             var lastEdit = 0L
@@ -483,21 +484,27 @@ class TelegramBotEngine(
                     lastSteps = p.steps
                     if (p.secPerStep > 0f) lastSps = p.secPerStep
                 }
+                if (p != null && p.info.isNotBlank()) where = p.info
                 val line = when (p?.stage) {
                     com.localai.latas.image.ImageProgress.LOADING ->
                         "📥 Cargando el modelo de imagen… ${(now - start) / 1000} s"
                     com.localai.latas.image.ImageProgress.SAMPLING -> {
                         val left = if (p.secPerStep > 0f) " · quedan ~${((p.steps - p.step) * p.secPerStep).toInt()} s" else ""
                         val sps = if (p.secPerStep > 0f) String.format(java.util.Locale.US, " · %.1f s/paso", p.secPerStep) else ""
-                        "🎨 Paso ${p.step}/${p.steps}$sps$left"
+                        // Before the first step ends there is no s/step yet: show how long it has been going.
+                        val running = if (p.secPerStep <= 0f && stageStart[p.stage] > 0L) " · ${(now - stageStart[p.stage]) / 1000} s en este paso" else ""
+                        "🎨 Paso ${p.step}/${p.steps}$sps$left$running"
                     }
                     com.localai.latas.image.ImageProgress.DECODING -> "🖼️ Decodificando la imagen…"
                     com.localai.latas.image.ImageProgress.UPSCALING -> "🔍 Ampliando con Real-ESRGAN (NPU)…"
                     else -> ""
                 }
-                // One update every 30 s is enough (and the summary at the end).
-                if (line.isNotEmpty() && line != lastText && now - lastEdit >= 30_000) {
-                    editOrSend(chatId, statusId, "$header\n$picLabel$line")
+                // One update every 30 s is enough (and the summary at the end); the first one as soon as
+                // the device is known, so it is visible at once where the picture runs.
+                val first = lastEdit == 0L && where.isNotBlank()
+                if (line.isNotEmpty() && line != lastText && (first || now - lastEdit >= 30_000)) {
+                    val device = if (where.isNotBlank()) "\n🖥️ $where" else ""
+                    editOrSend(chatId, statusId, "$header$device\n$picLabel$line")
                     lastText = line
                     lastEdit = now
                 }
@@ -509,6 +516,7 @@ class TelegramBotEngine(
         } finally {
             poller.cancel()
             if (phases != null) {
+                if (where.isNotBlank()) phases += "en $where"
                 val end = System.currentTimeMillis()
                 // Each stage lasts until the next one seen (or the end).
                 val order = (1..4).filter { stageStart[it] > 0L }

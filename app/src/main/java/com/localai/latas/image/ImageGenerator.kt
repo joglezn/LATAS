@@ -68,8 +68,8 @@ class ImageGenerator {
 
     /** What the picture being made is at (polled while [generate] / [generateNpu] run), or null. */
     fun progress(): ImageProgress? = if (!libraryLoaded) null else try {
-        val p = progressNative().split('|')
-        ImageProgress(p[0].toInt(), p[1].toInt(), p[2].toInt(), p[3].toFloat())
+        val p = progressNative().split('|', limit = 5)
+        ImageProgress(p[0].toInt(), p[1].toInt(), p[2].toInt(), p[3].toFloat(), p.getOrElse(4) { "" })
     } catch (_: Throwable) {
         null
     }
@@ -244,7 +244,14 @@ class ImageGenerator {
 }
 
 /** Stage of the picture being made: see progress.h (0 idle, 1 loading, 2 sampling, 3 decoding, 4 upscaling). */
-data class ImageProgress(val stage: Int, val step: Int, val steps: Int, val secPerStep: Float) {
+data class ImageProgress(
+    val stage: Int,
+    val step: Int,
+    val steps: Int,
+    val secPerStep: Float,
+    /** Where it runs, in words: "CPU, 5 núcleos rápidos", "GPU (OpenCL)", "NPU", or a warning. */
+    val info: String = ""
+) {
     companion object {
         const val IDLE = 0
         const val LOADING = 1
