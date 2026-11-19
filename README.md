@@ -88,6 +88,10 @@ Official Qwen page: https://huggingface.co/Qwen
 - **Automatic search** ("Buscar en internet cuando haga falta", on by default): a normal message also searches when it needs current information. First keywords decide: news, prices, results, weather, elections, the latest version… or a recent year mean yes; greetings, orders and short messages mean no. For other questions, and messages with time words such as "hoy" or "ayer", the text model answers SI or NO in a short extra pass (with Qwen3.5 4B on the PC it got 7 of 7 test questions right: e.g. yes for "the current president of Argentina", "the next iPhone" and "inhabitants of Madrid", no for "capital of Australia", "photosynthesis" and a recipe) (the question goes inside the normal chat prompt, so the prompt cache keeps most of the work; on hybrid models such as Qwen3.5 the answer then has to read the prompt again). With no results it answers normally.
 - Checked against the live sites: DuckDuckGo's results page parses (10 results with titles, real URLs and snippets for a Spanish query), paragraph extraction works on a Wikipedia article, and the Wikipedia API answers with the app's own user agent (it returns 429 to browser-like ones). Reference marks such as `[1]` are removed from page text so they do not mix with the source numbers.
 
+## Converting a fine-tune for the NPU (in progress)
+
+`docs/npu-finetune.md` and `tools/npu_finetune/` hold the hand-over for converting a fine-tuned SD 1.5 (DreamShaper 8) to a QNN context binary for the NPU: scripts to set up the QAIRT tools, export the UNet, record calibration data, and convert, quantize and compile it. The chain was checked with a tiny random UNet; the full-size model and its quality have not been tried.
+
 ## Cores Android lets the app use
 
 Android changes the cores a process may use with its state. A log from the phone showed the server limited to CPUs 0-2 (the slow cores) while the screen was off: with the thread pool pinned to the performance cores 3-7, five threads ran on three slow cores and the reply went at 0.09 tok/s. Now:
