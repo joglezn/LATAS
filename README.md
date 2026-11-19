@@ -78,9 +78,16 @@ Voice: Whisper `ggml-base-q5_1.bin` is bundled in the APK (https://huggingface.c
 
 Official Qwen page: https://huggingface.co/Qwen
 
-## Image models (app screen)
+## App screen
 
-The image model is picked with chips that wrap over several lines (a single row of seven buttons cut the labels): Off, Lite (SD-Turbo), XL (SDXL-Turbo), DreamShaper (DreamShaper XL v2 Turbo), Z-Image (Z-Image Turbo, three files), NPU 1.5 and NPU 2.1 (shown on Snapdragons with an NPU build). Details of each are below.
+From top to bottom:
+- **Connection mode** card (today only Telegram; tapping the mode name opens the selector, "Datos de conexión" shows the bot token and chat ID, opened by itself while they are missing) with the server status, and a round **▶ / ■** button next to it to start or stop the server.
+- **Text model** card: model list, download / delete, and the vision projector for imported models.
+- Four check boxes: **GPU**, **Visión**, **NPU** (Snapdragons with an NPU only) and **Imágenes**.
+- **Image model** card, shown while "Imágenes" is on: chips that wrap over several lines (Lite, XL, DreamShaper, Z-Image, NPU 1.5, NPU 2.1); turning "Imágenes" off stops drawing and turning it on brings back the last model.
+- **Empezar sin memoria en cada inicio** check box.
+- **Ayuda** button: what the bot does and every command (the same text as `/help` in Telegram).
+- **Avanzado** (collapsed): memory status, speed line, wiping the memory, voice notes, GPU/NPU notes, importing a `.gguf`, model files and the log.
 
 ## Image generation on the NPU (experimental)
 
