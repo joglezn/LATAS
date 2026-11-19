@@ -97,7 +97,7 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>--free</code>: sin las reglas por defecto
 • <code>--cfg X</code>: (XL/DS/Lite/Z) guía 1-4; con 1.5-2 cuenta el prompt negativo (mejor anatomía), el doble de tiempo
 • <code>--size N</code>: (XL/DS/Lite/Z) tamaño 512-1024
-• <code>--gpu</code>: el modelo de imagen en la GPU (XL/DS/Lite/Z), para comparar con la CPU
+• <code>--gpu</code> / <code>--cpu</code>: dibuja en la GPU o en la CPU esta vez (XL/DS/Lite/Z). Por defecto manda la casilla «Dibujar en la GPU» de la app, que es independiente de la GPU del modelo de texto
 • <code>--nocache</code>: (Z) sin la caché de pasos, que está activada por defecto
 • <code>--steps N</code>: pasos de muestreo (XL/DS/Lite 1-6, por defecto 2/5/4; Z 2-12, por defecto 5; NPU 8-50). Más pasos, más detalle y más tiempo
 Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.

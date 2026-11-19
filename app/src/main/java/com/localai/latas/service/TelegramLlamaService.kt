@@ -184,6 +184,7 @@ class TelegramLlamaService : Service() {
                 },
                 showSpeed = { prefs.getBoolean(PREF_SHOW_SPEED, true) },
                 autoWeb = { prefs.getBoolean(PREF_AUTO_WEB, true) },
+                imageGpu = { prefs.getBoolean(PREF_IMAGE_GPU, false) },
                 downloadsActive = { downloadsRunning() },
                 setCpuBusy = { busy -> llamaClient.setCpuBusy(busy) },
                 unloadLlm = { llamaClient.unload() },
@@ -350,6 +351,8 @@ class TelegramLlamaService : Service() {
         const val PREF_SHOW_SPEED = "SHOW_SPEED"
         /** Search the web by itself when a question needs current information (on by default). */
         const val PREF_AUTO_WEB = "AUTO_WEB_SEARCH"
+        /** Draw with the GPU (OpenCL) on the CPU image models; separate from the text model's GPU setting. */
+        const val PREF_IMAGE_GPU = "IMAGE_GPU"
         /** True while an NPU model load is running; still true at the next start = the app died there. */
         const val PREF_NPU_PENDING = "NPU_TEXT_PENDING"
         /** Why the NPU was switched off automatically (shown in the app). */

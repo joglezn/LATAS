@@ -34,6 +34,8 @@ class TelegramBotEngine(
     private val showSpeed: () -> Boolean = { false },
     /** Search the web by itself when a message needs current information (keywords, then the model decides). */
     private val autoWeb: () -> Boolean = { false },
+    /** "Dibujar en la GPU" in the app (separate from the text model's GPU). */
+    private val imageGpu: () -> Boolean = { false },
     /** True while one of the app's downloads is running (it takes CPU and disk from the text model). */
     private val downloadsActive: () -> Boolean = { false },
     /** Tells the text model how many cores it may use (see LlamaApiClient.setCpuBusy). */
@@ -226,7 +228,7 @@ class TelegramBotEngine(
                                 "/img zorro rojo --steps 4   ← más pasos: más detalle, más tiempo (XL/DS/Lite 1-6, Z 2-12, NPU 8-50)\n" +
                                 "/img zorro rojo --cfg 1.5   ← (XL/DS/Lite) hace que cuente el prompt negativo; el doble de tiempo\n" +
                                 "/img zorro rojo --size 768   ← (XL/DS/Lite) tamaño 512-1024; más píxeles, más tiempo\n" +
-                                "/img zorro rojo --gpu   ← (XL/DS/Lite/Z) el modelo de imagen en la GPU; para comparar con la CPU\n" +
+                                "/img zorro rojo --gpu / --cpu   ← (XL/DS/Lite/Z) dibuja en la GPU o en la CPU esta vez, sin cambiar el ajuste de la app\n" +
                                 "/img zorro rojo --cache / --nocache   ← (Z) reutiliza cálculo entre pasos parecidos (por defecto en Z)\n" +
                                 "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
                                 "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n\n" +
@@ -359,7 +361,7 @@ class TelegramBotEngine(
                             imageModelFile, cpuPrompt, out, size = size, steps = steps, decoder = sel.decoder,
                             guidance = cfg, sampler = sel.variant.sampler, scheduler = sel.variant.scheduler,
                             textEncoder = sel.textEncoder, vae = sel.vae,
-                            gpu = direct?.gpu == true,
+                            gpu = direct?.gpu ?: imageGpu(),
                             stepCache = direct?.stepCache ?: sel.variant.stepCache,
                             keepLoaded = k < count - 1,
                             seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,

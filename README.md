@@ -105,8 +105,8 @@ A large download (an image model) takes a performance core for TLS decryption an
 From top to bottom:
 - **Connection mode** card (today only Telegram; tapping the mode name opens the selector, "Datos de conexión" shows the bot token and chat ID, opened by itself while they are missing) with the server status, and a round **▶ / ■** button next to it to start or stop the server.
 - **Text model** card: model list, download / delete, and the vision projector for imported models.
-- Four check boxes: **GPU**, **Visión**, **NPU** (Snapdragons with an NPU only) and **Imágenes**.
-- **Image model** card, shown while "Imágenes" is on: chips that wrap over several lines (Lite, XL, DreamShaper, Z-Image, NPU 1.5, NPU 2.1); turning "Imágenes" off stops drawing and turning it on brings back the last model.
+- Four check boxes: **GPU (texto)**, **Visión**, **NPU** (Snapdragons with an NPU only) and **Imágenes**.
+- **Image model** card, shown while "Imágenes" is on: chips that wrap over several lines (Lite, XL, DreamShaper, Z-Image, NPU 1.5, NPU 2.1); turning "Imágenes" off stops drawing and turning it on brings back the last model. Inside it, **Dibujar en la GPU** draws the CPU image models (XL, DreamShaper, Z-Image) on the GPU; it is separate from the text model's GPU box, so it does not change the text model list. `/img … --gpu` or `--cpu` overrides it for one request.
 - **Empezar sin memoria en cada inicio** check box.
 - **Ayuda** button: what the bot does and every command (the same text as `/help` in Telegram).
 - **Avanzado** (collapsed): memory status, speed line, wiping the memory, voice notes, GPU/NPU notes, importing a `.gguf`, model files and the log.

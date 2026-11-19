@@ -314,6 +314,12 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putBoolean(TelegramLlamaService.PREF_WIPE_MEMORY_ON_START, checked).apply()
         }
         btnWipeMemory.setOnClickListener { confirmWipeMemory() }
+        findViewById<CompoundButton>(R.id.checkImageGpu).apply {
+            isChecked = prefs.getBoolean(TelegramLlamaService.PREF_IMAGE_GPU, false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(TelegramLlamaService.PREF_IMAGE_GPU, checked).apply()
+            }
+        }
         findViewById<CompoundButton>(R.id.checkAutoWeb).apply {
             isChecked = prefs.getBoolean(TelegramLlamaService.PREF_AUTO_WEB, true)
             setOnCheckedChangeListener { _, checked ->

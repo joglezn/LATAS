@@ -26,13 +26,13 @@ data class DirectImage(
     val size: Int? = null,
     /** `--cfg X`: guidance for the CPU models (1 = off; 1.5-2 makes the negative prompt count, at twice the time). */
     val cfg: Float? = null,
-    /** `--gpu`: the diffusion model on the GPU (OpenCL). */
-    val gpu: Boolean = false,
+    /** `--gpu` / `--cpu`: draw on the GPU or the CPU this time (null = the app's setting). */
+    val gpu: Boolean? = null,
     /** `--cache` / `--nocache`: step cache on or off (null = the model's default). */
     val stepCache: Boolean? = null
 ) {
     companion object {
-        private val gpuOpt = Regex("--gpu\\b", RegexOption.IGNORE_CASE)
+        private val gpuOpt = Regex("--(gpu|cpu)\\b", RegexOption.IGNORE_CASE)
         private val cacheOpt = Regex("--(no)?cache\\b", RegexOption.IGNORE_CASE)
         private val sizeOpt = Regex("--size\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val cfgOpt = Regex("--cfg\\s+(\\d+(?:[.,]\\d+)?)", RegexOption.IGNORE_CASE)
@@ -47,7 +47,7 @@ data class DirectImage(
         /** Parses what follows "/img"; null when there is no prompt. */
         fun parse(args: String): DirectImage? {
             var rest = args
-            val gpu = gpuOpt.containsMatchIn(rest)
+            val gpu = gpuOpt.find(rest)?.let { it.groupValues[1].equals("gpu", ignoreCase = true) }
             rest = gpuOpt.replace(rest, " ")
             val cacheMatch = cacheOpt.find(rest)
             val stepCache = cacheMatch?.let { it.groupValues[1].isEmpty() }
