@@ -78,6 +78,13 @@ Voice: Whisper `ggml-base-q5_1.bin` is bundled in the APK (https://huggingface.c
 
 Official Qwen page: https://huggingface.co/Qwen
 
+## Web search
+
+`/web <consulta>` (or "busca en internet …", "búscame en la web …") searches the web and the local model answers citing the sources:
+- The query goes to DuckDuckGo's HTML results page (no API key); the first three results are opened and their paragraphs read (≈ 900 characters each, the model's context is small). If DuckDuckGo returns nothing, Wikipedia's search API (Spanish, then English) is used.
+- The pages are given to the model for that turn only, with today's date; the answer ends with the list of sources. The memory keeps the question and the answer, not the pages.
+- Only the query and the pages opened leave the phone. The page parsing was checked against sample DuckDuckGo markup, not against the live site (it was not reachable from the build machine).
+
 ## App screen
 
 From top to bottom:

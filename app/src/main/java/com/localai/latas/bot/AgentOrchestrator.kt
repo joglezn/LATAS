@@ -22,6 +22,30 @@ class AgentOrchestrator(
     }
 
     /**
+     * Answers [question] with web [sources] given to the model for this turn only. The memory
+     * keeps the question and the answer, not the pages.
+     */
+    suspend fun answerWithSources(sessionId: String, question: String, sources: List<WebSource>): String {
+        val today = java.text.SimpleDateFormat("d 'de' MMMM 'de' yyyy", java.util.Locale("es", "ES")).format(java.util.Date())
+        val prompt = buildString {
+            append("Pregunta: ").append(question).append("\n\n")
+            append("Resultados de una búsqueda web hecha ahora (hoy es ").append(today).append("):\n")
+            sources.forEachIndexed { i, s ->
+                append("[").append(i + 1).append("] ").append(s.title).append(" — ").append(s.url).append("\n")
+                append(s.text).append("\n\n")
+            }
+            append("Responde a la pregunta en español usando estos resultados, que son más recientes que lo que ")
+            append("sabes. Cita las fuentes con [1], [2]… Si no contienen la respuesta, dilo.")
+        }
+        val t0 = System.currentTimeMillis()
+        val payload = memoryManager.buildPayload(sessionId, prompt)
+        val response = llamaClient.generateChatCompletion(payload)
+        android.util.Log.i("LATAS_AGENT", "Respuesta con ${sources.size} fuentes web en ${System.currentTimeMillis() - t0} ms")
+        pendingTurn = memoryManager.newTurn(sessionId, "[Búsqueda web] $question", response)
+        return response
+    }
+
+    /**
      * Memory upkeep after a reply went out: summary (only when [idle], i.e. no message is
      * waiting), then the turn is saved. With nothing pending, an idle moment catches up on
      * a summary skipped earlier.

@@ -100,6 +100,20 @@ object RealismGuard {
     const val POSITIVE_STYLED = "consistent proportions, coherent anatomy"
 }
 
+/**
+ * Explicit web search requests in free text: "busca en internet …", "búscame en la web …",
+ * "search the web for …". Returns the query, or null.
+ */
+object WebIntent {
+    private val pattern = Regex(
+        "^\\s*(?:por favor,?\\s*)?(?:b[uú]sca(?:me)?|buscar|investiga|mira|search(?: for)?|look up)\\s+" +
+            "(?:en\\s+(?:internet|la\\s+web|google|la\\s+red)|on\\s+the\\s+web|online|the\\s+web\\s+for)\\s*[:,]?\\s*(.+)$",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+
+    fun extractQuery(text: String): String? = pattern.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.length >= 2 }
+}
+
 /** Detects "draw me X" style requests in free text (Spanish and English). */
 object ImageIntent {
 

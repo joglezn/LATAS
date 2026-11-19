@@ -102,6 +102,12 @@ Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con 
 Las imágenes (también SD-Turbo y SDXL-Turbo) se amplían a 1024 px con Real-ESRGAN en el NPU.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockquote>
 
+🔎 <b>Internet</b>
+<blockquote expandable><b>/web &lt;consulta&gt;</b>
+Busca en internet (DuckDuckGo, o Wikipedia si falla), lee las primeras páginas y el modelo responde citando las fuentes. También vale escribir «busca en internet …».
+Solo la consulta y las páginas abiertas salen del teléfono; la respuesta la escribe el modelo local.
+Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
+
 💬 <b>Conversación y memoria</b>
 <blockquote expandable><b>/reset</b>: borra todo: historial y resumen.
 <b>/clear</b>: borra los mensajes recientes pero conserva el resumen.

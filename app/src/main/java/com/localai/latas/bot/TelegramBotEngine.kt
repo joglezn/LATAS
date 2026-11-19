@@ -41,6 +41,7 @@ class TelegramBotEngine(
         .build()
 
     private var pollingJob: Job? = null
+    private val webSearch = WebSearch(client)
 
     private companion object {
         const val TAG = "LATAS_BOT"
@@ -235,6 +236,15 @@ class TelegramBotEngine(
                     } else {
                         handleImageRequest(chatId, subject, imageSel)
                     }
+                } else if (trimmed.equals("/web", ignoreCase = true) || trimmed.startsWith("/web ", ignoreCase = true)) {
+                    val query = trimmed.substring("/web".length).trim()
+                    if (query.isEmpty()) {
+                        sendTelegramMessage(chatId, "🔎 Escribe qué buscar, por ejemplo:\n/web resultados de la liga de ayer")
+                    } else {
+                        handleWebRequest(chatId, sessionId, query)
+                    }
+                } else if (!commandProcessor.isCommand(text) && WebIntent.extractQuery(text) != null) {
+                    handleWebRequest(chatId, sessionId, WebIntent.extractQuery(text)!!)
                 } else if (imageSel != null && autoSubject != null) {
                     handleImageRequest(chatId, autoSubject, imageSel)
                 } else if (commandProcessor.isCommand(text)) {
@@ -378,6 +388,20 @@ class TelegramBotEngine(
             reloadLlm()
             throw t
         }
+    }
+
+    /** Web search: DuckDuckGo (or Wikipedia), the first pages read, and the local model answers citing them. */
+    private suspend fun handleWebRequest(chatId: Long, sessionId: String, query: String) {
+        val statusId = sendTelegramMessage(chatId, "🔎 Buscando en internet: «$query»…")
+        val sources = kotlinx.coroutines.withContext(Dispatchers.IO) { webSearch.search(query) }
+        if (sources.isEmpty()) {
+            editOrSend(chatId, statusId, "⚠️ La búsqueda no devolvió resultados (¿sin conexión?). Prueba con otras palabras.")
+            return
+        }
+        editOrSend(chatId, statusId, "🧠 Leídas ${sources.size} fuentes; el modelo escribe la respuesta…")
+        val reply = agentOrchestrator.answerWithSources(sessionId, query, sources)
+        val links = sources.mapIndexed { i, s -> "[${i + 1}] ${s.title.take(80)}\n${s.url}" }.joinToString("\n")
+        deliverReply(chatId, statusId, "$reply\n\n🔗 Fuentes:\n$links" + speedFooter())
     }
 
     private fun secs(t0: Long) = "${(System.currentTimeMillis() - t0 + 500) / 1000} s"
@@ -568,6 +592,7 @@ class TelegramBotEngine(
             val cmds = org.json.JSONArray()
             fun add(c: String, d: String) = cmds.put(JSONObject().put("command", c).put("description", d))
             add("imagen", "Dibujar: el modelo mejora tu descripción")
+            add("web", "Buscar en internet y responder con fuentes")
             add("img", "Dibujar: tu texto tal cual (| negativo, --n, --seed, --refine, --x4)")
             add("help", "Explicación de todos los comandos")
             add("stats", "Modelo, dónde corre (CPU/GPU/NPU) y memoria")
