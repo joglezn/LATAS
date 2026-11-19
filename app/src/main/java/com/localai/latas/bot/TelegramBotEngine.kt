@@ -498,7 +498,7 @@ class TelegramBotEngine(
                 if (p != null && p.info.isNotBlank()) where = p.info
                 val line = when (p?.stage) {
                     com.localai.latas.image.ImageProgress.LOADING ->
-                        "📥 Cargando el modelo de imagen… ${(now - start) / 1000} s"
+                        "📥 Cargando el modelo de imagen y codificando el prompt… ${(now - start) / 1000} s"
                     com.localai.latas.image.ImageProgress.SAMPLING -> {
                         val left = if (p.secPerStep > 0f) " · quedan ~${((p.steps - p.step) * p.secPerStep).toInt()} s" else ""
                         val sps = if (p.secPerStep > 0f) String.format(java.util.Locale.US, " · %.1f s/paso", p.secPerStep) else ""

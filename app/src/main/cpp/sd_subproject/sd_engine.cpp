@@ -27,7 +27,28 @@ namespace latas_sd {
 
 static std::mutex g_mutex;
 
+// Steps of the current picture: progress reports with this count are sampling steps; other
+// counts are model loading or VAE tiles.
+static std::atomic<int> g_sample_steps{0};
+
+// Where the picture is, from the engine's own log lines (the progress callback alone cannot tell the
+// loading of a model, the sampling steps and the decoding tiles apart: a model with as many tensors
+// as steps looked like the end of sampling).
+static std::atomic<int> g_phase{0};  // 0 loading/encoding, 1 sampling, 2 decoding
+
+static void note_phase(const char * text) {
+    using namespace latas_progress;
+    if (strstr(text, "sampling using")) {
+        g_phase = 1;
+        set(SAMPLING, 0, g_sample_steps.load(), 0.0f);
+    } else if (strstr(text, "decoding ") && strstr(text, "latent")) {
+        g_phase = 2;
+        set(DECODING);
+    }
+}
+
 static void log_cb(enum sd_log_level_t level, const char * text, void * /*data*/) {
+    note_phase(text);
     int prio = ANDROID_LOG_INFO;
     if (level == SD_LOG_ERROR) prio = ANDROID_LOG_ERROR;
     else if (level == SD_LOG_WARN) prio = ANDROID_LOG_WARN;
@@ -35,18 +56,15 @@ static void log_cb(enum sd_log_level_t level, const char * text, void * /*data*/
     __android_log_print(prio, LOG_TAG, "%s", text);
 }
 
-// Steps of the current picture: progress reports with this count are sampling steps; other
-// counts are model loading or VAE tiles.
-static std::atomic<int> g_sample_steps{0};
-
 static void progress_cb(int step, int steps, float time, void * /*data*/) {
     LOGI("step %d/%d (%.1fs/it)", step, steps, time);
     using namespace latas_progress;
-    if (steps == g_sample_steps.load()) {
-        set(step >= steps ? DECODING : SAMPLING, step, steps, time);
-    } else {
-        set(stage.load() >= SAMPLING ? DECODING : LOADING, step, steps, time);
-    }
+    const int phase = g_phase.load();
+    if (phase == 1 && steps == g_sample_steps.load()) {
+        set(SAMPLING, step, steps, time);       // a sampling step
+    } else if (phase == 2) {
+        set(DECODING, step, steps, time);       // a decoding tile
+    }                                           // otherwise: tensors being loaded; the stage stays LOADING
 }
 
 // Restricts the calling thread (and so the worker threads ggml creates from it, which inherit the
@@ -183,6 +201,7 @@ std::string generate(
     const std::string key = model_path + "|" + llm_path + "|" + vae_path + "|" + taesd_path + "|" +
                             (gpu ? "gpu" : "cpu") + "|" + std::to_string(n_threads);
     g_sample_steps = steps;
+    g_phase = 0;
     latas_progress::set(latas_progress::LOADING);
     std::vector<uint8_t> pixels;
     int pw = 0, ph = 0;
