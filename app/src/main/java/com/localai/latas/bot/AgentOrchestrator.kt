@@ -22,6 +22,57 @@ class AgentOrchestrator(
     }
 
     /**
+     * Automatic web search, second stage: the text model says whether answering [text] well
+     * needs current information from the internet. The question goes inside the normal chat
+     * prompt (same system prompt and history), so the prompt cache keeps most of the work;
+     * only two tokens are generated.
+     */
+    suspend fun needsWebSearch(sessionId: String, text: String): Boolean {
+        // Wording checked with Qwen3.5 4B on 7 questions (all right); a plainer "do you need current
+        // information?" made it answer NO even for "the current president of …".
+        val ask = text + "\n\n[Instrucción interna, no respondas a la pregunta. Tu conocimiento tiene una fecha de corte " +
+            "y puede estar desactualizado. ¿Hace falta buscar en internet para responder bien? Responde SI si la respuesta " +
+            "puede haber cambiado en los últimos años (cargos, precios, versiones, fechas de eventos, deportes, noticias, " +
+            "el tiempo) o si no la sabes con seguridad. Responde NO si es conocimiento estable (definiciones, historia, " +
+            "ciencia, recetas, consejos) o una tarea (escribir, traducir, resumir). Responde solo SI o NO.]"
+        val t0 = System.currentTimeMillis()
+        val payload = memoryManager.buildPayload(sessionId, ask)
+        val answer = try {
+            llamaClient.generateChatCompletion(payload, maxTokens = 4, temperature = 0f)
+        } catch (_: Throwable) {
+            ""
+        }
+        val norm = answer.trim().trimStart('*', '"', '«', ' ').uppercase()
+        val yes = norm.startsWith("SI") || norm.startsWith("SÍ") || norm.startsWith("YES")
+        android.util.Log.i("LATAS_AGENT", "¿Buscar en internet? «${answer.trim().take(20)}» → $yes en ${System.currentTimeMillis() - t0} ms")
+        return yes
+    }
+
+    /**
+     * Answers [question] with web [sources] given to the model for this turn only. The memory
+     * keeps the question and the answer, not the pages.
+     */
+    suspend fun answerWithSources(sessionId: String, question: String, sources: List<WebSource>): String {
+        val today = java.text.SimpleDateFormat("d 'de' MMMM 'de' yyyy", java.util.Locale("es", "ES")).format(java.util.Date())
+        val prompt = buildString {
+            append("Pregunta: ").append(question).append("\n\n")
+            append("Resultados de una búsqueda web hecha ahora (hoy es ").append(today).append("):\n")
+            sources.forEachIndexed { i, s ->
+                append("[").append(i + 1).append("] ").append(s.title).append(" — ").append(s.url).append("\n")
+                append(s.text).append("\n\n")
+            }
+            append("Responde a la pregunta en español usando estos resultados, que son más recientes que lo que ")
+            append("sabes. Cita las fuentes con [1], [2]… Si no contienen la respuesta, dilo.")
+        }
+        val t0 = System.currentTimeMillis()
+        val payload = memoryManager.buildPayload(sessionId, prompt)
+        val response = llamaClient.generateChatCompletion(payload)
+        android.util.Log.i("LATAS_AGENT", "Respuesta con ${sources.size} fuentes web en ${System.currentTimeMillis() - t0} ms")
+        pendingTurn = memoryManager.newTurn(sessionId, "[Búsqueda web] $question", response)
+        return response
+    }
+
+    /**
      * Memory upkeep after a reply went out: summary (only when [idle], i.e. no message is
      * waiting), then the turn is saved. With nothing pending, an idle moment catches up on
      * a summary skipped earlier.

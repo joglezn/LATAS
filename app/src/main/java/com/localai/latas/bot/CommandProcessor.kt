@@ -97,10 +97,19 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>--free</code>: sin las reglas por defecto
 • <code>--cfg X</code>: (XL/DS/Lite/Z) guía 1-4; con 1.5-2 cuenta el prompt negativo (mejor anatomía), el doble de tiempo
 • <code>--size N</code>: (XL/DS/Lite/Z) tamaño 512-1024
-• <code>--steps N</code>: pasos de muestreo (XL/DS/Lite 1-6, por defecto 2/5/4; Z 2-12, por defecto 8; NPU 8-50). Más pasos, más detalle y más tiempo
+• <code>--gpu</code>: el modelo de imagen en la GPU (XL/DS/Lite/Z), para comparar con la CPU
+• <code>--nocache</code>: (Z) sin la caché de pasos, que está activada por defecto
+• <code>--steps N</code>: pasos de muestreo (XL/DS/Lite 1-6, por defecto 2/5/4; Z 2-12, por defecto 5; NPU 8-50). Más pasos, más detalle y más tiempo
 Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
 Las imágenes (también SD-Turbo y SDXL-Turbo) se amplían a 1024 px con Real-ESRGAN en el NPU.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockquote>
+
+🔎 <b>Internet</b>
+<blockquote expandable><b>/web &lt;consulta&gt;</b>
+Busca en internet (DuckDuckGo, o Wikipedia si falla), lee las primeras páginas y el modelo responde citando las fuentes. También vale escribir «busca en internet …».
+Con «Buscar en internet cuando haga falta» activado en la app, el bot busca solo: si la pregunta habla de algo actual (hoy, precio, noticias, resultados, el tiempo…) o, en otras preguntas, si el modelo decide que lo necesita.
+Solo la consulta y las páginas abiertas salen del teléfono; la respuesta la escribe el modelo local.
+Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
 
 💬 <b>Conversación y memoria</b>
 <blockquote expandable><b>/reset</b>: borra todo: historial y resumen.

@@ -183,6 +183,9 @@ class TelegramLlamaService : Service() {
                     com.localai.latas.image.ImageModelManager(this@TelegramLlamaService).currentSelection()
                 },
                 showSpeed = { prefs.getBoolean(PREF_SHOW_SPEED, true) },
+                autoWeb = { prefs.getBoolean(PREF_AUTO_WEB, true) },
+                downloadsActive = { downloadsRunning() },
+                setCpuBusy = { busy -> llamaClient.setCpuBusy(busy) },
                 unloadLlm = { llamaClient.unload() },
                 reloadLlm = { loadLlm(modelPath, mmprojPath, chosenAccel, libDir) }
             )
@@ -285,6 +288,18 @@ class TelegramLlamaService : Service() {
     }
 
     // Lifecycle lines so a log shows who stopped the service (the system, the user or the app itself).
+    /** One of this app's downloads (models) is pending or running in the system DownloadManager. */
+    private fun downloadsRunning(): Boolean = try {
+        val dm = getSystemService(android.app.DownloadManager::class.java)
+        dm.query(
+            android.app.DownloadManager.Query().setFilterByStatus(
+                android.app.DownloadManager.STATUS_RUNNING or android.app.DownloadManager.STATUS_PENDING
+            )
+        )?.use { it.count > 0 } ?: false
+    } catch (_: Exception) {
+        false
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         android.util.Log.w("LATAS_SVC", "onTrimMemory nivel $level")
@@ -333,6 +348,8 @@ class TelegramLlamaService : Service() {
         const val PREF_NPU_TEXT = "NPU_TEXT"
         /** Add the speed and device of each answer at the end of the reply (testing aid, on by default). */
         const val PREF_SHOW_SPEED = "SHOW_SPEED"
+        /** Search the web by itself when a question needs current information (on by default). */
+        const val PREF_AUTO_WEB = "AUTO_WEB_SEARCH"
         /** True while an NPU model load is running; still true at the next start = the app died there. */
         const val PREF_NPU_PENDING = "NPU_TEXT_PENDING"
         /** Why the NPU was switched off automatically (shown in the app). */

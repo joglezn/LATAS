@@ -25,9 +25,15 @@ data class DirectImage(
     /** `--size N`: picture size for the CPU models (512-1024). */
     val size: Int? = null,
     /** `--cfg X`: guidance for the CPU models (1 = off; 1.5-2 makes the negative prompt count, at twice the time). */
-    val cfg: Float? = null
+    val cfg: Float? = null,
+    /** `--gpu`: the diffusion model on the GPU (OpenCL). */
+    val gpu: Boolean = false,
+    /** `--cache` / `--nocache`: step cache on or off (null = the model's default). */
+    val stepCache: Boolean? = null
 ) {
     companion object {
+        private val gpuOpt = Regex("--gpu\\b", RegexOption.IGNORE_CASE)
+        private val cacheOpt = Regex("--(no)?cache\\b", RegexOption.IGNORE_CASE)
         private val sizeOpt = Regex("--size\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val cfgOpt = Regex("--cfg\\s+(\\d+(?:[.,]\\d+)?)", RegexOption.IGNORE_CASE)
         private val stepsOpt = Regex("--steps\\s+(\\d+)", RegexOption.IGNORE_CASE)
@@ -41,6 +47,11 @@ data class DirectImage(
         /** Parses what follows "/img"; null when there is no prompt. */
         fun parse(args: String): DirectImage? {
             var rest = args
+            val gpu = gpuOpt.containsMatchIn(rest)
+            rest = gpuOpt.replace(rest, " ")
+            val cacheMatch = cacheOpt.find(rest)
+            val stepCache = cacheMatch?.let { it.groupValues[1].isEmpty() }
+            rest = cacheOpt.replace(rest, " ")
             val size = sizeOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()
             rest = sizeOpt.replace(rest, " ")
             val cfg = cfgOpt.find(rest)?.groupValues?.get(1)?.replace(',', '.')?.toFloatOrNull()
@@ -63,7 +74,7 @@ data class DirectImage(
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache)
         }
     }
 }
@@ -98,6 +109,64 @@ object RealismGuard {
     /** Added to the prompt the model writes (not to a prompt typed with /img). */
     const val POSITIVE_REALISTIC = "realistic proportions, natural"
     const val POSITIVE_STYLED = "consistent proportions, coherent anatomy"
+}
+
+/**
+ * Explicit web search requests in free text: "busca en internet …", "búscame en la web …",
+ * "search the web for …". Returns the query, or null.
+ */
+object WebIntent {
+    private val pattern = Regex(
+        "^\\s*(?:por favor,?\\s*)?(?:b[uú]sca(?:me)?|buscar|investiga|mira|search(?: for)?|look up)\\s+" +
+            "(?:en\\s+(?:internet|la\\s+web|google|la\\s+red)|on\\s+the\\s+web|online|the\\s+web\\s+for)\\s*[:,]?\\s*(.+)$",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+
+    fun extractQuery(text: String): String? = pattern.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.length >= 2 }
+
+    /** Automatic web search, first stage: does this message need current information? */
+    enum class Need { YES, MAYBE, NO }
+
+    // Things that change and a local model cannot know: news, prices, results, weather, "today"…
+    private val current = Regex(
+        "\\b(noticias?|[uú]ltima hora|actualidad|news|headlines|precios?|cotizaci[oó]n|cu[aá]nto (cuesta|vale|est[aá])|" +
+            "prices?|stock|bolsa|ibex|euribor|bitcoin|tipo de cambio|exchange rate|resultados?|marcador|" +
+            "qui[eé]n (gan[oó]|va ganando|juega)|score|partido de (hoy|ayer|ma[nñ]ana)|el tiempo|clima|pron[oó]stico|" +
+            "llover[aá]|weather|forecast|cartelera|estreno|elecciones|encuesta|" +
+            "[uú]ltim[oa]s? (versi[oó]n|modelo|partido|cap[ií]tulo)|latest version|breaking)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val question = Regex(
+        "\\?|^\\s*(¿\\s*)?(qu[eé]|qui[eé]n(es)?|cu[aá]l(es)?|cu[aá]ndo|d[oó]nde|c[oó]mo|cu[aá]nt[oa]s?|por qu[eé]|" +
+            "what|who|which|when|where|how|why|is|are|does|did)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    // Time words alone are a weak signal ("ayer fui al cine"): the model decides.
+    private val timeWords = Regex(
+        "\\b(hoy|ayer|ma[nñ]ana|ahora mismo|esta (semana|noche|tarde)|este (mes|fin de semana|a[nñ]o)|" +
+            "today|yesterday|tomorrow|tonight|this (week|month|year)|right now|horarios?|lanzamiento|" +
+            "reci[eé]n|recientes?|latest|recent|currently|actualmente)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    // Greetings and small talk never need the web.
+    private val smallTalk = Regex(
+        "^\\s*(¿\\s*)?(hola|buenas|buenos d[ií]as|qu[eé] tal|c[oó]mo est[aá]s|gracias|ok|vale|hello|hi|thanks|how are you)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val year = Regex("\\b(20[2-9]\\d)\\b")
+
+    /**
+     * YES when the message clearly asks for something current, MAYBE for other questions (the
+     * text model then decides), NO for chat, orders and very short messages.
+     */
+    fun needsWeb(text: String): Need {
+        val t = text.trim()
+        if (t.length < 8 || t.startsWith("/") || smallTalk.containsMatchIn(t)) return Need.NO
+        val thisYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        if (current.containsMatchIn(t)) return Need.YES
+        if (year.findAll(t).any { it.value.toInt() >= thisYear - 1 }) return Need.YES
+        return if ((question.containsMatchIn(t) || timeWords.containsMatchIn(t)) && t.length >= 12) Need.MAYBE else Need.NO
+    }
 }
 
 /** Detects "draw me X" style requests in free text (Spanish and English). */

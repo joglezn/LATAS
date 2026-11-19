@@ -15,6 +15,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.CompoundButton
 import android.widget.Filter
 import android.widget.TextView
 import android.widget.Toast
@@ -88,9 +89,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDownload: MaterialButton
     private lateinit var btnDelete: MaterialButton
     private lateinit var btnOpenRepo: MaterialButton
-    private lateinit var switchVision: MaterialSwitch
-    private lateinit var switchGpu: MaterialSwitch
-    private lateinit var switchNpuText: MaterialSwitch
+    // Check boxes in the main screen (GPU / Visión / NPU / Imágenes).
+    private lateinit var switchVision: CompoundButton
+    private lateinit var switchGpu: CompoundButton
+    private lateinit var switchNpuText: CompoundButton
+    private lateinit var checkImage: CompoundButton
+    private lateinit var cardImage: View
     private lateinit var tilMmproj: TextInputLayout
     private lateinit var actvMmproj: MaterialAutoCompleteTextView
     private lateinit var btnImportModel: MaterialButton
@@ -106,7 +110,7 @@ class MainActivity : AppCompatActivity() {
     private var lastImageState: Any? = null
 
     private lateinit var tvMemoryStatus: TextView
-    private lateinit var switchWipeOnStart: MaterialSwitch
+    private lateinit var switchWipeOnStart: CompoundButton
     private lateinit var switchShowSpeed: MaterialSwitch
     private lateinit var btnWipeMemory: MaterialButton
 
@@ -115,6 +119,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var etBotToken: TextInputEditText
     private lateinit var etChatId: TextInputEditText
+    private lateinit var tvConnMode: TextView
+    private lateinit var tvConnConfigToggle: TextView
+    private lateinit var llConnConfig: View
 
     private lateinit var prefs: SharedPreferences
     private lateinit var modelManager: ModelManager
@@ -169,30 +176,37 @@ class MainActivity : AppCompatActivity() {
         val npuImages = NpuSupport.modelUrl() != null
         findViewById<View>(R.id.btnImgNpu).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPU
         findViewById<View>(R.id.btnImgNpu21).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPU21
-        toggleImageModel.check(
-            when (imageManager.selectedVariant()) {
-                null -> R.id.btnImgOff
-                ImageVariant.XL -> R.id.btnImgXl
-                ImageVariant.DSXL -> R.id.btnImgDs
-                ImageVariant.ZIMG -> R.id.btnImgZ
-                ImageVariant.NPU -> R.id.btnImgNpu
-                ImageVariant.NPU21 -> R.id.btnImgNpu21
-                else -> R.id.btnImgLite
-            }
-        )
+        toggleImageModel.check(chipFor(imageManager.selectedVariant()
+            ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.LITE))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
             val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
-            imageManager.select(
-                when (checkedId) {
-                    R.id.btnImgOff -> null
-                    R.id.btnImgXl -> ImageVariant.XL
-                    R.id.btnImgDs -> ImageVariant.DSXL
-                    R.id.btnImgZ -> ImageVariant.ZIMG
-                    R.id.btnImgNpu -> ImageVariant.NPU
-                    R.id.btnImgNpu21 -> ImageVariant.NPU21
-                    else -> ImageVariant.LITE
-                }
-            )
+            if (!checkImage.isChecked) return@setOnCheckedStateChangeListener
+            val v = when (checkedId) {
+                R.id.btnImgOff -> null
+                R.id.btnImgXl -> ImageVariant.XL
+                R.id.btnImgDs -> ImageVariant.DSXL
+                R.id.btnImgZ -> ImageVariant.ZIMG
+                R.id.btnImgNpu -> ImageVariant.NPU
+                R.id.btnImgNpu21 -> ImageVariant.NPU21
+                else -> ImageVariant.LITE
+            }
+            imageManager.select(v)
+            if (v != null) prefs.edit().putString(PREF_LAST_IMAGE, v.key).apply()
+            lastImageState = null
+            renderImageModel()
+        }
+        // "Imágenes" check box: on = the image model card and the last chosen model; off = no drawing.
+        checkImage.isChecked = imageManager.selectedVariant() != null
+        cardImage.isVisible = checkImage.isChecked
+        checkImage.setOnCheckedChangeListener { _, checked ->
+            cardImage.isVisible = checked
+            if (checked) {
+                val last = ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.LITE
+                imageManager.select(last)
+                toggleImageModel.check(chipFor(last))
+            } else {
+                imageManager.select(null)
+            }
             lastImageState = null
             renderImageModel()
         }
@@ -221,6 +235,8 @@ class MainActivity : AppCompatActivity() {
 
         etBotToken.setText(prefs.getString("BOT_TOKEN", ""))
         prefs.getLong("CHAT_ID", 0L).takeIf { it != 0L }?.let { etChatId.setText(it.toString()) }
+        setupConnectionCard()
+        setupHelpAndAdvanced()
         switchVision.isChecked = prefs.getBoolean(PREF_VISION, true)
         switchGpu.isChecked = prefs.getBoolean(TelegramLlamaService.PREF_GPU_ACCEL, false)
         // NPU for the text model (llama.cpp's Hexagon backend). The switch is shown on every
@@ -298,6 +314,12 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putBoolean(TelegramLlamaService.PREF_WIPE_MEMORY_ON_START, checked).apply()
         }
         btnWipeMemory.setOnClickListener { confirmWipeMemory() }
+        findViewById<CompoundButton>(R.id.checkAutoWeb).apply {
+            isChecked = prefs.getBoolean(TelegramLlamaService.PREF_AUTO_WEB, true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(TelegramLlamaService.PREF_AUTO_WEB, checked).apply()
+            }
+        }
 
         // Memory counts while the screen is visible (the bot writes to it in the background).
         lifecycleScope.launch {
@@ -398,6 +420,11 @@ class MainActivity : AppCompatActivity() {
         tvWhisperBadge = findViewById(R.id.tvWhisperBadge)
         etBotToken = findViewById(R.id.etBotToken)
         etChatId = findViewById(R.id.etChatId)
+        checkImage = findViewById(R.id.checkImage)
+        cardImage = findViewById(R.id.cardImage)
+        tvConnMode = findViewById(R.id.tvConnMode)
+        tvConnConfigToggle = findViewById(R.id.tvConnConfigToggle)
+        llConnConfig = findViewById(R.id.llConnConfig)
     }
 
     private fun applyInsets() {
@@ -631,18 +658,121 @@ class MainActivity : AppCompatActivity() {
         tvStatus.setTextColor(onContainerColor)
         viewStatusDot.backgroundTintList = ColorStateList.valueOf(dotColor)
         tvStatus.text = when {
-            message == "Estado: Apagado" -> "Elige un modelo y pulsa Iniciar."
+            message == "Estado: Apagado" -> "Elige un modelo y pulsa ▶."
             else -> message.removePrefix("✅ ").removePrefix("⏳ ")
         }
         progressServer.isVisible = loading
 
+        // Round icon-only button next to the connection card.
         if (running) {
-            btnToggleServer.text = "Detener servidor"
+            btnToggleServer.contentDescription = "Detener servidor"
             btnToggleServer.setIconResource(R.drawable.ic_stop)
         } else {
-            btnToggleServer.text = if (startWhenDownloaded) "Descargando… (se iniciará solo)" else "Iniciar servidor"
+            btnToggleServer.contentDescription = "Iniciar servidor"
             btnToggleServer.setIconResource(R.drawable.ic_play)
+            if (startWhenDownloaded) tvStatus.text = "Descargando el modelo… se iniciará solo."
         }
+    }
+
+    /**
+     * With battery optimisation (or power saving) on, Android can confine the server to the slow
+     * cores while the screen is off: a log showed CPUs 0-2 only and 0.09 tok/s. Asks once to leave
+     * LATAS unrestricted; returns true when a dialog was shown (start again afterwards).
+     */
+    private fun askForUnrestrictedBattery(): Boolean {
+        val pm = getSystemService(android.os.PowerManager::class.java) ?: return false
+        if (pm.isPowerSaveMode) {
+            Toast.makeText(this, "El ahorro de energía está activado: Android limitará LATAS a los núcleos lentos.", Toast.LENGTH_LONG).show()
+        }
+        if (pm.isIgnoringBatteryOptimizations(packageName) || prefs.getBoolean(PREF_BATTERY_ASKED, false)) return false
+        prefs.edit().putBoolean(PREF_BATTERY_ASKED, true).apply()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Batería sin restricciones")
+            .setMessage(
+                "Con la optimización de batería, Android puede dejar a LATAS solo los núcleos lentos cuando la " +
+                    "pantalla está apagada, y el bot va muchísimo más lento. ¿Permitir que LATAS funcione sin restricciones de batería?"
+            )
+            .setNegativeButton("Ahora no") { _, _ -> onToggleServer() }
+            .setPositiveButton("Permitir") { _, _ ->
+                try {
+                    startActivity(
+                        Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+                    )
+                } catch (_: Exception) {
+                    startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+            }
+            .show()
+        return true
+    }
+
+    private fun chipFor(v: ImageVariant?): Int = when (v) {
+        null -> R.id.btnImgOff
+        ImageVariant.XL -> R.id.btnImgXl
+        ImageVariant.DSXL -> R.id.btnImgDs
+        ImageVariant.ZIMG -> R.id.btnImgZ
+        ImageVariant.NPU -> R.id.btnImgNpu
+        ImageVariant.NPU21 -> R.id.btnImgNpu21
+        else -> R.id.btnImgLite
+    }
+
+    /**
+     * "Modo de conexión": the mode name opens a selector (only Telegram exists for now) and
+     * "Datos de conexión" shows or hides that mode's settings (bot token and chat ID).
+     */
+    private fun setupConnectionCard() {
+        tvConnMode.text = "Telegram ▾"
+        tvConnMode.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Modo de conexión")
+                .setSingleChoiceItems(arrayOf("Telegram"), 0) { dialog, _ ->
+                    prefs.edit().putString(PREF_CONN_MODE, "telegram").apply()
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Cerrar", null)
+                .show()
+        }
+        tvConnConfigToggle.setOnClickListener { showConnConfig(!llConnConfig.isVisible) }
+        // Open the settings right away while they are missing.
+        showConnConfig(etBotToken.text.isNullOrBlank() || etChatId.text.isNullOrBlank())
+    }
+
+    private fun showConnConfig(show: Boolean) {
+        llConnConfig.isVisible = show
+        tvConnConfigToggle.text = if (show) "Datos de conexión ▾" else "Datos de conexión ▸"
+    }
+
+    private fun setupHelpAndAdvanced() {
+        findViewById<View>(R.id.btnHelp).setOnClickListener { showHelp() }
+        val header = findViewById<TextView>(R.id.tvAdvancedHeader)
+        val body = findViewById<View>(R.id.llAdvanced)
+        fun apply(open: Boolean) {
+            body.isVisible = open
+            header.text = if (open) "Avanzado ▾" else "Avanzado ▸"
+        }
+        apply(prefs.getBoolean(PREF_ADVANCED_OPEN, false))
+        header.setOnClickListener {
+            val open = !body.isVisible
+            prefs.edit().putBoolean(PREF_ADVANCED_OPEN, open).apply()
+            apply(open)
+        }
+    }
+
+    /** What the bot does and every command, from the same text as Telegram's /help. */
+    private fun showHelp() {
+        val intro = "<b>Qué puedes enviar al bot</b><br>" +
+            "📝 Texto: responde recordando la conversación.<br>" +
+            "🎤 Nota de voz: se transcribe con Whisper y se responde.<br>" +
+            "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta.<br>" +
+            "🎨 Dibujar: «dibuja un gato astronauta», /imagen o /img (casilla «Imágenes» y un modelo descargado).<br><br>" +
+            "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>"
+        val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("\n", "<br>")
+        val text = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_COMPACT)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Ayuda")
+            .setMessage(text)
+            .setPositiveButton("Entendido", null)
+            .show()
     }
 
     private fun renderWhisper(preparing: Boolean) {
@@ -668,10 +798,12 @@ class MainActivity : AppCompatActivity() {
             renderServerState(false, "Estado: Apagado")
             return
         }
+        if (askForUnrestrictedBattery()) return
 
         val token = etBotToken.text.toString().trim()
         val chatId = etChatId.text.toString().trim().toLongOrNull() ?: 0L
         if (token.isEmpty() || chatId == 0L) {
+            showConnConfig(true)
             renderServerState(false, "⚠️ Introduce tu Bot Token y tu Chat ID numérico.")
             return
         }
@@ -940,6 +1072,10 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PREF_SELECTED = "SELECTED_OPTION"
         private const val PREF_VISION = "VISION_ENABLED"
+        private const val PREF_LAST_IMAGE = "LAST_IMAGE_MODEL"
+        private const val PREF_BATTERY_ASKED = "BATTERY_UNRESTRICTED_ASKED"
+        private const val PREF_CONN_MODE = "CONNECTION_MODE"
+        private const val PREF_ADVANCED_OPEN = "ADVANCED_OPEN"
         private const val PREF_LOCAL_MMPROJ = "LOCAL_MMPROJ"
         private const val NO_IMAGE_STATE = "image-off"
     }

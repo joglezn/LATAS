@@ -32,6 +32,12 @@ class TelegramBotEngine(
     private val imageSelection: () -> ImageSelection?,
     /** Add a line with the reply's speed and device to every answer (a testing aid). */
     private val showSpeed: () -> Boolean = { false },
+    /** Search the web by itself when a message needs current information (keywords, then the model decides). */
+    private val autoWeb: () -> Boolean = { false },
+    /** True while one of the app's downloads is running (it takes CPU and disk from the text model). */
+    private val downloadsActive: () -> Boolean = { false },
+    /** Tells the text model how many cores it may use (see LlamaApiClient.setCpuBusy). */
+    private val setCpuBusy: (Boolean) -> Unit = {},
     private val unloadLlm: () -> Unit,
     private val reloadLlm: suspend () -> Result<String>
 ) {
@@ -41,6 +47,7 @@ class TelegramBotEngine(
         .build()
 
     private var pollingJob: Job? = null
+    private val webSearch = WebSearch(client)
 
     private companion object {
         const val TAG = "LATAS_BOT"
@@ -158,6 +165,7 @@ class TelegramBotEngine(
 
         when {
             message.has("photo") -> {
+                setCpuBusy(downloadsActive())
                 val statusMsgId = sendTelegramMessage(chatId, "👁️ Descargando y analizando imagen...")
                 val photoArray = message.getJSONArray("photo")
                 val fileId = photoArray.getJSONObject(photoArray.length() - 1).getString("file_id")
@@ -178,6 +186,7 @@ class TelegramBotEngine(
             }
 
             message.has("voice") -> {
+                setCpuBusy(downloadsActive())
                 val statusMsgId = sendTelegramMessage(chatId, "🎧 Escuchando nota de voz...")
                 val fileId = message.getJSONObject("voice").getString("file_id")
                 val voiceResult = voiceManager.processTelegramVoice(fileId)
@@ -192,6 +201,7 @@ class TelegramBotEngine(
             }
 
             message.has("text") -> {
+                setCpuBusy(downloadsActive())
                 val text = message.getString("text")
                 val trimmed = text.trim()
                 val imageSel = imageSelection()
@@ -216,6 +226,8 @@ class TelegramBotEngine(
                                 "/img zorro rojo --steps 4   ← más pasos: más detalle, más tiempo (XL/DS/Lite 1-6, Z 2-12, NPU 8-50)\n" +
                                 "/img zorro rojo --cfg 1.5   ← (XL/DS/Lite) hace que cuente el prompt negativo; el doble de tiempo\n" +
                                 "/img zorro rojo --size 768   ← (XL/DS/Lite) tamaño 512-1024; más píxeles, más tiempo\n" +
+                                "/img zorro rojo --gpu   ← (XL/DS/Lite/Z) el modelo de imagen en la GPU; para comparar con la CPU\n" +
+                                "/img zorro rojo --cache / --nocache   ← (Z) reutiliza cálculo entre pasos parecidos (por defecto en Z)\n" +
                                 "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
                                 "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n\n" +
                                 "Mejor en inglés. Con \"NPU 1.5/2.1\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
@@ -235,6 +247,15 @@ class TelegramBotEngine(
                     } else {
                         handleImageRequest(chatId, subject, imageSel)
                     }
+                } else if (trimmed.equals("/web", ignoreCase = true) || trimmed.startsWith("/web ", ignoreCase = true)) {
+                    val query = trimmed.substring("/web".length).trim()
+                    if (query.isEmpty()) {
+                        sendTelegramMessage(chatId, "🔎 Escribe qué buscar, por ejemplo:\n/web resultados de la liga de ayer")
+                    } else {
+                        handleWebRequest(chatId, sessionId, query)
+                    }
+                } else if (!commandProcessor.isCommand(text) && WebIntent.extractQuery(text) != null) {
+                    handleWebRequest(chatId, sessionId, WebIntent.extractQuery(text)!!)
                 } else if (imageSel != null && autoSubject != null) {
                     handleImageRequest(chatId, autoSubject, imageSel)
                 } else if (commandProcessor.isCommand(text)) {
@@ -243,8 +264,12 @@ class TelegramBotEngine(
                     else sendTelegramMessage(chatId, reply)
                 } else {
                     val statusMsgId = sendTelegramMessage(chatId, "🧠 Pensando...")
-                    val reply = agentOrchestrator.processUserPrompt(sessionId, text)
-                    deliverReply(chatId, statusMsgId, reply + speedFooter())
+                    if (autoWeb() && wantsWeb(sessionId, text)) {
+                        handleWebRequest(chatId, sessionId, text, fallbackToChat = true, existingStatusId = statusMsgId)
+                    } else {
+                        val reply = agentOrchestrator.processUserPrompt(sessionId, text)
+                        deliverReply(chatId, statusMsgId, reply + speedFooter())
+                    }
                 }
             }
         }
@@ -334,6 +359,8 @@ class TelegramBotEngine(
                             imageModelFile, cpuPrompt, out, size = size, steps = steps, decoder = sel.decoder,
                             guidance = cfg, sampler = sel.variant.sampler, scheduler = sel.variant.scheduler,
                             textEncoder = sel.textEncoder, vae = sel.vae,
+                            gpu = direct?.gpu == true,
+                            stepCache = direct?.stepCache ?: sel.variant.stepCache,
                             seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
                         )
@@ -378,6 +405,44 @@ class TelegramBotEngine(
             reloadLlm()
             throw t
         }
+    }
+
+    /** Automatic web search: keywords first; for other questions the text model decides. */
+    private suspend fun wantsWeb(sessionId: String, text: String): Boolean = when (WebIntent.needsWeb(text)) {
+        WebIntent.Need.YES -> true
+        WebIntent.Need.NO -> false
+        WebIntent.Need.MAYBE -> agentOrchestrator.needsWebSearch(sessionId, text)
+    }
+
+    /**
+     * Web search: DuckDuckGo (or Wikipedia), the first pages read, and the local model answers citing
+     * them. With [fallbackToChat] (automatic search) no results means a normal answer instead of an error.
+     */
+    private suspend fun handleWebRequest(
+        chatId: Long,
+        sessionId: String,
+        query: String,
+        fallbackToChat: Boolean = false,
+        existingStatusId: Int? = null
+    ) {
+        val searching = "🔎 Buscando en internet: «${query.take(120)}»…"
+        val statusId = if (existingStatusId != null) existingStatusId.also { editOrSend(chatId, it, searching) }
+            else sendTelegramMessage(chatId, searching)
+        val sources = kotlinx.coroutines.withContext(Dispatchers.IO) { webSearch.search(query.take(300)) }
+        if (sources.isEmpty()) {
+            if (fallbackToChat) {
+                editOrSend(chatId, statusId, "🧠 Sin resultados en internet; respondo con lo que sé…")
+                val reply = agentOrchestrator.processUserPrompt(sessionId, query)
+                deliverReply(chatId, statusId, reply + speedFooter())
+            } else {
+                editOrSend(chatId, statusId, "⚠️ La búsqueda no devolvió resultados (¿sin conexión?). Prueba con otras palabras.")
+            }
+            return
+        }
+        editOrSend(chatId, statusId, "🧠 Leídas ${sources.size} fuentes; el modelo escribe la respuesta…")
+        val reply = agentOrchestrator.answerWithSources(sessionId, query, sources)
+        val links = sources.mapIndexed { i, s -> "[${i + 1}] ${s.title.take(80)}\n${s.url}" }.joinToString("\n")
+        deliverReply(chatId, statusId, "$reply\n\n🔗 Fuentes:\n$links" + speedFooter())
     }
 
     private fun secs(t0: Long) = "${(System.currentTimeMillis() - t0 + 500) / 1000} s"
@@ -568,6 +633,7 @@ class TelegramBotEngine(
             val cmds = org.json.JSONArray()
             fun add(c: String, d: String) = cmds.put(JSONObject().put("command", c).put("description", d))
             add("imagen", "Dibujar: el modelo mejora tu descripción")
+            add("web", "Buscar en internet y responder con fuentes")
             add("img", "Dibujar: tu texto tal cual (| negativo, --n, --seed, --refine, --x4)")
             add("help", "Explicación de todos los comandos")
             add("stats", "Modelo, dónde corre (CPU/GPU/NPU) y memoria")

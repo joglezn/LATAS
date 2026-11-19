@@ -188,6 +188,10 @@ static auto clear_kv_impl(Ctx * ctx, ...) -> decltype(llama_memory_clear(llama_g
 // Empty when the cache holds something else (an image chunk, a benchmark) or nothing.
 static std::vector<llama_token> g_cache_tokens;
 
+// Threads the context was created with (CPU runs), and whether one is currently left free.
+static int g_base_threads = 0;
+static bool g_cpu_busy = false;
+
 static void clear_kv_cache(llama_context * ctx) {
     if (ctx != nullptr) {
         clear_kv_impl(ctx, 0);
@@ -231,8 +235,75 @@ static std::vector<int> performance_cores() {
     return fast;
 }
 
+// Cores this process may use right now. Android changes it with the app's state (seen on the phone:
+// 0-7 in front, 0-6 with the screen off, 0-2 only when the system restricts the app).
+static std::vector<int> allowed_cores() {
+    std::vector<int> out;
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    if (sched_getaffinity(0, sizeof(set), &set) != 0) return out;
+    for (int i = 0; i < 32; ++i) if (CPU_ISSET(i, &set)) out.push_back(i);
+    return out;
+}
+
+// State of the CPU thread pool (CPU-only runs): the cores it runs on, and a note for the user when
+// Android only lets the app use the slow cores.
+static bool g_cpu_only = false;
+static std::vector<int> g_pool_cores;
+static std::string g_cpu_note;
+
+static std::string join_cores(const std::vector<int> & v) {
+    std::string out;
+    for (int c : v) out += (out.empty() ? "" : ",") + std::to_string(c);
+    return out;
+}
+
+// (Re)builds the thread pool for the cores allowed now: pinned to the performance cores the app may
+// use; when Android allows none of them, unpinned on the cores it does allow. Called before every
+// run, so the pool follows the app's state instead of the state at load time. With the earlier pool
+// pinned to cores 3-7, a phone that only allowed 0-2 ran 5 threads on 3 slow cores (0.09 tok/s).
+static void adapt_threads_locked() {
+    if (g_ctx == nullptr || !g_cpu_only) return;
+    const std::vector<int> fast = performance_cores();
+    const std::vector<int> allowed = allowed_cores();
+    std::vector<int> use;
+    for (int c : fast) if (std::find(allowed.begin(), allowed.end(), c) != allowed.end()) use.push_back(c);
+    // Restricted = the phone has performance cores but Android lets the app use fewer than two of
+    // them. Without frequency data (or with equal cores) nothing is pinned and nothing is reported.
+    const bool restricted = fast.size() >= 2 && use.size() < 2;
+    const bool pinned = use.size() >= 2;
+    if (!pinned) use = allowed;
+    if (use.empty() || use == g_pool_cores) return;
+
+    llama_detach_threadpool(g_ctx);
+    free_threadpool_locked();
+    ggml_threadpool_params tp = ggml_threadpool_params_default((int) use.size());
+    for (int c : use) tp.cpumask[c] = true;
+    tp.strict_cpu = pinned;  // pin one thread per fast core; never pin onto shared slow cores
+    g_threadpool = ggml_threadpool_new(&tp);
+    if (g_threadpool) llama_attach_threadpool(g_ctx, g_threadpool, g_threadpool);
+    g_pool_cores = use;
+    g_base_threads = (int) use.size();
+    const int n = g_cpu_busy && g_base_threads > 1 ? g_base_threads - 1 : g_base_threads;
+    llama_set_n_threads(g_ctx, n, n);
+    if (restricted) {
+        g_cpu_note = "Android solo deja a LATAS usar los núcleos lentos (CPU " + join_cores(allowed) +
+                     "): todo irá muy lento. Quita el ahorro de energía y pon la batería de LATAS en «Sin restricciones».";
+        LOGW("CPU restricted by Android: allowed CPUs %s, no performance core; %d unpinned threads", join_cores(allowed).c_str(), n);
+    } else {
+        g_cpu_note.clear();
+        if (pinned) {
+            LOGI("CPU threads pinned to the %zu performance cores (%s; allowed %s)", use.size(), join_cores(use).c_str(),
+                 join_cores(allowed).c_str());
+        } else {
+            LOGI("CPU threads: %d unpinned on CPUs %s (performance cores not identified)", n, join_cores(allowed).c_str());
+        }
+    }
+}
+
 static void free_llama_locked() {
     g_cache_tokens.clear();  // the cache dies with the context
+    g_pool_cores.clear();
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
     if (g_mtmd_ctx != nullptr) {
         mtmd_free(g_mtmd_ctx);
@@ -625,6 +696,8 @@ static std::string load_model_locked(
     if (fast_cores.size() >= 2) num_cpus = (int) fast_cores.size();
     log_cpu_state("at load");
     ctx_params.n_threads = num_cpus;
+    g_base_threads = num_cpus;
+    g_cpu_busy = false;
     ctx_params.n_threads_batch = num_cpus;
 
     g_ctx = llama_init_from_model(g_model, ctx_params);
@@ -645,22 +718,11 @@ static std::string load_model_locked(
 
     llama_set_abort_callback(g_ctx, abort_cb, nullptr);
 
-    // CPU-only runs: pin the workers to the performance cores (see g_threadpool).
-    if (devs.empty()) {
-        const std::vector<int> & fast = fast_cores;
-        if (fast.size() >= 2) {
-            ggml_threadpool_params tp = ggml_threadpool_params_default((int) fast.size());
-            for (int c : fast) tp.cpumask[c] = true;
-            tp.strict_cpu = true;
-            g_threadpool = ggml_threadpool_new(&tp);
-            if (g_threadpool) {
-                llama_attach_threadpool(g_ctx, g_threadpool, g_threadpool);
-                LOGI("CPU threads pinned to the %zu performance cores", fast.size());
-            } else {
-                LOGW("could not create the pinned thread pool; using the default one");
-            }
-        }
-    }
+    // CPU-only runs: pin the workers to the performance cores the app may use (see adapt_threads_locked).
+    g_cpu_only = devs.empty();
+    g_pool_cores.clear();
+    g_cpu_note.clear();
+    adapt_threads_locked();
 
     if (!mmproj_use.empty()) {
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
@@ -858,6 +920,7 @@ std::string generate_text(
         int max_tokens,
         float temperature) {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
+    adapt_threads_locked();
 
     if (g_model == nullptr || g_ctx == nullptr) {
         return "⚠️ Error: Ningún modelo cargado en memoria.";
@@ -928,6 +991,7 @@ std::string generate_with_image(
         int max_tokens,
         float temperature) {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
+    adapt_threads_locked();
 
     if (g_model == nullptr || g_ctx == nullptr) {
         return "⚠️ Error: Ningún modelo cargado en memoria.";
@@ -987,6 +1051,23 @@ std::string generate_with_image(
 #endif
 }
 
+int set_cpu_busy(bool busy) {
+    std::lock_guard<std::mutex> lock(g_llama_mutex);
+    if (g_ctx == nullptr || g_base_threads < 2) return g_base_threads;
+    const int n = busy ? g_base_threads - 1 : g_base_threads;
+    if (busy != g_cpu_busy) {
+        llama_set_n_threads(g_ctx, n, n);
+        g_cpu_busy = busy;
+        LOGI("CPU %s: %d threads", busy ? "busy (a download is running), one performance core left free" : "free again", n);
+    }
+    return n;
+}
+
+std::string cpu_note() {
+    std::lock_guard<std::mutex> lock(g_llama_mutex);
+    return g_cpu_note;
+}
+
 std::string last_stats() {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
     char buf[128];
@@ -1004,6 +1085,7 @@ std::string backend_info() {
 // end-of-generation ignored so every run generates the same number of tokens).
 std::string bench(int n_prompt, int n_gen) {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
+    adapt_threads_locked();
     if (g_model == nullptr || g_ctx == nullptr) return "ERROR: ningún modelo cargado";
 
     const int n_ctx = llama_n_ctx(g_ctx);

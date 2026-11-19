@@ -21,6 +21,21 @@ set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 # (LlamaApiClient.REQUIRED_CPU_FEATURES), and images are only drawn by a running bot.
 set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16+i8mm" CACHE STRING "" FORCE)
 
+# OpenCL (Adreno GPU) backend, same setup as the llama.cpp build: a stub libOpenCL.so from the
+# Khronos ICD loader only to link against (the phone's own library is used at run time).
+# Used only when asked (/img … --gpu, Z-Image's transformer); everything else stays on the CPU.
+set(LATAS_OPENCL_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/../opencl_deps/OpenCL-Headers")
+set(OPENCL_ICD_LOADER_HEADERS_DIR "${LATAS_OPENCL_HEADERS}" CACHE PATH "" FORCE)
+set(OPENCL_ICD_LOADER_BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+set(OPENCL_ICD_LOADER_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../opencl_deps/OpenCL-ICD-Loader" opencl_icd)
+set_target_properties(OpenCL PROPERTIES VERSION "" SOVERSION "" LINK_FLAGS "")
+set(OpenCL_LIBRARIES OpenCL CACHE STRING "" FORCE)
+set(OpenCL_INCLUDE_DIRS "${LATAS_OPENCL_HEADERS}" CACHE PATH "" FORCE)
+set(SD_OPENCL ON CACHE BOOL "" FORCE)
+set(GGML_OPENCL_EMBED_KERNELS ON CACHE BOOL "" FORCE)
+set(GGML_OPENCL_USE_ADRENO_KERNELS ON CACHE BOOL "" FORCE)
+
 add_subdirectory("${LATAS_SD_DIR}" sd_local_bin)
 
 find_library(log-lib log)

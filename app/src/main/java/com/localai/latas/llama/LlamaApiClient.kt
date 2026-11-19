@@ -46,6 +46,24 @@ class LlamaApiClient {
     ): String
 
     private external fun unloadModelNative()
+
+    private external fun setCpuBusyNative(busy: Boolean): Int
+
+    private external fun cpuNoteNative(): String
+
+    /** Warning when Android only lets the app use the slow cores, or "". */
+    fun cpuNote(): String = try {
+        cpuNoteNative()
+    } catch (_: Throwable) {
+        ""
+    }
+
+    /** Leave one performance core free while something else (a big download) needs the CPU. */
+    fun setCpuBusy(busy: Boolean): Int = try {
+        setCpuBusyNative(busy)
+    } catch (_: Throwable) {
+        0
+    }
     private external fun isModelLoadedNative(): Boolean
     private external fun isVisionLoadedNative(): Boolean
     private external fun backendInfoNative(): String
@@ -139,7 +157,8 @@ class LlamaApiClient {
             genTokens, genTokens / genSecs, promptTokens, promptSecs, device
         )
         val extra = listOf(loadedModelName.take(40), memoryNote()).filter { it.isNotBlank() }.joinToString(" · ")
-        return if (extra.isBlank()) line else "$line\n📦 $extra"
+        val note = cpuNote().takeIf { it.isNotBlank() }?.let { "\n⚠️ $it" } ?: ""
+        return (if (extra.isBlank()) line else "$line\n📦 $extra") + note
     }
 
     /** Where the loaded model runs: "GPU (OpenCL)", "CPU" or "CPU (reason the GPU was not used)". */

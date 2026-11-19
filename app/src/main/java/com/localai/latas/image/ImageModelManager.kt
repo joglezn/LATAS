@@ -44,7 +44,9 @@ enum class ImageVariant(
      * to the main file: (file name, URL). Empty for single-file checkpoints.
      */
     val textEncoder: Pair<String, String>? = null,
-    val vae: Pair<String, String>? = null
+    val vae: Pair<String, String>? = null,
+    /** Step cache by default (diffusion transformers); /img --nocache turns it off. */
+    val stepCache: Boolean = false
 ) {
     LITE(
         key = "lite",
@@ -99,9 +101,14 @@ enum class ImageVariant(
         fileName = "image-z-image-turbo-q4_0.gguf",
         url = "https://huggingface.co/leejet/Z-Image-Turbo-GGUF/resolve/main/z_image_turbo-Q4_0.gguf?download=true",
         approxGb = 6.2,
-        steps = 8,
-        decoderFileName = "",
-        decoderUrl = "",
+        // 5 instead of the model's 8: the time goes down almost in proportion and the Turbo model
+        // holds up well; /img --steps 8 for the full quality.
+        steps = 5,
+        // TAEF1 (MIT): tiny decoder for Flux-family latents, which Z-Image uses; the full Flux VAE
+        // decoded in tiles on the CPU took much longer.
+        decoderFileName = "image-taef1.safetensors",
+        decoderUrl = "https://huggingface.co/madebyollin/taef1/resolve/main/diffusion_pytorch_model.safetensors?download=true",
+        stepCache = true,
         sampler = "euler",
         scheduler = "",
         stepRange = 2..12,

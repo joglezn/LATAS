@@ -26,6 +26,8 @@ class ImageGenerator {
         scheduler: String,
         llmPath: String,
         vaePath: String,
+        gpu: Boolean,
+        stepCache: Boolean,
         libDir: String,
         upscaler: String,
         upscaleTo: Int,
@@ -137,6 +139,10 @@ class ImageGenerator {
         /** Text encoder and VAE files of a model in parts (Z-Image); null for single-file checkpoints. */
         textEncoder: File? = null,
         vae: File? = null,
+        /** Run the diffusion model on the GPU (OpenCL). */
+        gpu: Boolean = false,
+        /** Reuse work between similar steps (diffusion transformers only, e.g. Z-Image). */
+        stepCache: Boolean = false,
         /** App native library dir (QNN runtime) and Real-ESRGAN model, to upscale on the NPU; null = no upscaling. */
         libDir: String = "",
         upscaler: File? = null,
@@ -165,6 +171,8 @@ class ImageGenerator {
                     scheduler = scheduler,
                     llmPath = textEncoder?.absolutePath ?: "",
                     vaePath = vae?.absolutePath ?: "",
+                    gpu = gpu,
+                    stepCache = stepCache,
                     libDir = libDir,
                     upscaler = upscaler?.absolutePath ?: "",
                     upscaleTo = if (upscaler != null) upscaleTo else 0,
