@@ -361,6 +361,7 @@ class TelegramBotEngine(
                             textEncoder = sel.textEncoder, vae = sel.vae,
                             gpu = direct?.gpu == true,
                             stepCache = direct?.stepCache ?: sel.variant.stepCache,
+                            keepLoaded = k < count - 1,
                             seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
                         )
@@ -384,6 +385,10 @@ class TelegramBotEngine(
                     if (out.exists()) out.delete()
                 }
             }
+            imageGenerator.release()
+            if (imageGenerator.coresRestricted()) {
+                phases += "⚠️ Android solo dejó usar los núcleos lentos (quita el ahorro de energía y pon la batería de LATAS «Sin restricciones»)"
+            }
             if (sent == count) {
                 val done = if (count > 1) "✅ $count imágenes listas." else "✅ Imagen lista."
                 editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}\n📥 Recargando el modelo de texto…")
@@ -402,6 +407,7 @@ class TelegramBotEngine(
                 editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}")
             }
         } catch (t: Throwable) {
+            imageGenerator.release()
             reloadLlm()
             throw t
         }

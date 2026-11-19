@@ -28,6 +28,7 @@ class ImageGenerator {
         vaePath: String,
         gpu: Boolean,
         stepCache: Boolean,
+        keepLoaded: Boolean,
         libDir: String,
         upscaler: String,
         upscaleTo: Int,
@@ -52,6 +53,18 @@ class ImageGenerator {
     private external fun npuCompiledInNative(): Boolean
 
     private external fun progressNative(): String
+
+    private external fun releaseNative()
+
+    private external fun coresRestrictedNative(): Boolean
+
+    /** Frees an image model kept loaded between the pictures of a request. */
+    suspend fun release() = withContext(Dispatchers.IO) {
+        mutex.withLock { if (libraryLoaded) try { releaseNative() } catch (_: Throwable) {} }
+    }
+
+    /** The last picture ran while Android allowed only the slow cores. */
+    fun coresRestricted(): Boolean = libraryLoaded && try { coresRestrictedNative() } catch (_: Throwable) { false }
 
     /** What the picture being made is at (polled while [generate] / [generateNpu] run), or null. */
     fun progress(): ImageProgress? = if (!libraryLoaded) null else try {
@@ -143,6 +156,8 @@ class ImageGenerator {
         gpu: Boolean = false,
         /** Reuse work between similar steps (diffusion transformers only, e.g. Z-Image). */
         stepCache: Boolean = false,
+        /** More pictures follow in this request: keep the model loaded (call [release] afterwards). */
+        keepLoaded: Boolean = false,
         /** App native library dir (QNN runtime) and Real-ESRGAN model, to upscale on the NPU; null = no upscaling. */
         libDir: String = "",
         upscaler: File? = null,
@@ -173,6 +188,7 @@ class ImageGenerator {
                     vaePath = vae?.absolutePath ?: "",
                     gpu = gpu,
                     stepCache = stepCache,
+                    keepLoaded = keepLoaded,
                     libDir = libDir,
                     upscaler = upscaler?.absolutePath ?: "",
                     upscaleTo = if (upscaler != null) upscaleTo else 0,
