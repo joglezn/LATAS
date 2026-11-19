@@ -114,6 +114,8 @@ std::string generate(
         const std::string & scheduler,
         const std::string & llm_path,
         const std::string & vae_path,
+        bool gpu,
+        bool step_cache,
         const std::string & lib_dir,
         const std::string & upscaler_model,
         int upscale_to,
@@ -149,6 +151,12 @@ std::string generate(
         fail("model_path");
     } else if (sd_opt_set_int(ctx_opt, "n_threads", n_threads > 0 ? n_threads : 4) != SD_STATUS_OK) {
         fail("n_threads");
+    } else if (sd_opt_set_string(ctx_opt, "backend", gpu ? "CPU,diffusion=GPUOpenCL" : "CPU") != SD_STATUS_OK) {
+        // Always explicit: the build has the OpenCL backend and the default would pick the GPU,
+        // which was slower than the CPU for the SD UNets. With `gpu` only the diffusion model
+        // (Z-Image's transformer, mostly Q4_0 matrix products the Adreno kernels are tuned for)
+        // runs there; text encoder and VAE stay on the CPU.
+        fail("backend");
     } else if (sd_opt_set_bool(ctx_opt, "diffusion_flash_attn", true) != SD_STATUS_OK) {
         // Flash attention in the UNet: the 4096x4096 attention matrices of a 64x64 latent are
         // never built, which saves memory traffic (and RAM) on the CPU.
@@ -168,11 +176,20 @@ std::string generate(
         // small, mostly invisible loss of detail.
         fail("taesd_path");
     } else {
-        LOGI("Image settings: %dx%d, %d steps, cfg %.1f, %s / %s", width, height, steps, guidance,
-             sampler.c_str(), scheduler.c_str());
+        LOGI("Image settings: %dx%d, %d steps, cfg %.1f, %s / %s, %s%s", width, height, steps, guidance,
+             sampler.c_str(), scheduler.empty() ? "model default" : scheduler.c_str(), gpu ? "GPU (OpenCL)" : "CPU",
+             step_cache ? ", step cache" : "");
         LOGI("Loading image model: %s (decoder: %s)", model_path.c_str(),
              taesd_path.empty() ? "full VAE, tiled" : taesd_path.c_str());
-        if (sd_ctx_create(ctx_opt, &ctx) != SD_STATUS_OK || ctx == nullptr) {
+        bool created = sd_ctx_create(ctx_opt, &ctx) == SD_STATUS_OK && ctx != nullptr;
+        if (!created && gpu) {
+            // No usable OpenCL device (or the model does not fit there): draw on the CPU instead.
+            LOGE("GPU context failed (%s); retrying on the CPU", sd_get_last_error() ? sd_get_last_error() : "?");
+            if (ctx) { sd_ctx_free(ctx); ctx = nullptr; }
+            created = sd_opt_set_string(ctx_opt, "backend", "CPU") == SD_STATUS_OK &&
+                      sd_ctx_create(ctx_opt, &ctx) == SD_STATUS_OK && ctx != nullptr;
+        }
+        if (!created) {
             fail("no se pudo cargar el modelo de imagen");
         } else if (sd_opt_set_string(img_opt, "prompt", prompt.c_str()) != SD_STATUS_OK ||
                    sd_opt_set_string(img_opt, "negative_prompt", negative_prompt.c_str()) != SD_STATUS_OK ||
@@ -185,6 +202,11 @@ std::string generate(
                    // The default "discrete" schedule spaces them 999 -> 0, so with 2 steps the second UNet
                    // pass ran at t = 0 and did almost nothing: half the time for a 1-step picture.
                    (!scheduler.empty() && sd_opt_set_string(img_opt, "sample.scheduler", scheduler.c_str()) != SD_STATUS_OK) ||
+                   // Step cache for diffusion transformers (DBCache + TaylorSeer): steps whose first blocks
+                   // barely change reuse the rest of the network. Warm-up lowered from 8 to 2 steps,
+                   // otherwise a 5-8 step run would never use it.
+                   (step_cache && (sd_opt_set_string(img_opt, "cache.mode", "cache_dit") != SD_STATUS_OK ||
+                                   sd_opt_set_int(img_opt, "cache.max_warmup_steps", 2) != SD_STATUS_OK)) ||
                    // The Turbo models are distilled for guidance-free sampling (1); > 1 makes the
                    // negative prompt count, at two UNet passes per step.
                    sd_opt_set_float(img_opt, "sample.guidance.txt_cfg", guidance >= 1.0f ? guidance : 1.0f) != SD_STATUS_OK ||

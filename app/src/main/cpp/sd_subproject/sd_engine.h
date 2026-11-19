@@ -21,6 +21,8 @@ std::string generate(
         const std::string & scheduler,
         const std::string & llm_path,
         const std::string & vae_path,
+        bool gpu,
+        bool step_cache,
         const std::string & lib_dir,
         const std::string & upscaler_model,
         int upscale_to,

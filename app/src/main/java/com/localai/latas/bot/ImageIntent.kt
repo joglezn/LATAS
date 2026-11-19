@@ -25,9 +25,15 @@ data class DirectImage(
     /** `--size N`: picture size for the CPU models (512-1024). */
     val size: Int? = null,
     /** `--cfg X`: guidance for the CPU models (1 = off; 1.5-2 makes the negative prompt count, at twice the time). */
-    val cfg: Float? = null
+    val cfg: Float? = null,
+    /** `--gpu`: the diffusion model on the GPU (OpenCL). */
+    val gpu: Boolean = false,
+    /** `--cache` / `--nocache`: step cache on or off (null = the model's default). */
+    val stepCache: Boolean? = null
 ) {
     companion object {
+        private val gpuOpt = Regex("--gpu\\b", RegexOption.IGNORE_CASE)
+        private val cacheOpt = Regex("--(no)?cache\\b", RegexOption.IGNORE_CASE)
         private val sizeOpt = Regex("--size\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val cfgOpt = Regex("--cfg\\s+(\\d+(?:[.,]\\d+)?)", RegexOption.IGNORE_CASE)
         private val stepsOpt = Regex("--steps\\s+(\\d+)", RegexOption.IGNORE_CASE)
@@ -41,6 +47,11 @@ data class DirectImage(
         /** Parses what follows "/img"; null when there is no prompt. */
         fun parse(args: String): DirectImage? {
             var rest = args
+            val gpu = gpuOpt.containsMatchIn(rest)
+            rest = gpuOpt.replace(rest, " ")
+            val cacheMatch = cacheOpt.find(rest)
+            val stepCache = cacheMatch?.let { it.groupValues[1].isEmpty() }
+            rest = cacheOpt.replace(rest, " ")
             val size = sizeOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()
             rest = sizeOpt.replace(rest, " ")
             val cfg = cfgOpt.find(rest)?.groupValues?.get(1)?.replace(',', '.')?.toFloatOrNull()
@@ -63,7 +74,7 @@ data class DirectImage(
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache)
         }
     }
 }

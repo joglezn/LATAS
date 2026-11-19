@@ -184,6 +184,8 @@ class TelegramLlamaService : Service() {
                 },
                 showSpeed = { prefs.getBoolean(PREF_SHOW_SPEED, true) },
                 autoWeb = { prefs.getBoolean(PREF_AUTO_WEB, true) },
+                downloadsActive = { downloadsRunning() },
+                setCpuBusy = { busy -> llamaClient.setCpuBusy(busy) },
                 unloadLlm = { llamaClient.unload() },
                 reloadLlm = { loadLlm(modelPath, mmprojPath, chosenAccel, libDir) }
             )
@@ -286,6 +288,18 @@ class TelegramLlamaService : Service() {
     }
 
     // Lifecycle lines so a log shows who stopped the service (the system, the user or the app itself).
+    /** One of this app's downloads (models) is pending or running in the system DownloadManager. */
+    private fun downloadsRunning(): Boolean = try {
+        val dm = getSystemService(android.app.DownloadManager::class.java)
+        dm.query(
+            android.app.DownloadManager.Query().setFilterByStatus(
+                android.app.DownloadManager.STATUS_RUNNING or android.app.DownloadManager.STATUS_PENDING
+            )
+        )?.use { it.count > 0 } ?: false
+    } catch (_: Exception) {
+        false
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         android.util.Log.w("LATAS_SVC", "onTrimMemory nivel $level")

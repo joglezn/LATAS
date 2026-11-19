@@ -46,6 +46,15 @@ class LlamaApiClient {
     ): String
 
     private external fun unloadModelNative()
+
+    private external fun setCpuBusyNative(busy: Boolean): Int
+
+    /** Leave one performance core free while something else (a big download) needs the CPU. */
+    fun setCpuBusy(busy: Boolean): Int = try {
+        setCpuBusyNative(busy)
+    } catch (_: Throwable) {
+        0
+    }
     private external fun isModelLoadedNative(): Boolean
     private external fun isVisionLoadedNative(): Boolean
     private external fun backendInfoNative(): String

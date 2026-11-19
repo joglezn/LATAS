@@ -188,6 +188,10 @@ static auto clear_kv_impl(Ctx * ctx, ...) -> decltype(llama_memory_clear(llama_g
 // Empty when the cache holds something else (an image chunk, a benchmark) or nothing.
 static std::vector<llama_token> g_cache_tokens;
 
+// Threads the context was created with (CPU runs), and whether one is currently left free.
+static int g_base_threads = 0;
+static bool g_cpu_busy = false;
+
 static void clear_kv_cache(llama_context * ctx) {
     if (ctx != nullptr) {
         clear_kv_impl(ctx, 0);
@@ -625,6 +629,8 @@ static std::string load_model_locked(
     if (fast_cores.size() >= 2) num_cpus = (int) fast_cores.size();
     log_cpu_state("at load");
     ctx_params.n_threads = num_cpus;
+    g_base_threads = num_cpus;
+    g_cpu_busy = false;
     ctx_params.n_threads_batch = num_cpus;
 
     g_ctx = llama_init_from_model(g_model, ctx_params);
@@ -985,6 +991,18 @@ std::string generate_with_image(
 #else
     return "⚠️ Soporte multimodal no compilado en esta versión.";
 #endif
+}
+
+int set_cpu_busy(bool busy) {
+    std::lock_guard<std::mutex> lock(g_llama_mutex);
+    if (g_ctx == nullptr || g_base_threads < 2) return g_base_threads;
+    const int n = busy ? g_base_threads - 1 : g_base_threads;
+    if (busy != g_cpu_busy) {
+        llama_set_n_threads(g_ctx, n, n);
+        g_cpu_busy = busy;
+        LOGI("CPU %s: %d threads", busy ? "busy (a download is running), one performance core left free" : "free again", n);
+    }
+    return n;
 }
 
 std::string last_stats() {

@@ -42,6 +42,13 @@ std::string generate_with_image(
 /** Speed of the last reply: "prompt_tokens|prompt_seconds|generated_tokens|generated_seconds". */
 std::string last_stats();
 
+/**
+ * Something else is busy on the CPU (e.g. a large download: TLS decryption and disk writes take a
+ * performance core). The workers are pinned and wait for each other, so one shared core slows every
+ * token; with [busy] the model leaves one performance core free. Returns the thread count in use.
+ */
+int set_cpu_busy(bool busy);
+
 /** Where the loaded model runs, e.g. "GPU (OpenCL)" or "CPU (reason)". */
 std::string backend_info();
 
