@@ -32,7 +32,11 @@ class WebSearch(base: OkHttpClient) {
      * Sources for [query]: up to [maxSources] results, each with up to [charsPerSource]
      * characters of text (the model's context is small on a phone).
      */
-    fun search(query: String, maxSources: Int = 3, charsPerSource: Int = 900): List<WebSource> {
+    fun search(query: String, maxSources: Int = 3, charsPerSource: Int = 600): List<WebSource> {
+        // Each page is read further than it is kept: TextCompressor then keeps the sentences that
+        // match the question (and drops ones repeated across sources) within charsPerSource.
+        val readChars = charsPerSource * 6
+        val seen = mutableSetOf<String>()
         val hits = try {
             duckDuckGo(query)
         } catch (t: Throwable) {
@@ -41,18 +45,20 @@ class WebSearch(base: OkHttpClient) {
         }
         if (hits.isEmpty()) {
             Log.i(TAG, "Sin resultados de DuckDuckGo; uso Wikipedia")
-            return wikipedia(query, maxSources, charsPerSource)
+            return wikipedia(query, maxSources, readChars).map {
+                it.copy(text = TextCompressor.compress(it.text, query, charsPerSource, seen))
+            }
         }
         return hits.take(maxSources).map { h ->
             val page = try {
-                pageText(h.url, charsPerSource)
+                pageText(h.url, readChars)
             } catch (t: Throwable) {
                 Log.w(TAG, "No se pudo leer ${h.url}: ${t.message}")
                 ""
             }
             // The snippet is a summary of the page; keep it when the page gave little or nothing.
             val text = if (page.length >= 200) page else listOf(h.snippet, page).filter { it.isNotBlank() }.joinToString(" ")
-            WebSource(h.title, h.url, text.take(charsPerSource))
+            WebSource(h.title, h.url, TextCompressor.compress(text, query, charsPerSource, seen))
         }.filter { it.text.isNotBlank() || it.title.isNotBlank() }
     }
 
@@ -126,6 +132,7 @@ class WebSearch(base: OkHttpClient) {
                     .addQueryParameter("gsrsearch", query)
                     .addQueryParameter("gsrlimit", maxSources.toString())
                     .addQueryParameter("prop", "extracts")
+                    // Lead sections only: the API gives whole-article extracts for one page per request.
                     .addQueryParameter("exintro", "1")
                     .addQueryParameter("explaintext", "1")
                     .addQueryParameter("format", "json")
