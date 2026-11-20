@@ -21,7 +21,10 @@ Machine: Ubuntu 24.04, Python 3.12, 4 cores, **15 GB RAM + a 24 GB swap file**, 
 - **Quality on the x86 HTP simulator** (`compare_quantized.py`, which runs the real context binary), against
   the fp32 model on real calibration inputs, with Qualcomm's own binaries against base SD 1.5 fp32 as the
   yardstick. Numbers in "Step 4".
-- The package `dreamshaper8-qcs8550-v2.zip` (910 MB: our `text_encoder.bin` and v2 `unet.bin`, Qualcomm's `vae.bin`).
+- **DreamShaper's own VAE decoder** converted (`vae.bin`, 65 MB): Qualcomm's may not be redistributed on its own, and
+  it is not DreamShaper's VAE anyway (see "Packaging").
+- The package `dreamshaper8-npu-sm8550.zip` (919 MB: our `text_encoder.bin`, v2 `unet.bin` and `vae.bin`, plus the
+  licence and a model card).
 
 | step | time | peak RAM |
 |---|---|---|
@@ -45,7 +48,7 @@ mkswap /swapfile && swapon /swapfile`. The HTP compiler, feared to be the heavy 
   only a picture on the phone settles it (see "Testing on the phone").
 - Hosting the zip (Hugging Face) and the app variant ("Wiring it into the app").
 - Other chips: only soc 43 / v73 (Snapdragon 8 Gen 2) was built. Others are one more compile each
-  (`SOC_ID`/`ARCH`, plus Qualcomm's `vae.bin` for that chip).
+  (`SOC_ID`/`ARCH`) per model.
 
 ## What the app needs (the contract)
 
@@ -69,7 +72,8 @@ matter, but these must hold (the engine refuses the model otherwise, with a mess
 - The sinusoidal time embedding must be inside the graph (the wrapper in `export_unet_onnx.py` does it by
   passing the timestep through the UNet as diffusers does).
 - Guidance is done by the app: it runs the UNet twice per step (prompt and negative prompt).
-- `text_encoder.bin` and `vae.bin` can be Qualcomm's (see "Packaging"). Keep them for the first attempt.
+- `text_encoder.bin` and `vae.bin` could be Qualcomm's for a first test, but the fine-tune's own are better and
+  are the only ones that may be published (see "Text encoder and clip skip" and "Packaging").
 - Compare the structure with a known-good binary: download Qualcomm's SD 1.5 zip for this chip (URL below),
   dump both `unet.bin` files with `qnn-context-binary-utility` (in the SDK, `bin/x86_64-linux-clang`) and
   compare tensor shapes, data types and encodings.
@@ -313,31 +317,51 @@ Other things to try if pictures still show artifacts:
 
 The app downloads a zip, unpacks the `.bin` files it finds (folders are flattened) into
 `image-<variant>-npu/` and requires `text_encoder.bin`, `unet.bin` and `vae.bin`, each over 1 MB
-(`ImageModelManager.unzipModel`). So:
+(`ImageModelManager.unzipModel`).
+
+**All three files are ours, Qualcomm's `vae.bin` is not used.** Qualcomm's licence lets their compiled files
+be distributed only inside an app, never on their own, so a public model repo cannot carry their `vae.bin`.
+`export_vae_onnx.py` exports DreamShaper's own VAE decoder (same contract: raw latent NHWC in, the graph
+divides by 0.18215; `[1,512,512,3]` RGB in [0, 1] out) and writes calibration latents (final latents of 25
+pictures) with the fp32 decoded image of each:
 
 ```bash
-# Qualcomm's SD 1.5 for this chip, for vae.bin (DreamShaper 8 uses the standard SD 1.5 VAE)
-curl -LO https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/stable_diffusion_v1_5/releases/v0.66.0/stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_qcs8550_proxy.zip
-unzip stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_qcs8550_proxy.zip -d base
-mkdir pkg && cp base/*/vae.bin pkg/ && cp work/out_v2/unet.bin work/te_out/text_encoder.bin pkg/ && (cd pkg && zip -r ../dreamshaper8-qcs8550-v2.zip .)
+python tools/npu_finetune/export_vae_onnx.py --out work/vae/vae.onnx --calib work/vae_calib --prompts-file tools/npu_finetune/vae_prompts.txt
+NAME=vae QUANT_EXTRA=--use_per_row_quantization bash tools/npu_finetune/convert_quantize_compile.sh \
+    work/vae/vae.onnx work/vae_calib/input_list.txt work/vae_out
 ```
 
-**v2** (soc 43 / v73, the one to ship): `dreamshaper8-qcs8550-v2.zip`, 910 MB. SHA-256 of its files:
+(`vae_prompts.txt` = `prompts.txt` + `prompts_app.txt`: 30 min for the latents, 15 min for the chain, 4 GB.)
+On a held-out picture in the simulator our `vae.bin` gives PSNR 55.8 dB against DreamShaper's fp32 VAE (mean
+error 0.27 / 255); Qualcomm's gives 30.9 dB (4.3 / 255, up to 184 / 255): DreamShaper's VAE is not the base
+one, so ours is also the right one for quality, visibly so (more contrast and saturation with Qualcomm's).
+
+The zip also carries `LICENSE.txt` (the CreativeML OpenRAIL-M text, from
+`huggingface.co/spaces/CompVis/stable-diffusion-license`) and `README.md`, the model card
+(`tools/npu_finetune/hf_model_card.md`): attribution, the notice of the changes made to the files and the
+use restrictions, the licence's conditions for redistributing a derivative.
+
+```bash
+mkdir hf && cp work/te_out/text_encoder.bin work/out_v2/unet.bin work/vae_out/vae.bin hf/
+cp tools/npu_finetune/hf_model_card.md hf/README.md && cp <licence text> hf/LICENSE.txt
+(cd hf && zip -r dreamshaper8-npu-sm8550.zip text_encoder.bin unet.bin vae.bin LICENSE.txt README.md)
+```
+
+Built (soc 43 / v73): `dreamshaper8-npu-sm8550.zip`, 919 MB. SHA-256:
 - `text_encoder.bin` (163 033 088 bytes): `32e82db4be9e5e440df41d9171014e9fda9820964c1af344d46a0487fb7bead3`
 - `unet.bin` (895 827 968 bytes, v2): `97f9427feffdd04754b581b7f63cc267e7deda1a3551498d50dbd9be87833c68`
-- `vae.bin` (Qualcomm's): `00055ed2854e26e7feb18d0ff191b2fe4cfa8ea69791b635c88aff1920290ae6`
+- `vae.bin` (64 630 784 bytes): `c56ed6f2a3c143854079630f7e146e5849b049d51be4c3023592d09dc1e5a5b1`
 
 (v1's `unet.bin`, 873 877 504 bytes: `f34a2ce097b58078fab621ecdab61f65a6cf9b698876fc6c0a8def692ed04c59`.)
+The binaries are for the Snapdragon 8 Gen 2 only: one zip per chip.
 
-Neither `Lykon/dreamshaper-8` nor `stable-diffusion-v1-5` has a licence file to copy: add the CreativeML
-OpenRAIL-M text to the zip and to the hosting repo by hand.
+**Hosting.** Too big for the repository (100 MB per file). A public **Hugging Face model repo** with the five
+files plus the zip (the app downloads the zip: `https://huggingface.co/<user>/<repo>/resolve/main/dreamshaper8-npu-sm8550.zip`).
+Uploading needs a Hugging Face token with write access (`huggingface-cli upload` or `HfApi.upload_folder`).
 
-(Qualcomm's binaries are redistributable under the licence shown on their model card; check it before
-hosting them. The ones in the zip are for the Snapdragon 8 Gen 2 only: one zip per chip.)
-
-**Hosting.** The model is about 1.1-1.4 GB: too big for the repository (100 MB per file) and for a normal GitHub
-commit. Upload the zip to a **Hugging Face model repo** (or a GitHub release asset, up to 2 GB) and use the
-direct download URL. Add the DreamShaper licence text next to it.
+**The app's side of the licence:** OpenRAIL-M requires that whoever distributes the model passes the use
+restrictions on to its users. LATAS already says so in its README for "NPU 1.5"; when the DreamShaper option
+goes in, show the same notice where the model is downloaded.
 
 ## Wiring it into the app
 
