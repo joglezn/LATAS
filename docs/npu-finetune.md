@@ -365,6 +365,20 @@ downloading it back).
 files plus the zip (the app downloads the zip: `https://huggingface.co/<user>/<repo>/resolve/main/dreamshaper8-npu-sm8550.zip`).
 Uploading needs a Hugging Face token with write access (`huggingface-cli upload` or `HfApi.upload_folder`).
 
+**Qualcomm's SDK licence and our binaries** (QAIRT 2.51 `LICENSE.pdf`, read 2026-11-20, not legal advice): it
+governs "the Software" (the SDK) and forbids distributing *that* on its own; the files the tools produce are
+treated as the user's "outputs" (§2.c: You are responsible for "inputs, prompts or outputs ... created by or
+used with such Software"), and it claims no rights over them. Our `.bin` files are such outputs, compiled from
+DreamShaper's weights, which is why they are published, while Qualcomm's own compiled `vae.bin` (their asset,
+under their model licence) is not. The grey area: a context binary may embed compiled HTP code of the runtime;
+Qualcomm and community repos (e.g. `xororz/sd-qnn`) publish context binaries the same way.
+
+**Other chips.** The quantized DLCs do not depend on the chip: only the last step is repeated, ~2.5 min per chip
+for the three models (generator with `soc_id` / `dsp_arch` 57 / v75 for the 8 Gen 3, 69 / v79 for the 8 Elite,
+87 / v81 for the 8 Elite Gen 5, the same ids as the upscaler binaries). All three compiled (sizes within 0.5 %
+of the v73 ones, same inputs and outputs). The x86 simulator runs them: the text encoder gives exactly the same
+numbers on v75 / v79 / v81 as on v73; the UNet and VAE were not simulated per chip. Not tested on any phone.
+
 **The app's side of the licence:** OpenRAIL-M requires that whoever distributes the model passes the use
 restrictions on to its users. LATAS already says so in its README for "NPU 1.5"; when the DreamShaper option
 goes in, show the same notice where the model is downloaded.
