@@ -34,6 +34,7 @@ def main():
     ap.add_argument("--tiny", action="store_true")
     ap.add_argument("--fp16", action="store_true")
     ap.add_argument("--parts", default="1,2,3")
+    ap.add_argument("--baked", help="folder of GPTQ shards from gptq_sdxl.py")
     a = ap.parse_args()
     torch.set_grad_enabled(False)
     if a.tiny:
@@ -44,6 +45,15 @@ def main():
         if not a.fp16:
             u = u.float()
     u.eval()
+    if a.baked:      # GPTQ-baked weights (gptq_sdxl.py): a folder of safetensors shards, laid over the model
+        from safetensors.torch import load_file
+        params, n = dict(u.named_parameters()), 0
+        for f in sorted(os.listdir(a.baked)):
+            if f.endswith(".safetensors"):
+                for k, v in load_file(os.path.join(a.baked, f)).items():
+                    params[k].data.copy_(v)
+                    n += 1
+        print(f"baked weights laid over the model: {n} tensors", flush=True)
     dt = next(u.parameters()).dtype
     n = a.res // 8
     ctx_dim = u.config.cross_attention_dim
