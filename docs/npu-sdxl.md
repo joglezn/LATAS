@@ -39,7 +39,7 @@ fresh machine: ≥ 40 GB free disk, 15 GB RAM + a 12-16 GB swap file (`fallocate
 2. **Resolution: 768 px first** (latent 96×96; the app's CPU "DS" draws DreamShaper XL Turbo at 768).
    `python tools/npu_finetune/export_sdxl_parts.py --res 768 --fp16 --out work/sdxl/onnx` (fp16 ONNX: ~5 GB).
 3. **Calibration** (to write, `make_calibration.py` is the model): DreamShaper XL Turbo's own pipeline in fp32 on
-   the CPU, 768 px, **5 steps, CFG 2, DPM++ SDE Karras** (what the app uses on the CPU; check
+   the CPU, 768 px, **4 steps, CFG 2, DPM++ 2M SDE Karras** (what the app uses on the CPU, see
    `ImageVariant.DSXL`), the app's negative prompt. To fit in RAM, compute the prompt embeddings first
    (`pipe.encode_prompt`), free the two text encoders, then run the UNet with `prompt_embeds` /
    `pooled_prompt_embeds`. Record every UNet call's inputs, run `sdxl_parts.run_parts` on them to get each
@@ -65,4 +65,4 @@ fresh machine: ≥ 40 GB free disk, 15 GB RAM + a 12-16 GB swap file (`fallocate
    (https://huggingface.co/jaygensi), add `ImageVariant.NPUXL`.
 
 Rough expectation (not measured): the SDXL UNet at 768 px is ~4-5× the work of SD 1.5 at 512, so ~0.5 s per
-call on the 8 Gen 2 NPU, 5 steps × 2 calls ≈ 5 s per picture, if it fits.
+call on the 8 Gen 2 NPU, 4 steps × 2 calls ≈ 4 s per picture, if it fits.
