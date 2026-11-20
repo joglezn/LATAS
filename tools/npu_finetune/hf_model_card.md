@@ -13,10 +13,21 @@ pipeline_tag: text-to-image
 # DreamShaper 8 for the Snapdragon NPU (QNN context binaries, w8a16)
 
 [DreamShaper 8](https://huggingface.co/Lykon/dreamshaper-8) by Lykon, a fine-tune of Stable Diffusion 1.5,
-converted to QNN context binaries for the Hexagon NPU of the **Snapdragon 8 Gen 2** (SM8550, Hexagon v73,
-QNN soc id 43). Made for the "NPU DreamShaper" image option of the LATAS Android app, which loads the three
-binaries with its own engine; any QNN runtime that can run Qualcomm's own SD 1.5 export can run them the
-same way.
+converted to QNN context binaries for the Hexagon NPU of recent Snapdragon chips. Made for the
+"NPU DreamShaper" image option of the LATAS Android app, which loads the three binaries with its own engine;
+any QNN runtime that can run Qualcomm's own SD 1.5 export can run them the same way.
+
+A context binary only loads on the NPU generation it was compiled for, so there is **one zip per chip**:
+
+| zip | chip | Hexagon | QNN soc id | status |
+|---|---|---|---|---|
+| `dreamshaper8-npu-sm8550.zip` | Snapdragon 8 Gen 2 (SM8550) | v73 | 43 | quality checked on Qualcomm's x86 HTP simulator |
+| `dreamshaper8-npu-sm8650.zip` | Snapdragon 8 Gen 3 (SM8650) | v75 | 57 | compiled from the same quantized model; text encoder checked on the simulator |
+| `dreamshaper8-npu-sm8750.zip` | Snapdragon 8 Elite (SM8750) | v79 | 69 | same as above |
+| `dreamshaper8-npu-sm8850.zip` | Snapdragon 8 Elite Gen 5 (SM8850) | v81 | 87 | same as above |
+
+None of them has been run on a phone yet. Each zip holds `text_encoder.bin`, `unet.bin`, `vae.bin` and the
+licence files.
 
 ## Files
 
@@ -38,7 +49,7 @@ These files are **modified** versions of DreamShaper 8 (UNet, CLIP text encoder 
 - **quantized** with Qualcomm's QAIRT 2.51 tools: 8-bit weights (per output channel), 16-bit activations,
   min-max calibration on DreamShaper's own outputs; in the UNet the weights were rounded with GPTQ and the 12
   most sensitive convolutions kept at 16 bits; in the text encoder the embedding tables are 16-bit;
-- compiled into HTP context binaries for Hexagon v73.
+- compiled into HTP context binaries for Hexagon v73, v75, v79 and v81.
 
 The outputs therefore differ slightly from the original fp32 model. On Qualcomm's x86 HTP simulator, on
 prompts not used for calibration, the UNet's relative error against fp32 is 0.9-2.7 % depending on the
@@ -55,7 +66,8 @@ restrictions of paragraph 5 and Attachment A of the licence**, and anyone you di
 bound by the same restrictions. Commercial use is allowed within those terms.
 
 Attribution: Stable Diffusion by Robin Rombach, Patrick Esser and contributors (CompVis, Stability AI,
-Runway); DreamShaper 8 by Lykon.
+Runway); DreamShaper 8 by Lykon. The text encoder derives from OpenAI's CLIP ViT-L/14 (MIT licence, copyright
+notice in `LICENSE-CLIP.txt`).
 
 The files were compiled with Qualcomm's QAIRT SDK; running them needs Qualcomm's QNN runtime, which has its
 own licence and is not included here.

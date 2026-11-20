@@ -356,10 +356,25 @@ Built (soc 43 / v73): `dreamshaper8-npu-sm8550.zip`, 919 MB. SHA-256 of the bina
 The binaries are for the Snapdragon 8 Gen 2 only: one zip per chip.
 
 **Hosted** (2026-11-20): **https://huggingface.co/jaygensi/dreamshaper-8-npu-sm8550** (public, CreativeML
-OpenRAIL-M). The app's download URL:
-`https://huggingface.co/jaygensi/dreamshaper-8-npu-sm8550/resolve/main/dreamshaper8-npu-sm8550.zip`
-(919 255 691 bytes, SHA-256 `223490731337ad643226c08dcf65e81814ca64fed0953025462b2c02b847a5a6`; checked by
-downloading it back).
+OpenRAIL-M; the repo name predates the other chips). One zip per chip, each with the three `.bin` files,
+`LICENSE.txt`, `LICENSE-CLIP.txt` and the model card. Download URL:
+`https://huggingface.co/jaygensi/dreamshaper-8-npu-sm8550/resolve/main/<zip>`
+
+| zip | chip | bytes | SHA-256 |
+|---|---|---|---|
+| `dreamshaper8-npu-sm8550.zip` | 8 Gen 2, v73 | 919 256 781 | `2227b96c3f727de9661b011900f7f5cc70a5bdafe0e919088e5c19fecf257ab5` |
+| `dreamshaper8-npu-sm8650.zip` | 8 Gen 3, v75 | 919 783 533 | `ef77da62f40b03d33fd8154d07391467ffac9c8dbaa602a445e0c8b6be0ff258` |
+| `dreamshaper8-npu-sm8750.zip` | 8 Elite, v79 | 920 188 427 | `10675152f4aa96af911b7d68b9b734807df59f2873bebcf6b910f4b81d073dfa` |
+| `dreamshaper8-npu-sm8850.zip` | 8 Elite Gen 5, v81 | 920 852 352 | `28cf1008bbe50a70794a38768dd199ec06b87ea1646a148aba80133cd7c7890c` |
+
+(Hashes as computed before the upload; Hugging Face reports the same ones.) In the app the chip → zip map follows
+`NpuSupport.CHIPSETS` (SM8550 / SM8650 / SM8750 / SM8850 and their P variants).
+
+**Licences checked for the upload** (not legal advice): DreamShaper 8 and SD 1.5 on Hugging Face: CreativeML
+OpenRAIL-M, no extra terms in DreamShaper's card (its Civitai page has its own permission flags; Civitai is not
+reachable from the build machine, so they were not read; the weights came from Hugging Face). The text encoder
+derives from OpenAI CLIP ViT-L/14, MIT (`LICENSE-CLIP.txt`, from github.com/openai/CLIP). No Qualcomm file in
+the zips.
 
 **Hosting, in general.** Too big for the repository (100 MB per file). A public **Hugging Face model repo** with the five
 files plus the zip (the app downloads the zip: `https://huggingface.co/<user>/<repo>/resolve/main/dreamshaper8-npu-sm8550.zip`).
