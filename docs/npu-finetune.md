@@ -355,10 +355,10 @@ Built (soc 43 / v73): `dreamshaper8-npu-sm8550.zip`, 919 MB. SHA-256 of the bina
 (v1's `unet.bin`, 873 877 504 bytes: `f34a2ce097b58078fab621ecdab61f65a6cf9b698876fc6c0a8def692ed04c59`.)
 The binaries are for the Snapdragon 8 Gen 2 only: one zip per chip.
 
-**Hosted** (2026-11-20): **https://huggingface.co/jaygensi/dreamshaper-8-npu-sm8550** (public, CreativeML
-OpenRAIL-M; the repo name predates the other chips). One zip per chip, each with the three `.bin` files,
+**Hosted** (2026-11-20): **https://huggingface.co/jaygensi/dreamshaper-8-npu** (public, CreativeML
+OpenRAIL-M; renamed from `dreamshaper-8-npu-sm8550`, whose URLs redirect here). One zip per chip, each with the three `.bin` files,
 `LICENSE.txt`, `LICENSE-CLIP.txt` and the model card. Download URL:
-`https://huggingface.co/jaygensi/dreamshaper-8-npu-sm8550/resolve/main/<zip>`
+`https://huggingface.co/jaygensi/dreamshaper-8-npu/resolve/main/<zip>`
 
 | zip | chip | bytes | SHA-256 |
 |---|---|---|---|

@@ -185,7 +185,7 @@ enum class ImageVariant(
         decoderUrl = "",
         npu = true,
         guidance = 7.0f,
-        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-8-npu-sm8550/resolve/main/dreamshaper8-npu-{soc}.zip",
+        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-8-npu/resolve/main/dreamshaper8-npu-{soc}.zip",
         licence = "CreativeML OpenRAIL-M"
     )
 }
