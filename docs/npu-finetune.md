@@ -12,7 +12,8 @@ Read all of it before starting.
 Machine: Ubuntu 24.04, Python 3.12, 4 cores, **15 GB RAM + a 24 GB swap file**, ~20 GB of disk used.
 
 **Done and checked:**
-- **Full-size DreamShaper 8 UNet through the whole chain** → `unet.bin` of 874 MB (Qualcomm's base one: 880 MB).
+- **Full-size DreamShaper 8 UNet through the whole chain** → `unet.bin` of 874 MB (v1; Qualcomm's base one:
+  880 MB), then **v2** (896 MB, 2.3-2.5× less error: see "Second iteration" in Step 4).
   Same inputs and output as Qualcomm's binary: three `UFIXED_POINT_16` inputs (`[1,64,64,4]`, `[1,1]`,
   `[1,77,768]`), one `UFIXED_POINT_16` output `[1,64,64,4]` (dumped with `qnn-context-binary-utility`).
 - **DreamShaper's own text encoder** converted too → `text_encoder.bin` of 163 MB (`int32 [1,77]` in,
@@ -20,7 +21,7 @@ Machine: Ubuntu 24.04, Python 3.12, 4 cores, **15 GB RAM + a 24 GB swap file**, 
 - **Quality on the x86 HTP simulator** (`compare_quantized.py`, which runs the real context binary), against
   the fp32 model on real calibration inputs, with Qualcomm's own binaries against base SD 1.5 fp32 as the
   yardstick. Numbers in "Step 4".
-- The package `dreamshaper8-qcs8550.zip` (841 MB: our `text_encoder.bin` and `unet.bin`, Qualcomm's `vae.bin`).
+- The package `dreamshaper8-qcs8550-v2.zip` (910 MB: our `text_encoder.bin` and v2 `unet.bin`, Qualcomm's `vae.bin`).
 
 | step | time | peak RAM |
 |---|---|---|
@@ -31,6 +32,9 @@ Machine: Ubuntu 24.04, Python 3.12, 4 cores, **15 GB RAM + a 24 GB swap file**, 
 | `qnn-context-binary-generator` (UNet, O3) | ~1 min | small |
 | text encoder: export + convert + quantize + compile | ~2 min | small |
 | HTP simulator, one UNet call | ~10 min alone, ~25 min with two in parallel | ~1 GB |
+| v2: `weight_sensitivity.py --per-layer` (282 layers × 2 samples) | ~15 min | ~6 GB |
+| v2: `gptq_unet.py` (32 samples, 9 passes) | 18 min | ~10 GB |
+| v2: `qairt-quantizer` with 96 samples and per-row | 51 min (with the simulator running alongside) | 13.7 GB + swap |
 
 The quantizer was OOM-killed once at 14 GB with another 4 GB process running; alone, with swap, it passed.
 **Without a swap file, 16 GB of RAM is not enough**: `fallocate -l 24G /swapfile && chmod 600 /swapfile &&
@@ -118,8 +122,13 @@ Post-training quantization needs real inputs. This records every UNet call of Dr
 (DPM++ 2M Karras, CFG 7.5, like the app):
 
 ```bash
-python tools/npu_finetune/make_calibration.py --model Lykon/dreamshaper-8 --out work/calib --steps 15 --max-samples 64 --prompts-file work/prompts.txt
+python tools/npu_finetune/make_calibration.py --model Lykon/dreamshaper-8 --out work/calib --steps 15 --max-samples 64 --prompts-file tools/npu_finetune/prompts.txt
+# v2 also added 32 samples with other prompts (the negative prompt is now the app's by default):
+python tools/npu_finetune/make_calibration.py --out work/calib_app --steps 15 --max-samples 32 --prompts-file tools/npu_finetune/prompts_app.txt --seed 2000
 ```
+
+(The first run's 64 samples used a short negative prompt, "lowres, bad anatomy, bad hands, blurry", the
+option's default then.)
 
 - 4.4 s per step on 4 cores (both CFG calls), so 16 prompts × 15 steps took 19 min. It writes raw float32
   files, the fp32 reference output of each call (`*_ref.raw`) and `input_list.txt`. Use `--prompts-file` with
@@ -146,6 +155,9 @@ output is newer than its input is skipped, so a run can be resumed after a failu
 Things that can go wrong:
 - **Memory of the quantizer** is the limit: 13.9 GB peak with 64 samples. Use a swap file (see "Status") or
   fewer samples. The HTP compiler only needed about a minute and little memory.
+- **Disk.** The swap file counts against the disk allowance: with 24 GB of swap, ~20 GB of models and the HF
+  cache, the run hit "No space left on device". Delete what is no longer needed (intermediate fp16 DLCs,
+  old variants) as you go.
 - **Graph name.** The generator needs the graph name in `htp.json`; the script uses `$NAME`, and the converter
   names the graph after the output file, so it matched in the first run.
 - **Overrides go to the converter**, not the quantizer (`qairt-quantizer` refuses `--quantization_overrides`).
@@ -197,18 +209,78 @@ Text encoder, 10 prompts (cosine / relative error, mean and worst):
 Percentile calibration clipped CLIP's few huge outlier channels in the residual stream and wrecked the text
 encoder; with 16-bit activations the full min-max range costs little resolution, so min-max is now the default.
 
-If the error is high or the pictures show artifacts (colour casts, noise, burnt highlights, blotches):
-1. More and better calibration data (Step 2), `ACT_CALIB` `min-max` vs `percentile` (with
-   `--percentile_calibration_value` 99.99-99.9999).
-2. `--act_quantizer_schema` / `--param_quantizer_schema`: try `symmetric`; keep `--use_per_channel_quantization`.
-3. Keep the sensitive layers in 16-bit float: `--enable_float_fallback`, or a `--quantization_overrides` JSON that
-   leaves the attention softmax, the normalisation layers and the first and last convolutions unquantized.
-   Look at `--dump_encoding_json` to see which tensors have a huge range.
-4. `--use_aimet_quantizer` and `--apply_algorithms` (see `qairt-quantizer --help`) enable the SDK's AIMET-based
-   path and algorithms such as cross-layer equalization; they are what Qualcomm's exports rely on. Untested.
-5. A pure fp16 UNet (no quantization: `qnn-context-binary-generator` on the converter's DLC) is a way to check
-   that the rest of the chain is right: it is bigger (1.7 GB) and slower on the NPU, but it removes
-   quantization from the equation. If fp16 gives good pictures and w8a16 does not, the problem is calibration.
+### Second iteration: where the error comes from, and what removes it (v2)
+
+`weight_sensitivity.py` fake-quantizes only the weights in PyTorch (activations in fp32), the way the
+quantizer does. Its result for the first-run settings, **2.17 % / 3.72 %** at t = 299 / 37, is practically the
+error the simulator measured for the whole binary (2.2 % / 3.8 %): **almost all of the error was the 8-bit
+weights**, not the 16-bit activations. Two causes, and the fixes:
+
+1. **The linear layers were quantized per tensor.** In the exported UNet they are `MatMul`s, and
+   `--use_per_channel_quantization` only covers convolutions: every attention / feed-forward matrix had one
+   scale (asymmetric, 255 steps). `--use_per_row_quantization` gives them one scale per output channel
+   (symmetric, `max|w| / 127`); it compiles for v73 at the same size.
+2. **Round-to-nearest.** `gptq_unet.py` chooses the rounding of each layer's weights so that its output on
+   real inputs changes least (GPTQ: the same goal as AdaRound, but in closed form, 18 min on 4 cores instead of
+   the days AdaRound's iterations would take on a CPU). The result is baked onto the quantizer's own grid,
+   with the largest weight of each row left untouched so the quantizer finds the same scale. Checked: the
+   quantizer's own rounding then gives back exactly those weights (zero change after fp16 storage). Layers
+   with too little data (time embeddings, 1 token per call; the 8×8 and 16×16 levels with 32 samples) stay
+   round-to-nearest. **Requires `--use_per_row_quantization`** (the bake assumes per-row scales).
+3. **The most sensitive layers at 16 bits.** `weight_sensitivity.py --per-layer` ranks the layers by the error
+   they cause alone at 8 bits. At the top: the decoder's skip connections (`up_blocks.2-3` `conv_shortcut` /
+   `conv1`, which take the encoder's features concatenated to the decoder's) and `conv_in` / `conv_out`. The
+   12 worst (all convolutions, 22 M parameters, +22 MB) get 16-bit weights through a converter override
+   (`keep12_overrides.json`, legacy format `{"param_encodings": {name: [{"bitwidth": 16, ...}]}}`). Note: on the
+   tiny test model any override made the converter crash (segfault in `quantize_cpp_graph`); on the real,
+   dynamo-exported UNet it works.
+
+Weight-only error on calibration samples GPTQ did not see:
+
+| t | per-tensor linear (v1) | per-row | + GPTQ | + 12 layers at 16 bits (v2) | + 30 at 16 bits |
+|---|---|---|---|---|---|
+| 823 | – | 0.35 % | 0.19 % | 0.11 % | 0.10 % |
+| 37 | ~3.7 % | 2.65 % | 1.72 % | **1.21 %** | 0.99 % |
+| 12 | – | 2.90 % | 1.93 % | **1.38 %** | 1.15 % |
+
+v2 is also calibrated with 32 more samples that use the app's real negative prompt (the first run used a
+short one; half of the UNet calls use the negative prompt).
+
+**Result on the HTP simulator** (the real compiled binaries), on a **held-out set**: 6 new prompts, new seeds,
+the app's negative prompt, none of it used for calibration or GPTQ (`make_calibration.py --out work/heldout
+--prompts-file tools/npu_finetune/heldout_prompts.txt --seed 5000`). Relative error against DreamShaper fp32:
+
+| timestep | 299 | 37 | 3 |
+|---|---|---|---|
+| v1 (per-tensor linear, round-to-nearest) | 2.16 % | 3.48 % | 6.20 % |
+| **v2** (per-row + GPTQ + 12 layers at 16 bits) | **0.88 %** | **1.42 %** | **2.66 %** |
+
+2.3-2.5 times less error at every timestep, and well under Qualcomm's own SD 1.5 binary against base SD 1.5
+(2.8 % at t = 299 and 180, 5.5 % at t = 37, on the first set). `unet.bin` grows from 874 to 896 MB. Speed on
+the NPU is untested; the 16-bit layers are 2.6 % of the weights, so it should change little.
+
+Left at 8 bits per tensor: only the normalization scales (GroupNorm / LayerNorm gamma, 109 vectors). The
+weight-only estimate, which leaves them in fp32, matched the hardware, so they cost little; they could go to
+16 bits with the same override if needed.
+
+Build v2:
+
+```bash
+python tools/npu_finetune/weight_sensitivity.py --calib work/calib --samples 10,3 --per-layer --layers-out work/sensitive_layers.json
+python tools/npu_finetune/gptq_unet.py --calib work/calib --samples even --out work/gptq_keep12_unet.safetensors \
+    --keep16 work/sensitive_layers.json --top 12 --overrides-out work/keep12_overrides.json
+python tools/npu_finetune/export_unet_onnx.py --unet-weights work/gptq_keep12_unet.safetensors --out work/full_v2/unet.onnx
+cat work/calib/input_list.txt work/calib_app/input_list.txt > work/calib_merged.txt
+CONV_EXTRA="--quantization_overrides $PWD/work/keep12_overrides.json" QUANT_EXTRA="--use_per_row_quantization" \
+    bash tools/npu_finetune/convert_quantize_compile.sh work/full_v2/unet.onnx work/calib_merged.txt work/out_v2
+```
+
+Other things to try if pictures still show artifacts:
+1. More of the sensitive layers at 16 bits (30: table above), at a cost in size and speed.
+2. GPTQ for the low-resolution layers too, with more calibration samples (they need more than 32 to have
+   enough positions).
+3. A pure fp16 UNet (no quantization: `qnn-context-binary-generator` on the converter's DLC) checks that the
+   rest of the chain is right: bigger (1.7 GB) and slower on the NPU, but without quantization.
 
 ## Text encoder and clip skip
 
@@ -222,7 +294,7 @@ If the error is high or the pictures show artifacts (colour casts, noise, burnt 
 
   ```bash
   python tools/npu_finetune/export_text_encoder.py --model Lykon/dreamshaper-8 --out work/te/text_encoder.onnx \
-      --calib work/te_calib --prompts-file work/prompts.txt
+      --calib work/te_calib --prompts-file tools/npu_finetune/prompts.txt
   NAME=text_encoder CONV_EXTRA="--quantization_overrides $PWD/work/te/text_encoder.overrides.json" \
       bash tools/npu_finetune/convert_quantize_compile.sh work/te/text_encoder.onnx work/te_calib/input_list.txt work/te_out
   ```
@@ -247,13 +319,15 @@ The app downloads a zip, unpacks the `.bin` files it finds (folders are flattene
 # Qualcomm's SD 1.5 for this chip, for vae.bin (DreamShaper 8 uses the standard SD 1.5 VAE)
 curl -LO https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/stable_diffusion_v1_5/releases/v0.66.0/stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_qcs8550_proxy.zip
 unzip stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_qcs8550_proxy.zip -d base
-mkdir pkg && cp base/*/vae.bin pkg/ && cp work/out/unet.bin work/te_out/text_encoder.bin pkg/ && (cd pkg && zip -r ../dreamshaper8-qcs8550.zip .)
+mkdir pkg && cp base/*/vae.bin pkg/ && cp work/out_v2/unet.bin work/te_out/text_encoder.bin pkg/ && (cd pkg && zip -r ../dreamshaper8-qcs8550-v2.zip .)
 ```
 
-First run (soc 43 / v73): an 841 MB zip. SHA-256 of its files:
+**v2** (soc 43 / v73, the one to ship): `dreamshaper8-qcs8550-v2.zip`, 910 MB. SHA-256 of its files:
 - `text_encoder.bin` (163 033 088 bytes): `32e82db4be9e5e440df41d9171014e9fda9820964c1af344d46a0487fb7bead3`
-- `unet.bin` (873 877 504 bytes, min-max): `f34a2ce097b58078fab621ecdab61f65a6cf9b698876fc6c0a8def692ed04c59`
+- `unet.bin` (895 827 968 bytes, v2): `97f9427feffdd04754b581b7f63cc267e7deda1a3551498d50dbd9be87833c68`
 - `vae.bin` (Qualcomm's): `00055ed2854e26e7feb18d0ff191b2fe4cfa8ea69791b635c88aff1920290ae6`
+
+(v1's `unet.bin`, 873 877 504 bytes: `f34a2ce097b58078fab621ecdab61f65a6cf9b698876fc6c0a8def692ed04c59`.)
 
 Neither `Lykon/dreamshaper-8` nor `stable-diffusion-v1-5` has a licence file to copy: add the CreativeML
 OpenRAIL-M text to the zip and to the hosting repo by hand.

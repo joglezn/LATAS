@@ -15,11 +15,12 @@ and its own round-to-nearest gives back exactly our q (the fp16 storage of the D
 step). Layers that see fewer tokens than 2x their input size (time embeddings: one token per call) are left
 untouched: there is not enough data, and the quantizer rounds them as before.
 
-    python gptq_unet.py --model Lykon/dreamshaper-8 --calib work/calib --samples even --out work/gptq_unet.safetensors
+    python gptq_unet.py --model Lykon/dreamshaper-8 --calib work/calib --samples even --out work/gptq_unet.safetensors \
+        --keep16 work/sensitive_layers.json --top 12 --overrides-out work/keep12_overrides.json
     python export_unet_onnx.py --model Lykon/dreamshaper-8 --unet-weights work/gptq_unet.safetensors --out work/full_gptq/unet.onnx
 then convert_quantize_compile.sh with QUANT_EXTRA=--use_per_row_quantization (required: the bake assumes it).
 """
-import argparse, math, time
+import argparse, json, time
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -92,6 +93,10 @@ def main():
     ap.add_argument("--max-samples", type=int, default=32)
     ap.add_argument("--mem-gb", type=float, default=4.0, help="memory for the H matrices of one pass")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--keep16", help="sensitive_layers.json (weight_sensitivity.py): its first --top layers are "
+                    "not baked and get 16-bit weights through a converter override written to --overrides-out")
+    ap.add_argument("--top", type=int, default=12)
+    ap.add_argument("--overrides-out")
     a = ap.parse_args()
     torch.set_grad_enabled(False)
     n_all = sum(1 for l in open(f"{a.calib}/input_list.txt") if l.strip())
@@ -99,8 +104,15 @@ def main():
              else [int(x) for x in a.samples.split(",")])[: a.max_samples]
     samples = load_samples(a.calib, picks)
     unet = UNet2DConditionModel.from_pretrained(a.model, subfolder="unet", torch_dtype=torch.float32).eval()
+    keep = [r[0] for r in json.load(open(a.keep16))[: a.top]] if a.keep16 else []
+    mods = dict(unet.named_modules())
+    for n in keep:
+        if not isinstance(mods[n], torch.nn.Conv2d):
+            # Conv weights keep their PyTorch names in the dynamo export (unet.<module>.weight); linear ones
+            # become anonymous constants, so an override could not name them.
+            raise SystemExit(f"{n} is not a convolution: lower --top or extend the override naming")
     layers = [(n, m) for n, m in unet.named_modules()
-              if isinstance(m, (torch.nn.Conv2d, torch.nn.Linear)) and getattr(m, "groups", 1) == 1]
+              if isinstance(m, (torch.nn.Conv2d, torch.nn.Linear)) and getattr(m, "groups", 1) == 1 and n not in keep]
     dims = {n: (m.weight[0].numel()) for n, m in layers}
     # Passes: groups of layers whose H matrices fit in --mem-gb.
     groups, cur, cur_b = [], [], 0
@@ -140,6 +152,13 @@ def main():
     sd = {k: v.clone() for k, v in unet.state_dict().items()}
     sd.update(baked)
     save_file(sd, a.out)
+    if keep and a.overrides_out:
+        enc = {}
+        for n in keep:
+            m = float(mods[n].weight.abs().max())
+            enc[f"unet.{n}.weight"] = [{"bitwidth": 16, "dtype": "int", "is_symmetric": "True", "min": -m, "max": m}]
+        json.dump({"activation_encodings": {}, "param_encodings": enc}, open(a.overrides_out, "w"), indent=1)
+        print(f"wrote {a.overrides_out}: {len(keep)} layers at 16 bits: CONV_EXTRA=\"--quantization_overrides {a.overrides_out}\"")
     print(f"wrote {a.out}: {len(baked)} layers baked, {len(skipped)} left to the quantizer: {skipped}")
 
 
