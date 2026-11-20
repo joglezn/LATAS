@@ -96,6 +96,26 @@ class AgentOrchestrator(
      * Turns the user's request (any language) into a short English prompt for the image
      * model, using the loaded LLM. Falls back to the raw text if the LLM is unavailable.
      */
+    /**
+     * Prompt for an NPU model: short tags in the style that model likes, checked by [PromptCleaner] (no repeats,
+     * no sentences, no negations, no contradictions, within CLIP's 77 tokens). The things the user excluded come
+     * back as the negative part.
+     */
+    suspend fun buildNpuImagePrompt(request: String, style: ImagePromptStyle, guarded: Boolean, realistic: Boolean): ImagePrompt {
+        val messages = org.json.JSONArray()
+            .put(org.json.JSONObject().put("role", "system").put("content", style.systemPrompt(guarded, realistic)))
+            .put(org.json.JSONObject().put("role", "user").put("content", request))
+        val reply = try {
+            llamaClient.generateChatCompletion(messages, maxTokens = 90, temperature = 0.3f)
+        } catch (_: Throwable) {
+            ""
+        }
+        val result = PromptCleaner.clean(reply, request, style)
+        android.util.Log.i("LATAS_AGENT", "Prompt NPU (${style.name}): «${reply.trim().take(200)}» → «${result.positive}»" +
+            if (result.negative.isNotBlank()) " | negativo: ${result.negative}" else "")
+        return result
+    }
+
     suspend fun buildImagePrompt(request: String, guarded: Boolean = true, realistic: Boolean = true): String {
         val messages = org.json.JSONArray()
             .put(
