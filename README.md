@@ -90,7 +90,7 @@ Official Qwen page: https://huggingface.co/Qwen
 
 ## Converting a fine-tune for the NPU (in progress)
 
-`docs/npu-finetune.md` and `tools/npu_finetune/` hold the hand-over for converting a fine-tuned SD 1.5 (DreamShaper 8) to a QNN context binary for the NPU: scripts to set up the QAIRT tools, export the UNet, record calibration data, and convert, quantize and compile it. The chain was checked with a tiny random UNet; the full-size model and its quality have not been tried.
+`docs/npu-finetune.md` and `tools/npu_finetune/` convert a fine-tuned SD 1.5 (DreamShaper 8) to QNN context binaries for the NPU: scripts to set up the QAIRT tools, export the UNet and the fine-tune's own text encoder, record calibration data, convert, quantize and compile, and compare the result with fp32 on the x86 HTP simulator. The full-size DreamShaper 8 UNet and text encoder were built for the Snapdragon 8 Gen 2 (874 MB and 163 MB); on the simulator they are as close to fp32 as Qualcomm's own SD 1.5 binaries (UNet relative error 0.4-3.8 % vs Qualcomm's 0.4-5.5 %). Not yet run on a phone, not hosted, not in the app.
 
 ## Cores Android lets the app use
 

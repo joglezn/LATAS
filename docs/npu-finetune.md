@@ -4,26 +4,44 @@ Goal: run a fine-tune of SD 1.5 (first candidate: **DreamShaper 8**, which draws
 anatomy than the base model) on the phone's NPU, as a new "NPU DreamShaper" option next to "NPU 1.5". Qualcomm
 only publishes the base model, so the UNet has to be converted, quantized and compiled for the NPU ourselves.
 
-This file is the hand-over for a separate working session. Read all of it before starting.
+This file started as the hand-over for a separate working session; it now also records what that session found.
+Read all of it before starting.
 
-## What is already known and what is not
+## Status (first full run, 2026-11-19)
 
-**Checked** (on the machine where this was written, Ubuntu 24.04, Python 3.12, 15 GB RAM):
-- The QAIRT 2.51 tools run there: `qairt-converter` (ONNX → DLC), `qairt-quantizer` (w8a16, with calibration
-  data) and `qnn-context-binary-generator` (DLC → HTP context binary for Hexagon v73). The generator was
-  also used for real to make the Real-ESRGAN upscaler binaries that ship in the app.
-- A **random tiny UNet** with the right inputs and output went through the whole chain with the scripts in
-  `tools/npu_finetune/`: export → convert (fp16) → quantize (w8a16, per-channel, 4 calibration samples) →
-  compile (v73) → a 6 MB `unet.bin`.
+Machine: Ubuntu 24.04, Python 3.12, 4 cores, **15 GB RAM + a 24 GB swap file**, ~20 GB of disk used.
 
-**Not checked** (this is the work):
-- The full-size UNet (860 M parameters) through the same chain: memory and time of the quantizer and of the
-  HTP compiler, and whether it fits in RAM (the compiler may need 32 GB or more).
-- **Quality of the quantized model.** Qualcomm's own w8a16 export uses AIMET with hand-tuned settings; the
-  SDK's post-training quantizer may leave artifacts. This is the real risk: only a picture shows it.
-- That the produced `.bin` loads in the app (`npu_engine.cpp`) and runs on the NPU. Nothing can be tested
-  without the phone.
-- Whether DreamShaper's text encoder matters (see "Text encoder and clip skip").
+**Done and checked:**
+- **Full-size DreamShaper 8 UNet through the whole chain** → `unet.bin` of 874 MB (Qualcomm's base one: 880 MB).
+  Same inputs and output as Qualcomm's binary: three `UFIXED_POINT_16` inputs (`[1,64,64,4]`, `[1,1]`,
+  `[1,77,768]`), one `UFIXED_POINT_16` output `[1,64,64,4]` (dumped with `qnn-context-binary-utility`).
+- **DreamShaper's own text encoder** converted too → `text_encoder.bin` of 163 MB (`int32 [1,77]` in,
+  `UFIXED_POINT_16 [1,77,768]` out, like Qualcomm's). It is needed: see "Text encoder and clip skip".
+- **Quality on the x86 HTP simulator** (`compare_quantized.py`, which runs the real context binary), against
+  the fp32 model on real calibration inputs, with Qualcomm's own binaries against base SD 1.5 fp32 as the
+  yardstick. Numbers in "Step 4".
+- The package `dreamshaper8-qcs8550.zip` (841 MB: our `text_encoder.bin` and `unet.bin`, Qualcomm's `vae.bin`).
+
+| step | time | peak RAM |
+|---|---|---|
+| export UNet (dynamo, 3.4 GB ONNX + external data) | 3.5 min (+ download) | ~8 GB |
+| calibration, 16 prompts × 15 steps = 480 UNet calls, 64 kept | 19 min (4.4 s per step) | ~6 GB |
+| `qairt-converter` (UNet) | 3 min | ~3 GB |
+| `qairt-quantizer` (UNet, 64 samples, ~25 s each on the CPU backend) | 29-35 min | **13.9 GB + 1.4-3 GB swap** |
+| `qnn-context-binary-generator` (UNet, O3) | ~1 min | small |
+| text encoder: export + convert + quantize + compile | ~2 min | small |
+| HTP simulator, one UNet call | ~10 min alone, ~25 min with two in parallel | ~1 GB |
+
+The quantizer was OOM-killed once at 14 GB with another 4 GB process running; alone, with swap, it passed.
+**Without a swap file, 16 GB of RAM is not enough**: `fallocate -l 24G /swapfile && chmod 600 /swapfile &&
+mkswap /swapfile && swapon /swapfile`. The HTP compiler, feared to be the heavy step, was the light one.
+
+**Not done** (needs the phone or an account):
+- Loading the binaries in the app and running them on the NPU; pictures. The simulator numbers are good, but
+  only a picture on the phone settles it (see "Testing on the phone").
+- Hosting the zip (Hugging Face) and the app variant ("Wiring it into the app").
+- Other chips: only soc 43 / v73 (Snapdragon 8 Gen 2) was built. Others are one more compile each
+  (`SOC_ID`/`ARCH`, plus Qualcomm's `vae.bin` for that chip).
 
 ## What the app needs (the contract)
 
@@ -54,8 +72,9 @@ matter, but these must hold (the engine refuses the model otherwise, with a mess
 
 ## Machine
 
-Linux x86-64, **Ubuntu 24.04 recommended** (the SDK supports Python 3.10 on 22.04 and 3.12 on 24.04), **32 GB RAM
-or more** if you can, ~40 GB of disk free, a few hours. No GPU needed. The conversion does not need the phone.
+Linux x86-64, **Ubuntu 24.04 recommended** (the SDK supports Python 3.10 on 22.04 and 3.12 on 24.04), **16 GB RAM
+plus a swap file of ~24 GB** (or 32 GB of RAM), ~40 GB of disk free, a few hours. No GPU needed. The conversion
+does not need the phone.
 
 ## Step 0: tools (about 15 minutes)
 
@@ -69,8 +88,11 @@ source tools/npu_finetune/env.sh ~/qairt ~/qenv
   reading single files by HTTP range. The SDK's licence applies; do not commit or redistribute it.
 - Pinned versions that matter: `numpy==1.26.4`, `onnx==1.18.0` (onnx 1.23 crashes the converter:
   `module 'onnx' has no attribute 'version'`), Python 3.12.
-- For the export step you also need a PyTorch environment: `pip install torch diffusers transformers
-  safetensors onnx==1.18.0 onnxscript` (CPU torch is enough). Keep it separate from `qenv`.
+- For the export step you also need a PyTorch environment: `python3.12 -m venv ~/tenv && ~/tenv/bin/pip install
+  torch diffusers transformers safetensors accelerate onnx==1.18.0 onnxscript onnxruntime` (CPU torch is enough;
+  if download.pytorch.org is not reachable, the PyPI wheel works too, it only brings unused CUDA libraries).
+  Keep it separate from `qenv`.
+- If Hugging Face downloads fail with `CAS Client Error ... cas-server.xethub.hf.co`, set `HF_HUB_DISABLE_XET=1`.
 
 ## Step 1: export the UNet to ONNX
 
@@ -85,7 +107,8 @@ python tools/npu_finetune/export_unet_onnx.py --model Lykon/dreamshaper-8 --out 
 - Check the result before going on: `python -c "import onnx; m = onnx.load('work/unet.onnx', load_external_data=False); print([(i.name, [d.dim_value for d in i.type.tensor_type.shape.dim]) for i in m.graph.input])"`
   must show `latent [1,64,64,4]`, `timestep [1,1]`, `text_emb [1,77,768]`.
 - Compare with the PyTorch model on a random input (max abs error ~1e-4 in fp32). The wrapper only permutes
-  the axes and reshapes the timestep, so a big error means the export went wrong.
+  the axes and reshapes the timestep, so a big error means the export went wrong. First run: the default
+  (dynamo) route worked, opset 18, max abs error 1.4e-6 against PyTorch (onnxruntime).
 - DreamShaper 8: `Lykon/dreamshaper-8`, licence CreativeML OpenRAIL-M (commercial use allowed with its
   use restrictions; keep the licence text with anything you distribute).
 
@@ -95,15 +118,16 @@ Post-training quantization needs real inputs. This records every UNet call of Dr
 (DPM++ 2M Karras, CFG 7.5, like the app):
 
 ```bash
-python tools/npu_finetune/make_calibration.py --model Lykon/dreamshaper-8 --out work/calib --steps 20 --max-samples 64
+python tools/npu_finetune/make_calibration.py --model Lykon/dreamshaper-8 --out work/calib --steps 15 --max-samples 64 --prompts-file work/prompts.txt
 ```
 
-- About an hour on 4 CPU cores. It writes raw float32 files, the fp32 reference output of each call
-  (`*_ref.raw`) and `input_list.txt`. Use `--prompts-file` with 20-40 varied prompts of your own (portraits,
-  landscapes, anime, interiors, text-free); samples from more timesteps and more content make the 16-bit
-  ranges more reliable. Include prompts like the ones people send the bot.
-- The calibration embeddings come from DreamShaper's own text encoder, while the app will use Qualcomm's
-  base text encoder: close but not identical (see below).
+- 4.4 s per step on 4 cores (both CFG calls), so 16 prompts × 15 steps took 19 min. It writes raw float32
+  files, the fp32 reference output of each call (`*_ref.raw`) and `input_list.txt`. Use `--prompts-file` with
+  varied prompts (the first run used 16: portraits, hands, people, animals, anime, cartoon, interiors,
+  landscapes, cyberpunk, fantasy, food, painting); more timesteps and more content make the 16-bit ranges more
+  reliable. The 64 kept samples covered timesteps 0 to 999.
+- The calibration embeddings come from DreamShaper's own text encoder, which is also the one to ship (see
+  "Text encoder and clip skip").
 
 ## Step 3: convert, quantize, compile
 
@@ -112,29 +136,70 @@ bash tools/npu_finetune/convert_quantize_compile.sh work/unet.onnx work/calib/in
 ```
 
 It runs `qairt-converter` (fp16 weights), `qairt-quantizer` (8-bit per-channel weights, 16-bit activations,
-percentile calibration) and `qnn-context-binary-generator` for soc 43 / v73. Set `SOC_ID=57 ARCH=v75` (8 Gen 3)
+**min-max** calibration) and `qnn-context-binary-generator` for soc 43 / v73. Set `SOC_ID=57 ARCH=v75` (8 Gen 3)
 or `SOC_ID=69 ARCH=v79` (8 Elite) for other chips; the app's supported chip list is in `NpuSupport.kt`.
+Settings: `NAME` (graph and file name, default `unet`), `CONV_EXTRA` (extra converter flags, e.g.
+`--quantization_overrides x.json`), `ACT_CALIB` (`min-max` by default; `percentile` plus
+`ACT_CALIB_EXTRA="--percentile_calibration_value 99.999"` for the old setting), `QUANT_EXTRA`. A step whose
+output is newer than its input is skipped, so a run can be resumed after a failure.
 
 Things that can go wrong:
-- **Graph name.** The generator needs the graph name in `htp.json`; the script assumes `unet`. If it says the
-  graph is not found, read the real name from the converter's log or with `qnn-context-binary-utility`.
-- **Memory / time of the quantizer.** It runs the calibration set on the QAIRT CPU backend. If it is too slow
-  or runs out of memory, use fewer samples (`--max-samples 24`).
-- **Memory of the HTP compiler.** Compiling a whole UNet can need far more than 15 GB. Try `"O": 2` instead of
-  3 in `htp.json`, or a machine with 64 GB. Qualcomm's cloud compiles it, so the work is feasible, only heavy.
+- **Memory of the quantizer** is the limit: 13.9 GB peak with 64 samples. Use a swap file (see "Status") or
+  fewer samples. The HTP compiler only needed about a minute and little memory.
+- **Graph name.** The generator needs the graph name in `htp.json`; the script uses `$NAME`, and the converter
+  names the graph after the output file, so it matched in the first run.
+- **Overrides go to the converter**, not the quantizer (`qairt-quantizer` refuses `--quantization_overrides`).
+- **Input files are read as float32.** `qairt-quantizer` and `qnn-net-run` read every `.raw` input as float32
+  and convert it to the tensor's type, unless `--use_native_input_files` is given. Integer inputs (the text
+  encoder's token ids) must be written as float32, or the tools silently read garbage.
 - The line `unexpected GraphHtpSettings option 66` is harmless; the binary is written anyway.
 
 ## Step 4: quantization quality (the part that decides everything)
 
-Check the numbers **before** touching the phone. Run the quantized DLC on the x86 CPU backend over the
-calibration samples (`qnn-net-run` with `libQnnCpu.so`; `fetch_qairt_tools.py` downloads both. This comparison is not
-scripted or tested yet: write it, it is short) and compare each output with the
-`*_ref.raw` file: cosine similarity and relative error, per timestep. Rough targets (not measured): cosine
-> 0.99 on every sample; look at the worst timesteps (very high and very low noise).
+Check the numbers **before** touching the phone:
+
+```bash
+python3 tools/npu_finetune/compare_quantized.py work/out/unet.bin work/calib --samples 0,10,30,3
+```
+
+It runs the compiled context binary on the **x86 HTP simulator** (`qnn-net-run` with `libQnnHtp.so`; the CPU
+backend cannot run a quantized DLC: "createGraphsFromIrGraph failed") and compares each output with the
+`*_ref.raw` file: cosine similarity, relative error `‖q − ref‖ / ‖ref‖`, max abs error, per timestep. The
+simulator is slow: ~10 min per full UNet call, so pick a few samples spread over the timesteps.
+
+**The yardstick.** Run Qualcomm's own `unet.bin` and `text_encoder.bin` the same way against base SD 1.5 fp32
+on the same inputs: that is what "NPU 1.5" already delivers, so ours should be in the same range.
+
+**Results of the first run** (relative error; lower is better):
+
+UNet, one calibration sample per timestep (same latents and embeddings for both rows; each binary against its
+own fp32 model):
+
+| timestep | 999 | 823 | 655 | 427 | 299 | 180 | 37 |
+|---|---|---|---|---|---|---|---|
+| ours (DreamShaper 8, **min-max**) | **0.39 %** | | | | **2.2 %** | **2.3 %** | **3.8 %** |
+| ours, percentile 99.999 | 0.67 % | | | | | | |
+| Qualcomm's base `unet.bin` vs base SD 1.5 | 0.42 % | 0.54 % | 0.83 % | 1.5 % | 2.8 % | 2.8 % | 5.5 % |
+
+Cosine: ours 0.99999 / 0.9998 / 0.9997 / 0.9993 at 999 / 299 / 180 / 37; Qualcomm's 0.99999 … 0.9985. So
+the SDK's post-training quantizer with min-max calibration matches or beats Qualcomm's AIMET export on these
+samples. The error grows at low noise for both (small epsilon, the same absolute error weighs more), where it
+affects fine detail more than composition.
+
+Text encoder, 10 prompts (cosine / relative error, mean and worst):
+
+| | mean cosine | worst cosine | relative error |
+|---|---|---|---|
+| ours, **min-max** calibration | 0.991 | 0.986 | 0.09-0.17 |
+| ours, percentile 99.999 | 0.858 | 0.755 | 0.43-0.70 |
+| Qualcomm's base `text_encoder.bin` vs base CLIP | 0.983 | 0.962 | 0.15-0.28 |
+
+Percentile calibration clipped CLIP's few huge outlier channels in the residual stream and wrecked the text
+encoder; with 16-bit activations the full min-max range costs little resolution, so min-max is now the default.
 
 If the error is high or the pictures show artifacts (colour casts, noise, burnt highlights, blotches):
-1. More and better calibration data (Step 2), `--act_quantizer_calibration` `percentile` vs `min-max`,
-   `--percentile_calibration_value` 99.99-99.9999.
+1. More and better calibration data (Step 2), `ACT_CALIB` `min-max` vs `percentile` (with
+   `--percentile_calibration_value` 99.99-99.9999).
 2. `--act_quantizer_schema` / `--param_quantizer_schema`: try `symmetric`; keep `--use_per_channel_quantization`.
 3. Keep the sensitive layers in 16-bit float: `--enable_float_fallback`, or a `--quantization_overrides` JSON that
    leaves the attention softmax, the normalisation layers and the first and last convolutions unquantized.
@@ -148,13 +213,29 @@ If the error is high or the pictures show artifacts (colour casts, noise, burnt 
 ## Text encoder and clip skip
 
 - Qualcomm's `text_encoder.bin` is the **base** SD 1.5 CLIP text encoder with the last layer's output
-  (clip skip 1). Many fine-tunes were also trained with their own text encoder, and some recommend clip skip 2.
-  Read the model card of the fine-tune. With the base encoder the pictures can differ slightly from what the
-  checkpoint's authors show, usually not much.
-- If the fine-tune needs clip skip 2 or its own encoder, the text encoder must be converted too (a CLIP
-  text transformer: input `[1, 77]` int32 token ids, output `[1, 77, 768]`). That is the same chain with a
-  smaller model; its quantization is easier (Qualcomm quantizes it as w8a16 as well). Check the shapes the
-  engine checks in `npu_engine.cpp` (`te.inputs[0]->elements == 77`, output `77 * dim`).
+  (clip skip 1). **DreamShaper 8 has its own**: its weights differ from base CLIP by under 1 % per tensor, but
+  its output differs a lot (per-token cosine 0.86-0.96, relative error 27-52 % on five prompts, fp32, BOS
+  token left out). Using the base encoder would condition the UNet differently from how it was trained, a
+  bigger error than the whole quantization. So ship the fine-tune's own encoder. Clip skip 1 was kept (the
+  diffusers default, and what the calibration used).
+- `export_text_encoder.py` does it, calibration included:
+
+  ```bash
+  python tools/npu_finetune/export_text_encoder.py --model Lykon/dreamshaper-8 --out work/te/text_encoder.onnx \
+      --calib work/te_calib --prompts-file work/prompts.txt
+  NAME=text_encoder CONV_EXTRA="--quantization_overrides $PWD/work/te/text_encoder.overrides.json" \
+      bash tools/npu_finetune/convert_quantize_compile.sh work/te/text_encoder.onnx work/te_calib/input_list.txt work/te_out
+  ```
+
+  Three problems it works around, found in the first run:
+  1. The converter has no `Trilu` (CLIP's causal mask). The mask depends only on the fixed shape, so
+     onnxruntime's basic optimizer folds it into constants.
+  2. The HTP compiler refuses the mask's −3.4e38 ("Output def has a bad scale"). Masked entries are set to −100
+     instead: real attention logits stay within about [−13, 16], so e^−100 is still zero after the softmax.
+  3. With an 8-bit token-embedding table the quantizer's own validation refuses the embedding `Add`. The
+     token and position tables are set to 16 bits through a converter override; that is also why
+     Qualcomm's encoder is 163 MB, the same size as ours.
+- Token ids are written as **float32** in the calibration files (see Step 3).
 
 ## Packaging
 
@@ -163,11 +244,19 @@ The app downloads a zip, unpacks the `.bin` files it finds (folders are flattene
 (`ImageModelManager.unzipModel`). So:
 
 ```bash
-# Qualcomm's SD 1.5 for this chip, for text_encoder.bin and vae.bin
+# Qualcomm's SD 1.5 for this chip, for vae.bin (DreamShaper 8 uses the standard SD 1.5 VAE)
 curl -LO https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/stable_diffusion_v1_5/releases/v0.66.0/stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_qcs8550_proxy.zip
 unzip stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_qcs8550_proxy.zip -d base
-mkdir pkg && cp base/*/text_encoder.bin base/*/vae.bin pkg/ && cp work/out/unet.bin pkg/ && (cd pkg && zip -r ../dreamshaper8-qcs8550.zip .)
+mkdir pkg && cp base/*/vae.bin pkg/ && cp work/out/unet.bin work/te_out/text_encoder.bin pkg/ && (cd pkg && zip -r ../dreamshaper8-qcs8550.zip .)
 ```
+
+First run (soc 43 / v73): an 841 MB zip. SHA-256 of its files:
+- `text_encoder.bin` (163 033 088 bytes): `32e82db4be9e5e440df41d9171014e9fda9820964c1af344d46a0487fb7bead3`
+- `unet.bin` (873 877 504 bytes, min-max): `f34a2ce097b58078fab621ecdab61f65a6cf9b698876fc6c0a8def692ed04c59`
+- `vae.bin` (Qualcomm's): `00055ed2854e26e7feb18d0ff191b2fe4cfa8ea69791b635c88aff1920290ae6`
+
+Neither `Lykon/dreamshaper-8` nor `stable-diffusion-v1-5` has a licence file to copy: add the CreativeML
+OpenRAIL-M text to the zip and to the hosting repo by hand.
 
 (Qualcomm's binaries are redistributable under the licence shown on their model card; check it before
 hosting them. The ones in the zip are for the Snapdragon 8 Gen 2 only: one zip per chip.)
