@@ -66,3 +66,33 @@ fresh machine: ≥ 40 GB free disk, 15 GB RAM + a 12-16 GB swap file (`fallocate
 
 Rough expectation (not measured): the SDXL UNet at 768 px is ~4-5× the work of SD 1.5 at 512, so ~0.5 s per
 call on the 8 Gen 2 NPU, 4 steps × 2 calls ≈ 4 s per picture, if it fits.
+
+## Result of the first 768 px UNet run (2026-11-20, v73, simulator only)
+
+Machine: 4 cores, 15 GB RAM + 16 GB swap file, 56 GB disk (ended at 6 GB free: delete each part's `.dlc` / `_q.dlc`
+and ONNX data as you go). Commands: `export_sdxl_parts.py --res 768 --fp16`, `make_calibration_sdxl.py` (5 prompts
+of `prompts.txt` x 4 steps x 2 = **40 samples**; held-out: 2 prompts of `heldout_prompts.txt`, seed 5000, 16 calls),
+then per part `NAME=partN QUANT_EXTRA=--use_per_row_quantization convert_quantize_compile.sh` (min-max, no GPTQ, no
+16-bit layers), then `compare_sdxl_chain.py work/sdxl/out work/sdxl/heldout --samples 0,3,4,7`.
+
+| part | `.bin` | quantizer | simulator, 4 samples |
+|---|---|---|---|
+| 1 | 848 728 064 | ~17 min | 61 min |
+| 2 | 827 310 080 | ~10 min | 41 min |
+| 3 | 945 246 208 | ~22 min | 77 min |
+
+All three compile for v73 and **fit** (2.62 GB together); the quantizer peaked near 13 GB RAM, swap unused.
+
+Chained parts vs the fp32 UNet on held-out calls (4 samples, 2 prompts; cosine / relative error / max abs):
+
+| timestep | 999 | 687 | 146 | 0 |
+|---|---|---|---|---|
+| cosine | 0.99999 | 0.99998 | 0.99988 | 0.99919 |
+| rel. error | 0.45 % | 0.67 % | 1.57 % | **4.04 %** |
+
+For scale (SD 1.5, `docs/npu-finetune.md`): Qualcomm's base binary 2.8 % at t=299, 5.5 % at t=37; our DreamShaper 8
+v1 (same recipe as here) 3.5 % at t=37, 6.2 % at t=3; v2 (GPTQ + 16-bit layers) 1.4 % / 2.7 %. So this is v1-level:
+as good as what "NPU 1.5" already delivers, not yet v2-level. The weak spot is the last step (t=0, 4 %), which
+matters most with only 4 steps. **Not shown:** pictures, speed or memory on the phone, other timesteps/prompts
+(4 samples only). Next: `weight_sensitivity.py` / `gptq_unet.py` on the parts (per-row + GPTQ + 12-30 layers at
+16 bits gave 2.3-2.5x less error for SD 1.5), then the text encoders, VAE and engine (steps 6-8 above).
