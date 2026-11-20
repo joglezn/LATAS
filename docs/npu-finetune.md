@@ -398,19 +398,21 @@ numbers on v75 / v79 / v81 as on v73; the UNet and VAE were not simulated per ch
 restrictions on to its users. LATAS already says so in its README for "NPU 1.5"; when the DreamShaper option
 goes in, show the same notice where the model is downloaded.
 
-## Wiring it into the app
+## Wiring it into the app (done)
 
-(Do this only after a first picture looks right on the phone, using the model files copied by hand into
-`Android/data/com.localai.latas/files/models/image-npu-ds/` — the folder name is `ImageVariant.fileName`.)
+The app has the option **"NPU DS"** (`ImageVariant.NPUDS`, key `npuds`, folder
+`Android/data/com.localai.latas/files/models/image-dreamshaper8-npu/`): SD 1.5 contract, 30 steps, CFG 7 (the
+model card suggests ~25-30 steps), ≈ 0.9 GB.
 
-1. `image/ImageModelManager.kt`: a new `ImageVariant` (e.g. `NPUDS`, key `npuds`, `npu = true`, `sdVersion = 1`,
-   steps around 30-40, guidance 7.5, `approxGb ≈ 1.2`), copying `NPU`. `downloadUrl(v)` currently uses
-   `NpuSupport.modelUrl(v.sdVersion)` for every NPU variant: give the variant its own per-chip URLs (a map
-   chip → URL) instead.
-2. `MainActivity.kt` / `activity_main.xml`: one more chip (`btnImgNpuDs`) and its mapping in `chipFor` and
-   the listeners; `selectedVariant()` needs the new key.
-3. `README.md` and the `/help` text if the options change.
-4. The engine needs no change if the contract above holds.
+- **Only the build for this phone's chip is downloaded.** `ImageVariant.npuUrl` is a URL template with `{soc}`;
+  `NpuSupport.modelUrl(sdVersion, template)` reads `Build.SOC_MODEL`, maps it to its NPU generation with the
+  same `CHIPSETS` table as Qualcomm's models, and that to the zip's family name (`SOC_FAMILY`: sm8550 / sm8650 /
+  sm8750 / sm8850). A phone without a build gets no URL: the chip is hidden, as for NPU 1.5 / 2.1.
+- The zip's `README.md` and licence files are skipped when unpacking (only `.bin` files are kept).
+- Before the download the status line says that only this chip's version is downloaded and shows the model's
+  licence (`ImageVariant.licence`, also set for NPU 1.5 and 2.1) with a short summary of its use restrictions:
+  the licence requires passing them on to users.
+- The engine is unchanged (same contract as Qualcomm's SD 1.5).
 
 ## Testing on the phone
 

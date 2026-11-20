@@ -176,6 +176,7 @@ class MainActivity : AppCompatActivity() {
         val npuImages = NpuSupport.modelUrl() != null
         findViewById<View>(R.id.btnImgNpu).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPU
         findViewById<View>(R.id.btnImgNpu21).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPU21
+        findViewById<View>(R.id.btnImgNpuDs).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUDS
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
             ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.LITE))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -188,6 +189,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btnImgZ -> ImageVariant.ZIMG
                 R.id.btnImgNpu -> ImageVariant.NPU
                 R.id.btnImgNpu21 -> ImageVariant.NPU21
+                R.id.btnImgNpuDs -> ImageVariant.NPUDS
                 else -> ImageVariant.LITE
             }
             imageManager.select(v)
@@ -480,7 +482,9 @@ class MainActivity : AppCompatActivity() {
                 "DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, mejor anatomía y caras, 768 px con guía 2 (cuenta el prompt negativo), bastante más lento que XL. " +
                 "Z: Z-Image Turbo, ≈ ${ImageVariant.ZIMG.approxGb} GB en 3 archivos, la mejor anatomía, el más lento (experimental)." +
                 (if (NpuSupport.modelUrl() != null) "\nNPU 1.5: Stable Diffusion 1.5 en el NPU, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen. " +
-                    "NPU 2.1: Stable Diffusion 2.1 en el NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, algo más lento y normalmente más limpio." else "")
+                    "NPU 2.1: Stable Diffusion 2.1 en el NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, algo más lento y normalmente más limpio. " +
+                    "NPU DS: DreamShaper 8 en el NPU, ≈ ${ImageVariant.NPUDS.approxGb} GB (solo la versión para el procesador de este teléfono), " +
+                    "mejores caras, manos y anatomía que 1.5, mismo tiempo." else "")
             progressImage.isVisible = false
             btnImageDownload.isVisible = false
             btnImageDelete.isVisible = false
@@ -519,7 +523,10 @@ class MainActivity : AppCompatActivity() {
                     (if (state.totalBytes > 0) " de ${ModelManager.formatSize(state.totalBytes)}" else "")
             }
             is DownloadState.Failed -> "⚠️ ${state.reason}"
-            else -> "⬇️ ${variant.label} no descargado · ≈ ${variant.approxGb} GB. Necesario para que el bot dibuje (se genera en el teléfono)."
+            else -> "⬇️ ${variant.label} no descargado · ≈ ${variant.approxGb} GB. Necesario para que el bot dibuje (se genera en el teléfono)." +
+                (if (variant.npuUrl.isNotEmpty()) "\nSe descarga solo la versión para el procesador de este teléfono (${NpuSupport.soc()})." else "") +
+                (if (variant.licence.isNotEmpty()) "\nLicencia ${variant.licence}: al descargarlo aceptas sus restricciones de uso " +
+                    "(no usarlo para dañar, engañar, acosar, ni para contenido ilegal; texto completo en la página del modelo)." else "")
         }
         progressImage.isVisible = state is DownloadState.Downloading
         if (state is DownloadState.Downloading) {
@@ -719,6 +726,7 @@ class MainActivity : AppCompatActivity() {
         ImageVariant.ZIMG -> R.id.btnImgZ
         ImageVariant.NPU -> R.id.btnImgNpu
         ImageVariant.NPU21 -> R.id.btnImgNpu21
+        ImageVariant.NPUDS -> R.id.btnImgNpuDs
         else -> R.id.btnImgLite
     }
 

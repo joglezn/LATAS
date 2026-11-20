@@ -53,7 +53,14 @@ enum class ImageVariant(
      * Draws on the GPU unless /img --cpu says otherwise. Measured on the phone: Z-Image's CPU step took
      * 492 s and the GPU step 68 s. The SD UNets are not here: they were slower on the GPU.
      */
-    val gpuByDefault: Boolean = false
+    val gpuByDefault: Boolean = false,
+    /**
+     * NPU models built by LATAS (not Qualcomm's): download URL with "{soc}" in place of the chip family, so each
+     * phone downloads only the build for its own NPU (see NpuSupport.modelUrl). Empty = Qualcomm AI Hub's model.
+     */
+    val npuUrl: String = "",
+    /** Licence the user has to accept, shown before the download (empty = none shown). */
+    val licence: String = ""
 ) {
     LITE(
         key = "lite",
@@ -144,7 +151,8 @@ enum class ImageVariant(
         decoderFileName = "",
         decoderUrl = "",
         npu = true,
-        guidance = 7.5f
+        guidance = 7.5f,
+        licence = "CreativeML OpenRAIL-M"
     ),
     // Qualcomm AI Hub's Stable Diffusion 2.1 (the 768 v-prediction model, w8a16, compiled at
     // 512x512): OpenCLIP text encoder (1024-d), DDIM sampler. About 50% slower per UNet pass
@@ -160,7 +168,25 @@ enum class ImageVariant(
         decoderUrl = "",
         npu = true,
         guidance = 7.5f,
-        sdVersion = 2
+        sdVersion = 2,
+        licence = "CreativeML Open RAIL++-M"
+    ),
+    // DreamShaper 8 (Lykon's fine-tune of SD 1.5: better faces, hands and anatomy) converted by LATAS for the
+    // NPU (tools/npu_finetune, docs/npu-finetune.md): its own text encoder, UNet and VAE, w8a16, one zip per
+    // NPU generation. Same engine and contract as NPU (SD 1.5). Its model card suggests ~25-30 steps, CFG 7.
+    NPUDS(
+        key = "npuds",
+        label = "DreamShaper 8 · NPU",
+        fileName = "image-dreamshaper8-npu",
+        url = "",
+        approxGb = 0.9,
+        steps = 30,
+        decoderFileName = "",
+        decoderUrl = "",
+        npu = true,
+        guidance = 7.0f,
+        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-8-npu-sm8550/resolve/main/dreamshaper8-npu-{soc}.zip",
+        licence = "CreativeML OpenRAIL-M"
     )
 }
 
@@ -199,7 +225,7 @@ class ImageModelManager(context: Context) {
     private fun partFile(v: ImageVariant) = File(modelFile(v).parentFile, "${v.fileName}.part")
 
     /** URL to download [v] from on this phone; null for an NPU model on an unsupported chip. */
-    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl(v.sdVersion) else v.url
+    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl(v.sdVersion, v.npuUrl) else v.url
 
     /** True while a finished NPU download is being unpacked. */
     fun isExtracting(v: ImageVariant) = v.key in extracting
@@ -212,6 +238,7 @@ class ImageModelManager(context: Context) {
         "z" -> ImageVariant.ZIMG
         "npu" -> ImageVariant.NPU
         "npu21" -> ImageVariant.NPU21
+        "npuds" -> ImageVariant.NPUDS
         else -> ImageVariant.LITE
     }
 
