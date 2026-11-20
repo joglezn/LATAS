@@ -332,8 +332,8 @@ NAME=vae QUANT_EXTRA=--use_per_row_quantization bash tools/npu_finetune/convert_
 ```
 
 (`vae_prompts.txt` = `prompts.txt` + `prompts_app.txt`: 30 min for the latents, 15 min for the chain, 4 GB.)
-On a held-out picture in the simulator our `vae.bin` gives PSNR 55.8 dB against DreamShaper's fp32 VAE (mean
-error 0.27 / 255); Qualcomm's gives 30.9 dB (4.3 / 255, up to 184 / 255): DreamShaper's VAE is not the base
+On two held-out pictures in the simulator our `vae.bin` gives PSNR 55.8 and 53.2 dB against DreamShaper's fp32
+VAE (mean error 0.27-0.30 / 255); Qualcomm's gives 30.9 and 27.7 dB (4.3-4.6 / 255, up to 255 / 255): DreamShaper's VAE is not the base
 one, so ours is also the right one for quality, visibly so (more contrast and saturation with Qualcomm's).
 
 The zip also carries `LICENSE.txt` (the CreativeML OpenRAIL-M text, from
@@ -347,7 +347,7 @@ cp tools/npu_finetune/hf_model_card.md hf/README.md && cp <licence text> hf/LICE
 (cd hf && zip -r dreamshaper8-npu-sm8550.zip text_encoder.bin unet.bin vae.bin LICENSE.txt README.md)
 ```
 
-Built (soc 43 / v73): `dreamshaper8-npu-sm8550.zip`, 919 MB. SHA-256:
+Built (soc 43 / v73): `dreamshaper8-npu-sm8550.zip`, 919 MB. SHA-256 of the binaries:
 - `text_encoder.bin` (163 033 088 bytes): `32e82db4be9e5e440df41d9171014e9fda9820964c1af344d46a0487fb7bead3`
 - `unet.bin` (895 827 968 bytes, v2): `97f9427feffdd04754b581b7f63cc267e7deda1a3551498d50dbd9be87833c68`
 - `vae.bin` (64 630 784 bytes): `c56ed6f2a3c143854079630f7e146e5849b049d51be4c3023592d09dc1e5a5b1`

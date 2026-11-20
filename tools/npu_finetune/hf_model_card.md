@@ -42,7 +42,8 @@ These files are **modified** versions of DreamShaper 8 (UNet, CLIP text encoder 
 
 The outputs therefore differ slightly from the original fp32 model. On Qualcomm's x86 HTP simulator, on
 prompts not used for calibration, the UNet's relative error against fp32 is 0.9-2.7 % depending on the
-timestep, and the text encoder's mean cosine similarity is 0.991.
+timestep, the text encoder's mean cosine similarity is 0.991, and the VAE decoder's pictures are within
+53-56 dB PSNR of the fp32 decoder (mean error 0.3 / 255).
 
 The scripts that made them are in the LATAS repository (`tools/npu_finetune/`, guide in `docs/npu-finetune.md`).
 
