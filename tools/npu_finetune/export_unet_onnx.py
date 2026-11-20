@@ -53,11 +53,15 @@ def main():
     ap.add_argument("--tiny", action="store_true", help="random tiny UNet, only to test the pipeline")
     ap.add_argument("--fp16", action="store_true", help="export fp16 weights (1.7 GB: no external data needed)")
     ap.add_argument("--legacy", action="store_true", help="use the TorchScript exporter instead of dynamo")
+    ap.add_argument("--unet-weights", help="safetensors state dict to load into the UNet (e.g. from gptq_unet.py)")
     a = ap.parse_args()
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
 
     unet = tiny_unet() if a.tiny else UNet2DConditionModel.from_pretrained(
         a.model, subfolder="unet", torch_dtype=torch.float16 if a.fp16 else torch.float32, variant="fp16" if a.fp16 else None)
+    if a.unet_weights:
+        from safetensors.torch import load_file
+        unet.load_state_dict(load_file(a.unet_weights))
     unet.eval()
     dtype = next(unet.parameters()).dtype
     model = Wrapper(unet).eval()

@@ -14,6 +14,18 @@ import numpy as np
 import torch
 from diffusers import DPMSolverMultistepScheduler, StableDiffusionPipeline
 
+# What the app sends as the negative prompt (ImageGenerator.NPU_NEGATIVE_PROMPT + RealismGuard.NEGATIVE_ALWAYS +
+# NEGATIVE_REALISTIC; CLIP keeps the first 77 tokens). Half of the UNet calls use it, so calibrate with it.
+APP_NEGATIVE = (
+    "lowres, bad anatomy, bad hands, mutated hands, poorly drawn hands, extra fingers, fused fingers, "
+    "extra arms, extra legs, third arm, third leg, duplicate limbs, multiple heads, conjoined, "
+    "missing fingers, too many fingers, extra limbs, extra arms, extra legs, malformed limbs, "
+    "deformed, disfigured, poorly drawn face, ugly face, asymmetrical eyes, cross-eyed, bad proportions, "
+    "long neck, cropped, out of frame, worst quality, low quality, jpeg artifacts, blurry, "
+    "text, watermark, signature, extra objects, random objects, invented objects, floating objects, duplicate, "
+    "cloned, extra people, extra animals, inconsistent proportions, malformed anatomy, unrealistic proportions, "
+    "distorted proportions, oversized hands, giant head, tiny head")
+
 PROMPTS = [
     "a red fox sitting in the snow, studio photo, soft light",
     "portrait of an old fisherman, detailed face, dramatic lighting",
@@ -33,6 +45,8 @@ def main():
     ap.add_argument("--steps", type=int, default=20)
     ap.add_argument("--max-samples", type=int, default=64)
     ap.add_argument("--prompts-file")
+    ap.add_argument("--negative-prompt", default=APP_NEGATIVE, help="default: the app's own negative prompt")
+    ap.add_argument("--seed", type=int, default=1000, help="seed of the first prompt (use another for a held-out set)")
     a = ap.parse_args()
     prompts = [l.strip() for l in open(a.prompts_file) if l.strip()] if a.prompts_file else PROMPTS
 
@@ -56,8 +70,8 @@ def main():
 
     for i, p in enumerate(prompts):
         print(f"[{i + 1}/{len(prompts)}] {p}")
-        pipe(p, negative_prompt="lowres, bad anatomy, bad hands, blurry", num_inference_steps=a.steps,
-             guidance_scale=7.5, height=512, width=512, generator=torch.Generator().manual_seed(1000 + i))
+        pipe(p, negative_prompt=a.negative_prompt, num_inference_steps=a.steps,
+             guidance_scale=7.5, height=512, width=512, generator=torch.Generator().manual_seed(a.seed + i))
 
     keep = np.linspace(0, len(records) - 1, min(a.max_samples, len(records))).astype(int)
     os.makedirs(a.out, exist_ok=True)
