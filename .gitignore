@@ -48,3 +48,9 @@ Thumbs.db
 
 # Build cache (bundled Whisper model)
 .latas-cache/
+
+__pycache__/
+*.pyc
+
+# npu_finetune working files
+work/

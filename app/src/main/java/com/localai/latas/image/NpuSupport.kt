@@ -39,12 +39,26 @@ object NpuSupport {
     fun soc(): String? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.uppercase().takeIf { it.isNotBlank() } else null
 
-    /** Download URL of the model built for this phone's NPU, or null if there is none. */
-    fun modelUrl(sdVersion: Int = 1): String? {
+    /**
+     * LATAS's own NPU builds (e.g. DreamShaper 8 on Hugging Face) are named after the SoC family, one zip per
+     * NPU generation: a context binary only loads on the Hexagon version it was compiled for.
+     */
+    private val SOC_FAMILY = mapOf(
+        "qcs8550_proxy" to "sm8550",
+        "snapdragon_8gen3" to "sm8650",
+        "snapdragon_8_elite_for_galaxy" to "sm8750",
+        "snapdragon_8_elite_gen5_for_galaxy" to "sm8850",
+    )
+
+    /**
+     * Download URL of the model built for this phone's NPU, or null if there is none. With a [template]
+     * (a URL containing "{soc}") it is one of LATAS's own builds; otherwise Qualcomm AI Hub's SD 1.5 / 2.1.
+     */
+    fun modelUrl(sdVersion: Int = 1, template: String = ""): String? {
+        val chipset = soc()?.let { CHIPSETS[it] } ?: return null
+        if (template.isNotEmpty()) return SOC_FAMILY[chipset]?.let { template.replace("{soc}", it) }
         val model = if (sdVersion == 2) "stable_diffusion_v2_1" else "stable_diffusion_v1_5"
-        return soc()?.let { CHIPSETS[it] }?.let {
-            "$MODELS_BASE$model/releases/v0.66.0/$model-qnn_context_binary-w8a16-qualcomm_$it.zip"
-        }
+        return "$MODELS_BASE$model/releases/v0.66.0/$model-qnn_context_binary-w8a16-qualcomm_$chipset.zip"
     }
 
     /**

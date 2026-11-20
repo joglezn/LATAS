@@ -236,7 +236,7 @@ class TelegramBotEngine(
                                 "/img zorro rojo --cache / --nocache   ← (Z) reutiliza cálculo entre pasos parecidos (por defecto en Z)\n" +
                                 "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
                                 "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n\n" +
-                                "Mejor en inglés. Con \"NPU 1.5/2.1\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
+                                "Mejor en inglés. Con \"NPU 1.5/2.1/DS\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
                         )
                     } else {
                         handleImageRequest(chatId, direct.prompt, imageSel, direct)
@@ -301,6 +301,8 @@ class TelegramBotEngine(
         val realistic = guarded && RealismGuard.applies(subject)
         val statusId: Int?
         val prompt: String
+        // Things the user excluded ("sin gente"), found by the text model: they go to the negative prompt.
+        var llmNegative: String? = null
         // Timings of each phase, shown at the end ("⏱ prompt 14 s · carga 20 s · 8 pasos 160 s …").
         val phases = mutableListOf<String>()
         if (direct != null) {
@@ -309,7 +311,19 @@ class TelegramBotEngine(
         } else {
             statusId = sendTelegramMessage(chatId, "✍️ El modelo de texto escribe el prompt…")
             val t0 = System.currentTimeMillis()
-            prompt = agentOrchestrator.buildImagePrompt(subject, guarded, realistic)
+            if (sel.variant.npu) {
+                // Short tags in the style each NPU model likes, without repeats or contradictions (see ImagePrompt.kt).
+                val style = when (sel.variant) {
+                    com.localai.latas.image.ImageVariant.NPU21 -> ImagePromptStyle.SD21
+                    com.localai.latas.image.ImageVariant.NPUDS -> ImagePromptStyle.DREAMSHAPER
+                    else -> ImagePromptStyle.SD15
+                }
+                val ip = agentOrchestrator.buildNpuImagePrompt(subject, style, guarded, realistic)
+                prompt = ip.positive
+                llmNegative = ip.negative.ifBlank { null }
+            } else {
+                prompt = agentOrchestrator.buildImagePrompt(subject, guarded, realistic)
+            }
             val speed = agentOrchestrator.speedLine().removePrefix("⏱ ").substringBefore("\n").substringBefore(" · prompt")
             phases += "prompt ${secs(t0)}" + if (speed.isNotBlank()) " ($speed)" else ""
         }
@@ -354,13 +368,11 @@ class TelegramBotEngine(
                 val out = File(cacheDir, "gen_${System.currentTimeMillis()}_$k.${if (upscaleTo >= 2048) "jpg" else "png"}")
                 try {
                     val result = withProgress(chatId, statusId, header, picLabel, phases.takeIf { k == 0 }) { if (sel.variant.npu) {
-                        // A prompt written by the LLM gets SD quality tags; a direct one is used as typed
-                        // (the CLIP encoder cuts anything past 77 tokens).
-                        val npuPrompt = if (direct != null) prompt
-                            else "$prompt, masterpiece, best quality, highly detailed, sharp focus" + if (!guarded) "" else if (realistic) ", ${RealismGuard.POSITIVE_REALISTIC}" else ", ${RealismGuard.POSITIVE_STYLED}"
+                        // The text model's prompt is already short, clean and has its quality tags (ImagePrompt.kt);
+                        // a direct (/img) one is used as typed (the CLIP encoder cuts anything past 77 tokens).
                         imageGenerator.generateNpu(
-                            imageModelFile, sel.libDir, npuPrompt, out, steps, sel.variant.guidance,
-                            sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative,
+                            imageModelFile, sel.libDir, prompt, out, steps, sel.variant.guidance,
+                            sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative ?: llmNegative,
                             upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             refineSteps = if (direct?.refine == true) 10 else 0,
                             guarded = guarded, realistic = realistic
