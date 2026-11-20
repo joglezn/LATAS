@@ -355,7 +355,13 @@ Built (soc 43 / v73): `dreamshaper8-npu-sm8550.zip`, 919 MB. SHA-256 of the bina
 (v1's `unet.bin`, 873 877 504 bytes: `f34a2ce097b58078fab621ecdab61f65a6cf9b698876fc6c0a8def692ed04c59`.)
 The binaries are for the Snapdragon 8 Gen 2 only: one zip per chip.
 
-**Hosting.** Too big for the repository (100 MB per file). A public **Hugging Face model repo** with the five
+**Hosted** (2026-11-20): **https://huggingface.co/jaygensi/dreamshaper-8-npu-sm8550** (public, CreativeML
+OpenRAIL-M). The app's download URL:
+`https://huggingface.co/jaygensi/dreamshaper-8-npu-sm8550/resolve/main/dreamshaper8-npu-sm8550.zip`
+(919 255 691 bytes, SHA-256 `223490731337ad643226c08dcf65e81814ca64fed0953025462b2c02b847a5a6`; checked by
+downloading it back).
+
+**Hosting, in general.** Too big for the repository (100 MB per file). A public **Hugging Face model repo** with the five
 files plus the zip (the app downloads the zip: `https://huggingface.co/<user>/<repo>/resolve/main/dreamshaper8-npu-sm8550.zip`).
 Uploading needs a Hugging Face token with write access (`huggingface-cli upload` or `HfApi.upload_folder`).
 
