@@ -520,19 +520,19 @@ class TelegramBotEngine(
             editOrSend(chatId, statusId, "⚠️ No pude sacar las diapositivas. Prueba otra vez o con un tema más concreto.")
             return
         }
+        // The fast image models draw faces and hands badly: the planned pictures have none (close-ups of objects are fine).
+        // (Images the user wrote in a ready-made script are used as typed; only the negative prompt below applies.)
+        if (req.script == null) {
+            plan = plan.copy(slides = plan.slides.map { it.copy(image = com.localai.latas.video.VideoPlanner.avoidCloseups(it.image)) })
+        }
         // A slide with no IMAGEN: the text model describes its picture from the title and text.
         if (plan.slides.any { it.image.isBlank() }) {
             editOrSend(chatId, statusId, "🎬 El modelo de texto escribe las imágenes que faltan…")
             plan = plan.copy(slides = plan.slides.map { sl ->
                 if (sl.image.isNotBlank()) sl
                 else sl.copy(image = com.localai.latas.video.VideoPlanner.avoidCloseups(
-                    agentOrchestrator.buildImagePrompt("${sl.title}. ${sl.text}".take(300)).take(200)))
+                    agentOrchestrator.buildImagePrompt("${sl.title}. ${sl.text}".take(300)).take(200)).ifBlank { sl.title })
             })
-        }
-        // The fast image models draw faces and hands badly when they are close up: the planned pictures are wide shots.
-        // (Images the user wrote in a ready-made script are used as typed; only the negative prompt below applies.)
-        if (req.script == null) {
-            plan = plan.copy(slides = plan.slides.map { it.copy(image = com.localai.latas.video.VideoPlanner.avoidCloseups(it.image)) })
         }
         phases += (if (req.script != null) "lectura" else "plan") + " ${secs(t0)}"
         val n = plan.slides.size
