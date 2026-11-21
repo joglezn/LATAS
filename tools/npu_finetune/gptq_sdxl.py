@@ -28,10 +28,12 @@ def main():
     from safetensors.torch import save_file
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="Lykon/dreamshaper-xl-v2-turbo")
-    ap.add_argument("--calib", required=True)
+    ap.add_argument("--calib", required=True, help="one folder, or several separated by commas")
     ap.add_argument("--res", type=int, default=768)
     ap.add_argument("--samples", default="even", help="'even', 'all' or a comma-separated list")
-    ap.add_argument("--max-samples", type=int, default=40)
+    ap.add_argument("--max-samples", type=int, default=40, help="per calibration folder")
+    ap.add_argument("--skip-from", help="folder(s), comma-separated, of earlier GPTQ shards: their layers are not "
+                    "redone (use with more samples to cover only the layers that had too little data before)")
     ap.add_argument("--mem-gb", type=float, default=2.0, help="memory for the H matrices of one pass")
     ap.add_argument("--min-ratio", type=float, default=2.0)
     ap.add_argument("--out", required=True, help="folder: one safetensors shard per pass (written as they finish)")
@@ -41,10 +43,20 @@ def main():
     ap.add_argument("--overrides-prefix")
     a = ap.parse_args()
     torch.set_grad_enabled(False)
-    n_all = sum(1 for l in open(f"{a.calib}/part1_list.txt") if l.strip())
-    picks = (list(range(0, n_all, 2)) if a.samples == "even" else list(range(n_all)) if a.samples == "all"
-             else [int(x) for x in a.samples.split(",")])[: a.max_samples]
-    samples = [load_sample(a.calib, k, a.res)[:5] for k in picks]
+    samples = []
+    for cdir in a.calib.split(","):
+        n_all = sum(1 for l in open(f"{cdir}/part1_list.txt") if l.strip())
+        picks = (list(range(0, n_all, 2)) if a.samples == "even" else list(range(n_all)) if a.samples == "all"
+                 else [int(x) for x in a.samples.split(",")])[: a.max_samples]
+        samples += [load_sample(cdir, k, a.res)[:5] for k in picks]
+    done = set()
+    if a.skip_from:
+        from safetensors import safe_open
+        for d in a.skip_from.split(","):
+            for f in sorted(os.listdir(d)):
+                if f.endswith(".safetensors"):
+                    with safe_open(os.path.join(d, f), "pt") as sf:
+                        done |= {k[:-len(".weight")] for k in sf.keys()}
     # Memory: the cgroup limit is ~14 GB and an fp32 UNet is 10 GB. The checkpoint is fp16, so keep conv / linear
     # weights in fp16 (what they are) and upcast each layer only while it runs; everything else is fp32.
     unet = UNet2DConditionModel.from_pretrained(a.model, subfolder="unet", variant="fp16",
@@ -65,7 +77,8 @@ def main():
         if not isinstance(mods[n], torch.nn.Conv2d):
             raise SystemExit(f"{n} is not a convolution: only those can be named by an override")
     layers = [(n, m) for n, m in unet.named_modules()
-              if isinstance(m, (torch.nn.Conv2d, torch.nn.Linear)) and getattr(m, "groups", 1) == 1 and n not in keep]
+              if isinstance(m, (torch.nn.Conv2d, torch.nn.Linear)) and getattr(m, "groups", 1) == 1 and n not in keep
+              and n not in done]
     dims = {n: m.weight[0].numel() for n, m in layers}
     groups, cur, cur_b = [], [], 0
     for n, m in layers:

@@ -34,7 +34,10 @@ def main():
     ap.add_argument("--tiny", action="store_true")
     ap.add_argument("--fp16", action="store_true")
     ap.add_argument("--parts", default="1,2,3")
-    ap.add_argument("--baked", help="folder of GPTQ shards from gptq_sdxl.py")
+    ap.add_argument("--baked", help="folder(s), comma-separated, of GPTQ shards from gptq_sdxl.py")
+    ap.add_argument("--keep16", help="sensitive_layers.json: the first --top layers keep their original weights "
+                    "(they get 16 bits through an override, an 8-bit grid value would defeat that)")
+    ap.add_argument("--top", type=int, default=0)
     a = ap.parse_args()
     torch.set_grad_enabled(False)
     if a.tiny:
@@ -45,15 +48,21 @@ def main():
         if not a.fp16:
             u = u.float()
     u.eval()
-    if a.baked:      # GPTQ-baked weights (gptq_sdxl.py): a folder of safetensors shards, laid over the model
+    if a.baked:      # GPTQ-baked weights (gptq_sdxl.py): folders of safetensors shards, laid over the model
+        import json
         from safetensors.torch import load_file
-        params, n = dict(u.named_parameters()), 0
-        for f in sorted(os.listdir(a.baked)):
-            if f.endswith(".safetensors"):
-                for k, v in load_file(os.path.join(a.baked, f)).items():
-                    params[k].data.copy_(v)
-                    n += 1
-        print(f"baked weights laid over the model: {n} tensors", flush=True)
+        skip = {r[0] + ".weight" for r in json.load(open(a.keep16))[: a.top]} if a.keep16 else set()
+        params, n, skipped = dict(u.named_parameters()), 0, 0
+        for d in a.baked.split(","):
+            for f in sorted(os.listdir(d)):
+                if f.endswith(".safetensors"):
+                    for k, v in load_file(os.path.join(d, f)).items():
+                        if k in skip:
+                            skipped += 1
+                            continue
+                        params[k].data.copy_(v)
+                        n += 1
+        print(f"baked weights laid over the model: {n} tensors ({skipped} left original for 16-bit)", flush=True)
     dt = next(u.parameters()).dtype
     n = a.res // 8
     ctx_dim = u.config.cross_attention_dim
