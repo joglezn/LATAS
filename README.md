@@ -29,7 +29,7 @@ Una **foto enviada al bot con un pie** que empiece por un comando se usa como en
 - **`/video [tema] [--base]`** con la foto: el modelo con visión la describe y el vídeo trata de ella (o del tema dado, con la foto como portada); la portada es la foto misma, sin dibujar. Con `--base` la foto es también el punto de partida (fuerza 0.75) de las demás imágenes (los modelos NPU necesitan el codificador). Sin tema hace falta un modelo con visión cargado.
 - Una foto sin comando en el pie sigue siendo analizada por el modelo de visión, como antes.
 
-**Límites:** no es edición exacta de objetos («quítale el sombrero»): ninguno de los modelos que usamos es un modelo de edición; es una variación guiada por el prompt. Las fotos enviadas como archivo (sin comprimir) no se leen todavía, solo las que Telegram manda como foto. Sin probar en un móvil. **El codificador del NPU debe subirse a Hugging Face (`jaygensi/sd-vae-encoder-npu`) para que la app lo encuentre; hasta entonces el bot dice que no hay codificador y propone otro modelo.**
+**Límites:** no es edición exacta de objetos («quítale el sombrero»): ninguno de los modelos que usamos es un modelo de edición; es una variación guiada por el prompt. Las fotos enviadas como archivo (sin comprimir) no se leen todavía, solo las que Telegram manda como foto. Sin probar en un móvil. El codificador del NPU está publicado en <https://huggingface.co/jaygensi/sd-vae-encoder-npu> (CreativeML Open RAIL-M, con ficha y licencia); la app lo descarga de ahí.
 
 ## Presentaciones en vídeo (`/video`)
 

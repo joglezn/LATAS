@@ -994,10 +994,22 @@ class MainActivity : AppCompatActivity() {
             "Incorporated, registered in the United States and other countries; all Qualcomm Incorporated trademarks " +
             "are used with permission. Other products and brand names may be trademarks of their respective owners. " +
             "The Qualcomm runtime is not covered by the AGPL and is not a contribution to any open source project.\n\n" +
-            "AI models are downloaded from their original sources and keep their own licences."
+            "AI models are downloaded from their original sources and keep their own licences.\n\n" +
+            "Models published by the author (CreativeML Open RAIL-M, derived from Stable Diffusion 1.5 and DreamShaper 8):\n" +
+            "• DreamShaper 8 for the NPU: https://huggingface.co/jaygensi/dreamshaper-8-npu\n" +
+            "• NPU VAE encoder (photos as input): https://huggingface.co/jaygensi/sd-vae-encoder-npu"
+        // Links are tappable (and the text can be selected).
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 14f
+            autoLinkMask = android.text.util.Linkify.WEB_URLS
+            setTextIsSelectable(true)
+            setPadding(48, 24, 48, 8)
+        }
+        android.text.util.Linkify.addLinks(tv, android.text.util.Linkify.WEB_URLS)
         MaterialAlertDialogBuilder(this)
             .setTitle("Licencias y avisos")
-            .setMessage(text)
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
             .setPositiveButton("Cerrar", null)
             .setNeutralButton("Aviso completo de Qualcomm") { _, _ -> showQualcommNotice() }
             .show()
