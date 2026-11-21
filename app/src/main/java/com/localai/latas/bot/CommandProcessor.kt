@@ -106,9 +106,9 @@ Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockqu
 
 🎬 <b>Vídeo</b>
 <blockquote expandable><b>/video &lt;tema&gt;</b>
-Presentación en vídeo: el modelo de texto planifica las diapositivas (título, texto y qué imagen enseñar) y el modelo de imágenes dibuja cada una. Se envía un MP4 sin audio, con una diapositiva cada pocos segundos.
-• <code>--slides 2-12</code>: diapositivas (por defecto 6)
-• <code>--sec 4-15</code>: segundos por diapositiva (por defecto 8)
+Presentación en vídeo: el modelo de texto planifica las diapositivas (título, texto y qué imagen enseñar) y el modelo de imágenes dibuja cada una. Se envía un MP4 sin audio, con cada diapositiva el tiempo de leerla.
+• <code>--slides 2-12</code>: fijar el número de diapositivas (sin esto lo decide el modelo según el tema, 4-10)
+• <code>--sec 4-15</code>: fijar los segundos por diapositiva (sin esto cada una dura lo que se tarda en leer su texto, 5-15 s)
 Ej: <code>/video historia del café --slides 8 --sec 6</code>
 Con el contenido ya preparado, escríbelo tú después del comando (sin que el modelo de texto lo invente):
 <code>/video --sec 6

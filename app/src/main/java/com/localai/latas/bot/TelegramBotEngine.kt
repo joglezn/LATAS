@@ -266,8 +266,8 @@ class TelegramBotEngine(
                             "🎬 /video crea una presentación en vídeo: el modelo de texto planifica las diapositivas " +
                                 "(título, texto e imagen) y el modelo de imágenes dibuja cada una.\n\n" +
                                 "/video cómo funciona un volcán\n" +
-                                "/video historia del café --slides 8   ← número de diapositivas (2-12, por defecto 6)\n" +
-                                "/video historia del café --sec 6   ← segundos por diapositiva (4-15, por defecto 8)\n\n" +
+                                "/video historia del café --slides 8   ← fijar el número de diapositivas (2-12); sin esto lo decide el modelo según el tema (4-10)\n" +
+                                "/video historia del café --sec 6   ← fijar los segundos por diapositiva (4-15); sin esto cada una dura lo que se tarda en leer su texto (5-15 s)\n\n" +
                                 "Con el contenido ya preparado (sin que el modelo de texto lo invente), escríbelo tú:\n" +
                                 "/video --sec 6\nTITULO_GENERAL: El café\nESTILO_VISUAL: flat illustration, warm colors\n" +
                                 "DIAPOSITIVA 1\nTITULO: Origen\nTEXTO: El café nació en Etiopía.\nIMAGEN: coffee plant, green hills, sunrise\n" +
@@ -474,7 +474,8 @@ class TelegramBotEngine(
     }
 
     /** Options of `/video`: the topic, how many slides and how many seconds each one stays. */
-    private data class VideoRequest(val topic: String, val slides: Int, val sec: Int, val script: String? = null) {
+    /** [slides] and [sec] null = the text model decides how many slides / each stays as long as its text takes to read. */
+    private data class VideoRequest(val topic: String, val slides: Int?, val sec: Int?, val script: String? = null) {
         companion object {
             fun parse(args: String): VideoRequest? {
                 var text = args.trim()
@@ -483,11 +484,11 @@ class TelegramBotEngine(
                     text = text.removeRange(m.range).trim()
                     return m.groupValues[1].toIntOrNull()
                 }
-                val slides = flag("slides") ?: 6
-                val sec = flag("sec") ?: 8
+                val slides = flag("slides")
+                val sec = flag("sec")
                 if (text.isBlank()) return null
                 val script = text.takeIf { com.localai.latas.video.VideoPlanner.hasSlides(it) }
-                return VideoRequest(text, slides.coerceIn(2, 12), sec.coerceIn(4, 15), script)
+                return VideoRequest(text, slides?.coerceIn(2, 12), sec?.coerceIn(4, 15), script)
             }
         }
     }
@@ -508,7 +509,7 @@ class TelegramBotEngine(
         }
         val statusId = sendTelegramMessage(
             chatId,
-            if (req.script != null) "🎬 Leyendo tu presentación…" else "🎬 El modelo de texto planifica la presentación (${req.slides} diapositivas)…"
+            if (req.script != null) "🎬 Leyendo tu presentación…" else "🎬 El modelo de texto planifica la presentación…"
         )
         val phases = mutableListOf<String>()
         val t0 = System.currentTimeMillis()
@@ -556,7 +557,10 @@ class TelegramBotEngine(
                 "mucho rato (varios minutos por diapositiva)"
             else -> "varios minutos"
         }
-        val header = "🎬 «${plan.title}» · $n diapositivas con ${sel.variant.label} (puede tardar $eta)"
+        // Each slide stays as long as its text takes to read, unless --sec fixes it.
+        val durations = plan.slides.map { req.sec ?: com.localai.latas.video.VideoPlanner.autoSeconds(it) }
+        val totalSec = durations.sum()
+        val header = "🎬 «${plan.title}» · $n diapositivas, ${totalSec} s, con ${sel.variant.label} (puede tardar $eta)"
         val keepLlm = sel.variant.npu && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
         if (!keepLlm) editOrSend(chatId, statusId, "$header\n📤 Liberando la RAM del modelo de texto…")
 
@@ -610,9 +614,9 @@ class TelegramBotEngine(
             imageGenerator.release()
             editOrSend(chatId, statusId, "$header\n🎞️ Montando el vídeo…")
             val te = System.currentTimeMillis()
-            com.localai.latas.video.VideoEncoder.encode(frames, req.sec, video)
+            com.localai.latas.video.VideoEncoder.encode(frames, durations, video)
             phases += "vídeo ${secs(te)}"
-            val duration = n * req.sec
+            val duration = totalSec
             val caption = "🎬 ${plan.title} · $n diapositivas · ${duration} s".take(1000)
             val ok = sendTelegramVideo(chatId, video, caption, duration)
             if (failedPics > 0) phases += "⚠️ $failedPics imágenes fallaron (esas diapositivas llevan solo texto)"

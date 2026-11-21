@@ -19,17 +19,25 @@ data class VideoPlan(val title: String, val style: String, val slides: List<Slid
  */
 object VideoPlanner {
 
-    /** System prompt for a presentation of [slides] slides. */
-    fun systemPrompt(slides: Int): String =
-        "Eres un diseñador de presentaciones. Planifica una presentación en vídeo de EXACTAMENTE $slides diapositivas sobre el " +
-            "tema del usuario. Responde SOLO con este formato, sin nada más:\n" +
+    /** Seconds a slide stays on screen: about 2 s plus the time to read its text at 3 words per second, between 5 and 15. */
+    fun autoSeconds(slide: Slide): Int {
+        val words = (slide.title + " " + slide.text).trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+        return (2 + Math.round(words / 3.0).toInt()).coerceIn(5, 15)
+    }
+
+    /** System prompt for a presentation of [slides] slides, or of as many as the topic needs when null. */
+    fun systemPrompt(slides: Int?): String =
+        "Eres un diseñador de presentaciones. Planifica una presentación en vídeo sobre el tema del usuario con " +
+            (if (slides != null) "EXACTAMENTE $slides diapositivas. "
+            else "las diapositivas que el tema necesite: entre 4 y 10 (4 o 5 para un tema sencillo, hasta 10 para uno con muchas partes). ") +
+            "Responde SOLO con este formato, sin nada más:\n" +
             "TITULO_GENERAL: <título corto de la presentación>\n" +
             "ESTILO_VISUAL: <3 a 5 etiquetas en inglés que se repiten en todas las imágenes, p. ej. flat illustration, pastel colors>\n" +
             "DIAPOSITIVA 1\n" +
             "TITULO: <máximo 6 palabras>\n" +
             "TEXTO: <1 o 2 frases cortas, máximo 25 palabras>\n" +
             "IMAGEN: <6 a 8 etiquetas en inglés separadas por comas: el sujeto con su número, la escena, la luz>\n" +
-            "(y así hasta la diapositiva $slides)\n" +
+            "(y así hasta la última)\n" +
             "Reglas: la primera es la portada y la última la conclusión; cada diapositiva trata UNA idea distinta y la IMAGEN la " +
             "muestra visualmente; la IMAGEN nunca lleva texto, letras, gráficos ni personas famosas; no repitas ideas; " +
             "TITULO y TEXTO en el idioma del tema, IMAGEN siempre en inglés."

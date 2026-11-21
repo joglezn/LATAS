@@ -28,7 +28,7 @@ Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`m
 el modelo de imágenes elegido dibuja cada diapositiva (con los prompts limpiados por `PromptCleaner` en los modelos NPU y el
 estilo común añadido), `SlideRenderer` compone cada fotograma 1280x720 (portada a pantalla completa, imagen + texto en las demás)
 y `VideoEncoder` lo codifica en H.264 con MediaCodec a 10 fps: cada diapositiva se mantiene unos segundos con un fundido de
-medio segundo. Con contenido ya preparado (`/video` seguido de `TITULO_GENERAL / ESTILO_VISUAL / DIAPOSITIVA n / TITULO / TEXTO / IMAGEN`) se usa tal cual, sin plan del modelo de texto; si falta `IMAGEN`, el modelo de texto la escribe. Un solo paso del modelo de texto; con NPU y RAM libre el LLM no se descarga.
+medio segundo. Sin `--slides` el modelo de texto decide cuántas diapositivas (4-10); sin `--sec` cada una dura 2 s + 1 s por cada 3 palabras de su texto (5-15 s). Con contenido ya preparado (`/video` seguido de `TITULO_GENERAL / ESTILO_VISUAL / DIAPOSITIVA n / TITULO / TEXTO / IMAGEN`) se usa tal cual, sin plan del modelo de texto; si falta `IMAGEN`, el modelo de texto la escribe. Un solo paso del modelo de texto; con NPU y RAM libre el LLM no se descarga.
 
 ## Setup Instructions
 1. Open the `LATAS` folder in **Android Studio** and let Gradle sync.

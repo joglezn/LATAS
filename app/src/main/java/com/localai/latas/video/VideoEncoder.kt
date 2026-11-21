@@ -19,9 +19,9 @@ object VideoEncoder {
     private const val FPS = 10
     private const val FADE_FRAMES = 5   // half a second
 
-    /** Encodes [frames] (all [SlideRenderer.WIDTH] x [SlideRenderer.HEIGHT]) into [out]. [onProgress] gets 0..1. */
-    fun encode(frames: List<Bitmap>, secPerSlide: Int, out: File, onProgress: (Float) -> Unit = {}) {
-        require(frames.isNotEmpty()) { "no frames" }
+    /** Encodes [frames], slide i held [secPerSlide][i] seconds (all [SlideRenderer.WIDTH] x [SlideRenderer.HEIGHT]) into [out]. [onProgress] gets 0..1. */
+    fun encode(frames: List<Bitmap>, secPerSlide: List<Int>, out: File, onProgress: (Float) -> Unit = {}) {
+        require(frames.isNotEmpty() && secPerSlide.size == frames.size) { "no frames" }
         val w = SlideRenderer.WIDTH
         val h = SlideRenderer.HEIGHT
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
@@ -64,8 +64,7 @@ object VideoEncoder {
                 }
             }
 
-            val framesPerSlide = secPerSlide * FPS
-            val totalFrames = frames.size * framesPerSlide
+            val totalFrames = secPerSlide.sumOf { it * FPS }
             var frameNo = 0
             val blend = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val blendCanvas = Canvas(blend)
@@ -93,7 +92,7 @@ object VideoEncoder {
 
             for ((i, slide) in frames.withIndex()) {
                 val next = frames.getOrNull(i + 1)
-                val holdFrames = framesPerSlide - if (next != null) FADE_FRAMES else 0
+                val holdFrames = secPerSlide[i] * FPS - if (next != null) FADE_FRAMES else 0
                 repeat(holdFrames) { submit(slide, slide, endOfStream = false) }
                 if (next != null) {
                     for (f in 1..FADE_FRAMES) {
