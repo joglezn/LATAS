@@ -238,3 +238,7 @@ Separate from image generation: the text model (any GGUF) can run on the Hexagon
 
 Both options need the same build changes (QAIRT SDK, packaging the Hexagon libraries, Snapdragon detection with CPU fallback) and the same device testing, which is the largest part of the work. The extra cost of B is mainly writing the pipeline and the context-binary loader ourselves, so the gap between the two is moderate rather than large.
 
+
+## Modelos
+
+Qué modelos hemos publicado en Hugging Face, cuáles descarga la app de otros orígenes y cuáles recomendamos: [`docs/modelos.md`](docs/modelos.md).
