@@ -103,7 +103,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnImportModel: MaterialButton
     private lateinit var btnShowFiles: MaterialButton
     private lateinit var btnShowLicences: MaterialButton
-    private lateinit var btnShowHelp: MaterialButton
     private lateinit var btnShowLog: MaterialButton
 
     private lateinit var tvImageStatus: TextView
@@ -303,7 +302,6 @@ class MainActivity : AppCompatActivity() {
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
         btnShowFiles.setOnClickListener { showModelFiles() }
         btnShowLicences.setOnClickListener { showLicences() }
-        btnShowHelp.setOnClickListener { showHelp() }
         btnShowLog.setOnClickListener { showLog() }
 
         // Extract the bundled Whisper model in the background so voice is ready at once.
@@ -425,7 +423,6 @@ class MainActivity : AppCompatActivity() {
         btnImportModel = findViewById(R.id.btnImportModel)
         btnShowFiles = findViewById(R.id.btnShowFiles)
         btnShowLicences = findViewById(R.id.btnShowLicences)
-        btnShowHelp = findViewById(R.id.btnShowHelp)
         btnShowLog = findViewById(R.id.btnShowLog)
         tvImageStatus = findViewById(R.id.tvImageStatus)
         progressImage = findViewById(R.id.progressImage)
@@ -783,10 +780,12 @@ class MainActivity : AppCompatActivity() {
         val intro = "<b>Qué puedes enviar al bot</b><br>" +
             "📝 Texto: responde recordando la conversación.<br>" +
             "🎤 Nota de voz: se transcribe con Whisper y se responde.<br>" +
-            "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta.<br>" +
-            "🎨 Dibujar: «dibuja un gato astronauta», /imagen o /img (casilla «Imágenes» y un modelo descargado).<br><br>" +
+            "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta. Con /img, /imagen o /video en el pie, la foto es el punto de partida de una imagen o de un vídeo.<br>" +
+            "🎨 Dibujar: «dibuja un gato astronauta», /imagen o /img (casilla «Imágenes» y un modelo descargado).<br>" +
+            "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto.<br><br>" +
             "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>"
-        val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("\n", "<br>")
+        // Android's Html has no <code> (<tt> is monospace) and ignores line breaks; Telegram's expandable blocks show open.
+        val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")
         val text = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_COMPACT)
         MaterialAlertDialogBuilder(this)
             .setTitle("Ayuda")
@@ -977,25 +976,6 @@ class MainActivity : AppCompatActivity() {
                     }
                     .show()
             }
-            .setPositiveButton("Cerrar", null)
-            .show()
-    }
-
-    /** The same help the bot sends for /help (Telegram's HTML subset), in a scrollable dialog. */
-    private fun showHelp() {
-        // Android's Html class has no <code> and ignores line breaks: <tt> is monospace, newlines become <br>.
-        val html = com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")
-        val tv = TextView(this).apply {
-            text = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY)
-            textSize = 14f
-            setTextIsSelectable(true)
-            autoLinkMask = android.text.util.Linkify.WEB_URLS
-            setPadding(48, 24, 48, 8)
-        }
-        android.text.util.Linkify.addLinks(tv, android.text.util.Linkify.WEB_URLS)
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Ayuda: comandos del bot")
-            .setView(android.widget.ScrollView(this).apply { addView(tv) })
             .setPositiveButton("Cerrar", null)
             .show()
     }
