@@ -1,5 +1,5 @@
 LATAS (Local AI Telegram Android Server)
-Copyright (C) 2026 joglezn (https://github.com/joglezn)  <https://github.com/joglezn/LATAS>
+Copyright (C) 2026 Jorge Gonzalez (GitHub: joglezn, https://github.com/joglezn)  <https://github.com/joglezn/LATAS>
 
 LATAS is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
 License, version 3, as published by the Free Software Foundation (the file LICENSE). It is distributed WITHOUT ANY
@@ -10,10 +10,10 @@ ADDITIONAL TERMS under section 7(b) of the GNU AGPL v3
 Anyone who copies, modifies or distributes LATAS, or makes it available to users over a network, must keep:
 
   1. the copyright notice above, and
-  2. the attribution "LATAS by joglezn - https://github.com/joglezn/LATAS" in the places that display legal notices
+  2. the attribution "LATAS by Jorge Gonzalez (joglezn) - https://github.com/joglezn/LATAS" in the places that display legal notices
      (for an app or bot: its about/help text; for source code: this file and the README),
 
-and must not present a modified version as the original, or as made or endorsed by joglezn. These are the only
+and must not present a modified version as the original, or as made or endorsed by Jorge Gonzalez. These are the only
 additional terms; every other term is the plain AGPL v3.
 
 THIRD-PARTY CODE (not covered by the terms above; each keeps its own licence)
@@ -27,8 +27,12 @@ Included in the repository, with their licence files:
 Used through Gradle (not in the repository): AndroidX, Material Components, Kotlin coroutines, Room, OkHttp (Apache-2.0).
 
 NOT in the repository, and not licensed by LATAS:
-  - Qualcomm QNN / QAIRT runtime and Hexagon SDK: proprietary, under Qualcomm's own licence. The build takes them
-    from a copy you download yourself (-Platas.qnnSdk, -Platas.hexagonSdk). Read that licence before you
-    distribute a build that contains the runtime.
+  - Qualcomm QNN / QAIRT runtime and Hexagon SDK: proprietary, under Qualcomm's own licence (the "AI Stack License"
+    that comes with the QAIRT SDK as LICENSE.pdf). The build takes them from a copy you download yourself
+    (-Platas.qnnSdk, -Platas.hexagonSdk). If you build LATAS you accept Qualcomm's licence yourself. It lets you ship the
+    runtime only in object code, incorporated in your own application (never on its own), and forbids reverse engineering,
+    removing its notices (the build copies them into the APK under licenses/qnn) and certain high-risk uses; it is
+    revocable and makes you indemnify Qualcomm for claims arising from your distribution. The runtime libraries are a
+    separate work that merely accompanies LATAS in the APK; the AGPL does not cover them and they are not relicensed.
   - Models: the app downloads each one from its original source and each keeps its own licence (see docs/modelos.md).
     The DreamShaper 8 NPU build published at huggingface.co/jaygensi/dreamshaper-8-npu is CreativeML Open RAIL-M.
