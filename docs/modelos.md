@@ -38,7 +38,7 @@ generación de NPU para la que se compiló, por eso hay uno por chip; la app des
   una imagen en el teléfono lo confirma.
 - Para v75, v79 y v81 solo se comprobó en el simulador el codificador de texto; el UNet y el VAE se compilaron del mismo
   modelo cuantizado.
-- La app impide descargar el modelo si el chip no es de la lista.
+- Si el chip del móvil no está en la lista, la app no encuentra una descarga para él (`NpuSupport.modelUrl` devuelve null) y no ofrece la opción.
 
 ### Lo que está en preparación y no se ha publicado
 
@@ -77,7 +77,7 @@ móvil está marcado.
 | Sin descargar mucho, en CPU | **SD-Turbo (Lite)** | 2 GB, 1-3 minutos por imagen |
 | Vídeos con muchas diapositivas | **un modelo NPU** | una imagen por diapositiva: con CPU o Z-Image tardaría horas |
 
-Tareas por modelo:
+Otros:
 - **SD 1.5 · NPU**: el más rápido y el más flojo; solo si necesitas la menor espera.
 - **SDXL-Turbo**: no lo uses para nada comercial (licencia no comercial).
 
