@@ -31,6 +31,8 @@ Una **foto enviada al bot con un pie** que empiece por un comando se usa como en
 
 **Límites:** no es edición exacta de objetos («quítale el sombrero»): ninguno de los modelos que usamos es un modelo de edición; es una variación guiada por el prompt. Las fotos enviadas como archivo (sin comprimir) no se leen todavía, solo las que Telegram manda como foto. Sin probar en un móvil. El codificador del NPU está publicado en <https://huggingface.co/jaygensi/sd-vae-encoder-npu> (CreativeML Open RAIL-M, con ficha y licencia); la app lo descarga de ahí.
 
+**Ayuda en la app:** el botón «Ayuda: comandos del bot» de la pantalla principal muestra el mismo texto que `/help` (`CommandProcessor.HELP_HTML`, con `<code>` y saltos de línea adaptados a `Html.fromHtml`; los bloques plegables de Telegram salen desplegados).
+
 ## Presentaciones en vídeo (`/video`)
 
 `/video <tema> [--slides 2-12] [--sec 4-15]` crea un MP4 sin audio: el modelo de texto planifica la presentación

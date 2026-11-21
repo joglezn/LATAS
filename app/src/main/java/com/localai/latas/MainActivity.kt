@@ -103,6 +103,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnImportModel: MaterialButton
     private lateinit var btnShowFiles: MaterialButton
     private lateinit var btnShowLicences: MaterialButton
+    private lateinit var btnShowHelp: MaterialButton
     private lateinit var btnShowLog: MaterialButton
 
     private lateinit var tvImageStatus: TextView
@@ -302,6 +303,7 @@ class MainActivity : AppCompatActivity() {
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
         btnShowFiles.setOnClickListener { showModelFiles() }
         btnShowLicences.setOnClickListener { showLicences() }
+        btnShowHelp.setOnClickListener { showHelp() }
         btnShowLog.setOnClickListener { showLog() }
 
         // Extract the bundled Whisper model in the background so voice is ready at once.
@@ -423,6 +425,7 @@ class MainActivity : AppCompatActivity() {
         btnImportModel = findViewById(R.id.btnImportModel)
         btnShowFiles = findViewById(R.id.btnShowFiles)
         btnShowLicences = findViewById(R.id.btnShowLicences)
+        btnShowHelp = findViewById(R.id.btnShowHelp)
         btnShowLog = findViewById(R.id.btnShowLog)
         tvImageStatus = findViewById(R.id.tvImageStatus)
         progressImage = findViewById(R.id.progressImage)
@@ -974,6 +977,25 @@ class MainActivity : AppCompatActivity() {
                     }
                     .show()
             }
+            .setPositiveButton("Cerrar", null)
+            .show()
+    }
+
+    /** The same help the bot sends for /help (Telegram's HTML subset), in a scrollable dialog. */
+    private fun showHelp() {
+        // Android's Html class has no <code> and ignores line breaks: <tt> is monospace, newlines become <br>.
+        val html = com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")
+        val tv = TextView(this).apply {
+            text = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY)
+            textSize = 14f
+            setTextIsSelectable(true)
+            autoLinkMask = android.text.util.Linkify.WEB_URLS
+            setPadding(48, 24, 48, 8)
+        }
+        android.text.util.Linkify.addLinks(tv, android.text.util.Linkify.WEB_URLS)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Ayuda: comandos del bot")
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
             .setPositiveButton("Cerrar", null)
             .show()
     }
