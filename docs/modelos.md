@@ -59,7 +59,7 @@ Imagen:
 | Z-Image Turbo | `leejet/Z-Image-Turbo-GGUF` (+ Qwen3-4B + VAE Flux) | 6,2 GB | Apache-2.0 |
 | SD 1.5 · NPU, SD 2.1 · NPU | Qualcomm AI Hub | 0,7 / 0,9 GB | CreativeML Open RAIL-M / Open RAIL++-M |
 
-Texto (`llama/ModelCatalog.kt`): Qwen3-VL 2B/4B/8B, Qwen3.5 4B, Gemma 4 E2B/E4B/12B (QAT), LFM2.5 8B-A1B, y las variantes
+Texto (`llama/ModelCatalog.kt`): Qwen3-VL 2B/4B/8B, Qwen3.5 4B, Gemma 4 E2B/E4B/12B (QAT), y las variantes
 Q4_0 de Qwen3-VL para la GPU.
 
 ## 3. Recomendaciones
@@ -91,7 +91,7 @@ Estimación a partir del tamaño y del tipo de modelo, no de mediciones de calid
 |---|---|
 | Uso diario, buen equilibrio en 12 GB | **Qwen3.5 4B** (3,3 GB, texto + visión) o **Qwen3-VL 8B** (6,1 GB, muy bueno en español) |
 | Máxima calidad de respuesta | **Gemma 4 12B QAT** (7,2 GB; deja poca RAM libre: no cabe junto a un modelo de imágenes y el bot lo descarga mientras dibuja) |
-| Rapidez | **Qwen3-VL 2B** o **LFM2.5 8B-A1B** (MoE, solo texto, el más rápido de su tamaño en CPU) |
+| Rapidez | **Qwen3-VL 2B** |
 | Con modelo de imágenes NPU sin descargar el de texto | un modelo pequeño (2B-4B), para que el bot conserve la RAM libre necesaria (≈ 3,6 GB) y no recargue |
 
 ### Combinaciones que recomiendo
@@ -107,8 +107,8 @@ el tiempo de carga de Z-Image con la caché de kernels ya caliente.
 
 ## 4. Licencias de cada modelo y sus restricciones
 
-Verificado el 2026-11-21 en la ficha de cada repositorio de Hugging Face (etiqueta de licencia) y, para Stability AI y
-Liquid AI, en el texto de la licencia. **No es asesoramiento legal.**
+Verificado el 2026-11-21 en la ficha de cada repositorio de Hugging Face (etiqueta de licencia) y, para Stability AI, en el
+texto de la licencia. LFM2.5 (Liquid AI, tope de 10 M$ de ingresos) se quitó de la app por su licencia. **No es asesoramiento legal.**
 
 | modelo | licencia | ¿uso comercial? | restricciones principales |
 |---|---|---|---|
@@ -122,7 +122,6 @@ Liquid AI, en el texto de la licencia. **No es asesoramiento legal.**
 | SD 1.5, SD 2.1 (Qualcomm), DreamShaper 8 (y nuestro DS8 NPU) | CreativeML OpenRAIL-M (la ficha de Qualcomm SD 2.1 dice OpenRAIL-M; la app lo llama Open RAIL++-M, **conviene corregirlo**) | sí | restricciones de uso (abajo) |
 | SD-Turbo | Stability AI Community License | **solo si facturas menos de 1 M$ al año** | registro, atribución, no entrenar otros modelos (abajo) |
 | SDXL-Turbo | La ficha dice `sai-nc-community`; su `LICENSE.md` actual es la misma Community License de SD-Turbo | ver abajo | ver abajo |
-| LFM2.5 8B-A1B | LFM Open License v1.0 (basada en Apache-2.0) | **solo si facturas menos de 10 M$ al año** | límite de ingresos (abajo) |
 
 ### Restricciones, una por una
 
@@ -145,9 +144,6 @@ Liquid AI, en el texto de la licencia. **No es asesoramiento legal.**
   - Quien reciba el modelo dentro de un producto final integrado no necesita registrarse para uso comercial.
   - **SDXL-Turbo:** la etiqueta `sai-nc-community` sugiere no comercial, pero el texto de su `LICENSE.md` es la Community
     License anterior. Tratarlo como no comercial es lo prudente hasta confirmar con Stability.
-- **LFM Open License v1.0:** parte de Apache-2.0, con una limitación de uso comercial: solo vale si la empresa que lo usa
-  factura **menos de 10.000.000 USD al año**; por encima, ese uso comercial no está licenciado. Las ONG cualificadas quedan
-  fuera del límite para uso no comercial o de investigación.
 - **Gemma 4:** la ficha de Hugging Face y la de Google dicen Apache-2.0, y eso es lo que cuenta aquí, pero su enlace de
   licencia (`ai.google.dev/gemma/docs/gemma_4_license`) no se pudo leer desde aquí. Las versiones anteriores de Gemma tenían
   términos propios con política de uso; léela antes de afirmar «sin restricciones».
@@ -155,8 +151,7 @@ Liquid AI, en el texto de la licencia. **No es asesoramiento legal.**
 ### Lo que significa para LATAS
 
 - Para **uso personal** (el caso actual) todos son utilizables sin trámites.
-- Para uso **comercial** o para repartir LATAS con modelos incluidos: Stability AI (SD-Turbo, y SDXL-Turbo por prudencia) y
-  LFM tienen un tope de ingresos o registro; los RAIL traen restricciones de uso que se transmiten; los Apache, MIT y BSD no.
+- Para uso **comercial** o para repartir LATAS con modelos incluidos: Stability AI (SD-Turbo, y SDXL-Turbo por prudencia) tiene un tope de ingresos y registro; los RAIL traen restricciones de uso que se transmiten; los Apache, MIT y BSD no.
 - LATAS no incluye ningún modelo en el repositorio ni en el APK: se descargan del origen, así que cada persona acepta la
   licencia al descargarlo. Mostrar el nombre de la licencia antes de cada descarga (ya se hace en SD 1.5, SD 2.1 y DS8 NPU)
   sería buena idea para el resto.
