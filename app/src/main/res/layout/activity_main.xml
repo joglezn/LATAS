@@ -687,6 +687,13 @@
                 android:text="Ver archivos de modelos" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnShowLicences"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Licencias y avisos" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnShowLog"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"

@@ -36,3 +36,20 @@ NOT in the repository, and not licensed by LATAS:
     separate work that merely accompanies LATAS in the APK; the AGPL does not cover them and they are not relicensed.
   - Models: the app downloads each one from its original source and each keeps its own licence (see docs/modelos.md).
     The DreamShaper 8 NPU build published at huggingface.co/jaygensi/dreamshaper-8-npu is CreativeML Open RAIL-M.
+
+QUALCOMM NOTICES
+----------------
+This product includes the Qualcomm AI Engine Direct (QNN) runtime and related libraries from the Qualcomm AI Runtime (QAIRT)
+SDK, provided by Qualcomm Technologies, Inc. and/or its subsidiaries ("QTI") under the AI Stack License that comes with the
+SDK, and incorporated in object code form only. Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries. All rights
+reserved.
+
+Qualcomm, Snapdragon and Hexagon are trademarks of Qualcomm Incorporated, registered in the United States and other
+countries. All Qualcomm Incorporated trademarks are used with permission. Other products and brand names may be trademarks or
+registered trademarks of their respective owners.
+
+The Qualcomm software is not covered by the AGPL or by any other term of this project, and is not a contribution to any open
+source project. Qualcomm's own licence (LICENSE.pdf) and third-party notices (NOTICE.txt, QNN_NOTICE.txt) are copied
+unaltered into every APK built with the SDK, under assets/licenses/qnn/, and are shown in the app (main screen, "Licencias y
+avisos"). They must not be removed. The Hexagon SDK's own licence is not copied by the build: read it before you distribute
+builds made with it.

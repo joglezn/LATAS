@@ -43,6 +43,8 @@ LATAS is free software under the **GNU Affero General Public License v3.0** (`LI
 - If it wants to **keep its code closed** (a proprietary product or service built on LATAS), the AGPL does not allow it:
   it **must contact the author first** for a commercial licence. See `COMMERCIAL.md`.
 
+**Qualcomm notices:** builds that include the QNN runtime ship Qualcomm's licence and notices (`assets/licenses/qnn/`, shown in the app under "Licencias y avisos"); Qualcomm, Snapdragon and Hexagon are trademarks of Qualcomm Incorporated, used with permission; the runtime is not covered by the AGPL (full text in `NOTICE`).
+
 Third-party code and models keep their own licences (`NOTICE`, `docs/modelos.md`). Contributing: `CONTRIBUTING.md`.
 
 ## Setup Instructions

@@ -99,6 +99,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var actvMmproj: MaterialAutoCompleteTextView
     private lateinit var btnImportModel: MaterialButton
     private lateinit var btnShowFiles: MaterialButton
+    private lateinit var btnShowLicences: MaterialButton
     private lateinit var btnShowLog: MaterialButton
 
     private lateinit var tvImageStatus: TextView
@@ -297,6 +298,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
         btnShowFiles.setOnClickListener { showModelFiles() }
+        btnShowLicences.setOnClickListener { showLicences() }
         btnShowLog.setOnClickListener { showLog() }
 
         // Extract the bundled Whisper model in the background so voice is ready at once.
@@ -417,6 +419,7 @@ class MainActivity : AppCompatActivity() {
         actvMmproj = findViewById(R.id.actvMmproj)
         btnImportModel = findViewById(R.id.btnImportModel)
         btnShowFiles = findViewById(R.id.btnShowFiles)
+        btnShowLicences = findViewById(R.id.btnShowLicences)
         btnShowLog = findViewById(R.id.btnShowLog)
         tvImageStatus = findViewById(R.id.tvImageStatus)
         progressImage = findViewById(R.id.progressImage)
@@ -968,6 +971,51 @@ class MainActivity : AppCompatActivity() {
                     }
                     .show()
             }
+            .setPositiveButton("Cerrar", null)
+            .show()
+    }
+
+    /** Legal notices: LATAS's own, third-party code, and Qualcomm's (shipped in the APK assets under licenses/qnn). */
+    private fun showLicences() {
+        val text = "LATAS by Jorge González Núñez (joglezn)\nhttps://github.com/joglezn/LATAS\n" +
+            "Copyright (C) 2026 Jorge González Núñez. Free software under the GNU Affero General Public License v3.0 " +
+            "(AGPL-3.0), with the attribution terms of the NOTICE file in the repository. It comes WITHOUT ANY WARRANTY. " +
+            "Source code: https://github.com/joglezn/LATAS\n" +
+            "Closed commercial use: contact the author first (COMMERCIAL.md in the repository).\n\n" +
+            "Third-party code (each keeps its own licence): llama.cpp, whisper.cpp and stable-diffusion.cpp (MIT, " +
+            "The ggml authors / leejet), nlohmann/json (MIT), OpenCL Headers and ICD Loader (Apache-2.0, Khronos), " +
+            "AndroidX, Material Components, Kotlin coroutines, Room and OkHttp (Apache-2.0).\n\n" +
+            "Qualcomm: this app includes the Qualcomm AI Engine Direct (QNN) runtime, provided by Qualcomm Technologies, Inc. " +
+            "under its AI Stack License and incorporated here in object code only. Copyright (c) Qualcomm Technologies, Inc. " +
+            "and/or its subsidiaries. All rights reserved. Qualcomm, Snapdragon and Hexagon are trademarks of Qualcomm " +
+            "Incorporated, registered in the United States and other countries; all Qualcomm Incorporated trademarks " +
+            "are used with permission. Other products and brand names may be trademarks of their respective owners. " +
+            "The Qualcomm runtime is not covered by the AGPL and is not a contribution to any open source project.\n\n" +
+            "AI models are downloaded from their original sources and keep their own licences."
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Licencias y avisos")
+            .setMessage(text)
+            .setPositiveButton("Cerrar", null)
+            .setNeutralButton("Aviso completo de Qualcomm") { _, _ -> showQualcommNotice() }
+            .show()
+    }
+
+    private fun showQualcommNotice() {
+        val notice = try {
+            assets.open("licenses/qnn/NOTICE.txt").bufferedReader().use { it.readText() }
+        } catch (_: Exception) {
+            "El archivo de avisos de Qualcomm (licenses/qnn/NOTICE.txt) no está en esta compilación: no se incluyó el runtime de Qualcomm."
+        }
+        val tv = TextView(this).apply {
+            text = notice
+            textSize = 10f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(32, 16, 32, 16)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Qualcomm: NOTICE.txt")
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
             .setPositiveButton("Cerrar", null)
             .show()
     }
