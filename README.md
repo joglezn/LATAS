@@ -21,6 +21,16 @@ Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`m
    - `/img <prompt>` draws exactly what you type (no LLM rewriting, no automatic quality tags). Options: `| negative prompt`, `--n 1-4` variants, `--seed S` to reproduce an image; the caption shows the seed used.
    - Stores `[Imagen enviada]` in Room history instead of raw `<__media__>` tokens so follow-up text-only turns remain clean.
 
+## Fotos como punto de partida
+
+Una **foto enviada al bot con un pie** que empiece por un comando se usa como entrada:
+
+- **`/img <prompt> [--strength 0.1-1]`** o **`/imagen <descripción>`** con la foto: imagen a imagen. `ImageGenerator.prepareInit` la gira según su EXIF, la recorta a cuadrado y la escala al tamaño del modelo; el motor (`sd_engine.cpp`) se la pasa a stable-diffusion.cpp como `init_image` con `strength` (por defecto 0.6: 0.1 apenas cambia, 1 casi la ignora). Funciona con los modelos de CPU/GPU (DreamShaper XL, Z-Image). **No con los modelos NPU**: solo tenemos el decodificador del VAE en el NPU, no el codificador, así que el bot lo dice y pide elegir otro modelo.
+- **`/video [tema] [--base]`** con la foto: el modelo con visión la describe y el vídeo trata de ella (o del tema dado, con la foto como portada); la portada es la foto misma, sin dibujar. Con `--base` la foto es también el punto de partida (fuerza 0.75) de las demás imágenes (solo DS/Z). Sin tema hace falta un modelo con visión cargado.
+- Una foto sin comando en el pie sigue siendo analizada por el modelo de visión, como antes.
+
+**Límites:** no es edición exacta de objetos («quítale el sombrero»): ninguno de los modelos que usamos es un modelo de edición; es una variación guiada por el prompt. Las fotos enviadas como archivo (sin comprimir) no se leen todavía, solo las que Telegram manda como foto. Sin probar en un móvil.
+
 ## Presentaciones en vídeo (`/video`)
 
 `/video <tema> [--slides 2-12] [--sec 4-15]` crea un MP4 sin audio: el modelo de texto planifica la presentación

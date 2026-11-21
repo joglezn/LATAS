@@ -104,6 +104,7 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>--nocache</code>: (Z) sin la caché de pasos, que está activada por defecto
 • <code>--steps N</code>: pasos de muestreo (DS 1-6, por defecto 4; Z 2-12, por defecto 5; NPU 8-50). Más pasos, más detalle y más tiempo
 Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
+• <b>Con una foto</b>: envía una foto con el pie <code>/img misma escena de noche --strength 0.6</code> (o <code>/imagen …</code>) y se dibuja a partir de ella. <code>--strength</code> 0.1-1: bajo conserva la foto, alto casi la ignora (por defecto 0.6). Solo con DreamShaper XL o Z-Image (los modelos NPU no pueden partir de una foto). La foto se recorta a cuadrado. No es una edición exacta («quítale el sombrero»): es una variación guiada por el prompt.
 Las imágenes se amplían a 1024 px con Real-ESRGAN en el NPU.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockquote>
 
@@ -124,6 +125,7 @@ IMAGEN: coffee plant, green hills
 DIAPOSITIVA 2
 …</code>
 ESTILO_VISUAL e IMAGEN son opcionales: si falta IMAGEN la escribe el modelo de texto.
+• <b>Con una foto</b>: envía una foto con el pie <code>/video</code> (el modelo con visión la describe y el vídeo trata de ella) o <code>/video el tema</code>. La foto es la portada. Con <code>--base</code> también es el punto de partida de las demás imágenes (solo DreamShaper XL o Z-Image). Hace falta un modelo de texto con visión si no das tema.
 Con un modelo NPU tarda unos minutos; con los de CPU, varios minutos por diapositiva.</blockquote>
 
 🔎 <b>Internet</b>

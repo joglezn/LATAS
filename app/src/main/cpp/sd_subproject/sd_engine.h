@@ -30,6 +30,10 @@ std::string generate(
         const std::string & lib_dir,
         const std::string & upscaler_model,
         int upscale_to,
+        // Optional start picture (image-to-image): a raw RGB file of width x height x 3 bytes ("" = none) and how far
+        // the model may depart from it (0 = keep it, 1 = ignore it).
+        const std::string & init_rgb_path,
+        float strength,
         const std::string & out_png_path);
 
 // Stable Diffusion 1.5 on the Snapdragon NPU (see npu_engine.h); writes a PNG.

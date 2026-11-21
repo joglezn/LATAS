@@ -35,6 +35,8 @@ class ImageGenerator {
         libDir: String,
         upscaler: String,
         upscaleTo: Int,
+        initPath: String,
+        strength: Float,
         outPath: String
     ): String
 
@@ -164,14 +166,22 @@ class ImageGenerator {
         /** App native library dir (QNN runtime) and Real-ESRGAN model, to upscale on the NPU; null = no upscaling. */
         libDir: String = "",
         upscaler: File? = null,
-        upscaleTo: Int = 1024
+        upscaleTo: Int = 1024,
+        /** A photo to start from (image-to-image): cut to a square and scaled to [size]. null = draw from nothing. */
+        initImage: File? = null,
+        /** With [initImage]: 0 keeps the photo, 1 ignores it; around 0.5-0.7 changes it while keeping its composition. */
+        strength: Float = 0.6f
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
                 return@withLock Result.failure(IllegalStateException("La librería de imágenes no está disponible en esta compilación."))
             }
+            val rawInit = initImage?.let { File(out.parentFile ?: File("."), "init_${System.nanoTime()}.rgb") }
             try {
                 out.parentFile?.mkdirs()
+                if (initImage != null && rawInit != null && !prepareInit(initImage, size, rawInit)) {
+                    return@withLock Result.failure(IllegalStateException("No se pudo leer la imagen de partida."))
+                }
                 val res = generateImageNative(
                     modelPath = modelFile.absolutePath,
                     prompt = prompt,
@@ -195,17 +205,60 @@ class ImageGenerator {
                     libDir = libDir,
                     upscaler = upscaler?.absolutePath ?: "",
                     upscaleTo = if (upscaler != null) upscaleTo else 0,
+                    initPath = rawInit?.absolutePath ?: "",
+                    strength = strength.coerceIn(0.05f, 1f),
                     outPath = out.absolutePath
                 )
                 if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)
                 else Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))
             } catch (t: Throwable) {
                 Result.failure(IllegalStateException(t.message ?: t.toString()))
+            } finally {
+                rawInit?.delete()
             }
         }
     }
 
     companion object {
+        /**
+         * Writes [photo] as raw RGB ([size] x [size] x 3 bytes) for the image engine: turned upright by its EXIF
+         * orientation, cut to a centred square and scaled. False if it cannot be read.
+         */
+        fun prepareInit(photo: File, size: Int, rawOut: File): Boolean = try {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(photo.absolutePath, bounds)
+            var sample = 1
+            while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= size) sample *= 2
+            val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            var bmp = android.graphics.BitmapFactory.decodeFile(photo.absolutePath, opts) ?: throw IllegalStateException("decode")
+            val rotation = when (android.media.ExifInterface(photo.absolutePath)
+                .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            if (rotation != 0f) {
+                val m = android.graphics.Matrix().apply { postRotate(rotation) }
+                bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            }
+            val side = minOf(bmp.width, bmp.height)
+            val square = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+            val scaled = android.graphics.Bitmap.createScaledBitmap(square, size, size, true)
+            val px = IntArray(size * size)
+            scaled.getPixels(px, 0, size, 0, 0, size, size)
+            val rgb = ByteArray(size * size * 3)
+            for (i in px.indices) {
+                rgb[i * 3] = ((px[i] shr 16) and 0xff).toByte()
+                rgb[i * 3 + 1] = ((px[i] shr 8) and 0xff).toByte()
+                rgb[i * 3 + 2] = (px[i] and 0xff).toByte()
+            }
+            rawOut.writeBytes(rgb)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+
         /** The user's negative prompt is added to the default one, so hands/faces protection is never lost. */
         private fun withDefaults(user: String?, default: String, guarded: Boolean, realistic: Boolean) =
             listOfNotNull(
