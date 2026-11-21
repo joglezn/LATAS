@@ -1,5 +1,5 @@
 LATAS (Local AI Telegram Android Server)
-Copyright (C) 2026 Jorge Gonzalez (GitHub: joglezn, https://github.com/joglezn)  <https://github.com/joglezn/LATAS>
+Copyright (C) 2026 Jorge González Núñez (GitHub: joglezn, https://github.com/joglezn)  <https://github.com/joglezn/LATAS>
 
 LATAS is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
 License, version 3, as published by the Free Software Foundation (the file LICENSE). It is distributed WITHOUT ANY
@@ -10,10 +10,10 @@ ADDITIONAL TERMS under section 7(b) of the GNU AGPL v3
 Anyone who copies, modifies or distributes LATAS, or makes it available to users over a network, must keep:
 
   1. the copyright notice above, and
-  2. the attribution "LATAS by Jorge Gonzalez (joglezn) - https://github.com/joglezn/LATAS" in the places that display legal notices
+  2. the attribution "LATAS by Jorge González Núñez (joglezn) - https://github.com/joglezn/LATAS" in the places that display legal notices
      (for an app or bot: its about/help text; for source code: this file and the README),
 
-and must not present a modified version as the original, or as made or endorsed by Jorge Gonzalez. These are the only
+and must not present a modified version as the original, or as made or endorsed by Jorge González Núñez. These are the only
 additional terms; every other term is the plain AGPL v3.
 
 THIRD-PARTY CODE (not covered by the terms above; each keeps its own licence)

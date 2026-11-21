@@ -33,7 +33,7 @@ medio segundo. Sin `--slides` el modelo de texto decide cuántas diapositivas (4
 ## Licence
 
 LATAS is free software under the **GNU Affero General Public License v3.0** (`LICENSE`), with the attribution terms of
-`NOTICE`: keep **"LATAS by Jorge Gonzalez (joglezn) - https://github.com/joglezn/LATAS"** wherever the notices of the app, bot or source are shown.
+`NOTICE`: keep **"LATAS by Jorge González Núñez (joglezn) - https://github.com/joglezn/LATAS"** wherever the notices of the app, bot or source are shown.
 
 **What the AGPL means for a company**
 - It may use, run and modify LATAS **for free**, internally or commercially, if it complies with the AGPL.

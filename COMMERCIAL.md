@@ -21,7 +21,7 @@ Not sure whether your case is covered? Ask first.
 
 ## How to contact
 
-Author: Jorge Gonzalez (GitHub: joglezn). Open an issue titled "Commercial licence" at <https://github.com/joglezn/LATAS/issues>, or write through the profile
+Author: Jorge González Núñez (GitHub: joglezn). Open an issue titled "Commercial licence" at <https://github.com/joglezn/LATAS/issues>, or write through the profile
 <https://github.com/joglezn>. Say who you are, what you want to build and how you would distribute it.
 
 ## What the commercial licence does not change
