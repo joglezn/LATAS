@@ -1,6 +1,6 @@
 package com.localai.latas.video
 
-/** One slide of a presentation: what it says and what it shows. */
+/** One slide of a presentation: what it says and what it shows ([image] is empty when it was not given). */
 data class Slide(val title: String, val text: String, val image: String)
 
 /** What the text model planned: a title, a visual style shared by all the pictures, and the slides. */
@@ -39,6 +39,9 @@ object VideoPlanner {
 
     private fun clean(s: String) = s.replace("**", "").replace("*", "").replace("`", "").trim().trim('"', '«', '»').trim()
 
+    /** The text has at least one "DIAPOSITIVA n" header: it is a ready-made presentation, not a topic. */
+    fun hasSlides(text: String): Boolean = SLIDE_HEADER.containsMatchIn(text)
+
     /** Parses the model's [raw] reply; at most [max] slides. Returns null when there is no slide at all. */
     fun parse(raw: String, max: Int, topic: String): VideoPlan? {
         val headers = SLIDE_HEADER.findAll(raw).toList()
@@ -64,7 +67,7 @@ object VideoPlanner {
             val text = value(block, "texto", "text")
             val image = value(block, "imagen", "image")
             if (title.isEmpty() && text.isEmpty() && image.isEmpty()) null
-            else Slide(title.ifEmpty { topic }.take(80), text.take(220), image.ifEmpty { title.ifEmpty { topic } }.take(200))
+            else Slide(title.ifEmpty { topic }.take(80), text.take(300), image.take(200))
         }.take(max)
         if (slides.isEmpty()) return null
         return VideoPlan(

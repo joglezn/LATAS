@@ -268,6 +268,11 @@ class TelegramBotEngine(
                                 "/video cómo funciona un volcán\n" +
                                 "/video historia del café --slides 8   ← número de diapositivas (2-12, por defecto 6)\n" +
                                 "/video historia del café --sec 6   ← segundos por diapositiva (4-15, por defecto 8)\n\n" +
+                                "Con el contenido ya preparado (sin que el modelo de texto lo invente), escríbelo tú:\n" +
+                                "/video --sec 6\nTITULO_GENERAL: El café\nESTILO_VISUAL: flat illustration, warm colors\n" +
+                                "DIAPOSITIVA 1\nTITULO: Origen\nTEXTO: El café nació en Etiopía.\nIMAGEN: coffee plant, green hills, sunrise\n" +
+                                "DIAPOSITIVA 2\n…\n" +
+                                "(ESTILO_VISUAL e IMAGEN son opcionales: si falta IMAGEN el modelo de texto la escribe a partir del título y el texto)\n\n" +
                                 "Con un modelo NPU tarda pocos minutos; con los de CPU, varios minutos por diapositiva."
                         )
                     } else {
@@ -469,7 +474,7 @@ class TelegramBotEngine(
     }
 
     /** Options of `/video`: the topic, how many slides and how many seconds each one stays. */
-    private data class VideoRequest(val topic: String, val slides: Int, val sec: Int) {
+    private data class VideoRequest(val topic: String, val slides: Int, val sec: Int, val script: String? = null) {
         companion object {
             fun parse(args: String): VideoRequest? {
                 var text = args.trim()
@@ -481,7 +486,8 @@ class TelegramBotEngine(
                 val slides = flag("slides") ?: 6
                 val sec = flag("sec") ?: 8
                 if (text.isBlank()) return null
-                return VideoRequest(text, slides.coerceIn(2, 12), sec.coerceIn(4, 15))
+                val script = text.takeIf { com.localai.latas.video.VideoPlanner.hasSlides(it) }
+                return VideoRequest(text, slides.coerceIn(2, 12), sec.coerceIn(4, 15), script)
             }
         }
     }
@@ -500,15 +506,28 @@ class TelegramBotEngine(
             )
             return
         }
-        val statusId = sendTelegramMessage(chatId, "🎬 El modelo de texto planifica la presentación (${req.slides} diapositivas)…")
+        val statusId = sendTelegramMessage(
+            chatId,
+            if (req.script != null) "🎬 Leyendo tu presentación…" else "🎬 El modelo de texto planifica la presentación (${req.slides} diapositivas)…"
+        )
         val phases = mutableListOf<String>()
         val t0 = System.currentTimeMillis()
-        val plan = agentOrchestrator.planPresentation(req.topic, req.slides)
+        // Ready-made content (DIAPOSITIVA n / TITULO / TEXTO / IMAGEN) is used as written; otherwise the text model plans it.
+        var plan = if (req.script != null) com.localai.latas.video.VideoPlanner.parse(req.script, 20, "Presentación")
+            else agentOrchestrator.planPresentation(req.topic, req.slides)
         if (plan == null) {
-            editOrSend(chatId, statusId, "⚠️ El modelo de texto no pudo planificar la presentación. Prueba otra vez o con un tema más concreto.")
+            editOrSend(chatId, statusId, "⚠️ No pude sacar las diapositivas. Prueba otra vez o con un tema más concreto.")
             return
         }
-        phases += "plan ${secs(t0)}"
+        // A slide with no IMAGEN: the text model describes its picture from the title and text.
+        if (plan.slides.any { it.image.isBlank() }) {
+            editOrSend(chatId, statusId, "🎬 El modelo de texto escribe las imágenes que faltan…")
+            plan = plan.copy(slides = plan.slides.map { sl ->
+                if (sl.image.isNotBlank()) sl
+                else sl.copy(image = agentOrchestrator.buildImagePrompt("${sl.title}. ${sl.text}".take(300)).take(200))
+            })
+        }
+        phases += (if (req.script != null) "lectura" else "plan") + " ${secs(t0)}"
         val n = plan.slides.size
         val outline = plan.slides.mapIndexed { i, sl -> "${i + 1}. ${sl.title}" }.joinToString("\n")
         sendTelegramMessage(chatId, "📝 ${plan.title}\n$outline")

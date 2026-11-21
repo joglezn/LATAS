@@ -110,6 +110,17 @@ Presentación en vídeo: el modelo de texto planifica las diapositivas (título,
 • <code>--slides 2-12</code>: diapositivas (por defecto 6)
 • <code>--sec 4-15</code>: segundos por diapositiva (por defecto 8)
 Ej: <code>/video historia del café --slides 8 --sec 6</code>
+Con el contenido ya preparado, escríbelo tú después del comando (sin que el modelo de texto lo invente):
+<code>/video --sec 6
+TITULO_GENERAL: El café
+ESTILO_VISUAL: flat illustration
+DIAPOSITIVA 1
+TITULO: Origen
+TEXTO: El café nació en Etiopía.
+IMAGEN: coffee plant, green hills
+DIAPOSITIVA 2
+…</code>
+ESTILO_VISUAL e IMAGEN son opcionales: si falta IMAGEN la escribe el modelo de texto.
 Con un modelo NPU tarda unos minutos; con los de CPU, varios minutos por diapositiva.</blockquote>
 
 🔎 <b>Internet</b>
