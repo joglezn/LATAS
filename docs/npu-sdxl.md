@@ -218,3 +218,32 @@ The whole bundle for the NPU (v3 UNet 2.70 GB + 156 + 767 + 91 MB) is 3.71 GB on
 is untested. **Nothing has run on a phone, and no SDXL picture has been generated through the compiled chain yet.**
 Not done: the engine path in `npu_engine.cpp` (three UNet graphs by name, two text encoders, the SDE sampler,
 `time_ids` = [768, 768, 0, 0, 768, 768]), packaging per chip, hosting, `ImageVariant.NPUXL`.
+
+## Engine path (2026-11-21): `sd_version = 3` in `npu_engine.cpp`
+
+`latas_npu::generate()` dispatches `sd_version == 3` to `generate_xl()` (the JNI signature is unchanged). Folder with six
+binaries, named `text_encoder.bin`, `text_encoder_2.bin`, `unet_1.bin`, `unet_2.bin`, `unet_3.bin` (= `part1..3.bin`
+of the build), `vae.bin`. Flow: both text encoders (prompt, and the negative prompt when guidance > 1), freed;
+the three UNet parts loaded together (~2.7 GB), 4 steps of DPM++ 2M SDE Karras (`npu_sampler.h`) with CFG,
+tensors passed between the parts by name and requantized to each part's encoding (all 13 cross-part tensors have
+different encodings, so each costs a float round trip on the CPU), freed; the VAE loaded last. 768 x 768 output;
+`--x4` makes a 1536 px picture through the Real-ESRGAN tiler (x4 then one halving). Kotlin: `ImageVariant.NPUXL`
+("NPU XL", `sdVersion = 3`, 4 steps, CFG 2, six `modelFiles`), a chip in the image-model selector, steps 2-12 with
+`/img --steps`, prompt style as DreamShaper. The download URL points to
+`https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/main/dreamshaper-xl-npu-{soc}.zip`,
+**which does not exist yet** (nothing has been uploaded): until it does, copy the six files into
+`Android/data/com.localai.latas/files/models/image-dreamshaper-xl-npu/`.
+
+What was checked on the build machine (no phone, no Android build, no Kotlin compiler):
+- `npu_engine.cpp` compiles on the host against the real QNN headers (`g++ -std=c++17 -fsyntax-only -Wall
+  -DLATAS_HAS_QNN -I<stub android/log.h> -I<qairt>/include/QNN -I app/src/main/cpp/sd.cpp-src/src npu_engine.cpp`;
+  the headers can be fetched with `fetch_qairt_tools.py` and the pattern `/include/QNN/`).
+- `engine_tests/test_sampler.cpp` + `gen_sampler_vectors.py`: the C++ sampler gives the Python reference's result
+  (`sdxl_reference_pipeline.py`) to 2e-5 for 1, 2, 4 and 8 steps with identical noise; the schedule matches the
+  timesteps diffusers recorded (999, 687.15, 145.94, 0).
+- `engine_tests/check_contract.py` on the dumps of `qnn-context-binary-utility`: the six binaries have the names,
+  shapes and 16-bit quantized types `generate_xl()` requires, and every input of part 2 and 3 is produced by an
+  earlier part under the same name.
+Not checked: the Kotlin changes (not compiled), running the engine against the real QNN runtime, speed and memory
+on the phone (the three UNet parts plus nothing else: the text encoders are freed before they load, the VAE after
+they are freed; the HTP's limit on mapped context size on v73 is the open question), the zip packaging.
