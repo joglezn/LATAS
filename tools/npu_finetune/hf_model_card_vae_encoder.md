@@ -1,0 +1,67 @@
+---
+license: creativeml-openrail-m
+base_model: stable-diffusion-v1-5/stable-diffusion-v1-5
+tags:
+- stable-diffusion
+- qualcomm
+- qnn
+- snapdragon
+- npu
+- vae
+pipeline_tag: image-to-image
+---
+
+# Stable Diffusion VAE encoder for the Snapdragon NPU (QNN context binary, w8a16)
+
+The **encoder** half of the Stable Diffusion 1.x VAE (`AutoencoderKL`), converted to a QNN context binary for the
+Hexagon NPU of recent Snapdragon chips. It lets the LATAS Android app start a picture from a photo (image-to-image) on
+its NPU models: SD 1.5, SD 2.1 and DreamShaper 8. The app downloads it only the first time a photo is sent with an NPU
+model and loads it into the NPU only for that picture (it is separate from the other networks, so it costs nothing when no
+photo is used).
+
+One encoder serves all three models: SD 2.1's VAE encoder is byte-identical to SD 1.5's, and DreamShaper 8's differs by
+0.13 % in the latent (measured: 66 dB PSNR once decoded). Its decoder counterpart is part of each model's own zip (`vae.bin`).
+
+A context binary only loads on the NPU generation it was compiled for, so there is **one file per chip**:
+
+| file | chip | Hexagon | QNN soc id |
+|---|---|---|---|
+| `vae-encoder-sm8550.bin` | Snapdragon 8 Gen 2 (SM8550) | v73 | 43 |
+| `vae-encoder-sm8650.bin` | Snapdragon 8 Gen 3 (SM8650) | v75 | 57 |
+| `vae-encoder-sm8750.bin` | Snapdragon 8 Elite (SM8750) | v79 | 69 |
+| `vae-encoder-sm8850.bin` | Snapdragon 8 Elite Gen 5 (SM8850) | v81 | 87 |
+
+**None of them has been run on a phone yet** (see "Quality").
+
+## Interface
+
+| | shape | type |
+|---|---|---|
+| input `image` | `[1, 512, 512, 3]` NHWC RGB in [0, 1] (the graph maps it to [-1, 1]) | uint16 fixed point (scale 1/65535) |
+| output `latent` | `[1, 64, 64, 4]` NHWC: the **mean** of the latent distribution, already multiplied by 0.18215 (the scale the UNet works in) | uint16 fixed point |
+
+512 × 512 only. The encoder returns the mean (deterministic), not a sample.
+
+## Changes made to the original model (notice required by the licence)
+
+These files are **modified** versions of the Stable Diffusion 1.5 VAE encoder:
+- exported from the diffusers weights to ONNX with an NHWC wrapper (image mapped to [-1, 1], latent mean times the scaling factor);
+- **quantized** with Qualcomm's QAIRT 2.51 tools: 8-bit weights (per row), 16-bit activations, min-max calibration on 32
+  samples (16 pictures, as is and mirrored: 14 made by DreamShaper 8 and 2 Qualcomm demo pictures);
+- compiled into HTP context binaries for Hexagon v73, v75, v79 and v81.
+
+QUALITY_PLACEHOLDER
+
+The scripts that made them are in the LATAS repository (`tools/npu_finetune/export_vae_encoder.py`, then
+`convert_quantize_compile.sh`, guide in `docs/npu-finetune.md`).
+
+## Licence
+
+**CreativeML Open RAIL-M** (copy in `LICENSE.txt`), the licence of Stable Diffusion 1.5. These files are Derivatives of the
+Model under that licence. **Use of these files is subject to the use-based restrictions of paragraph 5 and Attachment A of
+the licence**, and anyone you distribute them to must be bound by the same restrictions. Commercial use is allowed within
+those terms.
+
+Attribution: Stable Diffusion by Robin Rombach, Patrick Esser and contributors (CompVis, Stability AI, Runway). The files
+were compiled with Qualcomm's QAIRT SDK; running them needs Qualcomm's QNN runtime, which has its own licence and is not
+included here.
