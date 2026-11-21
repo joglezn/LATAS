@@ -431,3 +431,12 @@ When you have a result, record in the PR description: the exact commands and fla
 (RAM, time of each step), the cosine similarity table, the size of `unet.bin`, the Hugging Face URL, and
 sample pictures next to the base model's. If the quality is not acceptable after the steps in "Quantization
 quality", say so with the numbers: a negative result is useful too.
+
+## VAE encoder (photos as input on the NPU models)
+
+`tools/npu_finetune/export_vae_encoder.py` exports the SD 1.x VAE encoder (input `image` `[1,512,512,3]` NHWC in [0,1], output `latent`
+`[1,64,64,4]` NHWC = latent mean × 0.18215); the usual `convert_quantize_compile.sh` (`NAME=vae_encoder`, `QUANT_EXTRA=--use_per_row_quantization`)
+turns it into one context binary per chip. One encoder serves SD 1.5, SD 2.1 (byte-identical encoder) and DreamShaper 8 (0.13 % latent
+difference, 66 dB once decoded). 2026-11-21 run: 32 calibration samples (14 DreamShaper 8 pictures + 2 Qualcomm demos, mirrored), ~8 min to
+quantize, 42-43 MB per chip; simulator (3 samples, v73): cosine 1.0000, relative error 0.8-1.1 %; the engine reads it in
+`npu_engine.cpp` (`init_encoder_model`), runs it before the other networks are loaded and frees it at once. Not run on a phone.

@@ -50,7 +50,13 @@ These files are **modified** versions of the Stable Diffusion 1.5 VAE encoder:
   samples (16 pictures, as is and mirrored: 14 made by DreamShaper 8 and 2 Qualcomm demo pictures);
 - compiled into HTP context binaries for Hexagon v73, v75, v79 and v81.
 
-QUALITY_PLACEHOLDER
+## Quality
+
+Measured on Qualcomm's x86 HTP simulator (not on a phone), on 3 of the 32 calibration samples, with the Hexagon v73 binary
+against the fp32 encoder: cosine similarity 1.0000, relative error 0.9 %, 1.1 % and 0.8 % (max absolute error 0.2-0.35 on
+latents whose standard deviation is about 5). That error is small next to the noise image-to-image adds before sampling.
+The v75, v79 and v81 binaries were compiled from the same quantized model and were not run on the simulator. Samples 0, 9
+and 20 were calibration pictures themselves, so this is an optimistic check, not a held-out one.
 
 The scripts that made them are in the LATAS repository (`tools/npu_finetune/export_vae_encoder.py`, then
 `convert_quantize_compile.sh`, guide in `docs/npu-finetune.md`).
