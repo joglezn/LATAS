@@ -47,12 +47,7 @@ class Enc2(torch.nn.Module):
         self.proj = te.text_projection
 
     def forward(self, tokens):
-        # Position ids that depend on the input (arange + 1e-6 * first token, in float: integer ops failed the QNN
-        # validation and a constant 0 cannot be quantized): the exporter cannot fold the position table into a constant, so the embedding Add joins two
-        # dynamic tensors, as in CLIP-L's graph (a folded constant made the quantizer's validation of that Add fail).
-        t = tokens.long()
-        pos = (torch.arange(77, dtype=torch.float32)[None] + t[:, :1].float() * 1e-6).long()   # +<= 0.05, truncated away
-        o = self.tm(input_ids=t, position_ids=pos, output_hidden_states=True, return_dict=True)
+        o = self.tm(input_ids=tokens.long(), output_hidden_states=True, return_dict=True)
         return o.hidden_states[-2], self.proj(o.last_hidden_state)
 
 
@@ -93,6 +88,9 @@ def main():
         # its weights as fp16, the checkpoint's own precision (the mask folding then also catches fp16's -65504).
         if name == "text_encoder_2":     # dynamo exporter (as for the UNet parts): consistent fp16 dtypes, one file
             prog = torch.onnx.export(copy.deepcopy(m).half(), (torch.from_numpy(ex),), dynamo=True, opset_version=18,
+                                     optimize=False,   # keep Gather(position table, ids): folded, the table becomes
+                                                       # a constant operand of the embedding Add and the quantizer's
+                                                       # validation refuses it (a constant operand gets 8 bits)
                                      input_names=["tokens"], output_names=outs)
             prog.save(raw)
         else:
