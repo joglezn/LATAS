@@ -178,19 +178,18 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnImgNpu21).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPU21
         findViewById<View>(R.id.btnImgNpuDs).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUDS
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
-            ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.LITE))
+            ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
             val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             if (!checkImage.isChecked) return@setOnCheckedStateChangeListener
             val v = when (checkedId) {
                 R.id.btnImgOff -> null
-                R.id.btnImgXl -> ImageVariant.XL
                 R.id.btnImgDs -> ImageVariant.DSXL
                 R.id.btnImgZ -> ImageVariant.ZIMG
                 R.id.btnImgNpu -> ImageVariant.NPU
                 R.id.btnImgNpu21 -> ImageVariant.NPU21
                 R.id.btnImgNpuDs -> ImageVariant.NPUDS
-                else -> ImageVariant.LITE
+                else -> ImageVariant.DSXL
             }
             imageManager.select(v)
             if (v != null) prefs.edit().putString(PREF_LAST_IMAGE, v.key).apply()
@@ -203,7 +202,7 @@ class MainActivity : AppCompatActivity() {
         checkImage.setOnCheckedChangeListener { _, checked ->
             cardImage.isVisible = checked
             if (checked) {
-                val last = ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.LITE
+                val last = ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL
                 imageManager.select(last)
                 toggleImageModel.check(chipFor(last))
             } else {
@@ -478,8 +477,7 @@ class MainActivity : AppCompatActivity() {
             if (lastImageState == NO_IMAGE_STATE) return
             lastImageState = NO_IMAGE_STATE
             tvImageStatus.text = "🚫 Desactivada: el bot no dibuja y no se usa memoria para imágenes.\n" +
-                "Lite: SD-Turbo, ≈ ${ImageVariant.LITE.approxGb} GB, más rápido. XL Turbo: SDXL-Turbo, ≈ ${ImageVariant.XL.approxGb} GB, más calidad y más lento. " +
-                "DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, mejor anatomía y caras, 768 px con guía 2 (cuenta el prompt negativo), bastante más lento que XL. " +
+                "DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, buena anatomía y caras, 768 px con guía 2 (cuenta el prompt negativo). " +
                 "Z: Z-Image Turbo, ≈ ${ImageVariant.ZIMG.approxGb} GB en 3 archivos, la mejor anatomía, el más lento (experimental)." +
                 (if (NpuSupport.modelUrl() != null) "\nNPU 1.5: Stable Diffusion 1.5 en el NPU, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen. " +
                     "NPU 2.1: Stable Diffusion 2.1 en el NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, algo más lento y normalmente más limpio. " +
@@ -495,7 +493,7 @@ class MainActivity : AppCompatActivity() {
             if (reason != null) {
                 if (lastImageState == reason) return
                 lastImageState = reason
-                tvImageStatus.text = "⚠️ $reason\nElige Lite o XL Turbo para generar en la CPU."
+                tvImageStatus.text = "⚠️ $reason\nElige DS (DreamShaper XL) o Z para generar en la CPU."
                 progressImage.isVisible = false
                 btnImageDownload.isVisible = false
                 btnImageDelete.isVisible = imageManager.isDownloaded(variant)
@@ -721,13 +719,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun chipFor(v: ImageVariant?): Int = when (v) {
         null -> R.id.btnImgOff
-        ImageVariant.XL -> R.id.btnImgXl
         ImageVariant.DSXL -> R.id.btnImgDs
         ImageVariant.ZIMG -> R.id.btnImgZ
         ImageVariant.NPU -> R.id.btnImgNpu
         ImageVariant.NPU21 -> R.id.btnImgNpu21
         ImageVariant.NPUDS -> R.id.btnImgNpuDs
-        else -> R.id.btnImgLite
+        else -> R.id.btnImgDs
     }
 
     /**

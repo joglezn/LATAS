@@ -388,7 +388,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    app:checkedChip="@+id/btnImgLite"
+                    app:checkedChip="@+id/btnImgDs"
                     app:selectionRequired="true"
                     app:singleSelection="true">
 
@@ -400,22 +400,6 @@
                         android:checkable="true"
                         android:text="Off"
                         android:visibility="gone" />
-
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/btnImgLite"
-                        style="@style/Widget.Material3.Chip.Filter"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:checkable="true"
-                        android:text="Lite" />
-
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/btnImgXl"
-                        style="@style/Widget.Material3.Chip.Filter"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:checkable="true"
-                        android:text="XL" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/btnImgDs"
@@ -464,7 +448,7 @@
                     android:id="@+id/checkImageGpu"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Dibujar en la GPU (XL, DreamShaper, Lite). Z-Image ya la usa siempre"
+                    android:text="Dibujar en la GPU (DreamShaper XL). Z-Image ya la usa siempre"
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
 
                 <TextView

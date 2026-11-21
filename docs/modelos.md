@@ -44,7 +44,7 @@ generación de NPU para la que se compiló, por eso hay uno por chip; la app des
 
 - **SDXL (DreamShaper XL v2 Turbo) en NPU:** el UNet se parte en tres grafos y la cadena de herramientas se verificó con un
   modelo pequeño, pero **no hay ningún binario del modelo real** ni nada subido (`docs/npu-sdxl.md`).
-- Los demás modelos de la app (Lite, XL, DS XL, Z-Image, SD 1.5 y 2.1 de Qualcomm, los de texto) **no son nuestros**: se
+- Los demás modelos de la app (DS XL, Z-Image, SD 1.5 y 2.1 de Qualcomm, los de texto) **no son nuestros**: se
   descargan de sus repositorios originales, sin modificar (sección 2).
 
 ## 2. Otros modelos que usa la app (sin modificar)
@@ -53,8 +53,6 @@ Imagen:
 
 | opción | origen | tamaño | licencia (resumen) |
 |---|---|---|---|
-| SD-Turbo (Lite) | `Green-Sky/SD-Turbo-GGUF` | 2,0 GB | Stability AI, ver su tarjeta |
-| SDXL-Turbo (XL) | `OlegSkutte/sdxl-turbo-GGUF` | 4,1 GB | no comercial |
 | DreamShaper XL Turbo | `off-grid-ai/dreamshaper-xl-v2-turbo-GGUF` | 4,2 GB | openrail++ (comercial permitido) |
 | Z-Image Turbo | `leejet/Z-Image-Turbo-GGUF` (+ Qwen3-4B + VAE Flux) | 6,2 GB | Apache-2.0 |
 | SD 1.5 · NPU, SD 2.1 · NPU | Qualcomm AI Hub | 0,7 / 0,9 GB | CreativeML Open RAIL-M / Open RAIL++-M |
@@ -73,13 +71,11 @@ móvil está marcado.
 |---|---|---|
 | Rapidez, para probar o para vídeos | **SD 2.1 · NPU** o **DreamShaper 8 · NPU** | unos segundos por imagen, a 512 px (con ampliación a 1024 con Real-ESRGAN). DreamShaper 8 debería dar mejores caras y manos que SD 2.1, **pero está sin probar en el NPU del móvil**: compáralo con SD 2.1 con el mismo prompt y quédate con el que prefieras |
 | Calidad máxima sin importar el tiempo | **Z-Image Turbo** con la GPU activada | la mejor anatomía de la lista. Medido: 68 s/paso en la GPU frente a 492 s/paso en la CPU, por eso la GPU es lo predeterminado. Para velocidad, `--steps` más bajo |
-| Calidad buena en CPU, uso comercial | **DreamShaper XL Turbo** | 768 px, mucho mejor que SDXL-Turbo, licencia comercial |
-| Sin descargar mucho, en CPU | **SD-Turbo (Lite)** | 2 GB, 1-3 minutos por imagen |
+| Calidad buena en CPU, uso comercial | **DreamShaper XL Turbo** | 768 px, licencia comercial |
 | Vídeos con muchas diapositivas | **un modelo NPU** | una imagen por diapositiva: con CPU o Z-Image tardaría horas |
 
 Otros:
 - **SD 1.5 · NPU**: el más rápido y el más flojo; solo si necesitas la menor espera.
-- **SDXL-Turbo**: no lo uses para nada comercial (licencia no comercial).
 
 Los modelos NPU escriben mejor con prompts cortos en inglés de etiquetas; el bot ya los reescribe así.
 
@@ -100,7 +96,7 @@ Estimación a partir del tamaño y del tipo de modelo, no de mediciones de calid
    de texto no se descarga entre imágenes ni vídeos.
 2. **Calidad de imagen:** Qwen3.5 4B o Qwen3-VL 8B + Z-Image Turbo con GPU. Cada imagen tarda mucho y el modelo de texto se
    descarga y recarga.
-3. **Mínimos recursos:** Qwen3-VL 2B + SD-Turbo (Lite).
+3. **Mínimos recursos:** Qwen3-VL 2B + SD 2.1 · NPU (solo en móviles con NPU compatible).
 
 Pendiente de medir en el móvil: la carga parcial del texto en NPU (`/bench` comparado con la CPU), DreamShaper 8 en NPU y
 el tiempo de carga de Z-Image con la caché de kernels ya caliente.
@@ -108,7 +104,7 @@ el tiempo de carga de Z-Image con la caché de kernels ya caliente.
 ## 4. Licencias de cada modelo y sus restricciones
 
 Verificado el 2026-11-21 en la ficha de cada repositorio de Hugging Face (etiqueta de licencia) y, para Stability AI, en el
-texto de la licencia. LFM2.5 (Liquid AI, tope de 10 M$ de ingresos) se quitó de la app por su licencia. **No es asesoramiento legal.**
+texto de la licencia. SD-Turbo, SDXL-Turbo (Stability AI) y LFM2.5 (Liquid AI) se quitaron de la app por su licencia: ver «Removed models» en el README, con instrucciones para volver a añadirlos. **No es asesoramiento legal.**
 
 | modelo | licencia | ¿uso comercial? | restricciones principales |
 |---|---|---|---|
@@ -151,7 +147,7 @@ texto de la licencia. LFM2.5 (Liquid AI, tope de 10 M$ de ingresos) se quitó de
 ### Lo que significa para LATAS
 
 - Para **uso personal** (el caso actual) todos son utilizables sin trámites.
-- Para uso **comercial** o para repartir LATAS con modelos incluidos: Stability AI (SD-Turbo, y SDXL-Turbo por prudencia) tiene un tope de ingresos y registro; los RAIL traen restricciones de uso que se transmiten; los Apache, MIT y BSD no.
+- Para uso **comercial** o para repartir LATAS con modelos incluidos: los RAIL traen restricciones de uso que se transmiten; los Apache, MIT y BSD no.
 - LATAS no incluye ningún modelo en el repositorio ni en el APK: se descargan del origen, así que cada persona acepta la
   licencia al descargarlo. Mostrar el nombre de la licencia antes de cada descarga (ya se hace en SD 1.5, SD 2.1 y DS8 NPU)
   sería buena idea para el resto.
