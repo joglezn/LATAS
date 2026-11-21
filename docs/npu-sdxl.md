@@ -163,3 +163,58 @@ Practical notes: the container restarted twice during this work and switched the
 (`swapon /swapfile` before any quantizer run); disk was the other constraint (the pipeline ran one part at a time:
 export, convert/quantize/compile, delete the DLCs and ONNX data, next part). `work/sdxl/calib2/*.raw` was deleted to
 make room: regenerate with the command above (same seed) if GPTQ has to be repeated.
+
+## Text encoders and VAE decoder (2026-11-21, v73, simulator only)
+
+Contracts for the engine (all inputs/outputs 16-bit quantized by the quantizer, as for the UNet):
+
+| binary | input | output(s) | size |
+|---|---|---|---|
+| `text_encoder.bin` (CLIP-L) | `tokens` int32 `[1,77]` | `text_embedding` `[1,77,768]` = hidden_states[-2] | 155 914 240 |
+| `text_encoder_2.bin` (bigG) | `tokens` int32 `[1,77]` | `text_embedding` `[1,77,1280]` = hidden_states[-2]; `pooled_all` `[1,77,1280]` = text_projection(final layer norm) at every position | 766 750 720 |
+| `vae.bin` | `latent` `[1,96,96,4]` NHWC (the graph divides by 0.13025) | `image` `[1,768,768,3]` RGB in [0,1] | 91 021 312 |
+
+Engine side: UNet `text_emb` = concat(`text_embedding` of both) -> `[1,77,2048]`; `text_embeds` = `pooled_all[:, eos]` of
+the second encoder, `eos` = index of the first 49407 token (what CLIPTextModelWithProjection does with argmax).
+**Tokenization must match exactly** (the UNet attends to all 77 positions): both: BOS 49406, text, EOS 49407,
+padded to 77; `text_encoder` pads with 49407, **`text_encoder_2` pads with 0** ("!"). Token ids are written as
+float32 in the calibration files (the quantizer reads `.raw` inputs as float32).
+
+Quality on the simulator, against fp32, on the 6 held-out prompts (`heldout_prompts.txt`, not used for calibration):
+
+| | cosine (mean / worst token) | relative error | notes |
+|---|---|---|---|
+| CLIP-L | 0.9958 / 0.9872 | 1.4 % | SD 1.5's CLIP: 0.991, 9-17 % |
+| bigG | 0.9997 / 0.9987 | 2.1 % | pooled at EOS: cosine 0.9999, 1.5 % |
+| VAE, 3 held-out images | PSNR 39.4 / 40.0 / 39.6 dB | mean error 1.8-1.9 / 255, max 54-106 | SD 1.5 VAE (ours): 53-56 dB; Qualcomm's: 28-31 dB |
+
+The text-encoder errors are in the range of the UNet's (~1 %), so conditioning is not the weak link. The VAE is the
+weakest piece: 39.7 dB is far below our SD 1.5 VAE (55 dB) but visibly lossless at normal size (2 % of pixels off
+by more than 8/255, 0.04 % by more than 32/255, on fine texture: rocks, grass, roofs). Candidates if it shows in real
+pictures: 16-bit weights for the most sensitive convolutions (the UNet recipe) or more calibration latents (28 here:
+the four denoised estimates of each of the 5 + 2 recorded prompts; see `export_sdxl_vae.py`). Simulator time: ~50 min
+per 768 px VAE image (3 h for 3), 1 min per text-encoder prompt for CLIP-L, 1 min for bigG.
+
+Recipe: `export_sdxl_text_encoders.py --out work/sdxl/te --calib-prompts-file prompts.txt,prompts_app.txt
+--eval-prompts-file heldout_prompts.txt`, then for each encoder `NAME=text_encoder[_2]
+CONV_EXTRA="--quantization_overrides work/sdxl/te/<name>.overrides.json" QUANT_EXTRA=--use_per_row_quantization
+convert_quantize_compile.sh work/sdxl/te/<name>.onnx work/sdxl/te/calib{1,2}/input_list.txt work/sdxl/te_out`;
+`export_sdxl_vae.py --out work/sdxl/vae/vae.onnx --calib work/sdxl/vae/calib --from work/sdxl/calib --eval
+work/sdxl/vae/eval --eval-from work/sdxl/heldout`, then `NAME=vae QUANT_EXTRA=--use_per_row_quantization
+convert_quantize_compile.sh ... work/sdxl/vae_out`; checks: `compare_sdxl_te.py`, `compare_sdxl_vae.py`.
+
+Pitfalls found (all in the scripts now): (1) bigG in fp32 is 2.8 GB, over the 2 GB protobuf limit: the legacy exporter
+then spills a file per tensor into the output folder (and fills the disk); it is exported with fp16 weights, the
+checkpoint's own precision. (2) transformers 5 changed the CLIP module layout (`CLIPTextModel` is flat). (3) The HF
+module exported through the dynamo exporter (fp16) failed the quantizer's validation of the embedding `Add` whichever
+way it was tuned (a constant position table as an operand of the Add gets 8 bits next to a 16-bit tensor; constant 0
+cannot be quantized; integer ops fail the CPU validation); **bigG is therefore written out by hand** (`Enc2` in
+`export_sdxl_text_encoders.py`: plain ops over the model's layers, token and position embeddings as Gathers of named
+tables at 16 bits through the override, constant -100 causal mask, attention scale folded into q_proj; checked
+against the HF module to 3e-5), which mirrors CLIP-L's graph that passes. (4) The first simulator run of the 768 px VAE
+took 8651 s for 3 images: budget for it.
+
+The whole bundle for the NPU (v3 UNet 2.70 GB + 156 + 767 + 91 MB) is 3.71 GB on disk; its memory use on a 12 GB phone
+is untested. **Nothing has run on a phone, and no SDXL picture has been generated through the compiled chain yet.**
+Not done: the engine path in `npu_engine.cpp` (three UNet graphs by name, two text encoders, the SDE sampler,
+`time_ids` = [768, 768, 0, 0, 768, 768]), packaging per chip, hosting, `ImageVariant.NPUXL`.
