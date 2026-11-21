@@ -923,11 +923,21 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Lists every model file the app holds (the system file manager cannot see them). */
+    /** Files of models that were taken out of the app (licence): they stay on the phone until deleted, so they are marked in the list. */
+    private val retiredModelFiles = mapOf(
+        "image-sd-turbo.gguf" to "SD-Turbo (retirado)",
+        "image-taesd.safetensors" to "decodificador de SD-Turbo (retirado)",
+        "image-sdxl-turbo.gguf" to "SDXL-Turbo (retirado)",
+        "lfm2.5-8b-a1b.gguf" to "LFM2.5 8B-A1B (retirado)"
+    )
+
+    private fun sizeOf(f: File): Long = if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { it.length() } else f.length()
+
+    /** Lists every model file and folder (NPU models are folders) the app holds; the system file manager cannot see them. */
     private fun showModelFiles() {
         val dirs = listOfNotNull(File(filesDir, "models"), downloader.modelsDir).distinct()
-        val files = dirs.flatMap { d -> d.listFiles()?.filter { it.isFile }.orEmpty() }
-            .sortedBy { it.name.lowercase() }
+        val files = dirs.flatMap { d -> d.listFiles()?.toList().orEmpty() }
+            .sortedWith(compareByDescending<File> { it.name in retiredModelFiles }.thenBy { it.name.lowercase() })
         if (files.isEmpty()) {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Archivos de modelos")
@@ -936,8 +946,10 @@ class MainActivity : AppCompatActivity() {
                 .show()
             return
         }
-        val labels = files.map { "${it.name}\n${ModelManager.formatSize(it.length())} · ${it.parentFile?.absolutePath}" }
-            .toTypedArray()
+        val labels = files.map { f ->
+            val retired = retiredModelFiles[f.name]?.let { "🗑 Modelo retirado de la app: $it\n" }.orEmpty()
+            "$retired${f.name}${if (f.isDirectory) "/" else ""}\n${ModelManager.formatSize(sizeOf(f))} · ${f.parentFile?.absolutePath}"
+        }.toTypedArray()
         MaterialAlertDialogBuilder(this)
             .setTitle("Archivos de modelos (toca uno para eliminarlo)")
             .setItems(labels) { _, index ->
@@ -950,8 +962,9 @@ class MainActivity : AppCompatActivity() {
                     .setTitle("¿Eliminar ${file.name}?")
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Eliminar") { _, _ ->
-                        file.delete()
+                        file.deleteRecursively()
                         reloadOptions(selected?.key)
+                        showModelFiles()   // show the list again, without it
                     }
                     .show()
             }

@@ -254,8 +254,8 @@ text catalogue, because of their licences (read on 2026-11-21 in the model repos
 | LFM2.5 8B-A1B | LFM Open License v1.0 | commercial use is only licensed for organisations under USD 10 M of yearly revenue |
 
 DreamShaper XL Turbo (OpenRAIL++), Z-Image (Apache-2.0) and the NPU models replace them. Phones that had "Lite" or "XL"
-selected now fall back to DreamShaper XL; the downloaded files stay on the phone (`image-sd-turbo.gguf`,
-`image-sdxl-turbo.gguf`, in the app's `models` folder) and can be deleted by hand.
+selected now fall back to DreamShaper XL; the downloaded files stay on the phone (`image-sd-turbo.gguf`, `image-taesd.safetensors`,
+`image-sdxl-turbo.gguf`, `lfm2.5-8b-a1b.gguf`) and are listed first, marked "Modelo retirado", under "Ver archivos de modelos", where tapping one deletes it.
 
 **To add one back** (for personal use, or once you have read and accept the licence):
 

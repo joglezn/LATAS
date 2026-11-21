@@ -115,9 +115,7 @@ texto de la licencia. SD-Turbo, SDXL-Turbo (Stability AI) y LFM2.5 (Liquid AI) s
 | Whisper (whisper.cpp) | MIT | sí | conservar el aviso |
 | Real-ESRGAN x4plus (Qualcomm) | BSD-3-Clause | sí | conservar el aviso, no usar el nombre de los autores para promocionar |
 | DreamShaper XL v2 Turbo | OpenRAIL++ | sí | restricciones de uso (abajo) |
-| SD 1.5, SD 2.1 (Qualcomm), DreamShaper 8 (y nuestro DS8 NPU) | CreativeML OpenRAIL-M (la ficha de Qualcomm SD 2.1 dice OpenRAIL-M; la app lo llama Open RAIL++-M, **conviene corregirlo**) | sí | restricciones de uso (abajo) |
-| SD-Turbo | Stability AI Community License | **solo si facturas menos de 1 M$ al año** | registro, atribución, no entrenar otros modelos (abajo) |
-| SDXL-Turbo | La ficha dice `sai-nc-community`; su `LICENSE.md` actual es la misma Community License de SD-Turbo | ver abajo | ver abajo |
+| SD 1.5, SD 2.1 (Qualcomm), DreamShaper 8 (y nuestro DS8 NPU) | CreativeML OpenRAIL-M (la app ya lo etiqueta así también para SD 2.1) | sí | restricciones de uso (abajo) |
 
 ### Restricciones, una por una
 
@@ -129,17 +127,6 @@ texto de la licencia. SD-Turbo, SDXL-Turbo (Stability AI) y LFM2.5 (Liquid AI) s
   acosar, discriminar, decisiones automáticas con efectos legales, consejo médico, predicción de delitos y uso militar. Las
   imágenes que generas son tuyas. Si redistribuyes el modelo (como nuestro `dreamshaper-8-npu`) debes incluir la licencia y
   declarar los cambios, que ya hacemos. Esta lista es de memoria: lee el Anexo A del texto antes de depender de ella.
-- **Stability AI Community License (SD-Turbo y, por su LICENSE.md actual, SDXL-Turbo):**
-  - Uso de investigación o no comercial (también personal): libre.
-  - Uso comercial: hay que **registrarse en Stability AI** y se permite solo mientras tú y tus afiliadas **facturéis menos de
-    1.000.000 USD al año**. Al superarlo, la licencia termina y hay que pedir una empresarial.
-  - Si redistribuyes el modelo o un producto que lo use: dar copia de la licencia, un archivo `NOTICE` con la atribución de
-    Stability y mostrar «Powered by Stability AI» en la web, interfaz o documentación del producto.
-  - No usar el modelo ni sus resultados para crear o mejorar otro modelo de IA generativa de base.
-  - Debe cumplirse su política de uso aceptable y la ley. Las imágenes generadas son tuyas.
-  - Quien reciba el modelo dentro de un producto final integrado no necesita registrarse para uso comercial.
-  - **SDXL-Turbo:** la etiqueta `sai-nc-community` sugiere no comercial, pero el texto de su `LICENSE.md` es la Community
-    License anterior. Tratarlo como no comercial es lo prudente hasta confirmar con Stability.
 - **Gemma 4:** la ficha de Hugging Face y la de Google dicen Apache-2.0, y eso es lo que cuenta aquí, pero su enlace de
   licencia (`ai.google.dev/gemma/docs/gemma_4_license`) no se pudo leer desde aquí. Las versiones anteriores de Gemma tenían
   términos propios con política de uso; léela antes de afirmar «sin restricciones».
@@ -151,3 +138,10 @@ texto de la licencia. SD-Turbo, SDXL-Turbo (Stability AI) y LFM2.5 (Liquid AI) s
 - LATAS no incluye ningún modelo en el repositorio ni en el APK: se descargan del origen, así que cada persona acepta la
   licencia al descargarlo. Mostrar el nombre de la licencia antes de cada descarga (ya se hace en SD 1.5, SD 2.1 y DS8 NPU)
   sería buena idea para el resto.
+
+### Modelos retirados
+
+SD-Turbo, SDXL-Turbo (Stability AI Community License: uso comercial con registro y por debajo de 1 M$ de ingresos al año, atribución,
+no entrenar otros modelos; la licencia de SDXL-Turbo es ambigua) y LFM2.5 (LFM Open License: uso comercial solo por debajo de 10 M$
+de ingresos) se quitaron de la app. Detalles, y cómo volver a añadirlos, en el README («Removed models»). Sus archivos, si ya
+estaban descargados, aparecen marcados como «retirados» en «Ver archivos de modelos» para poder borrarlos.

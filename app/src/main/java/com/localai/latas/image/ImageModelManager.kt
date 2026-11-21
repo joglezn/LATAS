@@ -147,7 +147,7 @@ enum class ImageVariant(
         npu = true,
         guidance = 7.5f,
         sdVersion = 2,
-        licence = "CreativeML Open RAIL++-M"
+        licence = "CreativeML OpenRAIL-M"
     ),
     // DreamShaper 8 (Lykon's fine-tune of SD 1.5: better faces, hands and anatomy) converted by LATAS for the
     // NPU (tools/npu_finetune, docs/npu-finetune.md): its own text encoder, UNet and VAE, w8a16, one zip per
