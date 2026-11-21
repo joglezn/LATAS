@@ -95,14 +95,33 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>--x4</code>: ampliar a 2048 px (se envía como archivo)
 • <code>--noup</code>: sin ampliar (512 px)
 • <code>--free</code>: sin las reglas por defecto
-• <code>--cfg X</code>: (XL/DS/Lite/Z) guía 1-4; con 1.5-2 cuenta el prompt negativo (mejor anatomía), el doble de tiempo
-• <code>--size N</code>: (XL/DS/Lite/Z) tamaño 512-1024
-• <code>--gpu</code> / <code>--cpu</code>: dibuja en la GPU o en la CPU esta vez (XL/DS/Lite/Z). Por defecto manda la casilla «Dibujar en la GPU» de la app (independiente de la GPU del texto); Z-Image usa la GPU siempre, salvo con <code>--cpu</code>
+• <code>--cfg X</code>: (DS/Z) guía 1-4; con 1.5-2 cuenta el prompt negativo (mejor anatomía), el doble de tiempo
+• <code>--size N</code>: (DS/Z) tamaño 512-1024
+• <code>--gpu</code> / <code>--cpu</code>: dibuja en la GPU o en la CPU esta vez (DS/Z). Por defecto manda la casilla «Dibujar en la GPU» de la app (independiente de la GPU del texto); Z-Image usa la GPU siempre, salvo con <code>--cpu</code>
 • <code>--nocache</code>: (Z) sin la caché de pasos, que está activada por defecto
-• <code>--steps N</code>: pasos de muestreo (XL/DS/Lite 1-6, por defecto 2/5/4; Z 2-12, por defecto 5; NPU 8-50). Más pasos, más detalle y más tiempo
+• <code>--steps N</code>: pasos de muestreo (DS 1-6, por defecto 4; Z 2-12, por defecto 5; NPU 8-50). Más pasos, más detalle y más tiempo
 Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
-Las imágenes (también SD-Turbo y SDXL-Turbo) se amplían a 1024 px con Real-ESRGAN en el NPU.
+Las imágenes se amplían a 1024 px con Real-ESRGAN en el NPU.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockquote>
+
+🎬 <b>Vídeo</b>
+<blockquote expandable><b>/video &lt;tema&gt;</b>
+Presentación en vídeo: el modelo de texto planifica las diapositivas (título, texto y qué imagen enseñar) y el modelo de imágenes dibuja cada una. Se envía un MP4 sin audio, con cada diapositiva el tiempo de leerla.
+• <code>--slides 2-12</code>: fijar el número de diapositivas (sin esto lo decide el modelo según el tema, 4-10)
+• <code>--sec 4-15</code>: fijar los segundos por diapositiva (sin esto cada una dura lo que se tarda en leer su texto, 5-15 s)
+Ej: <code>/video historia del café --slides 8 --sec 6</code>
+Con el contenido ya preparado, escríbelo tú después del comando (sin que el modelo de texto lo invente):
+<code>/video --sec 6
+TITULO_GENERAL: El café
+ESTILO_VISUAL: flat illustration
+DIAPOSITIVA 1
+TITULO: Origen
+TEXTO: El café nació en Etiopía.
+IMAGEN: coffee plant, green hills
+DIAPOSITIVA 2
+…</code>
+ESTILO_VISUAL e IMAGEN son opcionales: si falta IMAGEN la escribe el modelo de texto.
+Con un modelo NPU tarda unos minutos; con los de CPU, varios minutos por diapositiva.</blockquote>
 
 🔎 <b>Internet</b>
 <blockquote expandable><b>/web &lt;consulta&gt;</b>
@@ -127,6 +146,9 @@ Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
 
 🛑 <b>Servidor</b>
 <blockquote expandable><b>/stop</b>: apaga el servidor LATAS del teléfono (hay que volver a encenderlo desde la app).
-<b>/help</b>: esta ayuda.</blockquote>"""
+<b>/help</b>: esta ayuda.</blockquote>
+
+📜 LATAS by Jorge González Núñez (joglezn) · AGPL-3.0 · https://github.com/joglezn/LATAS · uso comercial cerrado: contacta antes con el autor
+"""
     }
 }

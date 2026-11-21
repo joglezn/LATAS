@@ -85,15 +85,6 @@ object ModelCatalog {
             approxSizeGb = 6.1,
             quantPreference = listOf("q4_0")
         ),
-        CatalogModel(
-            id = "lfm2.5-8b-a1b",
-            displayName = "LFM2.5 8B-A1B",
-            description = "Liquid AI, MoE con ~1,5B activos: el más rápido de su tamaño en CPU. Solo texto.",
-            repo = "LiquidAI/LFM2.5-8B-A1B-GGUF",
-            approxSizeGb = 4.8,
-            quantPreference = listOf("Q4_0", "Q4_K_M"),
-            hasVision = false
-        ),
         // GPU builds (Q4_0). The Adreno OpenCL kernels are tuned for Q4_0; K-quants (the
         // Q4_K_M files above) are no faster there than on the CPU. The vision projector
         // stays on the CPU, so its format does not matter. 8B and larger do not fit next to

@@ -62,33 +62,11 @@ enum class ImageVariant(
     /** Licence the user has to accept, shown before the download (empty = none shown). */
     val licence: String = ""
 ) {
-    LITE(
-        key = "lite",
-        label = "SD-Turbo (Lite)",
-        fileName = "image-sd-turbo.gguf",
-        url = "https://huggingface.co/Green-Sky/SD-Turbo-GGUF/resolve/main/sd_turbo-f16-q8_0.gguf?download=true",
-        approxGb = 2.0,
-        steps = 4,
-        // SD 2.x shares the SD 1.x latent space, so it uses the original TAESD.
-        decoderFileName = "image-taesd.safetensors",
-        decoderUrl = "https://huggingface.co/madebyollin/taesd/resolve/main/diffusion_pytorch_model.safetensors?download=true"
-    ),
-    XL(
-        key = "xl",
-        label = "SDXL-Turbo (XL)",
-        fileName = "image-sdxl-turbo.gguf",
-        url = "https://huggingface.co/OlegSkutte/sdxl-turbo-GGUF/resolve/main/sd_xl_turbo_1.0.q8_0.gguf?download=true",
-        approxGb = 4.1,
-        steps = 2,
-        decoderFileName = "image-taesdxl.safetensors",
-        decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true"
-    ),
-    // DreamShaper XL v2 Turbo (Lykon, openrail++: commercial use allowed, unlike SDXL-Turbo's
-    // non-commercial licence), GGUF converted with stable-diffusion.cpp. A fine-tune with much
+    // DreamShaper XL v2 Turbo (Lykon, openrail++: commercial use allowed), GGUF converted with stable-diffusion.cpp. A fine-tune with much
     // better anatomy and faces than base SDXL-Turbo, but trained at 1024 px: below ~768 it
     // degrades, so it is drawn at 768 (2.25x the pixels of 512). Settings from its model card
     // (DPM++ SDE Karras, CFG 2, 4-8 steps): guidance 2 makes the negative prompt (extra limbs,
-    // bad hands…) count, at two UNet passes per step. Much slower than XL; `--cfg 1 --steps 4` is the fast mode.
+    // bad hands…) count, at two UNet passes per step. `--cfg 1 --steps 4` is the fast mode.
     DSXL(
         key = "dsxl",
         label = "DreamShaper XL Turbo",
@@ -108,7 +86,7 @@ enum class ImageVariant(
     // the options, in three parts: the transformer (Q4_0), its text encoder Qwen3-4B (Q4_0) and
     // the Flux VAE. stable-diffusion.cpp loads each part when it is first used, from mapped files
     // (pages the kernel can drop), and the chat model is unloaded while drawing. 8 steps, no
-    // guidance, Euler on its flow schedule. Much slower than XL on the CPU.
+    // guidance, Euler on its flow schedule. Much slower than DreamShaper XL on the CPU.
     ZIMG(
         key = "z",
         label = "Z-Image Turbo",
@@ -169,7 +147,7 @@ enum class ImageVariant(
         npu = true,
         guidance = 7.5f,
         sdVersion = 2,
-        licence = "CreativeML Open RAIL++-M"
+        licence = "CreativeML OpenRAIL-M"
     ),
     // DreamShaper 8 (Lykon's fine-tune of SD 1.5: better faces, hands and anatomy) converted by LATAS for the
     // NPU (tools/npu_finetune, docs/npu-finetune.md): its own text encoder, UNet and VAE, w8a16, one zip per
@@ -233,13 +211,12 @@ class ImageModelManager(context: Context) {
     /** Selected variant, or null when image generation is switched off. */
     fun selectedVariant(): ImageVariant? = when (appPrefs.getString(PREF_IMAGE_MODEL, "off")) {
         "off" -> null
-        "xl" -> ImageVariant.XL
         "dsxl" -> ImageVariant.DSXL
         "z" -> ImageVariant.ZIMG
         "npu" -> ImageVariant.NPU
         "npu21" -> ImageVariant.NPU21
         "npuds" -> ImageVariant.NPUDS
-        else -> ImageVariant.LITE
+        else -> ImageVariant.DSXL   // also the old "lite" / "xl" choices (see README: Removed models)
     }
 
     fun select(v: ImageVariant?) {
