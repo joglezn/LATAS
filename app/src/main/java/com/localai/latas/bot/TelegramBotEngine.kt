@@ -291,7 +291,7 @@ class TelegramBotEngine(
                     handleImageRequest(chatId, autoSubject, imageSel)
                 } else if (commandProcessor.isCommand(text)) {
                     val reply = commandProcessor.processCommand(sessionId, text)
-                    if (reply == CommandProcessor.HELP_MARKER) sendTelegramHtml(chatId, CommandProcessor.HELP_HTML)
+                    if (reply == CommandProcessor.HELP_MARKER) splitHtml(CommandProcessor.HELP_HTML, 3800).forEach { sendTelegramHtml(chatId, it) }
                     else sendTelegramMessage(chatId, reply)
                 } else {
                     val statusMsgId = sendTelegramMessage(chatId, "🧠 Pensando...")
@@ -872,6 +872,18 @@ class TelegramBotEngine(
     }
 
     /** Sends Telegram-HTML text (used for the collapsible help). */
+    /** Splits [html] into messages under Telegram's 4096-character limit, only between blockquote groups. */
+    private fun splitHtml(html: String, max: Int): List<String> {
+        val out = mutableListOf<String>()
+        val cur = StringBuilder()
+        for (part in html.split(Regex("(?<=</blockquote>)\\n\\n")).map { "$it\n\n" }) {
+            if (cur.isNotEmpty() && cur.length + part.length > max) { out += cur.toString().trim(); cur.clear() }
+            cur.append(part)
+        }
+        if (cur.isNotBlank()) out += cur.toString().trim()
+        return out
+    }
+
     private fun sendTelegramHtml(chatId: Long, html: String) {
         try {
             val payload = JSONObject().apply {
