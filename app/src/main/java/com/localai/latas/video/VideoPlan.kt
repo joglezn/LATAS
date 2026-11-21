@@ -25,6 +25,22 @@ object VideoPlanner {
         return (2 + Math.round(words / 3.0).toInt()).coerceIn(5, 15)
     }
 
+    /** What the fast image models draw badly (faces and hands close up): kept out of the pictures, see [avoidCloseups]. */
+    const val CLOSEUP_NEGATIVE = "close-up, portrait, face, hands, fingers, extra fingers, deformed"
+
+    private val CLOSEUP_TAG = Regex(
+        "\\b(close-?ups?|portraits?|headshots?|faces?|facial|hands?|fingers?|eyes?|selfie|smil\\w*|lips|mouth|teeth|gazing|staring)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** Drops the tags of [image] that ask for a face or a hand close up and asks for a wide shot instead. */
+    fun avoidCloseups(image: String): String {
+        val kept = image.split(',').map { it.trim() }.filter { it.isNotEmpty() && !CLOSEUP_TAG.containsMatchIn(it) }
+        val withShot = if (kept.any { it.contains("shot", true) || it.contains("view", true) || it.contains("landscape", true) }) kept
+            else kept + "wide shot"
+        return withShot.joinToString(", ")
+    }
+
     /** System prompt for a presentation of [slides] slides, or of as many as the topic needs when null. */
     fun systemPrompt(slides: Int?): String =
         "Eres un diseñador de presentaciones. Planifica una presentación en vídeo sobre el tema del usuario con " +
@@ -36,10 +52,13 @@ object VideoPlanner {
             "DIAPOSITIVA 1\n" +
             "TITULO: <máximo 6 palabras>\n" +
             "TEXTO: <1 o 2 frases cortas, máximo 25 palabras>\n" +
-            "IMAGEN: <6 a 8 etiquetas en inglés separadas por comas: el sujeto con su número, la escena, la luz>\n" +
+            "IMAGEN: <6 a 8 etiquetas en inglés separadas por comas: el sujeto con su número, la escena, la luz; plano general>\n" +
             "(y así hasta la última)\n" +
             "Reglas: la primera es la portada y la última la conclusión; cada diapositiva trata UNA idea distinta y la IMAGEN la " +
-            "muestra visualmente; la IMAGEN nunca lleva texto, letras, gráficos ni personas famosas; no repitas ideas; " +
+            "muestra visualmente; la IMAGEN nunca lleva texto, letras, gráficos ni personas famosas; " +
+            "la IMAGEN es siempre un plano general o medio de paisajes, objetos, edificios, animales lejanos o escenas amplias: " +
+            "NUNCA primeros planos de caras ni de manos (los modelos rápidos los dibujan mal); si hace falta una persona, " +
+            "que se vea pequeña, de lejos, de espaldas o como silueta; no repitas ideas; " +
             "TITULO y TEXTO en el idioma del tema, IMAGEN siempre en inglés."
 
     private val SLIDE_HEADER = Regex("(?imu)^\\s*[#*\\s]*(?:diapositiva|slide|lámina|lamina)\\s*(\\d+)\\b[^\\n]*$")

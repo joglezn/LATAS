@@ -525,8 +525,14 @@ class TelegramBotEngine(
             editOrSend(chatId, statusId, "🎬 El modelo de texto escribe las imágenes que faltan…")
             plan = plan.copy(slides = plan.slides.map { sl ->
                 if (sl.image.isNotBlank()) sl
-                else sl.copy(image = agentOrchestrator.buildImagePrompt("${sl.title}. ${sl.text}".take(300)).take(200))
+                else sl.copy(image = com.localai.latas.video.VideoPlanner.avoidCloseups(
+                    agentOrchestrator.buildImagePrompt("${sl.title}. ${sl.text}".take(300)).take(200)))
             })
+        }
+        // The fast image models draw faces and hands badly when they are close up: the planned pictures are wide shots.
+        // (Images the user wrote in a ready-made script are used as typed; only the negative prompt below applies.)
+        if (req.script == null) {
+            plan = plan.copy(slides = plan.slides.map { it.copy(image = com.localai.latas.video.VideoPlanner.avoidCloseups(it.image)) })
         }
         phases += (if (req.script != null) "lectura" else "plan") + " ${secs(t0)}"
         val n = plan.slides.size
@@ -540,7 +546,7 @@ class TelegramBotEngine(
             com.localai.latas.image.ImageVariant.NPUDS -> ImagePromptStyle.DREAMSHAPER
             else -> ImagePromptStyle.SD15
         }
-        val noText = "text, letters, words, watermark, logo, caption"
+        val noText = "text, letters, words, watermark, logo, caption, ${com.localai.latas.video.VideoPlanner.CLOSEUP_NEGATIVE}"
         val prompts = plan.slides.map { sl ->
             val tags = listOf(sl.image, plan.style).filter { it.isNotBlank() }.joinToString(", ")
             if (sel.variant.npu) {
@@ -597,7 +603,7 @@ class TelegramBotEngine(
                                 textEncoder = sel.textEncoder, vae = if (decoderFile != null) null else sel.vae,
                                 gpu = sel.variant.gpuByDefault || imageGpu(), stepCache = sel.variant.stepCache,
                                 keepLoaded = i < n - 1,
-                                seed = baseSeed + i, negativePrompt = null, guarded = false, realistic = false,
+                                seed = baseSeed + i, negativePrompt = negative, guarded = false, realistic = false,
                                 libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
                             )
                         }
