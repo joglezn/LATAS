@@ -177,6 +177,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnImgNpu).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPU
         findViewById<View>(R.id.btnImgNpu21).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPU21
         findViewById<View>(R.id.btnImgNpuDs).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUDS
+        findViewById<View>(R.id.btnImgNpuXl).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXL
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
             ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.LITE))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -190,6 +191,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btnImgNpu -> ImageVariant.NPU
                 R.id.btnImgNpu21 -> ImageVariant.NPU21
                 R.id.btnImgNpuDs -> ImageVariant.NPUDS
+                R.id.btnImgNpuXl -> ImageVariant.NPUXL
                 else -> ImageVariant.LITE
             }
             imageManager.select(v)
@@ -484,7 +486,9 @@ class MainActivity : AppCompatActivity() {
                 (if (NpuSupport.modelUrl() != null) "\nNPU 1.5: Stable Diffusion 1.5 en el NPU, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen. " +
                     "NPU 2.1: Stable Diffusion 2.1 en el NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, algo más lento y normalmente más limpio. " +
                     "NPU DS: DreamShaper 8 en el NPU, ≈ ${ImageVariant.NPUDS.approxGb} GB (solo la versión para el procesador de este teléfono), " +
-                    "mejores caras, manos y anatomía que 1.5, mismo tiempo." else "")
+                    "mejores caras, manos y anatomía que 1.5, mismo tiempo. " +
+                    "NPU XL: DreamShaper XL Turbo en el NPU, ≈ ${ImageVariant.NPUXL.approxGb} GB (solo la versión para el procesador de este teléfono), " +
+                    "768 px en 4 pasos con guía 2, la mayor calidad de las opciones NPU y más lento que NPU DS." else "")
             progressImage.isVisible = false
             btnImageDownload.isVisible = false
             btnImageDelete.isVisible = false
@@ -727,6 +731,7 @@ class MainActivity : AppCompatActivity() {
         ImageVariant.NPU -> R.id.btnImgNpu
         ImageVariant.NPU21 -> R.id.btnImgNpu21
         ImageVariant.NPUDS -> R.id.btnImgNpuDs
+        ImageVariant.NPUXL -> R.id.btnImgNpuXl
         else -> R.id.btnImgLite
     }
 

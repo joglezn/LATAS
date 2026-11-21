@@ -457,6 +457,14 @@
                         android:checkable="true"
                         android:text="NPU DS" />
 
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/btnImgNpuXl"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checkable="true"
+                        android:text="NPU XL" />
+
                 </com.google.android.material.chip.ChipGroup>
 
                 <!-- Separate from the text model's GPU box: turning this on does not change the text model list. -->

@@ -365,7 +365,7 @@ std::string generate_npu(
         int refine_steps,
         const std::string & out_png_path) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    LOGI("NPU generation: SD %s, %d steps, guidance %.1f, model %s", sd_version == 2 ? "2.1" : "1.5", steps, guidance,
+    LOGI("NPU generation: %s, %d steps, guidance %.1f, model %s", sd_version == 3 ? "SDXL" : sd_version == 2 ? "SD 2.1" : "SD 1.5", steps, guidance,
          model_dir.c_str());
     set_info("NPU");
     latas_progress::set(latas_progress::LOADING);

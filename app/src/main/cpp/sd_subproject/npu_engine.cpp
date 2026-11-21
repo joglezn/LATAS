@@ -25,6 +25,7 @@ Image generate(const std::string &, const std::string &, const std::string &, co
 #else  // LATAS_HAS_QNN
 
 #include "progress.h"
+#include "npu_sampler.h"
 
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -38,6 +39,7 @@ Image generate(const std::string &, const std::string &, const std::string &, co
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <memory>
 #include <random>
 
@@ -573,6 +575,264 @@ std::string upscale_image(const std::string & lib_dir, const std::string & upsca
     return err;
 }
 
+// ------------------------------------------------------------------ SDXL (DreamShaper XL Turbo), 768 px
+//
+// Six context binaries in one folder (tools/npu_finetune, docs/npu-sdxl.md): text_encoder.bin (CLIP-L),
+// text_encoder_2.bin (OpenCLIP bigG), unet_1.bin / unet_2.bin / unet_3.bin (the SDXL UNet cut into three graphs at
+// block boundaries, so each is the size of an SD 1.5 UNet) and vae.bin. Tensors that cross a cut have fixed names
+// (emb, h1, r0..r8, h2) and are passed from one graph to the next by name, requantized when the encodings differ.
+// Memory: the text encoders are freed before the UNet parts are loaded, and those before the VAE.
+namespace xl {
+
+constexpr int RES = 768, LAT = 96, TOKENS = 77, EMB_L = 768, EMB_G = 1280, EMB = EMB_L + EMB_G;
+
+const TensorSpec * by_name(const std::vector<std::unique_ptr<TensorSpec>> & v, const std::string & name) {
+    for (const auto & t : v) if (t->name == name) return t.get();
+    return nullptr;
+}
+
+bool sixteen_bit(const TensorSpec * t) {
+    return t && t->quantized && type_size(base(t->desc).dataType) == 2;
+}
+
+// A quantized tensor and the encoding it was quantized with.
+struct QTensor {
+    std::shared_ptr<std::vector<uint16_t>> q;
+    const TensorSpec * spec = nullptr;
+};
+using Tensors = std::map<std::string, QTensor>;
+
+// Runs `g` with each input taken from `t` by name (requantized to the graph's own encoding when the producer's
+// differs: dequantize with the producer's scale/offset, quantize with ours) and stores every output in `t`.
+std::string run_named(Runtime & rt, Graph & g, Tensors & t) {
+    std::vector<std::vector<uint16_t>> converted;
+    converted.reserve(g.inputs.size());
+    std::vector<void *> in;
+    for (const auto & s : g.inputs) {
+        auto it = t.find(s->name);
+        if (it == t.end()) return "falta el tensor '" + s->name + "' para " + g.file;
+        const QTensor & src = it->second;
+        if (src.q->size() != s->elements) return "tamaño inesperado del tensor '" + s->name + "' para " + g.file;
+        if (src.spec == s.get() || (src.spec->scale == s->scale && src.spec->offset == s->offset)) {
+            in.push_back((void *) src.q->data());
+        } else {
+            std::vector<float> f(s->elements);
+            src.spec->dequantize(src.q->data(), f.data());
+            converted.emplace_back(s->elements);
+            s->quantize(f.data(), converted.back().data());
+            in.push_back(converted.back().data());
+        }
+    }
+    std::vector<std::shared_ptr<std::vector<uint16_t>>> out_bufs;
+    std::vector<void *> out;
+    for (const auto & s : g.outputs) {
+        out_bufs.push_back(std::make_shared<std::vector<uint16_t>>(s->elements));
+        out.push_back(out_bufs.back()->data());
+    }
+    std::string err = rt.execute(g, in, out);
+    if (!err.empty()) return err;
+    for (size_t i = 0; i < g.outputs.size(); ++i) t[g.outputs[i]->name] = {out_bufs[i], g.outputs[i].get()};
+    return "";
+}
+
+std::shared_ptr<std::vector<uint16_t>> quantized(const TensorSpec * s, const std::vector<float> & f) {
+    auto q = std::make_shared<std::vector<uint16_t>>(s->elements);
+    s->quantize(f.data(), q->data());
+    return q;
+}
+
+}  // namespace xl
+
+Image generate_xl(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
+                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed) {
+    using namespace xl;
+    Image img;
+    const double t_start = now_ms();
+    steps = std::max(1, std::min(steps, 20));
+    const bool cfg = guidance > 1.0f;
+
+    Runtime rt;
+    std::string err = rt.init(lib_dir);
+    if (!err.empty()) { img.error = err; return img; }
+
+    // ---- 1. Text (both encoders, prompt and negative prompt), then free them.
+    // text_emb = concat(hidden_states[-2] of CLIP-L, of bigG) per token [77, 2048]; text_embeds = bigG's pooled
+    // output at the first EOS token [1280]. The tokenizers pad differently: CLIP-L with 49407, bigG with 0.
+    std::vector<float> text_f[2], pooled_f[2];
+    {
+        Graph te1, te2;
+        err = rt.load(model_dir + "/text_encoder.bin", te1);
+        if (err.empty()) err = rt.load(model_dir + "/text_encoder_2.bin", te2);
+        const TensorSpec * o1 = te1.outputs.size() == 1 ? te1.outputs[0].get() : nullptr;
+        const TensorSpec * o2 = by_name(te2.outputs, "text_embedding");
+        const TensorSpec * op = by_name(te2.outputs, "pooled_all");
+        if (err.empty() && !(o1 && o2 && op && te1.inputs.size() == 1 && te2.inputs.size() == 1 &&
+                             te1.inputs[0]->elements == TOKENS && te2.inputs[0]->elements == TOKENS &&
+                             o1->elements == (size_t) TOKENS * EMB_L && o2->elements == (size_t) TOKENS * EMB_G &&
+                             op->elements == (size_t) TOKENS * EMB_G && sixteen_bit(o1) && sixteen_bit(o2) && sixteen_bit(op) &&
+                             base(te1.inputs[0]->desc).dataType == QNN_DATATYPE_INT_32 &&
+                             base(te2.inputs[0]->desc).dataType == QNN_DATATYPE_INT_32)) {
+            err = "los modelos de texto NPU no tienen la forma esperada (SDXL: 77x768 y 77x1280); revisa el log LATAS_NPU";
+        }
+        if (err.empty()) {
+            CLIPTokenizer tok;
+            const std::string texts[2] = {prompt, negative_prompt};
+            std::vector<uint16_t> b1((size_t) TOKENS * EMB_L), b2((size_t) TOKENS * EMB_G), bp((size_t) TOKENS * EMB_G);
+            std::vector<float> f1(b1.size()), f2(b2.size()), fp(bp.size());
+            for (int k = 0; k < (cfg ? 2 : 1) && err.empty(); ++k) {
+                std::vector<int32_t> ids1 = clip_tokens(tok, texts[k], 49407), ids2 = clip_tokens(tok, texts[k], 0);
+                err = rt.execute(te1, {ids1.data()}, {b1.data()});
+                if (!err.empty()) break;
+                // te2's outputs come back in the graph's own order: map them by name.
+                std::vector<void *> outs(te2.outputs.size());
+                for (size_t i = 0; i < outs.size(); ++i) outs[i] = te2.outputs[i].get() == o2 ? (void *) b2.data() : (void *) bp.data();
+                err = rt.execute(te2, {ids2.data()}, outs);
+                if (!err.empty()) break;
+                o1->dequantize(b1.data(), f1.data());
+                o2->dequantize(b2.data(), f2.data());
+                op->dequantize(bp.data(), fp.data());
+                text_f[k].resize((size_t) TOKENS * EMB);
+                for (int t = 0; t < TOKENS; ++t) {
+                    std::copy(&f1[(size_t) t * EMB_L], &f1[(size_t) (t + 1) * EMB_L], &text_f[k][(size_t) t * EMB]);
+                    std::copy(&f2[(size_t) t * EMB_G], &f2[(size_t) (t + 1) * EMB_G], &text_f[k][(size_t) t * EMB + EMB_L]);
+                }
+                int eos = 0;
+                while (eos < TOKENS - 1 && ids2[eos] != 49407) ++eos;      // first EOS = where the prompt ends
+                pooled_f[k].assign(&fp[(size_t) eos * EMB_G], &fp[(size_t) (eos + 1) * EMB_G]);
+            }
+        }
+        rt.free_graph(te1);
+        rt.free_graph(te2);
+    }
+    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return img; }
+    const double t_text = now_ms();
+    LOGI("SDXL: models for text loaded and run in %.1fs", (t_text - t_start) / 1000.0);
+
+    // ---- 2. UNet in three graphs, the denoising loop.
+    std::vector<float> x;
+    Graph u[3];
+    {
+        const char * files[3] = {"/unet_1.bin", "/unet_2.bin", "/unet_3.bin"};
+        for (int p = 0; p < 3 && err.empty(); ++p) err = rt.load(model_dir + files[p], u[p]);
+        // Shapes and encodings this path relies on.
+        const size_t lat_n = (size_t) LAT * LAT * 4;
+        const TensorSpec * lat = by_name(u[0].inputs, "latent");
+        const TensorSpec * ts = by_name(u[0].inputs, "timestep");
+        const TensorSpec * te_ = by_name(u[0].inputs, "text_emb");
+        const TensorSpec * tx = by_name(u[0].inputs, "text_embeds");
+        const TensorSpec * ti = by_name(u[0].inputs, "time_ids");
+        const TensorSpec * eps = by_name(u[2].outputs, "noise_pred");
+        if (err.empty() && !(lat && ts && te_ && tx && ti && eps && lat->elements == lat_n && ts->elements == 1 &&
+                             te_->elements == (size_t) TOKENS * EMB && tx->elements == EMB_G && ti->elements == 6 &&
+                             eps->elements == lat_n)) {
+            err = "los modelos UNet NPU no tienen la forma esperada (SDXL 768 px: latent 96x96x4); revisa el log LATAS_NPU";
+        }
+        for (int p = 0; p < 3 && err.empty(); ++p) {
+            for (const auto & t : u[p].inputs) if (!sixteen_bit(t.get())) err = "tipos de tensor no soportados en " + u[p].file;
+            for (const auto & t : u[p].outputs) if (!sixteen_bit(t.get())) err = "tipos de tensor no soportados en " + u[p].file;
+        }
+        if (!err.empty()) {
+            for (auto & g : u) rt.free_graph(g);
+            img.error = err; LOGE("%s", err.c_str());
+            return img;
+        }
+        const double t_loaded = now_ms();
+        LOGI("SDXL: UNet parts loaded in %.1fs", (t_loaded - t_text) / 1000.0);
+
+        // text_emb is an input of all three graphs, each with its own encoding: quantize it once per graph.
+        QTensor text_q[3][2];
+        for (int p = 0; p < 3; ++p) {
+            const TensorSpec * s = by_name(u[p].inputs, "text_emb");
+            if (!s) { err = "falta text_emb en " + u[p].file; break; }
+            for (int k = 0; k < (cfg ? 2 : 1); ++k) text_q[p][k] = {quantized(s, text_f[k]), s};
+        }
+        QTensor pooled_q[2];
+        for (int k = 0; k < (cfg ? 2 : 1); ++k) pooled_q[k] = {quantized(tx, pooled_f[k]), tx};
+        const std::vector<float> time_ids = {(float) RES, (float) RES, 0.0f, 0.0f, (float) RES, (float) RES};
+        QTensor time_q = {quantized(ti, time_ids), ti};
+        if (!err.empty()) {
+            for (auto & g : u) rt.free_graph(g);
+            img.error = err; LOGE("%s", err.c_str());
+            return img;
+        }
+
+        latas_npu::SdeKarras sched(steps);
+        std::mt19937_64 rng(seed);
+        std::normal_distribution<float> normal(0.0f, 1.0f);
+        x.resize(lat_n);
+        for (auto & v : x) v = normal(rng) * sched.init_sigma();
+        std::vector<float> in_f(lat_n), eps_c(lat_n), eps_u(lat_n), noise(lat_n), tmp(lat_n);
+        latas_npu::SdeKarras::State state;
+        const double t_loop = now_ms();
+        for (int i = 0; i < steps && err.empty(); ++i) {
+            latas_progress::set(latas_progress::SAMPLING, i, steps, i > 0 ? (float) ((now_ms() - t_loop) / 1000.0 / i) : 0.0f);
+            const float sigma = sched.sigmas[i], c_in = 1.0f / std::sqrt(sigma * sigma + 1.0f);
+            for (size_t j = 0; j < lat_n; ++j) in_f[j] = x[j] * c_in;
+            QTensor lat_t = {quantized(lat, in_f), lat};
+            const float t = sched.timesteps[i];
+            QTensor ts_t = {quantized(ts, std::vector<float>{t}), ts};
+            for (int k = 0; k < (cfg ? 2 : 1) && err.empty(); ++k) {
+                Tensors tn;
+                tn["latent"] = lat_t;
+                tn["timestep"] = ts_t;
+                tn["text_embeds"] = pooled_q[k];
+                tn["time_ids"] = time_q;
+                for (int p = 0; p < 3 && err.empty(); ++p) {
+                    tn["text_emb"] = text_q[p][k];
+                    err = run_named(rt, u[p], tn);
+                }
+                if (!err.empty()) break;
+                const QTensor & e = tn["noise_pred"];
+                e.spec->dequantize(e.q->data(), k == 0 ? eps_c.data() : eps_u.data());
+            }
+            if (!err.empty()) break;
+            if (cfg) for (size_t j = 0; j < lat_n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
+            if (i + 1 < steps) for (auto & v : noise) v = normal(rng);
+            sched.step(i, eps_c.data(), x.data(), state, noise.data(), lat_n);
+        }
+        LOGI("SDXL: %d steps in %.1fs", steps, (now_ms() - t_loop) / 1000.0);
+        for (auto & g : u) rt.free_graph(g);
+    }
+    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return img; }
+    const double t_unet = now_ms();
+
+    // ---- 3. Decode (the graph divides by the 0.13025 scaling factor itself).
+    latas_progress::set(latas_progress::DECODING);
+    {
+        Graph vae;
+        err = rt.load(model_dir + "/vae.bin", vae);
+        const TensorSpec * v_in = vae.inputs.size() == 1 ? vae.inputs[0].get() : nullptr;
+        const TensorSpec * v_out = vae.outputs.size() == 1 ? vae.outputs[0].get() : nullptr;
+        if (err.empty() && !(v_in && v_out && v_in->elements == (size_t) LAT * LAT * 4 && sixteen_bit(v_in) &&
+                             sixteen_bit(v_out) && v_out->dims.size() == 4 && v_out->dims[1] == (uint32_t) RES &&
+                             v_out->dims[2] == (uint32_t) RES && v_out->dims[3] == 3)) {
+            err = "el VAE NPU no tiene la forma esperada (SDXL 768 px); revisa el log LATAS_NPU";
+        }
+        if (err.empty()) {
+            std::vector<uint16_t> lat_v(v_in->elements), pix_q(v_out->elements);
+            v_in->quantize(x.data(), lat_v.data());
+            err = rt.execute(vae, {lat_v.data()}, {pix_q.data()});
+            if (err.empty()) {
+                img.height = (int) v_out->dims[1];
+                img.width = (int) v_out->dims[2];
+                img.rgb.resize(v_out->elements);
+                std::vector<float> pix(v_out->elements);
+                v_out->dequantize(pix_q.data(), pix.data());
+                for (size_t j = 0; j < pix.size(); ++j) {
+                    img.rgb[j] = (uint8_t) std::lround(std::min(1.0f, std::max(0.0f, pix[j])) * 255.0f);
+                }
+            }
+        }
+        rt.free_graph(vae);
+    }
+    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return img; }
+    const double t_end = now_ms();
+    LOGI("NPU timing (SDXL): text %.1fs, %d steps %.1fs (%.2fs/step), decode %.1fs, total %.1fs",
+         (t_text - t_start) / 1000.0, steps, (t_unet - t_text) / 1000.0, (t_unet - t_text) / 1000.0 / steps,
+         (t_end - t_unet) / 1000.0, (t_end - t_start) / 1000.0);
+    return img;
+}
+
 Image generate(const std::string & model_dir,
                const std::string & lib_dir,
                const std::string & prompt,
@@ -585,6 +845,16 @@ Image generate(const std::string & model_dir,
                int upscale_to,
                int refine_steps) {
     Image img;
+    if (sd_version == 3) {  // SDXL (DreamShaper XL Turbo, 768 px): six binaries, see generate_xl
+        img = generate_xl(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed);
+        if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
+            latas_progress::set(latas_progress::UPSCALING);
+            // 768 px x4 = 3072; one halving gives 1536 (the 1024 / 2048 targets of the 512 px models do not fit).
+            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, 1536);
+            if (!uerr.empty()) LOGW("upscale skipped: %s", uerr.c_str());
+        }
+        return img;
+    }
     const bool v2 = sd_version == 2;  // SD 2.1: 1024-d text embeddings, DDIM with v-prediction
     const double t_start = now_ms();
     steps = std::max(1, std::min(steps, 50));
