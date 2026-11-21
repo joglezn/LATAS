@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Exports SDXL's two text encoders (DreamShaper XL Turbo's own) to ONNX for the NPU, with calibration data.
+
+    text_encoder   (CLIP ViT-L/14, 123 M):   tokens int32 [1,77] -> text_embedding [1,77,768]
+                   = hidden_states[-2] (the penultimate layer, no final layer norm), so the last layer is dropped
+    text_encoder_2 (OpenCLIP bigG/14, 695 M): tokens int32 [1,77] -> text_embedding [1,77,1280] (hidden_states[-2]),
+                   pooled_all [1,77,1280] = text_projection(final-layer-norm output) at EVERY position
+
+The engine builds what the UNet wants: text_emb = concat(text_embedding of both) -> [1,77,2048], and text_embeds
+(the pooled [1,1280]) = pooled_all[:, eos_index] where eos_index is the position of the first 49407 token (what
+CLIPTextModelWithProjection does with argmax). Doing the pick in the engine avoids an ArgMax/Gather in the graph.
+
+TOKENIZATION (must match exactly: the UNet attends to all 77 positions): both pad to 77 with BOS 49406 first,
+EOS 49407 after the text; text_encoder pads with 49407, **text_encoder_2 pads with 0** ("!").
+
+    python export_sdxl_text_encoders.py --out work/sdxl/te --calib-prompts-file prompts.txt,prompts_app.txt \
+        --eval-prompts-file heldout_prompts.txt
+then for each of text_encoder / text_encoder_2 (QUANT_EXTRA per row; the overrides file puts the embedding tables at 16 bits):
+    NAME=text_encoder CONV_EXTRA="--quantization_overrides $PWD/work/sdxl/te/text_encoder.overrides.json" \
+        QUANT_EXTRA=--use_per_row_quantization bash convert_quantize_compile.sh work/sdxl/te/text_encoder.onnx \
+        work/sdxl/te/calib1/input_list.txt work/sdxl/te_out
+"""
+import argparse, copy, os, sys
+import numpy as np
+import torch
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from export_text_encoder import DEFAULT_PROMPTS, fold_causal_mask  # noqa: E402
+from make_calibration import APP_NEGATIVE  # noqa: E402
+
+
+class Enc1(torch.nn.Module):
+    """CLIP-L up to hidden_states[-2]: the last layer is dropped (its output is not used)."""
+    def __init__(self, te):
+        super().__init__()
+        self.tm = getattr(te, "text_model", te)       # transformers 5: CLIPTextModel is flat, no .text_model
+        self.tm.encoder.layers = self.tm.encoder.layers[:-1]
+
+    def forward(self, tokens):
+        return self.tm(input_ids=tokens.long(), output_hidden_states=True, return_dict=True).hidden_states[-1]
+
+
+class Enc2(torch.nn.Module):
+    def __init__(self, te):
+        super().__init__()
+        self.tm = te.text_model
+        self.proj = te.text_projection
+
+    def forward(self, tokens):
+        o = self.tm(input_ids=tokens.long(), output_hidden_states=True, return_dict=True)
+        return o.hidden_states[-2], self.proj(o.last_hidden_state)
+
+
+def main():
+    from transformers import CLIPTextModel, CLIPTextModelWithProjection, CLIPTokenizer
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="Lykon/dreamshaper-xl-v2-turbo")
+    ap.add_argument("--out", required=True, help="folder: text_encoder.onnx, text_encoder_2.onnx, calib1/, calib2/, eval1/, eval2/")
+    ap.add_argument("--calib-prompts-file", help="comma-separated prompt files (added to the built-in prompts)")
+    ap.add_argument("--eval-prompts-file", help="held-out prompts, written to eval1/ eval2/ with fp32 references")
+    a = ap.parse_args()
+    torch.set_grad_enabled(False)
+    os.makedirs(a.out, exist_ok=True)
+    toks = [CLIPTokenizer.from_pretrained(a.model, subfolder=s) for s in ("tokenizer", "tokenizer_2")]
+    te1_full = CLIPTextModel.from_pretrained(a.model, subfolder="text_encoder", torch_dtype=torch.float16).float().eval()
+    te2 = CLIPTextModelWithProjection.from_pretrained(a.model, subfolder="text_encoder_2",
+                                                      torch_dtype=torch.float16).float().eval()
+
+    def ids(k, p):
+        return toks[k](p, padding="max_length", max_length=77, truncation=True, return_tensors="np").input_ids.astype(np.int32)
+
+    def ref1_full(t):   # diffusers' own recipe for encoder 1, with all layers
+        return te1_full(input_ids=torch.from_numpy(t).long(), output_hidden_states=True).hidden_states[-2].detach()
+
+    ref1 = ref1_full(ids(0, "a photo of a cat"))
+    enc1 = Enc1(te1_full)       # drops the last layer of te1_full from here on (ref1 above is the full-model value)
+    enc2 = Enc2(te2)
+    t0, t1 = ids(0, "a photo of a cat"), ids(1, "a photo of a cat")
+    print("enc1 truncated vs full hidden_states[-2]: max abs", float((enc1(torch.from_numpy(t0)) - ref1).abs().max()))
+    for name, m, ex, outs, dim in (("text_encoder", enc1, t0, ["text_embedding"], 768),
+                                   ("text_encoder_2", enc2, t1, ["text_embedding", "pooled_all"], 1280)):
+        raw = os.path.join(a.out, name + ".raw.onnx")
+        dst = os.path.join(a.out, name + ".onnx")
+        # bigG in fp32 is 2.8 GB, over the 2 GB protobuf limit (the exporter then spills a file per tensor): export
+        # its weights as fp16, the checkpoint's own precision (the mask folding then also catches fp16's -65504).
+        if name == "text_encoder_2":     # dynamo exporter (as for the UNet parts): consistent fp16 dtypes, one file
+            prog = torch.onnx.export(copy.deepcopy(m).half(), (torch.from_numpy(ex),), dynamo=True, opset_version=18,
+                                     input_names=["tokens"], output_names=outs)
+            prog.save(raw)
+        else:
+            torch.onnx.export(m, (torch.from_numpy(ex),), raw, input_names=["tokens"], output_names=outs,
+                              opset_version=17, do_constant_folding=True, dynamo=False)
+        fold_causal_mask(raw, dst, dim=dim)
+        os.remove(raw)
+        print("wrote", dst, flush=True)
+
+    # Calibration / evaluation data: token ids as float32 (see convert_quantize_compile.sh), fp32 references.
+    def write_set(folder1, folder2, prompts):
+        for f in (folder1, folder2):
+            os.makedirs(f, exist_ok=True)
+        l1, l2 = [], []
+        for n, p in enumerate(prompts):
+            a1, a2 = ids(0, p), ids(1, p)
+            r1 = enc1(torch.from_numpy(a1)).numpy().astype(np.float32)
+            h2, pooled = (x.numpy().astype(np.float32) for x in enc2(torch.from_numpy(a2)))
+            for folder, arr, lines, refs in ((folder1, a1, l1, {"ref": r1}),
+                                             (folder2, a2, l2, {"ref": h2, "ref_pooled": pooled})):
+                tp = os.path.abspath(os.path.join(folder, f"{n:03d}_tokens.raw"))
+                arr.astype(np.float32).tofile(tp)
+                for k, v in refs.items():
+                    v.tofile(os.path.join(folder, f"{n:03d}_{k}.raw"))
+                lines.append(f"tokens:={tp}")
+        for folder, lines in ((folder1, l1), (folder2, l2)):
+            open(os.path.join(folder, "input_list.txt"), "w").write("\n".join(lines) + "\n")
+        print(len(prompts), "prompts ->", folder1, folder2)
+
+    cal = list(DEFAULT_PROMPTS) + [APP_NEGATIVE]
+    for f in (a.calib_prompts_file or "").split(","):
+        if f:
+            cal += [l.strip() for l in open(f) if l.strip()]
+    write_set(os.path.join(a.out, "calib1"), os.path.join(a.out, "calib2"), cal)
+    if a.eval_prompts_file:
+        ev = [l.strip() for l in open(a.eval_prompts_file) if l.strip()]
+        write_set(os.path.join(a.out, "eval1"), os.path.join(a.out, "eval2"), ev)
+
+
+if __name__ == "__main__":
+    main()
