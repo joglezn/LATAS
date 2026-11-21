@@ -72,7 +72,8 @@ def fold_causal_mask(src, dst, mask_value=-100.0, dim=768):
     enc = {}
     for init in m.graph.initializer:
         x = numpy_helper.to_array(init)
-        if x.ndim >= 2 and x.shape[-1] == dim and ("token_embedding" in init.name or "position_embedding" in init.name):
+        if x.ndim >= 2 and x.shape[-1] == dim and ("token_embedding" in init.name or "position_embedding" in init.name
+                                                   or tuple(x.shape[-2:]) == (77, dim)):   # dynamo export: folded position table
             enc[init.name] = [{"bitwidth": 16, "dtype": "int", "min": float(x.min()), "max": float(x.max()),
                                "is_symmetric": "False"}]
     ov = os.path.splitext(dst)[0] + ".overrides.json"
