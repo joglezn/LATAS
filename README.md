@@ -21,6 +21,15 @@ Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`m
    - `/img <prompt>` draws exactly what you type (no LLM rewriting, no automatic quality tags). Options: `| negative prompt`, `--n 1-4` variants, `--seed S` to reproduce an image; the caption shows the seed used.
    - Stores `[Imagen enviada]` in Room history instead of raw `<__media__>` tokens so follow-up text-only turns remain clean.
 
+## Presentaciones en vídeo (`/video`)
+
+`/video <tema> [--slides 2-12] [--sec 4-15]` crea un MP4 sin audio: el modelo de texto planifica la presentación
+(título, estilo visual común y, por diapositiva, título, texto e imagen; formato de líneas tolerante, `video/VideoPlan.kt`),
+el modelo de imágenes elegido dibuja cada diapositiva (con los prompts limpiados por `PromptCleaner` en los modelos NPU y el
+estilo común añadido), `SlideRenderer` compone cada fotograma 1280x720 (portada a pantalla completa, imagen + texto en las demás)
+y `VideoEncoder` lo codifica en H.264 con MediaCodec a 10 fps: cada diapositiva se mantiene unos segundos con un fundido de
+medio segundo. Un solo paso del modelo de texto; con NPU y RAM libre el LLM no se descarga.
+
 ## Setup Instructions
 1. Open the `LATAS` folder in **Android Studio** and let Gradle sync.
    - The first build compiles `llama.cpp` + `whisper.cpp` and downloads the Whisper voice model (`ggml-base-q5_1.bin`, 57 MB) **once** into `.latas-cache/` (git-ignored). It is packaged inside the APK, so the phone never downloads it. Use another model with `-Platas.whisperModel=ggml-small-q5_1.bin`.

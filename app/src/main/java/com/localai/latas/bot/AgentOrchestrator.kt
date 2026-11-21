@@ -101,6 +101,25 @@ class AgentOrchestrator(
      * no sentences, no negations, no contradictions, within CLIP's 77 tokens). The things the user excluded come
      * back as the negative part.
      */
+    /**
+     * Plans a presentation about [topic]: the text model writes the title, the visual style shared by the
+     * pictures, and for each slide its title, its text and what its picture shows (see VideoPlan.kt).
+     * Null when the model gave nothing usable.
+     */
+    suspend fun planPresentation(topic: String, slides: Int): com.localai.latas.video.VideoPlan? {
+        val messages = org.json.JSONArray()
+            .put(org.json.JSONObject().put("role", "system").put("content", com.localai.latas.video.VideoPlanner.systemPrompt(slides)))
+            .put(org.json.JSONObject().put("role", "user").put("content", topic))
+        val reply = try {
+            llamaClient.generateChatCompletion(messages, maxTokens = slides * 120 + 100, temperature = 0.6f)
+        } catch (_: Throwable) {
+            ""
+        }
+        android.util.Log.i("LATAS_AGENT", "Plan de vídeo: ${reply.trim().take(1500)}")
+        if (reply.startsWith("⚠️")) return null
+        return com.localai.latas.video.VideoPlanner.parse(reply, slides, topic)
+    }
+
     suspend fun buildNpuImagePrompt(request: String, style: ImagePromptStyle, guarded: Boolean, realistic: Boolean): ImagePrompt {
         val messages = org.json.JSONArray()
             .put(org.json.JSONObject().put("role", "system").put("content", style.systemPrompt(guarded, realistic)))

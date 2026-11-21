@@ -104,6 +104,14 @@ Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con 
 Las imágenes (también SD-Turbo y SDXL-Turbo) se amplían a 1024 px con Real-ESRGAN en el NPU.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockquote>
 
+🎬 <b>Vídeo</b>
+<blockquote expandable><b>/video &lt;tema&gt;</b>
+Presentación en vídeo: el modelo de texto planifica las diapositivas (título, texto y qué imagen enseñar) y el modelo de imágenes dibuja cada una. Se envía un MP4 sin audio, con una diapositiva cada pocos segundos.
+• <code>--slides 2-12</code>: diapositivas (por defecto 6)
+• <code>--sec 4-15</code>: segundos por diapositiva (por defecto 8)
+Ej: <code>/video historia del café --slides 8 --sec 6</code>
+Con un modelo NPU tarda unos minutos; con los de CPU, varios minutos por diapositiva.</blockquote>
+
 🔎 <b>Internet</b>
 <blockquote expandable><b>/web &lt;consulta&gt;</b>
 Busca en internet (DuckDuckGo, o Wikipedia si falla), lee las primeras páginas y el modelo responde citando las fuentes. También vale escribir «busca en internet …».
