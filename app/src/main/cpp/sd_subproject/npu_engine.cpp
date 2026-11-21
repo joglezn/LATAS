@@ -709,6 +709,16 @@ Image generate(const std::string & model_dir,
         std::normal_distribution<float> normal(0.0f, 1.0f);
         std::vector<float> x(n), in_f(n), eps_c(n), eps_u(n);
         for (size_t j = 0; j < n; ++j) x[j] = (from_photo ? init_latent[j] : 0.0f) + normal(rng) * sched.init_sigma;
+        if (from_photo) {
+            // What the phone made of the photo: a healthy latent has a mean near 0 and a standard deviation near 0.9-1.1
+            // (scaled); something else means the encoder output is wrong and the result will ignore the photo.
+            double sum = 0.0, sq = 0.0;
+            float lo = init_latent[0], hi = init_latent[0];
+            for (float v : init_latent) { sum += v; sq += (double) v * v; lo = std::min(lo, v); hi = std::max(hi, v); }
+            const double mean = sum / n, sd = std::sqrt(std::max(0.0, sq / n - mean * mean));
+            LOGI("img2img: strength %.2f -> %d of %d steps from sigma %.3f; photo latent mean %.3f std %.3f min %.2f max %.2f",
+                 strength, run_steps, steps, sched.init_sigma, mean, sd, lo, hi);
+        }
         std::vector<uint16_t> lat_q(n), out_q(n);
         uint16_t t_q = 0;
 
