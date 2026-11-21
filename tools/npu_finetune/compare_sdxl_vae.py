@@ -12,11 +12,12 @@ import numpy as np
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("binary"); ap.add_argument("folder"); ap.add_argument("--samples", required=True)
+    ap.add_argument("--out", help="qnn-net-run output folder (default: <folder>/qnn_out)")
     a = ap.parse_args()
     qairt = os.environ.get("QAIRT_DIR") or sys.exit("source env.sh first")
     lines = [l for l in open(os.path.join(a.folder, "input_list.txt")).read().splitlines() if l.strip()]
     pick = [int(s) for s in a.samples.split(",")]
-    out = os.path.join(a.folder, "qnn_out")
+    out = a.out or os.path.join(a.folder, "qnn_out")
     os.makedirs(out, exist_ok=True)
     sub = os.path.join(out, "input_list.txt")
     open(sub, "w").write("\n".join(lines[k] for k in pick) + "\n")
