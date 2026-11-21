@@ -101,12 +101,36 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>--cfg X</code>: (DS/Z) guía 1-4; con 1.5-2 cuenta el prompt negativo (mejor anatomía), el doble de tiempo
 • <code>--size N</code>: (DS/Z) tamaño 512-1024
 • <code>--gpu</code> / <code>--cpu</code>: dibuja en la GPU o en la CPU esta vez (DS/Z). Por defecto manda la casilla «Dibujar en la GPU» de la app (independiente de la GPU del texto); Z-Image usa la GPU siempre, salvo con <code>--cpu</code>
+• <code>--strength 0.1-1</code>: solo con una foto, ver «Fotos»
 • <code>--nocache</code>: (Z) sin la caché de pasos, que está activada por defecto
 • <code>--steps N</code>: pasos de muestreo (DS 1-6, por defecto 4; Z 2-12, por defecto 5; NPU 8-50). Más pasos, más detalle y más tiempo
 Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
-• <b>Con una foto</b>: envía una foto con el pie <code>/img misma escena de noche --strength 0.6</code> (o <code>/imagen …</code>) y se dibuja a partir de ella. <code>--strength</code> 0.1-1: bajo conserva la foto, alto casi la ignora (por defecto 0.6). Con los modelos NPU se descarga una vez un pequeño codificador de imagen (≈ 35 MB), que solo se carga en el NPU cuando envías una foto. La foto se recorta a cuadrado. No es una edición exacta («quítale el sombrero»): es una variación guiada por el prompt.
 Las imágenes se amplían a 1024 px con Real-ESRGAN en el NPU.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockquote>
+
+📷 <b>Fotos: analizar, variar y vídeo</b>
+<blockquote expandable>Envía una <b>foto</b> (como foto normal de Telegram, no como archivo) y lo que escribas en el <b>pie</b> decide qué hace:
+
+• <b>Sin comando</b> (o con una pregunta): el modelo con visión la mira y responde. Hace falta un modelo con visión (Qwen3-VL, Qwen3.5, Gemma 4).
+• <b>/img o /imagen</b> + descripción: dibuja una variación a partir de tu foto (imagen a imagen). Ej: <code>/img misma escena de noche, lluvia --strength 0.6</code>
+  – <code>--strength 0.1-1</code> (por defecto 0.6): cuánto puede alejarse de tu foto. 0.3 = cambios pequeños (luz, color, estilo); 0.6 = conserva la composición pero cambia mucho; 0.9 = casi una imagen nueva. Cuanto más alto, más pasos y más tiempo.
+  – La foto se recorta a un cuadrado centrado.
+  – <b>No es una edición exacta</b>: no se puede pedir «quítale el sombrero». Es una variación guiada por tu texto; puede cambiar más de lo que quieres. Si no gusta, prueba otra fuerza o <code>--seed</code>.
+  – Funciona con DreamShaper XL y Z-Image (CPU/GPU) y con los modelos NPU (SD 1.5, SD 2.1, DreamShaper 8). Con los NPU se descarga una vez un pequeño codificador de imagen (≈ 42 MB) que solo se carga cuando envías una foto.
+• <b>/video</b> (con o sin tema): el modelo con visión describe la foto y el vídeo trata de ella; con <code>/video el tema</code> trata del tema y la foto es la portada. La foto es siempre la diapositiva 1, sin dibujarla. Con <code>--base</code> también es el punto de partida de las demás imágenes (conserva colores y composición). Sin tema hace falta un modelo con visión.</blockquote>
+
+💡 <b>Sin comandos</b>
+<blockquote expandable>• Escribe normal y el modelo conversa; recuerda la conversación (con resumen automático).
+• <b>Nota de voz</b>: la transcribe y responde.
+• <b>Dibujar sin comando</b>: «dibuja un gato astronauta», «hazme una imagen de…», «draw a cat…» equivalen a /imagen.
+• <b>Buscar sin comando</b>: «busca en internet…» equivale a /web; con la búsqueda automática, también cuando la pregunta es de actualidad.</blockquote>
+
+🧭 <b>Qué modelo de imagen elegir</b> (en la app LATAS → «Generación de imágenes»)
+<blockquote expandable>• <b>NPU SD 2.1 o DreamShaper 8</b>: unos segundos por imagen, 512 px (se amplía a 1024). La mejor opción para probar y para vídeos con muchas diapositivas. DreamShaper 8 debería dibujar mejores caras y manos; compáralos con el mismo prompt. SD 1.5 es el más rápido y flojo. Solo en móviles Snapdragon con NPU compatible.
+• <b>Z-Image Turbo</b>: la mejor anatomía y calidad, el más lento (con la GPU activada, mucho menos que en CPU).
+• <b>DreamShaper XL Turbo</b>: buena calidad en CPU, 768 px, licencia que permite uso comercial.
+• Los modelos NPU escriben mejor con prompts cortos en inglés, en forma de etiquetas; el bot ya los reescribe así con /imagen.
+• Los modelos rápidos dibujan mal caras y manos de cerca: los vídeos evitan primeros planos de ellas.</blockquote>
 
 🎬 <b>Vídeo</b>
 <blockquote expandable><b>/video &lt;tema&gt;</b>
@@ -125,7 +149,6 @@ IMAGEN: coffee plant, green hills
 DIAPOSITIVA 2
 …</code>
 ESTILO_VISUAL e IMAGEN son opcionales: si falta IMAGEN la escribe el modelo de texto.
-• <b>Con una foto</b>: envía una foto con el pie <code>/video</code> (el modelo con visión la describe y el vídeo trata de ella) o <code>/video el tema</code>. La foto es la portada. Con <code>--base</code> también es el punto de partida de las demás imágenes. Hace falta un modelo de texto con visión si no das tema.
 Con un modelo NPU tarda unos minutos; con los de CPU, varios minutos por diapositiva.</blockquote>
 
 🔎 <b>Internet</b>
@@ -153,6 +176,7 @@ Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
 <blockquote expandable><b>/stop</b>: apaga el servidor LATAS del teléfono (hay que volver a encenderlo desde la app).
 <b>/help</b>: esta ayuda.</blockquote>
 
+⚖️ <b>Licencias</b>: en la app, «Licencias y avisos». Cada modelo conserva su licencia; algunas restringen el uso comercial.
 📜 LATAS by Jorge González Núñez (joglezn) · AGPL-3.0 · https://github.com/joglezn/LATAS · uso comercial cerrado: contacta antes con el autor
 """
     }
