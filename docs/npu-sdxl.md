@@ -96,3 +96,39 @@ as good as what "NPU 1.5" already delivers, not yet v2-level. The weak spot is t
 matters most with only 4 steps. **Not shown:** pictures, speed or memory on the phone, other timesteps/prompts
 (4 samples only). Next: `weight_sensitivity.py` / `gptq_unet.py` on the parts (per-row + GPTQ + 12-30 layers at
 16 bits gave 2.3-2.5x less error for SD 1.5), then the text encoders, VAE and engine (steps 6-8 above).
+
+## v2: GPTQ + 16-bit convolutions (2026-11-20/21, v73, simulator only)
+
+Same 4 held-out calls, same chain check, relative error against the fp32 UNet:
+
+| timestep | 999 | 687 | 146 | 0 |
+|---|---|---|---|---|
+| v1 (per-row, round-to-nearest) | 0.45 % | 0.67 % | 1.57 % | 4.04 % |
+| **v2** (per-row + GPTQ + 16 convs at 16 bits) | **0.11 %** | **0.30 %** | **0.73 %** | **1.11 %** |
+
+Cosine 0.99994 at worst (v1: 0.99919); mean relative error 0.56 % (v1: 1.68 %). 2.2x to 4.1x less error, the
+largest gain at the last step, which matters most with 4 steps. Better than the SD 1.5 v2 builds (0.88 / 1.42 /
+2.66 %). `.bin` sizes: 852 426 752 + 827 305 984 + 956 825 600 = 2.64 GB (v1: 2.62 GB). 4 samples, 2 prompts,
+simulator only: no pictures, no speed or memory on the phone.
+
+Recipe (scripts in `tools/npu_finetune/`):
+1. `weight_sensitivity_sdxl.py --calib work/sdxl/calib --samples 6,13 --layers-out work/sdxl/sensitive_layers.json`
+   (convolutions only, 51 of them, 15 min; the up_blocks.2 convs, down_blocks.0 convs, conv_in/out lead the ranking,
+   as in SD 1.5; all 51 at 8 bits alone give 4.6 % / 1.2 % at t = 0 / 146, about the whole simulator error).
+2. `gptq_sdxl.py --calib work/sdxl/calib --samples even --out work/sdxl/gptq --keep16 work/sdxl/sensitive_layers.json
+   --top 16 --onnx-dir work/sdxl/onnx --overrides-prefix work/sdxl/keep16` (20 samples, 16 passes, 71 min; 604 of
+   778 layers baked, 16 convs / 15.5 M parameters kept at 16 bits: 5 in part 1, 0 in part 2, 11 in part 3). Left to
+   the quantizer's rounding (174): time embeddings and the cross-attention `to_k` / `to_v` (only 77 text tokens per
+   call) and the 3x3 convolutions at the lowest resolutions (too few positions for 20 samples): more calibration
+   samples would let GPTQ cover them too.
+3. `export_sdxl_parts.py --res 768 --fp16 --baked work/sdxl/gptq --out work/sdxl/onnx_v2`, then per part
+   `convert_quantize_compile.sh` with `QUANT_EXTRA=--use_per_row_quantization` and, for parts 1 and 3,
+   `CONV_EXTRA="--quantization_overrides work/sdxl/keep16_partN.json"` (the converter accepted them on the real model).
+4. `compare_sdxl_chain.py work/sdxl/out_v2 work/sdxl/heldout --samples 0,3,4,7 --work work/sdxl/heldout/chain_out_v2`
+   (55 + 35 + 69 min on the simulator).
+
+Memory notes: the container's cgroup limit is ~14 GB and the swap file does not count toward it, but the
+**quantizer of part 3 needs the swap**: it was OOM-killed three times (with and without overrides, with 28 or 1
+samples) after a machine restart had switched the swap file off, and passed once `swapon /swapfile` was run again.
+Check `swapon --show` after any restart. GPTQ on the fp32 UNet (10 GB) was also killed at 13.9 GB; `gptq_sdxl.py`
+keeps the conv / linear weights in fp16 (the checkpoint's own precision) and upcasts per layer, and writes one shard per pass.
