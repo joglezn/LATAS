@@ -41,14 +41,59 @@ class Enc1(torch.nn.Module):
 
 
 class Enc2(torch.nn.Module):
-    def __init__(self, te):
+    """OpenCLIP bigG written out with plain ops over the model's own layers (the exporters' graphs for the HF module
+    failed the QNN quantizer's validation of an Add/Mul whichever way they were tuned; this one mirrors CLIP-L's
+    graph that passes): token and position embedding as Gathers of named tables, an explicit constant causal mask
+    (-100 above the diagonal, see fold_causal_mask), the attention scale folded into q_proj, no Trilu.
+    Outputs hidden_states[-2] and text_projection(final_layer_norm(last layer output))."""
+
+    def __init__(self, te, mask_value=-100.0):
         super().__init__()
-        self.tm = te.text_model
-        self.proj = te.text_projection
+        tm = te.text_model
+        self.tok, self.posw = tm.embeddings.token_embedding, tm.embeddings.position_embedding
+        self.register_buffer("pos_ids", torch.arange(77)[None])
+        self.layers, self.final_ln, self.proj = tm.encoder.layers, tm.final_layer_norm, te.text_projection
+        self.heads = tm.config.num_attention_heads
+        self.register_buffer("mask", torch.triu(torch.full((77, 77), mask_value), 1)[None, None])
+        for l in self.layers:          # fold the attention scale (head_dim ** -0.5) into q: exact, one Mul less
+            a = l.self_attn
+            a.q_proj.weight.data *= a.scale
+            a.q_proj.bias.data *= a.scale
+
+    def layer(self, l, x):
+        a = l.self_attn
+        h = l.layer_norm1(x)
+        sp = lambda t: t.reshape(1, 77, self.heads, -1).transpose(1, 2)
+        q, k, v = sp(a.q_proj(h)), sp(a.k_proj(h)), sp(a.v_proj(h))
+        w = torch.softmax(q @ k.transpose(-1, -2) + self.mask.to(q.dtype), dim=-1)
+        x = x + a.out_proj((w @ v).transpose(1, 2).reshape(1, 77, -1))
+        return x + l.mlp.fc2(l.mlp.activation_fn(l.mlp.fc1(l.layer_norm2(x))))
 
     def forward(self, tokens):
-        o = self.tm(input_ids=tokens.long(), output_hidden_states=True, return_dict=True)
-        return o.hidden_states[-2], self.proj(o.last_hidden_state)
+        x = self.tok(tokens.long()) + self.posw(self.pos_ids)
+        hid = None
+        for i, l in enumerate(self.layers):
+            if i == len(self.layers) - 1:
+                hid = x                                        # = hidden_states[-2]
+            x = self.layer(l, x)
+        return hid, self.proj(self.final_ln(x))
+
+
+def write_table_overrides(path, dim):
+    """Token and position tables at 16 bits (see export_text_encoder.fold_causal_mask) for a graph that needs no
+    mask folding."""
+    import json, onnx
+    from onnx import numpy_helper
+    m = onnx.load(path)
+    enc = {}
+    for init in m.graph.initializer:
+        x = numpy_helper.to_array(init)
+        if x.ndim == 2 and x.shape[-1] == dim and ("tok." in init.name or "posw." in init.name):
+            enc[init.name] = [{"bitwidth": 16, "dtype": "int", "min": float(x.min()), "max": float(x.max()),
+                               "is_symmetric": "False"}]
+    ov = os.path.splitext(path)[0] + ".overrides.json"
+    json.dump({"activation_encodings": {}, "param_encodings": enc}, open(ov, "w"), indent=1)
+    print(f"wrote {ov} ({len(enc)} tables at 16 bits: {list(enc)})")
 
 
 def main():
@@ -75,7 +120,12 @@ def main():
 
     ref1 = ref1_full(ids(0, "a photo of a cat"))
     enc1 = Enc1(te1_full)       # drops the last layer of te1_full from here on (ref1 above is the full-model value)
-    enc2 = Enc2(te2)
+    enc2 = Enc2(copy.deepcopy(te2))      # fp32 copy, used for the calibration references too
+    h_hf = te2.text_model(input_ids=torch.from_numpy(ids(1, "a photo of a cat")).long(), output_hidden_states=True)
+    h_me = enc2(torch.from_numpy(ids(1, "a photo of a cat")))
+    print("manual enc2 vs HF: hidden max abs %.2e (ref max %.1f), pooled max abs %.2e" % (
+        float((h_me[0] - h_hf.hidden_states[-2]).abs().max()), float(h_hf.hidden_states[-2].abs().max()),
+        float((h_me[1] - te2.text_projection(h_hf.last_hidden_state)).abs().max())))
     t0, t1 = ids(0, "a photo of a cat"), ids(1, "a photo of a cat")
     print("enc1 truncated vs full hidden_states[-2]: max abs", float((enc1(torch.from_numpy(t0)) - ref1).abs().max()))
     for name, m, ex, outs, dim in (("text_encoder", enc1, t0, ["text_embedding"], 768),
@@ -86,16 +136,14 @@ def main():
         dst = os.path.join(a.out, name + ".onnx")
         # bigG in fp32 is 2.8 GB, over the 2 GB protobuf limit (the exporter then spills a file per tensor): export
         # its weights as fp16, the checkpoint's own precision (the mask folding then also catches fp16's -65504).
-        if name == "text_encoder_2":     # dynamo exporter (as for the UNet parts): consistent fp16 dtypes, one file
-            prog = torch.onnx.export(copy.deepcopy(m).half(), (torch.from_numpy(ex),), dynamo=True, opset_version=18,
-                                     optimize=False,   # keep Gather(position table, ids): folded, the table becomes
-                                                       # a constant operand of the embedding Add and the quantizer's
-                                                       # validation refuses it (a constant operand gets 8 bits)
-                                     input_names=["tokens"], output_names=outs)
-            prog.save(raw)
-        else:
-            torch.onnx.export(m, (torch.from_numpy(ex),), raw, input_names=["tokens"], output_names=outs,
-                              opset_version=17, do_constant_folding=True, dynamo=False)
+        if name == "text_encoder_2":     # fp16 weights (the checkpoint's own precision; fp32 would be over 2 GB)
+            torch.onnx.export(copy.deepcopy(m).half(), (torch.from_numpy(ex),), dst, input_names=["tokens"],
+                              output_names=outs, opset_version=17, do_constant_folding=True, dynamo=False)
+            write_table_overrides(dst, dim)
+            print("wrote", dst, flush=True)
+            continue
+        torch.onnx.export(m, (torch.from_numpy(ex),), raw, input_names=["tokens"], output_names=outs,
+                          opset_version=17, do_constant_folding=True, dynamo=False)
         fold_causal_mask(raw, dst, dim=dim)
         os.remove(raw)
         print("wrote", dst, flush=True)
