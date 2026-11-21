@@ -104,3 +104,59 @@ Estimación a partir del tamaño y del tipo de modelo, no de mediciones de calid
 
 Pendiente de medir en el móvil: la carga parcial del texto en NPU (`/bench` comparado con la CPU), DreamShaper 8 en NPU y
 el tiempo de carga de Z-Image con la caché de kernels ya caliente.
+
+## 4. Licencias de cada modelo y sus restricciones
+
+Verificado el 2026-11-21 en la ficha de cada repositorio de Hugging Face (etiqueta de licencia) y, para Stability AI y
+Liquid AI, en el texto de la licencia. **No es asesoramiento legal.**
+
+| modelo | licencia | ¿uso comercial? | restricciones principales |
+|---|---|---|---|
+| Qwen3-VL 2B / 4B / 8B, Qwen3.5 4B, Qwen3-4B (codificador de Z-Image) | Apache-2.0 | sí | conservar el aviso de licencia; sin garantía |
+| Gemma 4 (E2B, E4B, 12B) | Apache-2.0 según la ficha (enlaza a su página `gemma_4_license`) | sí | ver abajo: no pude abrir esa página, solo la ficha |
+| Z-Image Turbo y su VAE (Flux ae) | Apache-2.0 | sí | conservar el aviso |
+| TAESD, TAESDXL, TAEF1 | MIT | sí | conservar el aviso |
+| Whisper (whisper.cpp) | MIT | sí | conservar el aviso |
+| Real-ESRGAN x4plus (Qualcomm) | BSD-3-Clause | sí | conservar el aviso, no usar el nombre de los autores para promocionar |
+| DreamShaper XL v2 Turbo | OpenRAIL++ | sí | restricciones de uso (abajo) |
+| SD 1.5, SD 2.1 (Qualcomm), DreamShaper 8 (y nuestro DS8 NPU) | CreativeML OpenRAIL-M (la ficha de Qualcomm SD 2.1 dice OpenRAIL-M; la app lo llama Open RAIL++-M, **conviene corregirlo**) | sí | restricciones de uso (abajo) |
+| SD-Turbo | Stability AI Community License | **solo si facturas menos de 1 M$ al año** | registro, atribución, no entrenar otros modelos (abajo) |
+| SDXL-Turbo | La ficha dice `sai-nc-community`; su `LICENSE.md` actual es la misma Community License de SD-Turbo | ver abajo | ver abajo |
+| LFM2.5 8B-A1B | LFM Open License v1.0 (basada en Apache-2.0) | **solo si facturas menos de 10 M$ al año** | límite de ingresos (abajo) |
+
+### Restricciones, una por una
+
+- **Apache-2.0 / MIT / BSD-3:** casi ninguna. Hay que mantener el aviso de copyright y la licencia al redistribuir. Apache-2.0
+  además concede patentes. No tienen restricciones de uso ni de ingresos.
+- **CreativeML OpenRAIL-M y OpenRAIL++:** permiten uso comercial, modificar y redistribuir, pero **el modelo no puede usarse
+  para ciertas cosas** (Anexo A) y quien lo reciba debe aceptar las mismas restricciones. Las que recuerdo: incumplir la ley,
+  explotar o dañar a menores, generar información falsa para hacer daño, datos personales para dañar a alguien, difamar o
+  acosar, discriminar, decisiones automáticas con efectos legales, consejo médico, predicción de delitos y uso militar. Las
+  imágenes que generas son tuyas. Si redistribuyes el modelo (como nuestro `dreamshaper-8-npu`) debes incluir la licencia y
+  declarar los cambios, que ya hacemos. Esta lista es de memoria: lee el Anexo A del texto antes de depender de ella.
+- **Stability AI Community License (SD-Turbo y, por su LICENSE.md actual, SDXL-Turbo):**
+  - Uso de investigación o no comercial (también personal): libre.
+  - Uso comercial: hay que **registrarse en Stability AI** y se permite solo mientras tú y tus afiliadas **facturéis menos de
+    1.000.000 USD al año**. Al superarlo, la licencia termina y hay que pedir una empresarial.
+  - Si redistribuyes el modelo o un producto que lo use: dar copia de la licencia, un archivo `NOTICE` con la atribución de
+    Stability y mostrar «Powered by Stability AI» en la web, interfaz o documentación del producto.
+  - No usar el modelo ni sus resultados para crear o mejorar otro modelo de IA generativa de base.
+  - Debe cumplirse su política de uso aceptable y la ley. Las imágenes generadas son tuyas.
+  - Quien reciba el modelo dentro de un producto final integrado no necesita registrarse para uso comercial.
+  - **SDXL-Turbo:** la etiqueta `sai-nc-community` sugiere no comercial, pero el texto de su `LICENSE.md` es la Community
+    License anterior. Tratarlo como no comercial es lo prudente hasta confirmar con Stability.
+- **LFM Open License v1.0:** parte de Apache-2.0, con una limitación de uso comercial: solo vale si la empresa que lo usa
+  factura **menos de 10.000.000 USD al año**; por encima, ese uso comercial no está licenciado. Las ONG cualificadas quedan
+  fuera del límite para uso no comercial o de investigación.
+- **Gemma 4:** la ficha de Hugging Face y la de Google dicen Apache-2.0, y eso es lo que cuenta aquí, pero su enlace de
+  licencia (`ai.google.dev/gemma/docs/gemma_4_license`) no se pudo leer desde aquí. Las versiones anteriores de Gemma tenían
+  términos propios con política de uso; léela antes de afirmar «sin restricciones».
+
+### Lo que significa para LATAS
+
+- Para **uso personal** (el caso actual) todos son utilizables sin trámites.
+- Para uso **comercial** o para repartir LATAS con modelos incluidos: Stability AI (SD-Turbo, y SDXL-Turbo por prudencia) y
+  LFM tienen un tope de ingresos o registro; los RAIL traen restricciones de uso que se transmiten; los Apache, MIT y BSD no.
+- LATAS no incluye ningún modelo en el repositorio ni en el APK: se descargan del origen, así que cada persona acepta la
+  licencia al descargarlo. Mostrar el nombre de la licencia antes de cada descarga (ya se hace en SD 1.5, SD 2.1 y DS8 NPU)
+  sería buena idea para el resto.
