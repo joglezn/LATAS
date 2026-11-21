@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 package com.localai.latas.bot
 
 import android.util.Log
@@ -36,6 +39,7 @@ class TelegramBotEngine(
     private val autoWeb: () -> Boolean = { false },
     /** Downloads the image model's tiny decoder now if missing; returns its file, or null if that failed. */
     private val ensureDecoder: suspend (com.localai.latas.image.ImageVariant) -> File? = { null },
+    private val ensureNpuEncoder: suspend () -> File? = { null },
     /** "Dibujar en la GPU" in the app (separate from the text model's GPU). */
     private val imageGpu: () -> Boolean = { false },
     /** True while one of the app's downloads is running (it takes CPU and disk from the text model). */
@@ -183,6 +187,18 @@ class TelegramBotEngine(
                     return
                 }
 
+                // A photo with /img, /imagen or /video in its caption is the starting point of a picture or a video.
+                val cmd = Regex("^/(img|imagen|video)(?:@\\w+)?(?:\\s+(.*))?$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                    .find(caption.trim())
+                if (cmd != null) {
+                    try {
+                        handlePhotoCommand(chatId, statusMsgId, cmd.groupValues[1].lowercase(), cmd.groupValues[2].trim(), imgFile)
+                    } finally {
+                        if (imgFile.exists()) imgFile.delete()
+                    }
+                    return
+                }
+
                 try {
                     val reply = agentOrchestrator.processImagePrompt(sessionId, caption, imgFile.absolutePath)
                     deliverReply(chatId, statusMsgId, reply + speedFooter())
@@ -235,7 +251,8 @@ class TelegramBotEngine(
                                 "/img zorro rojo --gpu / --cpu   ← (DS/Z) dibuja en la GPU o en la CPU esta vez, sin cambiar el ajuste de la app\n" +
                                 "/img zorro rojo --cache / --nocache   ← (Z) reutiliza cálculo entre pasos parecidos (por defecto en Z)\n" +
                                 "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
-                                "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n\n" +
+                                "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n" +
+                                "📷 Envía una FOTO con el pie /img misma escena de noche --strength 0.6 para dibujar a partir de ella\n\n" +
                                 "Mejor en inglés. Con \"NPU 1.5/2.1/DS\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
                         )
                     } else {
@@ -306,13 +323,61 @@ class TelegramBotEngine(
         }
     }
 
+    /** Photo sent with a /img, /imagen or /video caption. */
+    private suspend fun handlePhotoCommand(chatId: Long, statusId: Int?, command: String, args: String, photo: File) {
+        val sel = imageSelection()
+        if (sel == null) {
+            editOrSend(chatId, statusId, "🎨 La generación de imágenes está desactivada.\nActívala en la app LATAS → \"Generación de imágenes\".")
+            return
+        }
+        when (command) {
+            "video" -> {
+                val req = VideoRequest.parse(args, allowEmptyTopic = true)
+                if (req == null) editOrSend(chatId, statusId, "🎬 No entendí el comando del vídeo. Prueba: /video el tema --sec 6")
+                else {
+                    editOrSend(chatId, statusId, "🎬 Foto recibida.")
+                    handleVideoRequest(chatId, req, sel, photo)
+                }
+            }
+            "img" -> {
+                val direct = DirectImage.parse(args)
+                if (direct == null) editOrSend(chatId, statusId, "🎨 Escribe qué cambiar en el pie de la foto, por ejemplo:\n/img misma escena de noche, lluvia --strength 0.6")
+                else {
+                    editOrSend(chatId, statusId, "🎨 Foto recibida.")
+                    handleImageRequest(chatId, direct.prompt, sel, direct, photo)
+                }
+            }
+            else -> {
+                if (args.isEmpty()) editOrSend(chatId, statusId, "🎨 Escribe qué quieres en el pie de la foto, por ejemplo:\n/imagen la misma escena como una acuarela")
+                else {
+                    editOrSend(chatId, statusId, "🎨 Foto recibida.")
+                    handleImageRequest(chatId, args, sel, null, photo)
+                }
+            }
+        }
+    }
+
     /**
      * Text-to-image. By default the LLM writes the English prompt from [subject]; with [direct] (the
      * `/img` command) the prompt is used exactly as typed, with its own negative prompt, seed and
      * number of variants.
      */
-    private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null) {
+    private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null, photo: File? = null) {
         val imageModelFile = sel.file
+        // A photo with an NPU model needs the NPU's VAE encoder (a small separate download, loaded only for this).
+        var npuEncoder: File? = null
+        if (photo != null && sel.variant.npu) {
+            val note = sendTelegramMessage(chatId, "📥 Preparando el codificador de imagen del NPU…")
+            npuEncoder = ensureNpuEncoder()
+            if (npuEncoder == null) {
+                editOrSend(
+                    chatId, note,
+                    "🎨 No pude conseguir el codificador de imagen del NPU para este teléfono (sin conexión, o aún no hay uno publicado " +
+                        "para tu chip).\nElige DreamShaper XL o Z-Image en la app LATAS → \"Generación de imágenes\" para partir de una foto."
+                )
+                return
+            }
+        }
         if (!sel.ready) {
             sendTelegramMessage(
                 chatId,
@@ -359,7 +424,9 @@ class TelegramBotEngine(
                 "varios minutos por imagen"
             else -> "1-3 minutos por imagen"
         }
-        val header = "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)\n«$prompt»"
+        val photoStrength = direct?.strength ?: 0.6f
+        val header = "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)" +
+            (if (photo != null) "\n📷 A partir de tu foto, fuerza ${"%.2f".format(java.util.Locale.US, photoStrength)}" else "") + "\n«$prompt»"
         // NPU models are small (≈ 1.1 GB): with enough free RAM the text model can stay loaded, which saves
         // unloading it and reading it again for every picture (and keeps its prompt cache).
         val keepLlm = sel.variant.npu && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
@@ -400,7 +467,8 @@ class TelegramBotEngine(
                             sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative ?: llmNegative,
                             upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             refineSteps = if (direct?.refine == true) 10 else 0,
-                            guarded = guarded, realistic = realistic
+                            guarded = guarded, realistic = realistic,
+                            initImage = photo, encoder = npuEncoder, strength = photoStrength
                         )
                     } else {
                         // Turbo models ignore the negative prompt (no guidance), so the default rules go in the prompt.
@@ -418,7 +486,8 @@ class TelegramBotEngine(
                             stepCache = direct?.stepCache ?: sel.variant.stepCache,
                             keepLoaded = k < count - 1,
                             seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
-                            libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
+                            libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
+                            initImage = photo, strength = photoStrength
                         )
                     } }
                     var failed = false
@@ -475,9 +544,9 @@ class TelegramBotEngine(
 
     /** Options of `/video`: the topic, how many slides and how many seconds each one stays. */
     /** [slides] and [sec] null = the text model decides how many slides / each stays as long as its text takes to read. */
-    private data class VideoRequest(val topic: String, val slides: Int?, val sec: Int?, val script: String? = null) {
+    private data class VideoRequest(val topic: String, val slides: Int?, val sec: Int?, val script: String? = null, val base: Boolean = false) {
         companion object {
-            fun parse(args: String): VideoRequest? {
+            fun parse(args: String, allowEmptyTopic: Boolean = false): VideoRequest? {
                 var text = args.trim()
                 fun flag(name: String): Int? {
                     val m = Regex("(?i)--$name\\s+(\\d+)").find(text) ?: return null
@@ -486,9 +555,12 @@ class TelegramBotEngine(
                 }
                 val slides = flag("slides")
                 val sec = flag("sec")
-                if (text.isBlank()) return null
+                // --base: the photo is also the starting point of every other picture (non-NPU models).
+                val base = Regex("(?i)--base\\b").containsMatchIn(text)
+                text = text.replace(Regex("(?i)--base\\b"), " ").trim()
+                if (text.isBlank() && !allowEmptyTopic) return null
                 val script = text.takeIf { com.localai.latas.video.VideoPlanner.hasSlides(it) }
-                return VideoRequest(text, slides?.coerceIn(2, 12), sec?.coerceIn(4, 15), script)
+                return VideoRequest(text, slides?.coerceIn(2, 12), sec?.coerceIn(4, 15), script, base)
             }
         }
     }
@@ -498,7 +570,7 @@ class TelegramBotEngine(
      * the image model draws each picture, each slide is rendered as a frame and the frames are encoded
      * as an MP4 that is sent to the chat.
      */
-    private suspend fun handleVideoRequest(chatId: Long, req: VideoRequest, sel: ImageSelection) {
+    private suspend fun handleVideoRequest(chatId: Long, req: VideoRequest, sel: ImageSelection, photo: File? = null) {
         if (!sel.ready) {
             sendTelegramMessage(
                 chatId,
@@ -513,9 +585,27 @@ class TelegramBotEngine(
         )
         val phases = mutableListOf<String>()
         val t0 = System.currentTimeMillis()
+        // With a photo: the vision model describes it, the video is about it (or about the topic given, using it as
+        // the cover); a ready-made script needs no description.
+        var photoTopic = req.topic
+        if (photo != null && req.script == null) {
+            editOrSend(chatId, statusId, "👁️ El modelo mira tu foto…")
+            val desc = agentOrchestrator.describePhoto(photo.absolutePath)
+            if (desc == null && req.topic.isBlank()) {
+                editOrSend(chatId, statusId, "⚠️ No puedo ver la foto (el modelo de texto cargado no tiene visión) y no diste un tema. " +
+                    "Escríbelo en el pie: /video el tema, o carga un modelo con visión (Qwen3-VL, Qwen3.5, Gemma 4).")
+                return
+            }
+            photoTopic = when {
+                desc == null -> req.topic
+                req.topic.isBlank() -> "Una presentación sobre lo que muestra esta foto: $desc"
+                else -> "${req.topic}. La foto adjunta muestra: $desc"
+            }
+            editOrSend(chatId, statusId, "🎬 El modelo de texto planifica la presentación…")
+        }
         // Ready-made content (DIAPOSITIVA n / TITULO / TEXTO / IMAGEN) is used as written; otherwise the text model plans it.
         var plan = if (req.script != null) com.localai.latas.video.VideoPlanner.parse(req.script, 20, "Presentación")
-            else agentOrchestrator.planPresentation(req.topic, req.slides)
+            else agentOrchestrator.planPresentation(photoTopic, req.slides)
         if (plan == null) {
             editOrSend(chatId, statusId, "⚠️ No pude sacar las diapositivas. Prueba otra vez o con un tema más concreto.")
             return
@@ -581,12 +671,26 @@ class TelegramBotEngine(
         var failedPics = 0
         try {
             val upscaleTo = if (sel.upscaler != null) 1024 else 0
+            // --base on an NPU model: the photo goes through the NPU's VAE encoder (downloaded once, loaded per picture).
+            val videoEncoder = if (photo != null && req.base && sel.variant.npu) ensureNpuEncoder() else null
+            if (photo != null && req.base && sel.variant.npu && videoEncoder == null) {
+                phases += "⚠️ sin codificador del NPU: las imágenes no parten de la foto"
+            }
             val baseSeed = System.currentTimeMillis() and 0x7fffffff
             for ((i, sl) in plan.slides.withIndex()) {
                 val (prompt, negative) = prompts[i]
                 val out = File(cacheDir, "slide_${System.currentTimeMillis()}_$i.png")
                 val label = "Diapositiva ${i + 1} de $n · "
                 var image: android.graphics.Bitmap? = null
+                if (photo != null && i == 0) {
+                    // The cover is the photo itself: nothing to draw.
+                    image = android.graphics.BitmapFactory.decodeFile(photo.absolutePath, android.graphics.BitmapFactory.Options().apply {
+                        inSampleSize = 2
+                    }) ?: android.graphics.BitmapFactory.decodeFile(photo.absolutePath)
+                    frames += com.localai.latas.video.SlideRenderer.render(sl, i, n, image, plan.title)
+                    image?.recycle()
+                    continue
+                }
                 try {
                     val result = withProgress(chatId, statusId, header, label, phases.takeIf { i == 0 }) {
                         if (sel.variant.npu) {
@@ -594,7 +698,8 @@ class TelegramBotEngine(
                                 sel.file, sel.libDir, prompt, out, sel.variant.steps, sel.variant.guidance,
                                 sel.variant.sdVersion, seed = baseSeed + i, negativePrompt = negative,
                                 upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
-                                refineSteps = 0, guarded = false, realistic = false
+                                refineSteps = 0, guarded = false, realistic = false,
+                                initImage = photo.takeIf { videoEncoder != null }, encoder = videoEncoder, strength = 0.75f
                             )
                         } else {
                             imageGenerator.generate(
@@ -604,7 +709,8 @@ class TelegramBotEngine(
                                 gpu = sel.variant.gpuByDefault || imageGpu(), stepCache = sel.variant.stepCache,
                                 keepLoaded = i < n - 1,
                                 seed = baseSeed + i, negativePrompt = negative, guarded = false, realistic = false,
-                                libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo
+                                libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
+                                initImage = photo.takeIf { req.base }, strength = 0.75f
                             )
                         }
                     }

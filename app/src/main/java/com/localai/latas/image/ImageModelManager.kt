@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 package com.localai.latas.image
 
 import android.app.DownloadManager
@@ -238,6 +241,36 @@ class ImageModelManager(context: Context) {
             textEncoder = textEncoderFile(v),
             vae = v.vae?.let { auxFile(it.first) }
         )
+    }
+
+    /**
+     * The NPU VAE encoder, for starting a picture from a photo on the NPU models: one small binary per NPU generation,
+     * shared by SD 1.5, SD 2.1 and DreamShaper 8 (their encoders are the same to within 0.13 %). It is downloaded
+     * only the first time a photo is sent with an NPU model, and loaded into the NPU only for that picture.
+     */
+    fun npuEncoderFile(): File = File(modelsDir ?: appContext.filesDir, "image-npu-vae-encoder.bin")
+
+    /** The encoder file, downloading it if needed; null if this chip has none or the download failed. */
+    suspend fun ensureNpuEncoder(): File? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val f = npuEncoderFile()
+        if (f.exists() && f.length() > 1_000_000) return@withContext f
+        val url = NpuSupport.modelUrl(1, NPU_ENCODER_URL) ?: return@withContext null
+        try {
+            val part = File(f.path + ".part")
+            part.parentFile?.mkdirs()
+            part.delete()
+            val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 30_000
+            conn.instanceFollowRedirects = true
+            if (conn.responseCode != 200) { conn.disconnect(); return@withContext null }
+            conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
+            conn.disconnect()
+            if (part.length() > 1_000_000 && part.renameTo(f)) f else { part.delete(); null }
+        } catch (e: Exception) {
+            android.util.Log.w("ImageModelManager", "No se pudo descargar el codificador del NPU: ${e.message}")
+            null
+        }
     }
 
     fun decoderFile(v: ImageVariant): File = File(modelsDir ?: appContext.filesDir, v.decoderFileName)
@@ -552,6 +585,9 @@ class ImageModelManager(context: Context) {
 
     companion object {
         const val PREF_IMAGE_MODEL = "IMAGE_MODEL"
+
+        /** NPU VAE encoder per chip ("{soc}" = sm8550, sm8650, sm8750, sm8850), hosted next to the other NPU builds. */
+        const val NPU_ENCODER_URL = "https://huggingface.co/jaygensi/sd-vae-encoder-npu/resolve/main/vae-encoder-{soc}.bin"
 
         private val extracting: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private val extractErrors = java.util.concurrent.ConcurrentHashMap<String, String>()

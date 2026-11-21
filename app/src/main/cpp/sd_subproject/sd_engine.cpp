@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 #include "sd_engine.h"
 
 #include <android/log.h>
@@ -179,6 +182,8 @@ std::string generate(
         const std::string & lib_dir,
         const std::string & upscaler_model,
         int upscale_to,
+        const std::string & init_rgb_path,
+        float strength,
         const std::string & out_png_path) {
     std::lock_guard<std::mutex> lock(g_mutex);
     FastCores fast_cores;
@@ -205,6 +210,30 @@ std::string generate(
     latas_progress::set(latas_progress::LOADING);
     std::vector<uint8_t> pixels;
     int pw = 0, ph = 0;
+
+    // Start picture for image-to-image: raw RGB, exactly width x height.
+    sd_tensor_t * init_tensor = nullptr;
+    std::string init_error;
+    if (!init_rgb_path.empty()) {
+        std::vector<uint8_t> raw;
+        if (FILE * f = fopen(init_rgb_path.c_str(), "rb")) {
+            fseek(f, 0, SEEK_END);
+            const long n = ftell(f);
+            fseek(f, 0, SEEK_SET);
+            if (n > 0) {
+                raw.resize((size_t) n);
+                if (fread(raw.data(), 1, raw.size(), f) != raw.size()) raw.clear();
+            }
+            fclose(f);
+        }
+        if (raw.size() != (size_t) width * height * 3) {
+            init_error = "ERROR: la imagen de partida no tiene el tamaño esperado";
+        } else {
+            const int64_t shape[3] = {3, width, height};
+            init_tensor = sd_tensor_create(SD_TENSOR_U8, 3, shape, raw.data(), raw.size());
+            if (init_tensor == nullptr) init_error = "ERROR: no se pudo preparar la imagen de partida";
+        }
+    }
 
     sd_set_log_callback(log_cb, nullptr);
     sd_set_progress_callback(progress_cb, nullptr);
@@ -276,7 +305,9 @@ std::string generate(
             created = sd_opt_set_string(ctx_opt, "backend", "CPU") == SD_STATUS_OK &&
                       sd_ctx_create(ctx_opt, &ctx) == SD_STATUS_OK && ctx != nullptr;
         }
-        if (!created) {
+        if (!init_error.empty()) {
+            out = init_error;
+        } else if (!created) {
             fail("no se pudo cargar el modelo de imagen");
         } else if (sd_opt_set_string(img_opt, "prompt", prompt.c_str()) != SD_STATUS_OK ||
                    sd_opt_set_string(img_opt, "negative_prompt", negative_prompt.c_str()) != SD_STATUS_OK ||
@@ -297,6 +328,9 @@ std::string generate(
                    // The Turbo models are distilled for guidance-free sampling (1); > 1 makes the
                    // negative prompt count, at two UNet passes per step.
                    sd_opt_set_float(img_opt, "sample.guidance.txt_cfg", guidance >= 1.0f ? guidance : 1.0f) != SD_STATUS_OK ||
+                   // Image-to-image: the model starts from the given picture, noised to `strength`.
+                   (init_tensor != nullptr && (sd_opt_set_tensor(img_opt, "init_image", init_tensor) != SD_STATUS_OK ||
+                                               sd_opt_set_float(img_opt, "strength", strength) != SD_STATUS_OK)) ||
                    // Without TAESD, decode the full VAE in tiles: the untiled decode needs a
                    // 1.6 GB buffer, which pushes the phone into swapping.
                    (taesd_path.empty() &&
@@ -323,6 +357,7 @@ std::string generate(
     }
 
     sd_result_free(result);
+    if (init_tensor != nullptr) sd_tensor_free(init_tensor);
     if (keep_loaded && ctx != nullptr && out == "OK") {
         // More pictures follow in this request: keep the weights (released by release()).
         g_kept_ctx = ctx;
@@ -363,14 +398,27 @@ std::string generate_npu(
         const std::string & upscaler_model,
         int upscale_to,
         int refine_steps,
+        const std::string & init_encoder_model,
+        const std::string & init_rgb_path,
+        float strength,
         const std::string & out_png_path) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    std::vector<uint8_t> init_rgb;
+    if (!init_encoder_model.empty() && !init_rgb_path.empty()) {
+        if (FILE * f = fopen(init_rgb_path.c_str(), "rb")) {
+            init_rgb.resize(512 * 512 * 3);
+            if (fread(init_rgb.data(), 1, init_rgb.size(), f) != init_rgb.size()) init_rgb.clear();
+            fclose(f);
+        }
+        if (init_rgb.empty()) return "ERROR: no se pudo leer la foto de partida";
+    }
     LOGI("NPU generation: SD %s, %d steps, guidance %.1f, model %s", sd_version == 2 ? "2.1" : "1.5", steps, guidance,
          model_dir.c_str());
     set_info("NPU");
     latas_progress::set(latas_progress::LOADING);
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
-                                               (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps);
+                                               (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps,
+                                               init_rgb.empty() ? std::string() : init_encoder_model, init_rgb, strength);
     latas_progress::set(latas_progress::IDLE);
     if (!img.error.empty()) return "ERROR: " + img.error;
     // A .jpg path (the big x4 pictures) is written as JPEG: a 2048 px PNG is too heavy for Telegram.

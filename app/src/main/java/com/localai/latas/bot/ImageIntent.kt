@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 package com.localai.latas.bot
 
 /**
@@ -29,7 +32,9 @@ data class DirectImage(
     /** `--gpu` / `--cpu`: draw on the GPU or the CPU this time (null = the app's setting). */
     val gpu: Boolean? = null,
     /** `--cache` / `--nocache`: step cache on or off (null = the model's default). */
-    val stepCache: Boolean? = null
+    val stepCache: Boolean? = null,
+    /** `--strength X` (0.1-1): with a photo, how far the picture may depart from it (0.3 small changes, 0.9 almost new). */
+    val strength: Float? = null
 ) {
     companion object {
         private val gpuOpt = Regex("--(gpu|cpu)\\b", RegexOption.IGNORE_CASE)
@@ -43,6 +48,7 @@ data class DirectImage(
         private val refineOpt = Regex("--refine\\b", RegexOption.IGNORE_CASE)
         private val noUpOpt = Regex("--noup\\b", RegexOption.IGNORE_CASE)
         private val seedOpt = Regex("--seed\\s+(\\d+)", RegexOption.IGNORE_CASE)
+        private val strengthOpt = Regex("--strength\\s+(\\d*[.,]?\\d+)", RegexOption.IGNORE_CASE)
 
         /** Parses what follows "/img"; null when there is no prompt. */
         fun parse(args: String): DirectImage? {
@@ -62,6 +68,8 @@ data class DirectImage(
             rest = countOpt.replace(rest, " ")
             val seed = seedOpt.find(rest)?.groupValues?.get(1)?.toLongOrNull()
             rest = seedOpt.replace(rest, " ")
+            val strength = strengthOpt.find(rest)?.groupValues?.get(1)?.replace(',', '.')?.toFloatOrNull()?.coerceIn(0.1f, 1f)
+            rest = strengthOpt.replace(rest, " ")
             val big = bigOpt.containsMatchIn(rest)
             rest = bigOpt.replace(rest, " ")
             val noUp = noUpOpt.containsMatchIn(rest)
@@ -74,7 +82,7 @@ data class DirectImage(
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength)
         }
     }
 }

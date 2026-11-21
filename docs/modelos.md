@@ -40,6 +40,14 @@ generación de NPU para la que se compiló, por eso hay uno por chip; la app des
   modelo cuantizado.
 - Si el chip del móvil no está en la lista, la app no encuentra una descarga para él (`NpuSupport.modelUrl` devuelve null) y no ofrece la opción.
 
+### Codificador del VAE para fotos en el NPU (publicado)
+
+`vae-encoder-{sm8550,sm8650,sm8750,sm8850}.bin` (≈ 42 MB cada uno): el codificador del VAE de Stable Diffusion 1.x para el NPU,
+común a SD 1.5, SD 2.1 y DreamShaper 8, que permite partir de una foto. Licencia CreativeML Open RAIL-M (derivado de SD 1.5).
+Calidad en el simulador x86 (no en móvil): similitud coseno 1,0000 y error relativo del 0,8-1,1 % frente a fp32. La app lo busca en
+`huggingface.co/jaygensi/sd-vae-encoder-npu` (subido el 2026-11-21 con la ficha y la licencia; ficha fuente en
+`tools/npu_finetune/hf_model_card_vae_encoder.md`). Sin probar en un móvil.
+
 ### Lo que está en preparación y no se ha publicado
 
 - **SDXL (DreamShaper XL v2 Turbo) en NPU:** el UNet se parte en tres grafos y la cadena de herramientas se verificó con un

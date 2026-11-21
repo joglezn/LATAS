@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 package com.localai.latas.service
 
 import android.app.NotificationChannel
@@ -189,6 +192,7 @@ class TelegramLlamaService : Service() {
                     val m = com.localai.latas.image.ImageModelManager(this@TelegramLlamaService)
                     if (m.ensureDecoderNow(v)) m.decoderFile(v) else null
                 },
+                ensureNpuEncoder = { com.localai.latas.image.ImageModelManager(this@TelegramLlamaService).ensureNpuEncoder() },
                 imageGpu = { prefs.getBoolean(PREF_IMAGE_GPU, false) },
                 downloadsActive = { downloadsRunning() },
                 setCpuBusy = { busy -> llamaClient.setCpuBusy(busy) },

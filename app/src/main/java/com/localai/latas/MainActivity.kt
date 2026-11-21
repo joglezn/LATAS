@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 package com.localai.latas
 
 import android.Manifest
@@ -777,10 +780,12 @@ class MainActivity : AppCompatActivity() {
         val intro = "<b>Qué puedes enviar al bot</b><br>" +
             "📝 Texto: responde recordando la conversación.<br>" +
             "🎤 Nota de voz: se transcribe con Whisper y se responde.<br>" +
-            "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta.<br>" +
-            "🎨 Dibujar: «dibuja un gato astronauta», /imagen o /img (casilla «Imágenes» y un modelo descargado).<br><br>" +
+            "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta. Con /img, /imagen o /video en el pie, la foto es el punto de partida de una imagen o de un vídeo.<br>" +
+            "🎨 Dibujar: «dibuja un gato astronauta», /imagen o /img (casilla «Imágenes» y un modelo descargado).<br>" +
+            "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto.<br><br>" +
             "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>"
-        val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("\n", "<br>")
+        // Android's Html has no <code> (<tt> is monospace) and ignores line breaks; Telegram's expandable blocks show open.
+        val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")
         val text = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_COMPACT)
         MaterialAlertDialogBuilder(this)
             .setTitle("Ayuda")
@@ -991,10 +996,22 @@ class MainActivity : AppCompatActivity() {
             "Incorporated, registered in the United States and other countries; all Qualcomm Incorporated trademarks " +
             "are used with permission. Other products and brand names may be trademarks of their respective owners. " +
             "The Qualcomm runtime is not covered by the AGPL and is not a contribution to any open source project.\n\n" +
-            "AI models are downloaded from their original sources and keep their own licences."
+            "AI models are downloaded from their original sources and keep their own licences.\n\n" +
+            "Models published by the author (CreativeML Open RAIL-M, derived from Stable Diffusion 1.5 and DreamShaper 8):\n" +
+            "• DreamShaper 8 for the NPU: https://huggingface.co/jaygensi/dreamshaper-8-npu\n" +
+            "• NPU VAE encoder (photos as input): https://huggingface.co/jaygensi/sd-vae-encoder-npu"
+        // Links are tappable (and the text can be selected).
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 14f
+            autoLinkMask = android.text.util.Linkify.WEB_URLS
+            setTextIsSelectable(true)
+            setPadding(48, 24, 48, 8)
+        }
+        android.text.util.Linkify.addLinks(tv, android.text.util.Linkify.WEB_URLS)
         MaterialAlertDialogBuilder(this)
             .setTitle("Licencias y avisos")
-            .setMessage(text)
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
             .setPositiveButton("Cerrar", null)
             .setNeutralButton("Aviso completo de Qualcomm") { _, _ -> showQualcommNotice() }
             .show()

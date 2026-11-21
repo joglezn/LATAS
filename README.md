@@ -21,6 +21,18 @@ Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`m
    - `/img <prompt>` draws exactly what you type (no LLM rewriting, no automatic quality tags). Options: `| negative prompt`, `--n 1-4` variants, `--seed S` to reproduce an image; the caption shows the seed used.
    - Stores `[Imagen enviada]` in Room history instead of raw `<__media__>` tokens so follow-up text-only turns remain clean.
 
+## Fotos como punto de partida
+
+Una **foto enviada al bot con un pie** que empiece por un comando se usa como entrada:
+
+- **`/img <prompt> [--strength 0.1-1]`** o **`/imagen <descripción>`** con la foto: imagen a imagen. `ImageGenerator.prepareInit` la gira según su EXIF, la recorta a cuadrado y la escala al tamaño del modelo; el motor (`sd_engine.cpp`) se la pasa a stable-diffusion.cpp como `init_image` con `strength` (por defecto 0.6: 0.1 apenas cambia, 1 casi la ignora). Funciona con los modelos de CPU/GPU (DreamShaper XL, Z-Image) y con los **modelos NPU** (SD 1.5, SD 2.1, DreamShaper 8): en el NPU la foto pasa por un **codificador del VAE aparte** (`vae-encoder-{soc}.bin`, ≈ 42 MB, uno por chip y común a los tres modelos porque sus codificadores son casi idénticos), que se descarga la primera vez que se envía una foto con un modelo NPU (`ImageModelManager.ensureNpuEncoder`, URL `NPU_ENCODER_URL` en `jaygensi/sd-vae-encoder-npu`) y solo se carga en el NPU para esa imagen. El motor (`npu_engine.cpp`) codifica la foto, le añade ruido hasta el sigma que corresponde a `strength` y ejecuta solo el final del calendario (strength 0.6 de 30 pasos = 18 pasos). Cómo se hizo y cómo regenerarlo: `tools/npu_finetune/export_vae_encoder.py`.
+- **`/video [tema] [--base]`** con la foto: el modelo con visión la describe y el vídeo trata de ella (o del tema dado, con la foto como portada); la portada es la foto misma, sin dibujar. Con `--base` la foto es también el punto de partida (fuerza 0.75) de las demás imágenes (los modelos NPU necesitan el codificador). Sin tema hace falta un modelo con visión cargado.
+- Una foto sin comando en el pie sigue siendo analizada por el modelo de visión, como antes.
+
+**Límites:** no es edición exacta de objetos («quítale el sombrero»): ninguno de los modelos que usamos es un modelo de edición; es una variación guiada por el prompt. Las fotos enviadas como archivo (sin comprimir) no se leen todavía, solo las que Telegram manda como foto. Sin probar en un móvil. El codificador del NPU está publicado en <https://huggingface.co/jaygensi/sd-vae-encoder-npu> (CreativeML Open RAIL-M, con ficha y licencia); la app lo descarga de ahí.
+
+**Ayuda en la app:** el botón «Ayuda: qué hace el bot y sus comandos» de la pantalla principal muestra el mismo texto que `/help` (`CommandProcessor.HELP_HTML`, con `<code>` y saltos de línea adaptados a `Html.fromHtml`; los bloques plegables de Telegram salen desplegados), precedido de un resumen de lo que se puede enviar al bot.
+
 ## Presentaciones en vídeo (`/video`)
 
 `/video <tema> [--slides 2-12] [--sec 4-15]` crea un MP4 sin audio: el modelo de texto planifica la presentación
@@ -44,6 +56,8 @@ LATAS is free software under the **GNU Affero General Public License v3.0** (`LI
   it **must contact the author first** for a commercial licence. See `COMMERCIAL.md`.
 
 **Qualcomm notices:** builds that include the QNN runtime ship Qualcomm's licence and notices (`assets/licenses/qnn/`, shown in the app under "Licencias y avisos"); Qualcomm, Snapdragon and Hexagon are trademarks of Qualcomm Incorporated, used with permission; the runtime is not covered by the AGPL (full text in `NOTICE`).
+
+Every source file of LATAS carries an `SPDX-License-Identifier: AGPL-3.0-only` header (the version 3 only, not "or later"); the vendored third-party code keeps its own.
 
 Third-party code and models keep their own licences (`NOTICE`, `docs/modelos.md`). Contributing: `CONTRIBUTING.md`.
 

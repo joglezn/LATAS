@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 #pragma once
 #include <string>
 
@@ -27,6 +30,10 @@ std::string generate(
         const std::string & lib_dir,
         const std::string & upscaler_model,
         int upscale_to,
+        // Optional start picture (image-to-image): a raw RGB file of width x height x 3 bytes ("" = none) and how far
+        // the model may depart from it (0 = keep it, 1 = ignore it).
+        const std::string & init_rgb_path,
+        float strength,
         const std::string & out_png_path);
 
 // Stable Diffusion 1.5 on the Snapdragon NPU (see npu_engine.h); writes a PNG.
@@ -43,6 +50,10 @@ std::string generate_npu(
         const std::string & upscaler_model,
         int upscale_to,
         int refine_steps,
+        // Image-to-image on the NPU: the VAE encoder binary and a raw 512x512x3 RGB file of the photo ("" = none).
+        const std::string & init_encoder_model,
+        const std::string & init_rgb_path,
+        float strength,
         const std::string & out_png_path);
 
 // True if this build includes the NPU engine (compiled against the QNN SDK).

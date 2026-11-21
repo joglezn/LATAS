@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 #include "npu_engine.h"
 
 #include <android/log.h>
@@ -15,7 +18,8 @@ std::string upscale_image(const std::string &, const std::string &, std::vector<
     return "esta compilación no incluye el soporte de NPU";
 }
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
-               int, float, uint64_t, int, const std::string &, int, int) {
+               int, float, uint64_t, int, const std::string &, int, int, const std::string &,
+               const std::vector<uint8_t> &, float) {
     Image img;
     img.error = "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)";
     return img;
@@ -459,6 +463,20 @@ struct Dpm {
     }
 };
 
+// Sigma of the training schedule at `strength` (0..1) of its timesteps: where an image-to-image run starts.
+double sigma_for_strength(float strength) {
+    const int train = 1000;
+    const double b0 = std::sqrt(0.00085), b1 = std::sqrt(0.012);
+    double prod = 1.0, sigma = 0.0;
+    const int target = std::max(0, std::min(train - 1, (int) std::lround(strength * (train - 1))));
+    for (int i = 0; i <= target; ++i) {
+        const double b = b0 + (b1 - b0) * i / (train - 1);
+        prod *= 1.0 - b * b;
+        sigma = std::sqrt((1.0 - prod) / prod);
+    }
+    return sigma;
+}
+
 // `pad_id`: SD 1.x pads with <|endoftext|> (49407); SD 2.x (OpenCLIP) pads with token 0 ("!").
 std::vector<int32_t> clip_tokens(CLIPTokenizer & tok, const std::string & text, int pad_id) {
     const int BOS = 49406, EOS = 49407, LEN = 77;
@@ -583,7 +601,10 @@ Image generate(const std::string & model_dir,
                int sd_version,
                const std::string & upscaler_model,
                int upscale_to,
-               int refine_steps) {
+               int refine_steps,
+               const std::string & init_encoder_model,
+               const std::vector<uint8_t> & init_rgb,
+               float strength) {
     Image img;
     const bool v2 = sd_version == 2;  // SD 2.1: 1024-d text embeddings, DDIM with v-prediction
     const double t_start = now_ms();
@@ -592,6 +613,35 @@ Image generate(const std::string & model_dir,
     Runtime rt;
     std::string err = rt.init(lib_dir);
     if (!err.empty()) { img.error = err; return img; }
+
+    // Image-to-image: encode the photo first with the separate VAE encoder (loaded only now, freed right away so it
+    // does not share the NPU's memory with the other three networks).
+    std::vector<float> init_latent;
+    if (!init_encoder_model.empty()) {
+        Graph enc;
+        err = rt.load(init_encoder_model, enc);
+        if (err.empty()) {
+            const TensorSpec * e_in = enc.inputs.size() == 1 ? enc.inputs[0].get() : nullptr;
+            const TensorSpec * e_out = enc.outputs.size() == 1 ? enc.outputs[0].get() : nullptr;
+            if (!e_in || !e_out || e_in->elements != 512 * 512 * 3 || e_out->elements != 64 * 64 * 4 ||
+                !e_in->quantized || !e_out->quantized || init_rgb.size() != 512 * 512 * 3) {
+                err = "el codificador de imagen del NPU no tiene la forma esperada (512x512 -> 64x64x4)";
+            } else {
+                std::vector<float> px(init_rgb.size());
+                for (size_t j = 0; j < px.size(); ++j) px[j] = init_rgb[j] / 255.0f;
+                std::vector<uint16_t> in_q(e_in->elements), out_q(e_out->elements);
+                e_in->quantize(px.data(), in_q.data());
+                err = rt.execute(enc, {in_q.data()}, {out_q.data()});
+                if (err.empty()) {
+                    init_latent.resize(e_out->elements);
+                    e_out->dequantize(out_q.data(), init_latent.data());   // already in the UNet's latent scale
+                }
+            }
+        }
+        rt.free_graph(enc);
+        if (!err.empty()) { img.error = err; return img; }
+        LOGI("photo encoded in %.2fs", (now_ms() - t_start) / 1000.0);
+    }
 
     Graph te, unet, vae;
     if ((err = rt.load(model_dir + "/text_encoder.bin", te)).empty() &&
@@ -649,12 +699,16 @@ Image generate(const std::string & model_dir,
 
         // 2. Denoising loop (latents NHWC, as the UNet expects).
         const size_t n = 64 * 64 * 4;
-        Dpm sched(steps);
+        // From a photo only the last part of the schedule runs: strength 0.6 of 30 steps = 18 steps, starting at the
+        // sigma that corresponds to 60 % of the noise, from the photo's latent plus that much noise.
+        const bool from_photo = init_latent.size() == n;
+        const int run_steps = from_photo ? std::max(1, std::min(steps, (int) std::lround(steps * strength))) : steps;
+        Dpm sched(run_steps, from_photo ? sigma_for_strength(strength) : 0.0);
         std::vector<float> old_den;
         std::mt19937_64 rng(seed);
         std::normal_distribution<float> normal(0.0f, 1.0f);
         std::vector<float> x(n), in_f(n), eps_c(n), eps_u(n);
-        for (auto & v : x) v = normal(rng) * sched.init_sigma;
+        for (size_t j = 0; j < n; ++j) x[j] = (from_photo ? init_latent[j] : 0.0f) + normal(rng) * sched.init_sigma;
         std::vector<uint16_t> lat_q(n), out_q(n);
         uint16_t t_q = 0;
 
@@ -691,7 +745,7 @@ Image generate(const std::string & model_dir,
                 sd.step(i, eps_c.data(), v2, x.data(), old_den, n);  // eps_c: guided epsilon (1.5) or v (2.1)
             }
         };
-        denoise(sched, steps);
+        denoise(sched, run_steps);
         // Optional refine pass ("restart" sampling): put part of the noise back into the finished latent
         // and denoise it again, which cleans leftover artifacts and sharpens fine detail for ~25% more time.
         if (refine_steps > 0 && img.error.empty()) {
@@ -722,8 +776,8 @@ Image generate(const std::string & model_dir,
         }
         const double t_end = now_ms();
         LOGI("NPU timing (SD %s): load %.1fs, text %.2fs, %d steps %.1fs (%.2fs/step), decode %.2fs, total %.1fs",
-             v2 ? "2.1" : "1.5", (t_loaded - t_start) / 1000.0, (t_text - t_loaded) / 1000.0, steps, (t_unet - t_text) / 1000.0,
-             (t_unet - t_text) / 1000.0 / steps, (t_end - t_unet) / 1000.0, (t_end - t_start) / 1000.0);
+             v2 ? "2.1" : "1.5", (t_loaded - t_start) / 1000.0, (t_text - t_loaded) / 1000.0, run_steps, (t_unet - t_text) / 1000.0,
+             (t_unet - t_text) / 1000.0 / run_steps, (t_end - t_unet) / 1000.0, (t_end - t_start) / 1000.0);
     }
 
     rt.free_graph(te);

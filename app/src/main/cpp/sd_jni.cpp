@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 #include <jni.h>
 #include <string>
 #include "sd_subproject/sd_engine.h"
@@ -34,11 +37,13 @@ Java_com_localai_latas_image_ImageGenerator_generateImageNative(
         jstring libDirJ,
         jstring upscalerJ,
         jint upscaleTo,
+        jstring initPathJ,
+        jfloat strength,
         jstring outPathJ) {
     std::string res = latas_sd::generate(
             to_str(env, modelPathJ), to_str(env, promptJ), to_str(env, negativeJ),
             width, height, steps, (long long) seed, nThreads,
-            to_str(env, taesdPathJ), guidance, to_str(env, samplerJ), to_str(env, schedulerJ), to_str(env, llmPathJ), to_str(env, vaePathJ), gpu == JNI_TRUE, stepCache == JNI_TRUE, keepLoaded == JNI_TRUE, to_str(env, libDirJ), to_str(env, upscalerJ), upscaleTo, to_str(env, outPathJ));
+            to_str(env, taesdPathJ), guidance, to_str(env, samplerJ), to_str(env, schedulerJ), to_str(env, llmPathJ), to_str(env, vaePathJ), gpu == JNI_TRUE, stepCache == JNI_TRUE, keepLoaded == JNI_TRUE, to_str(env, libDirJ), to_str(env, upscalerJ), upscaleTo, to_str(env, initPathJ), strength, to_str(env, outPathJ));
     return env->NewStringUTF(res.c_str());
 }
 
@@ -57,10 +62,14 @@ Java_com_localai_latas_image_ImageGenerator_generateNpuNative(
         jstring upscalerJ,
         jint upscaleTo,
         jint refineSteps,
+        jstring initEncoderJ,
+        jstring initRgbJ,
+        jfloat strength,
         jstring outPathJ) {
     std::string res = latas_sd::generate_npu(
             to_str(env, modelDirJ), to_str(env, libDirJ), to_str(env, promptJ), to_str(env, negativeJ),
-            steps, guidance, (long long) seed, sdVersion, to_str(env, upscalerJ), upscaleTo, refineSteps, to_str(env, outPathJ));
+            steps, guidance, (long long) seed, sdVersion, to_str(env, upscalerJ), upscaleTo, refineSteps,
+            to_str(env, initEncoderJ), to_str(env, initRgbJ), strength, to_str(env, outPathJ));
     return env->NewStringUTF(res.c_str());
 }
 

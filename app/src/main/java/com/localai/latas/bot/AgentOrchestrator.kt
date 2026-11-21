@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 package com.localai.latas.bot
 
 import com.localai.latas.llama.LlamaApiClient
@@ -166,6 +169,21 @@ class AgentOrchestrator(
         }
         val cleaned = reply.trim().trim('"').replace('\n', ' ').take(400)
         return if (cleaned.isBlank() || cleaned.startsWith("⚠️")) request else cleaned
+    }
+
+    /** A short English description of a photo, written by the vision model, or null if there is none (no vision model loaded). */
+    suspend fun describePhoto(imagePath: String): String? {
+        val messages = org.json.JSONArray()
+            .put(org.json.JSONObject().put("role", "system").put("content", "You describe pictures briefly and factually."))
+            .put(org.json.JSONObject().put("role", "user").put("content",
+                "<__media__>\nDescribe this picture in two English sentences: the subject, the setting, the colours and the style."))
+        val reply = try {
+            llamaClient.generateVisionCompletion(messages, imagePath)
+        } catch (_: Throwable) {
+            ""
+        }
+        android.util.Log.i("LATAS_AGENT", "Descripción de la foto: ${reply.trim().take(300)}")
+        return reply.trim().takeIf { it.isNotBlank() && !it.startsWith("⚠️") }
     }
 
     suspend fun processImagePrompt(sessionId: String, userPrompt: String, imagePath: String): String {
