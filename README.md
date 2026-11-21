@@ -100,6 +100,7 @@ These are the dropdown entries; the app picks the quantization listed for each (
 | Gemma 4 12B | Most capable for 12 GB RAM; Google's QAT `Q4_0` (≈ 7.2 GB) | https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf |
 | Gemma 4 E2B | Compact Gemma 4; Google's QAT `Q4_0` (≈ 4.3 GB) | https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf |
 | Qwen3.5 4B | Successor of Qwen3-VL 4B (2026), also good at code; text + vision, `Q4_0` from the MTP build (≈ 3.3 GB), fits in RAM with vision. Thinking is switched off (empty `<think>` block, as its template does with `enable_thinking = false`) | https://huggingface.co/unsloth/Qwen3.5-4B-MTP-GGUF |
+| Qwen3.5 9B | The 4B's bigger sibling (Qwen's figures: MMLU-Pro 82.5 vs 79.1, GPQA 81.7 vs 76.2, LiveCodeBench 65.6 vs 55.8); text + vision, `Q4_0` (≈ 5.4 GB + 0.9 GB projector), about half the speed of the 4B | https://huggingface.co/unsloth/Qwen3.5-9B-GGUF |
 | Gemma 4 E4B | Mid-size Gemma 4, good Spanish; Google's QAT `Q4_0` + vision (≈ 6.1 GB) | https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf |
 | Qwen3-VL 4B · GPU | `Q4_0`, shown while GPU acceleration is on | https://huggingface.co/unsloth/Qwen3-VL-4B-Instruct-GGUF |
 | Qwen3-VL 2B · GPU | `Q4_0`, shown while GPU acceleration is on | https://huggingface.co/unsloth/Qwen3-VL-2B-Instruct-GGUF |

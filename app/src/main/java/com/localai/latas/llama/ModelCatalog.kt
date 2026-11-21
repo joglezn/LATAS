@@ -81,6 +81,17 @@ object ModelCatalog {
             mmprojPreference = listOf("F16", "BF16", "F32")
         ),
         CatalogModel(
+            id = "qwen3.5-9b",
+            displayName = "Qwen3.5 9B",
+            description = "El hermano grande del 4B: más listo y mejor en código e idiomas (cifras de Qwen: MMLU-Pro 82,5 frente a 79,1), " +
+                "pero va a la mitad de velocidad. Texto + visión. Ocupa unos 6,3 GB con visión: con poca RAM libre, mejor sin visión.",
+            // Q4_0 (5.4 GB): the CPU repacks it for its int8 kernels, like the 4B; Q4_K_M (5.7 GB) if it is missing.
+            repo = "unsloth/Qwen3.5-9B-GGUF",
+            approxSizeGb = 6.3,
+            quantPreference = listOf("Q4_0", "Q4_K_M"),
+            mmprojPreference = listOf("F16", "BF16", "F32")
+        ),
+        CatalogModel(
             id = "gemma-4-e4b-it",
             displayName = "Gemma 4 E4B",
             description = "Gemma 4 mediano: buen español y conversación natural. Texto + visión. Versión QAT de Google.",
