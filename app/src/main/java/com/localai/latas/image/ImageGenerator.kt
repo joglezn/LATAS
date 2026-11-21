@@ -52,6 +52,9 @@ class ImageGenerator {
         upscaler: String,
         upscaleTo: Int,
         refineSteps: Int,
+        initEncoder: String,
+        initRgb: String,
+        strength: Float,
         outPath: String
     ): String
 
@@ -104,14 +107,23 @@ class ImageGenerator {
         /** Add the default guard (no invented or floating objects, consistent anatomy) to the negative prompt. */
         guarded: Boolean = true,
         /** Also add realistic human proportions (photographic requests, not anime / fantasy). */
-        realistic: Boolean = true
+        realistic: Boolean = true,
+        /** A photo to start from: needs the NPU VAE [encoder] (a separate download). Cut to a square, 512 px. */
+        initImage: File? = null,
+        encoder: File? = null,
+        /** With [initImage]: 0 keeps the photo, 1 ignores it. */
+        strength: Float = 0.6f
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
                 return@withLock Result.failure(IllegalStateException("La librería de imágenes no está disponible en esta compilación."))
             }
+            val rawInit = if (initImage != null && encoder != null) File(out.parentFile ?: File("."), "init_${System.nanoTime()}.rgb") else null
             try {
                 out.parentFile?.mkdirs()
+                if (initImage != null && rawInit != null && !prepareInit(initImage, 512, rawInit)) {
+                    return@withLock Result.failure(IllegalStateException("No se pudo leer la foto de partida."))
+                }
                 val res = generateNpuNative(
                     modelDir = modelDir.absolutePath,
                     libDir = libDir,
@@ -124,12 +136,17 @@ class ImageGenerator {
                     upscaler = upscaler?.absolutePath ?: "",
                     upscaleTo = if (upscaler != null) upscaleTo else 0,
                     refineSteps = refineSteps,
+                    initEncoder = if (rawInit != null) encoder!!.absolutePath else "",
+                    initRgb = rawInit?.absolutePath ?: "",
+                    strength = strength.coerceIn(0.05f, 1f),
                     outPath = out.absolutePath
                 )
                 if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)
                 else Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))
             } catch (t: Throwable) {
                 Result.failure(IllegalStateException(t.message ?: t.toString()))
+            } finally {
+                rawInit?.delete()
             }
         }
     }

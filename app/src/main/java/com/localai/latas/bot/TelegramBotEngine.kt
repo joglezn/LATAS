@@ -39,6 +39,7 @@ class TelegramBotEngine(
     private val autoWeb: () -> Boolean = { false },
     /** Downloads the image model's tiny decoder now if missing; returns its file, or null if that failed. */
     private val ensureDecoder: suspend (com.localai.latas.image.ImageVariant) -> File? = { null },
+    private val ensureNpuEncoder: suspend () -> File? = { null },
     /** "Dibujar en la GPU" in the app (separate from the text model's GPU). */
     private val imageGpu: () -> Boolean = { false },
     /** True while one of the app's downloads is running (it takes CPU and disk from the text model). */
@@ -251,7 +252,7 @@ class TelegramBotEngine(
                                 "/img zorro rojo --cache / --nocache   ← (Z) reutiliza cálculo entre pasos parecidos (por defecto en Z)\n" +
                                 "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
                                 "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n" +
-                                "📷 Envía una FOTO con el pie /img misma escena de noche --strength 0.6 para dibujar a partir de ella (DS o Z)\n\n" +
+                                "📷 Envía una FOTO con el pie /img misma escena de noche --strength 0.6 para dibujar a partir de ella\n\n" +
                                 "Mejor en inglés. Con \"NPU 1.5/2.1/DS\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
                         )
                     } else {
@@ -363,13 +364,19 @@ class TelegramBotEngine(
      */
     private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null, photo: File? = null) {
         val imageModelFile = sel.file
+        // A photo with an NPU model needs the NPU's VAE encoder (a small separate download, loaded only for this).
+        var npuEncoder: File? = null
         if (photo != null && sel.variant.npu) {
-            sendTelegramMessage(
-                chatId,
-                "🎨 Los modelos NPU no pueden partir de una foto (no tienen codificador de imagen en el NPU).\n" +
-                    "Elige DreamShaper XL o Z-Image en la app LATAS → \"Generación de imágenes\" y vuelve a enviarla."
-            )
-            return
+            val note = sendTelegramMessage(chatId, "📥 Preparando el codificador de imagen del NPU…")
+            npuEncoder = ensureNpuEncoder()
+            if (npuEncoder == null) {
+                editOrSend(
+                    chatId, note,
+                    "🎨 No pude conseguir el codificador de imagen del NPU para este teléfono (sin conexión, o aún no hay uno publicado " +
+                        "para tu chip).\nElige DreamShaper XL o Z-Image en la app LATAS → \"Generación de imágenes\" para partir de una foto."
+                )
+                return
+            }
         }
         if (!sel.ready) {
             sendTelegramMessage(
@@ -460,7 +467,8 @@ class TelegramBotEngine(
                             sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative ?: llmNegative,
                             upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             refineSteps = if (direct?.refine == true) 10 else 0,
-                            guarded = guarded, realistic = realistic
+                            guarded = guarded, realistic = realistic,
+                            initImage = photo, encoder = npuEncoder, strength = photoStrength
                         )
                     } else {
                         // Turbo models ignore the negative prompt (no guidance), so the default rules go in the prompt.
@@ -663,6 +671,11 @@ class TelegramBotEngine(
         var failedPics = 0
         try {
             val upscaleTo = if (sel.upscaler != null) 1024 else 0
+            // --base on an NPU model: the photo goes through the NPU's VAE encoder (downloaded once, loaded per picture).
+            val videoEncoder = if (photo != null && req.base && sel.variant.npu) ensureNpuEncoder() else null
+            if (photo != null && req.base && sel.variant.npu && videoEncoder == null) {
+                phases += "⚠️ sin codificador del NPU: las imágenes no parten de la foto"
+            }
             val baseSeed = System.currentTimeMillis() and 0x7fffffff
             for ((i, sl) in plan.slides.withIndex()) {
                 val (prompt, negative) = prompts[i]
@@ -685,7 +698,8 @@ class TelegramBotEngine(
                                 sel.file, sel.libDir, prompt, out, sel.variant.steps, sel.variant.guidance,
                                 sel.variant.sdVersion, seed = baseSeed + i, negativePrompt = negative,
                                 upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
-                                refineSteps = 0, guarded = false, realistic = false
+                                refineSteps = 0, guarded = false, realistic = false,
+                                initImage = photo.takeIf { videoEncoder != null }, encoder = videoEncoder, strength = 0.75f
                             )
                         } else {
                             imageGenerator.generate(

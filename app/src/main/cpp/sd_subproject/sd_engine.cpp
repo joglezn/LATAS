@@ -398,14 +398,27 @@ std::string generate_npu(
         const std::string & upscaler_model,
         int upscale_to,
         int refine_steps,
+        const std::string & init_encoder_model,
+        const std::string & init_rgb_path,
+        float strength,
         const std::string & out_png_path) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    std::vector<uint8_t> init_rgb;
+    if (!init_encoder_model.empty() && !init_rgb_path.empty()) {
+        if (FILE * f = fopen(init_rgb_path.c_str(), "rb")) {
+            init_rgb.resize(512 * 512 * 3);
+            if (fread(init_rgb.data(), 1, init_rgb.size(), f) != init_rgb.size()) init_rgb.clear();
+            fclose(f);
+        }
+        if (init_rgb.empty()) return "ERROR: no se pudo leer la foto de partida";
+    }
     LOGI("NPU generation: SD %s, %d steps, guidance %.1f, model %s", sd_version == 2 ? "2.1" : "1.5", steps, guidance,
          model_dir.c_str());
     set_info("NPU");
     latas_progress::set(latas_progress::LOADING);
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
-                                               (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps);
+                                               (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps,
+                                               init_rgb.empty() ? std::string() : init_encoder_model, init_rgb, strength);
     latas_progress::set(latas_progress::IDLE);
     if (!img.error.empty()) return "ERROR: " + img.error;
     // A .jpg path (the big x4 pictures) is written as JPEG: a 2048 px PNG is too heavy for Telegram.
