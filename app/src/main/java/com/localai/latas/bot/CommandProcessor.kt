@@ -146,6 +146,9 @@ Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
 
 🛑 <b>Servidor</b>
 <blockquote expandable><b>/stop</b>: apaga el servidor LATAS del teléfono (hay que volver a encenderlo desde la app).
-<b>/help</b>: esta ayuda.</blockquote>"""
+<b>/help</b>: esta ayuda.</blockquote>
+
+📜 LATAS by joglezn · AGPL-3.0 · https://github.com/joglezn/LATAS · uso comercial cerrado: contacta antes con el autor
+"""
     }
 }

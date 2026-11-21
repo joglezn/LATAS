@@ -30,6 +30,21 @@ estilo común añadido), `SlideRenderer` compone cada fotograma 1280x720 (portad
 y `VideoEncoder` lo codifica en H.264 con MediaCodec a 10 fps: cada diapositiva se mantiene unos segundos con un fundido de
 medio segundo. Sin `--slides` el modelo de texto decide cuántas diapositivas (4-10); sin `--sec` cada una dura 2 s + 1 s por cada 3 palabras de su texto (5-15 s). Con contenido ya preparado (`/video` seguido de `TITULO_GENERAL / ESTILO_VISUAL / DIAPOSITIVA n / TITULO / TEXTO / IMAGEN`) se usa tal cual, sin plan del modelo de texto; si falta `IMAGEN`, el modelo de texto la escribe. Un solo paso del modelo de texto; con NPU y RAM libre el LLM no se descarga.
 
+## Licence
+
+LATAS is free software under the **GNU Affero General Public License v3.0** (`LICENSE`), with the attribution terms of
+`NOTICE`: keep **"LATAS by joglezn - https://github.com/joglezn/LATAS"** wherever the notices of the app, bot or source are shown.
+
+**What the AGPL means for a company**
+- It may use, run and modify LATAS **for free**, internally or commercially, if it complies with the AGPL.
+- If it **modifies** LATAS and distributes it, or lets users reach its modified version over a network (a Telegram bot or
+  any service counts), it must offer **the complete source of its version under the AGPL**, with its changes, and keep the notices.
+- Using LATAS **unmodified** as a tool (running it for itself) carries no obligation to publish anything of its own.
+- If it wants to **keep its code closed** (a proprietary product or service built on LATAS), the AGPL does not allow it:
+  it **must contact the author first** for a commercial licence. See `COMMERCIAL.md`.
+
+Third-party code and models keep their own licences (`NOTICE`, `docs/modelos.md`). Contributing: `CONTRIBUTING.md`.
+
 ## Setup Instructions
 1. Open the `LATAS` folder in **Android Studio** and let Gradle sync.
    - The first build compiles `llama.cpp` + `whisper.cpp` and downloads the Whisper voice model (`ggml-base-q5_1.bin`, 57 MB) **once** into `.latas-cache/` (git-ignored). It is packaged inside the APK, so the phone never downloads it. Use another model with `-Platas.whisperModel=ggml-small-q5_1.bin`.
