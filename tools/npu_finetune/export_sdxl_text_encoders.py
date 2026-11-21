@@ -47,7 +47,12 @@ class Enc2(torch.nn.Module):
         self.proj = te.text_projection
 
     def forward(self, tokens):
-        o = self.tm(input_ids=tokens.long(), output_hidden_states=True, return_dict=True)
+        # Position ids that depend on the input (tokens // 49408 is 0 for every valid id): the exporter cannot fold the
+        # position table into a constant, so the embedding Add joins two dynamic tensors, as in CLIP-L's graph
+        # (a folded constant made the quantizer's validation of that Add fail).
+        t = tokens.long()
+        pos = torch.arange(77, device=t.device)[None] + t[:, :1] // 49408
+        o = self.tm(input_ids=t, position_ids=pos, output_hidden_states=True, return_dict=True)
         return o.hidden_states[-2], self.proj(o.last_hidden_state)
 
 
@@ -57,6 +62,7 @@ def main():
     ap.add_argument("--model", default="Lykon/dreamshaper-xl-v2-turbo")
     ap.add_argument("--out", required=True, help="folder: text_encoder.onnx, text_encoder_2.onnx, calib1/, calib2/, eval1/, eval2/")
     ap.add_argument("--calib-prompts-file", help="comma-separated prompt files (added to the built-in prompts)")
+    ap.add_argument("--only", choices=["1", "2"], help="export only text_encoder (1) or text_encoder_2 (2)")
     ap.add_argument("--eval-prompts-file", help="held-out prompts, written to eval1/ eval2/ with fp32 references")
     a = ap.parse_args()
     torch.set_grad_enabled(False)
@@ -79,6 +85,8 @@ def main():
     print("enc1 truncated vs full hidden_states[-2]: max abs", float((enc1(torch.from_numpy(t0)) - ref1).abs().max()))
     for name, m, ex, outs, dim in (("text_encoder", enc1, t0, ["text_embedding"], 768),
                                    ("text_encoder_2", enc2, t1, ["text_embedding", "pooled_all"], 1280)):
+        if a.only and (a.only == "1") != (name == "text_encoder"):
+            continue
         raw = os.path.join(a.out, name + ".raw.onnx")
         dst = os.path.join(a.out, name + ".onnx")
         # bigG in fp32 is 2.8 GB, over the 2 GB protobuf limit (the exporter then spills a file per tensor): export
