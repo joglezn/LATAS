@@ -132,3 +132,34 @@ Memory notes: the container's cgroup limit is ~14 GB and the swap file does not 
 samples) after a machine restart had switched the swap file off, and passed once `swapon /swapfile` was run again.
 Check `swapon --show` after any restart. GPTQ on the fp32 UNet (10 GB) was also killed at 13.9 GB; `gptq_sdxl.py`
 keeps the conv / linear weights in fp16 (the checkpoint's own precision) and upcasts per layer, and writes one shard per pass.
+
+## v3: 30 convolutions at 16 bits + GPTQ on the layers that lacked data (2026-11-21, simulator only)
+
+Both levers at once: 40 more calibration samples (`make_calibration_sdxl.py --out work/sdxl/calib2
+--prompts-file prompts_app.txt --max-prompts 5 --seed 2000`), GPTQ again with all 80 samples but only on the 174
+layers v2 had skipped (`gptq_sdxl.py --calib work/sdxl/calib,work/sdxl/calib2 --samples all --max-samples 40 --out
+work/sdxl/gptq2 --skip-from work/sdxl/gptq --keep16 work/sdxl/sensitive_layers.json --top 30 ...`, 8 passes, 112 min:
+153 baked, only the 21 time-embedding linears stay round-to-nearest), and the top 30 instead of 16 convolutions at 16
+bits (76 M parameters: 9 in part 1, 0 in part 2, 21 in part 3; `export_sdxl_parts.py --baked gptq,gptq2 --keep16
+... --top 30` leaves their original weights instead of an 8-bit grid value). The quantizer's calibration stayed at
+the original 40 samples. `.bin`: 859 086 848 + 827 310 080 + 1 011 208 192 = 2.70 GB (v2: 2.64 GB).
+
+Relative error against the fp32 UNet, same 4 held-out calls:
+
+| timestep | 999 | 687 | 146 | 0 |
+|---|---|---|---|---|
+| v1 | 0.45 % | 0.67 % | 1.57 % | 4.04 % |
+| v2 | 0.11 % | 0.30 % | 0.73 % | 1.11 % |
+| **v3** | 0.11 % | 0.29 % | 0.70 % | **1.07 %** |
+
+Mean relative error 0.54 % (v2 0.56 %). A gain of about 3-4 %, as the weight-only estimate predicted (the 174 layers
+caused ~6 % of v2's error energy, at 8 bits alone: 0.03 / 0.07 / 0.08 / 0.28 %). **Diminishing returns: v3 costs
++54 MB and ~2.5 h more than v2 for ~0.05 points at the last step.** The remaining ~1 % at t = 0 does not come from
+8-bit weights; the next suspects are the 16-bit activations (all intermediate tensors), fp16 storage of the baked
+weights, and the activation ranges from 40 calibration samples. Either build is a reasonable base for the engine;
+the next step with the most to learn is a real picture, not more quantization work.
+
+Practical notes: the container restarted twice during this work and switched the swap file off each time
+(`swapon /swapfile` before any quantizer run); disk was the other constraint (the pipeline ran one part at a time:
+export, convert/quantize/compile, delete the DLCs and ONNX data, next part). `work/sdxl/calib2/*.raw` was deleted to
+make room: regenerate with the command above (same seed) if GPTQ has to be repeated.
