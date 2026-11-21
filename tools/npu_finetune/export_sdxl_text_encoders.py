@@ -47,11 +47,11 @@ class Enc2(torch.nn.Module):
         self.proj = te.text_projection
 
     def forward(self, tokens):
-        # Position ids that depend on the input (arange + 0 * first token, in float: integer ops failed the QNN
-        # validation): the exporter cannot fold the position table into a constant, so the embedding Add joins two
+        # Position ids that depend on the input (arange + 1e-6 * first token, in float: integer ops failed the QNN
+        # validation and a constant 0 cannot be quantized): the exporter cannot fold the position table into a constant, so the embedding Add joins two
         # dynamic tensors, as in CLIP-L's graph (a folded constant made the quantizer's validation of that Add fail).
         t = tokens.long()
-        pos = (torch.arange(77, dtype=torch.float32)[None] + t[:, :1].float() * 0.0).long()
+        pos = (torch.arange(77, dtype=torch.float32)[None] + t[:, :1].float() * 1e-6).long()   # +<= 0.05, truncated away
         o = self.tm(input_ids=t, position_ids=pos, output_hidden_states=True, return_dict=True)
         return o.hidden_states[-2], self.proj(o.last_hidden_state)
 
