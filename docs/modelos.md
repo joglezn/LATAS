@@ -196,3 +196,70 @@ SD-Turbo, SDXL-Turbo (Stability AI Community License: uso comercial con registro
 no entrenar otros modelos; la licencia de SDXL-Turbo es ambigua) y LFM2.5 (LFM Open License: uso comercial solo por debajo de 10 M$
 de ingresos) se quitaron de la app. Detalles, y cómo volver a añadirlos, en el README («Removed models»). Sus archivos, si ya
 estaban descargados, aparecen marcados como «retirados» en «Ver archivos de modelos» para poder borrarlos.
+
+## 5. Cómo funcionan los modelos NPU (explicación sencilla)
+
+Un modelo de imágenes no es un solo archivo: es una cadena de redes que se ejecutan una detrás de otra. Los modelos NPU de LATAS
+tienen cada red en su propio archivo `.bin` (un «binario de contexto» de Qualcomm: la red ya compilada para el NPU del móvil).
+
+### La cadena, y qué archivo es cada pieza
+
+1. **Codificador(es) de texto** convierten el prompt en números que la imagen puede «entender». El texto se corta a 77 palabras-trozo.
+2. **UNet:** parte de ruido y lo va limpiando en pasos. En cada paso se ejecuta **dos veces** (una con tu prompt y otra con el
+   prompt negativo) y se mezclan los resultados: eso es la «guía» (CFG). A más guía, más obedece al prompt.
+3. **VAE (decodificador):** convierte el resultado de la UNet (un «dibujo comprimido») en la imagen final.
+4. **Codificador del VAE** (solo para fotos): hace el camino inverso, para empezar a dibujar a partir de una foto.
+
+| modelo (repositorio) | archivos de cada zip | tamaño de imagen | pasos / guía | codificadores de texto |
+|---|---|---|---|---|
+| DreamShaper 8 · NPU (`dreamshaper-8-npu`) | `text_encoder.bin`, `unet.bin`, `vae.bin` | 512 px | 30 pasos, guía 7 | uno (CLIP, 768 números por palabra) |
+| DreamShaper XL · NPU (`dreamshaper-xl-v2-turbo-npu`) | `text_encoder.bin`, `text_encoder_2.bin`, `unet_1.bin`, `unet_2.bin`, `unet_3.bin`, `vae.bin` | 768 px | 4 pasos, guía 2 | dos (CLIP y OpenCLIP bigG, que se juntan en 2048 números) |
+| Codificador para fotos (`sd-vae-encoder-npu`) | un `.bin` por chip | 512 px | — | — |
+
+**Por qué XL tiene tres UNet y dos codificadores:** SDXL es unas 3 veces más grande que SD 1.5 (la UNet tiene 2.600 millones de
+parámetros) y usa dos codificadores de texto a la vez. Una sola red de 2,6 GB era arriesgada para el NPU del Snapdragon 8 Gen 2 y
+el cuantizador necesita ≈ 14 GB de RAM por cada ≈ 0,9 mil millones de parámetros, así que se parte en tres redes («grafos») cortadas en
+límites de bloque; el motor las ejecuta en secuencia y se pasa los resultados intermedios por nombre. Los 4 pasos con guía 2 son
+los de DreamShaper XL «Turbo», un modelo entrenado para dibujar en muy pocos pasos.
+
+**Por qué hay un zip por chip:** un binario de contexto solo carga en la generación de NPU (Hexagon v73, v75, v79, v81) para la que
+se compiló. La red cuantizada es la misma para todos; lo único que cambia es el último paso, la compilación, y por eso los
+tamaños difieren un poco. La app descarga solo el zip de tu móvil.
+
+### Qué es «cuantizar» y qué se hizo (w8a16)
+
+El modelo original guarda cada número con mucha precisión (32 bits). Para que quepa y corra rápido en el NPU se guardan los **pesos**
+con 8 bits (256 valores posibles por canal) y las **activaciones** (los números que fluyen por dentro) con 16 bits (65.536 valores):
+«w8a16». Cuantizar siempre pierde algo; lo que hicimos para perder menos:
+
+- **Calibración** con ejemplos reales del propio modelo (los rangos de los números se miden en uso real, no se adivinan).
+- **GPTQ:** al redondear los pesos a 8 bits, en vez de redondear cada uno por separado se elige el redondeo que menos cambia la
+  salida de cada capa con datos reales.
+- **Capas sensibles a 16 bits:** unas pocas capas (las que más error causan al cuantizarse solas) se dejan con pesos de 16 bits. Es
+  un poco más de tamaño a cambio de menos error.
+- **Un VAE y codificadores propios:** los de Qualcomm no se pueden redistribuir sueltos, y el VAE de un ajuste fino puede no ser el del modelo base (en DreamShaper 8 no lo es: con el de Qualcomm salía más contraste y saturación, y 28-31 dB de PSNR frente a 53-56 dB con el nuestro).
+
+### Cómo leer los números de calidad
+
+- **Error relativo frente a fp32:** cuánto se parece la salida del modelo cuantizado a la del original sin cuantizar. 1 % significa que
+  la diferencia tiene el 1 % del tamaño de la salida. En el UNet de XL va de 0,11 % (al empezar, mucho ruido) a 1,07 % (al terminar,
+  cuando se afinan los detalles y la salida es pequeña, así que el mismo error pesa más).
+- **Similitud coseno** (texto): 1,0 = misma dirección; 0,996 y 0,9997 en los codificadores de XL es casi idéntico.
+- **PSNR** (imágenes, en dB): más alto es más parecido. Como referencia general, por encima de ≈ 40 dB las diferencias suelen ser
+  invisibles a simple vista. El VAE de XL queda en 42,6 dB.
+- **Una imagen completa es otra cosa:** con el mismo prompt y semilla, la imagen del NPU de XL es **la misma imagen** que la de fp32 con
+  diferencias pequeñas (color de ojos, textura fina), y solo da 21 dB. No es un fallo: los errores de cuantización son suaves y
+  sistemáticos, no ruido blanco, así que sobreviven a los pasos y el muestreador de 4 pasos casi no tiene pasos posteriores para
+  corregirlos (medido: ruido aleatorio del mismo tamaño solo mueve el resultado un 6,8 %, el error real un 34 %). Espera «la misma
+  imagen con detalles distintos», no igualdad píxel a píxel con las imágenes de la CPU.
+- **Todas las medidas son del simulador x86 de Qualcomm, no de un móvil.** El simulador ejecuta los mismos binarios, pero la
+  velocidad y la memoria solo se conocen en el teléfono.
+
+### Qué puede salir mal
+
+- **Memoria:** XL carga tres redes que suman 2,7 GB en el NPU. Si el Snapdragon 8 Gen 2 no admite tanto, el primer intento
+  fallará con un error de `LATAS_NPU` en el log; los modelos de 512 px son unas 4 veces más pequeños (0,9 GB), así que el riesgo es mucho menor (aunque DreamShaper 8 tampoco se ha probado todavía en el móvil).
+- **Espacio:** descargar y descomprimir XL necesita ≈ 7,8 GB libres un rato; la app no empieza si no hay.
+- **Fotos de partida:** el codificador para fotos es el de SD 1.x a 512 px: sirve para SD 1.5, SD 2.1 y DreamShaper 8, **no para XL**
+  (la app lo dice en vez de fallar).
+- **Chip no incluido:** si tu Snapdragon no está en la lista, la app no ofrece la descarga.

@@ -291,7 +291,7 @@ Both options need the same build changes (QAIRT SDK, packaging the Hexagon libra
 
 ## Modelos
 
-Qué modelos hemos publicado en Hugging Face, cuáles descarga la app de otros orígenes y cuáles recomendamos: [`docs/modelos.md`](docs/modelos.md).
+Qué modelos hemos publicado en Hugging Face, cuáles descarga la app de otros orígenes y cuáles recomendamos: [`docs/modelos.md`](docs/modelos.md). Incluye una explicación sencilla de cómo funcionan los modelos NPU (la cadena de redes, por qué hay un zip por chip, qué es cuantizar y cómo leer las cifras de calidad): [sección 5](docs/modelos.md#5-cómo-funcionan-los-modelos-npu-explicación-sencilla).
 
 ## Removed models, and how to add them back
 
