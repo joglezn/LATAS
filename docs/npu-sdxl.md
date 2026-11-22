@@ -230,8 +230,8 @@ different encodings, so each costs a float round trip on the CPU), freed; the VA
 `--x4` makes a 1536 px picture through the Real-ESRGAN tiler (x4 then one halving). Kotlin: `ImageVariant.NPUXL`
 ("NPU XL", `sdVersion = 3`, 4 steps, CFG 2, six `modelFiles`), a chip in the image-model selector, steps 2-12 with
 `/img --steps`, prompt style as DreamShaper. The download URL points to
-`https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/main/dreamshaper-xl-npu-{soc}.zip`,
-**which does not exist yet** (nothing has been uploaded): until it does, copy the six files into
+`https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/main/dreamshaper-xl-npu-{soc}.zip`
+(hosted since 2026-11-22, see "Hosting" below). To test without the download, copy the six files into
 `Android/data/com.localai.latas/files/models/image-dreamshaper-xl-npu/`.
 
 What was checked on the build machine (no phone, no Android build, no Kotlin compiler):
@@ -312,9 +312,7 @@ Binaries for the Snapdragon 8 Gen 2 (v73), engine names in parentheses (rename w
 | `part3.bin` (`unet_3.bin`) | 1 011 208 192 | `80d925920d28ed0fff1db462c652aab4bada7e1e4b70fb01ebb2ff7222450be1` |
 | `vae.bin` (variant A) | 109 084 672 | `bf5c010f3c184ea19fb821250165a1ef01f25a3f96d1c20fc7d0340af528eeec` |
 
-Not done: packaging and hosting (nothing was uploaded; the zip is 3.7 GB and the build machine had 2 GB free), the other
-chips (one compile each from the same quantized DLCs; the DLCs were deleted to save disk and the quantizer step takes ~1.5 h
-per part, so keep them next time), the model card (`hf_model_card.md` is for DreamShaper 8), running on a phone.
+Not done: running on a phone (see "Hosting" for what each chip's zip was checked with).
 
 
 ## Licences (2026-11-22, not legal advice)
@@ -340,3 +338,34 @@ inputs (the same reading as for DreamShaper 8, `docs/npu-finetune.md`, "Qualcomm
 running them needs Qualcomm's QNN runtime under its own licence. The grey area noted there (a context binary may embed
 compiled runtime code) applies here too. Not checked: DreamShaper's Civitai page (not reachable from the build machine; the
 weights came from Hugging Face, whose card declares `openrail++` without extra terms).
+
+
+## Hosting (2026-11-22)
+
+**https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu** (public; next to `jaygensi/dreamshaper-8-npu`, which is
+unchanged). One zip per chip, each with the six `.bin` files (engine names), `LICENSE.txt` (CreativeML Open RAIL++-M),
+`LICENSE-CLIP.txt`, `LICENSE-OPENCLIP.txt` and a card; the repository root also has the licence files and the card with
+the chip table. Download URL: `https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/main/dreamshaper-xl-npu-<soc>.zip`
+(`NpuSupport.CHIPSETS` / `SOC_FAMILY` give the chip -> `sm8550` / `sm8650` / `sm8750` / `sm8850` map).
+
+| zip | chip | Hexagon | soc id | bytes | SHA-256 |
+|---|---|---|---|---|---|
+| `dreamshaper-xl-npu-sm8550.zip` | 8 Gen 2 | v73 | 43 | 3 729 379 703 | `5287c958b1745b17aa942eb58da36e8689383448b3bcdde0936352d5e4139b3f` |
+| `dreamshaper-xl-npu-sm8650.zip` | 8 Gen 3 | v75 | 57 | 3 729 580 535 | `8840257e25e8643dce42b90f3b405282c6a14b675e16d69f0815d395c0590b8f` |
+| `dreamshaper-xl-npu-sm8750.zip` | 8 Elite | v79 | 69 | 3 719 127 543 | `69080cba9cddc4b2ab25735be704758922e4bc858c161fcdfa50bfed7786ab43` |
+| `dreamshaper-xl-npu-sm8850.zip` | 8 Elite Gen 5 | v81 | 87 | 3 727 376 893 | `ee7abf64ed8296ec1bf6e89f6032933fc1b0801167e1bb68ad31e44f1c339347` |
+
+Checks done: the SHA-256 and size Hugging Face reports for each zip equal the local file's; the SM8550 zip was also
+downloaded in full from the public URL (the exact pattern the app uses; 3 min 17 s) and its hash and archive test pass
+(the SM8850 URL could not be fetched from the build machine's proxy, its API size and hash were checked). Per chip, on the
+x86 HTP simulator: **v73** the UNet chained, both text encoders, the VAE and one complete picture (this document);
+**v75, v79, v81** both text encoders give the same results as v73 (CLIP-L cosine 0.9958 / bigG 0.9997), UNet and VAE not
+simulated. All six quantized models were rebuilt before compiling the other chips (the DLCs had been deleted to save disk)
+and recompiling for v73 gave binaries **byte-identical** to the checked ones (SHA-256 equal), so the pipeline is
+deterministic: the other chips are the same quantized models, compiled for their Hexagon. File sizes differ by up to 9 %
+between chips (the VAE most: 109 / 109 / 100 / 104 MB for v73 / v75 / v79 / v81). Nothing was run on a phone.
+
+How: `tools/npu_finetune/compile_chip.sh` (compiles a quantized DLC for a chip; soc / arch 43 v73, 57 v75, 69 v79, 87 v81)
+and `package_sdxl.py` (the zip with licences and card; the card is `hf_model_card_xl.md`), upload with `huggingface_hub`.
+**Keep the six quantized DLCs next time** (about 3.7 GB; the three UNet quantizations take 14 / 9 / 19 min, the GPTQ shards
+4.8 GB took hours): rebuilding them from the shards took about 1.2 h.
