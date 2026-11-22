@@ -65,8 +65,18 @@ def main():
             if os.path.exists(f):
                 continue
             print(name, i, flush=True)
-            pipe(p, negative_prompt=NEG, num_inference_steps=a.steps, guidance_scale=a.guidance, height=512, width=512,
-                 clip_skip=a.clip_skip, generator=torch.Generator().manual_seed(1234 + i)).images[0].save(f)
+            kw = dict(prompt=p, negative_prompt=NEG)
+            if a.clip_skip and a.clip_skip > 1:
+                # newer transformers has no `text_model`, which diffusers' own clip_skip path uses: do it here (hidden state
+                # `clip_skip` layers from the end, then the final layer norm, as diffusers does)
+                te = pipe.text_encoder
+                def emb(t):
+                    ids = pipe.tokenizer(t, padding="max_length", max_length=77, truncation=True, return_tensors="pt").input_ids
+                    hs = te(ids, output_hidden_states=True).hidden_states[-a.clip_skip]
+                    return te.final_layer_norm(hs)
+                kw = dict(prompt_embeds=emb(p), negative_prompt_embeds=emb(NEG))
+            pipe(num_inference_steps=a.steps, guidance_scale=a.guidance, height=512, width=512,
+                 generator=torch.Generator().manual_seed(1234 + i), **kw).images[0].save(f)
         del pipe
         gc.collect()
         shutil.rmtree(tmp, ignore_errors=True)
