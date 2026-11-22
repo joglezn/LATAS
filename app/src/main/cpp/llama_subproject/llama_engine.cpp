@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 #include "llama_engine.h"
 #include <atomic>
 #include <chrono>
@@ -510,6 +513,57 @@ static constexpr int    NPU_IMAGE_TOKENS = 256;  // an image chunk must fit one 
     return weights * 1.10 + kv + (double) n_ubatch * 1024.0 * 1024.0 + 64.0 * 1024.0 * 1024.0;
 }
 
+// Layers of the model that will run on the NPU in this load (see plan_npu_layers); 0 = all.
+static int g_npu_partial_layers = 0;
+static int g_npu_total_layers = 0;
+
+// How many of the model's layers can run on the NPU within a memory budget. llama.cpp offloads the LAST n
+// layers of a model to a device (the output layer too only when all of them go), so a model too big for the
+// NPU's ≈ 3 GB per session can still run with its last layers there and the first ones on the CPU: one
+// hand-over of the activations per token in each direction. Every weight is used once per token, so the
+// compute a layer offloads is proportional to its bytes: the best choice is simply as many consecutive layers
+// as fit (there is no "most important" layer for speed, and the maths is the same on both).
+struct NpuPlan {
+    int n_layers = 0;      // layers in the model (0 = unknown)
+    int on_npu = 0;        // layers to offload (n_layers = all of them)
+    double need = 0.0;     // bytes the plan needs mapped on the NPU
+};
+
+[[maybe_unused]] static NpuPlan plan_npu_layers(const std::string & path, int n_ctx, int n_ubatch, double budget) {
+    NpuPlan plan;
+    double kv = 0.0;
+    const double all = estimate_npu_bytes(path, n_ctx, n_ubatch, &kv);
+    gguf_init_params params = { /*no_alloc =*/ true, /*ctx =*/ nullptr };
+    gguf_context * g = gguf_init_from_file(path.c_str(), params);
+    if (g == nullptr) { plan.need = all; return plan; }
+    std::vector<double> layer_bytes;
+    const int64_t n_t = gguf_get_n_tensors(g);
+    for (int64_t i = 0; i < n_t; ++i) {
+        const char * name = gguf_get_tensor_name(g, i);
+        int blk = -1;
+        if (sscanf(name, "blk.%d.", &blk) == 1 && blk >= 0 && blk < 512) {
+            if ((int) layer_bytes.size() <= blk) layer_bytes.resize(blk + 1, 0.0);
+            layer_bytes[blk] += (double) gguf_get_tensor_size(g, i);
+        }
+    }
+    gguf_free(g);
+    plan.n_layers = (int) layer_bytes.size();
+    if (plan.n_layers == 0) { plan.need = all; return plan; }
+    if (all <= budget) { plan.on_npu = plan.n_layers; plan.need = all; return plan; }
+    // Partial: the last layers, from the end, while they fit (weights +10 %, KV cache share, compute buffer).
+    const double fixed = (double) n_ubatch * 1024.0 * 1024.0 + 64.0 * 1024.0 * 1024.0;
+    const double kv_layer = kv / plan.n_layers;
+    double used = fixed;
+    for (int i = plan.n_layers - 1; i >= 0; --i) {
+        const double cost = layer_bytes[i] * 1.10 + kv_layer;
+        if (used + cost > budget) break;
+        used += cost;
+        ++plan.on_npu;
+    }
+    plan.need = used;
+    return plan;
+}
+
 #if defined(LATAS_HAS_HEXAGON)
 static bool g_hexagon_registered = false;
 
@@ -519,16 +573,29 @@ static bool g_hexagon_registered = false;
 // model is split by layers over them.
 static std::string ensure_hexagon(const std::string & model_path, int sessions) {
     sessions = std::max(1, std::min(sessions, 4));
-    double kv = 0.0;
-    const double need = estimate_npu_bytes(model_path, NPU_N_CTX, NPU_N_UBATCH, &kv);
     const double have = NPU_SESSION_BYTES * sessions;
-    LOGI("NPU memory estimate: %.2f GB needed (context %d, micro-batch %d), %.2f GB available in %d session(s)",
-         need / 1073741824.0, NPU_N_CTX, NPU_N_UBATCH, have / 1073741824.0, sessions);
-    if (need > have) {
+    const NpuPlan plan = plan_npu_layers(model_path, NPU_N_CTX, NPU_N_UBATCH, have);
+    LOGI("NPU memory estimate: %.2f GB (context %d, micro-batch %d) for %d of %d layers, %.2f GB available in %d session(s)",
+         plan.need / 1073741824.0, NPU_N_CTX, NPU_N_UBATCH, plan.on_npu, plan.n_layers, have / 1073741824.0, sessions);
+    g_npu_partial_layers = 0;
+    g_npu_total_layers = plan.n_layers;
+    if (plan.n_layers == 0 && plan.need > have) {
         char buf[200];
         snprintf(buf, sizeof(buf), "el modelo necesita ≈ %.1f GB en el NPU y este chip admite ≈ %.1f GB; usa un modelo más pequeño (p. ej. 2B)",
-                 need / 1073741824.0, have / 1073741824.0);
+                 plan.need / 1073741824.0, have / 1073741824.0);
         return buf;
+    }
+    if (plan.n_layers > 0 && plan.on_npu < plan.n_layers) {
+        // Worth it only with a good share of the layers on the NPU (each hand-over costs a little).
+        if (plan.on_npu < std::max(8, plan.n_layers / 3)) {
+            char buf[240];
+            snprintf(buf, sizeof(buf), "al NPU de este chip solo le caben %d de las %d capas del modelo (≈ %.1f GB por sesión): no compensa; usa un modelo más pequeño (p. ej. 2B)",
+                     plan.on_npu, plan.n_layers, have / 1073741824.0);
+            return buf;
+        }
+        g_npu_partial_layers = plan.on_npu;
+        LOGW("NPU: the model does not fit whole; the last %d of %d layers go to the NPU and the rest stay on the CPU",
+             plan.on_npu, plan.n_layers);
     }
     if (!g_hexagon_registered) {
         setenv("GGML_HEXAGON_DEVICES", std::to_string(sessions).c_str(), 1);
@@ -647,6 +714,10 @@ static std::string load_model_locked(
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = devs.empty() ? 0 : n_gpu_layers;
+#if defined(LATAS_HAS_HEXAGON)
+    // NPU with a model that does not fit whole: only its last layers go there (see plan_npu_layers).
+    if (npu && g_npu_partial_layers > 0) model_params.n_gpu_layers = g_npu_partial_layers;
+#endif
     // Always give an explicit, null-terminated device list. The default selection would
     // pick the GPU even for "CPU", and an empty list means really CPU only.
     std::vector<ggml_backend_dev_t> device_list(devs);
@@ -692,7 +763,9 @@ static std::string load_model_locked(
         }
     }
     // CPU-only: use exactly the performance cores (the pool below is pinned to them).
-    const std::vector<int> fast_cores = devs.empty() ? performance_cores() : std::vector<int>();
+    // Also with a partly offloaded NPU model: its CPU layers run on these threads.
+    const bool cpu_threads = devs.empty() || (npu && g_npu_partial_layers > 0);
+    const std::vector<int> fast_cores = cpu_threads ? performance_cores() : std::vector<int>();
     if (fast_cores.size() >= 2) num_cpus = (int) fast_cores.size();
     log_cpu_state("at load");
     ctx_params.n_threads = num_cpus;
@@ -719,7 +792,7 @@ static std::string load_model_locked(
     llama_set_abort_callback(g_ctx, abort_cb, nullptr);
 
     // CPU-only runs: pin the workers to the performance cores the app may use (see adapt_threads_locked).
-    g_cpu_only = devs.empty();
+    g_cpu_only = cpu_threads;
     g_pool_cores.clear();
     g_cpu_note.clear();
     adapt_threads_locked();
@@ -836,7 +909,11 @@ std::string load_model(
     if (res.rfind("ERROR", 0) == 0) {
         g_backend_info = "sin modelo";
     } else if (!devs.empty()) {
-        g_backend_info = accel == ACCEL_NPU ? "NPU (Hexagon, " + std::to_string(devs.size()) + " sesiones)"
+        g_backend_info = accel == ACCEL_NPU
+            ? (g_npu_partial_layers > 0
+                   ? "NPU parcial (Hexagon: últimas " + std::to_string(g_npu_partial_layers) + " de " + std::to_string(g_npu_total_layers) +
+                         " capas en el NPU, el resto en la CPU)"
+                   : "NPU (Hexagon, " + std::to_string(devs.size()) + " sesiones)")
                                             : std::string("GPU (OpenCL)");
     } else {
         std::string why = cpu_reason;

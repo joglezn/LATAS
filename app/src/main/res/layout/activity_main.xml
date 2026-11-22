@@ -388,7 +388,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    app:checkedChip="@+id/btnImgLite"
+                    app:checkedChip="@+id/btnImgDs"
                     app:selectionRequired="true"
                     app:singleSelection="true">
 
@@ -400,22 +400,6 @@
                         android:checkable="true"
                         android:text="Off"
                         android:visibility="gone" />
-
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/btnImgLite"
-                        style="@style/Widget.Material3.Chip.Filter"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:checkable="true"
-                        android:text="Lite" />
-
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/btnImgXl"
-                        style="@style/Widget.Material3.Chip.Filter"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:checkable="true"
-                        android:text="XL" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/btnImgDs"
@@ -472,7 +456,7 @@
                     android:id="@+id/checkImageGpu"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Dibujar en la GPU (XL, DreamShaper, Lite). Z-Image ya la usa siempre"
+                    android:text="Dibujar en la GPU (DreamShaper XL). Z-Image ya la usa siempre"
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
 
                 <TextView
@@ -689,7 +673,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="NPU: usa el NPU Hexagon (llama.cpp) para el modelo de texto. Excluye la GPU; si el modelo no cabe o falla, vuelve a la CPU."
+                        android:text="NPU: usa el NPU Hexagon (llama.cpp) para el modelo de texto. Excluye la GPU. Si el modelo no cabe entero, solo sus últimas capas van al NPU y el resto a la CPU (si caben pocas, o si falla, todo va a la CPU)."
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textColor="?attr/colorOnSurfaceVariant" />
                 </LinearLayout>
@@ -709,6 +693,13 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Ver archivos de modelos" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnShowLicences"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Licencias y avisos" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnShowLog"

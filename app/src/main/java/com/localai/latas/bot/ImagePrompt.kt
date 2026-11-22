@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 package com.localai.latas.bot
 
 /**
@@ -181,5 +184,31 @@ object PromptCleaner {
         while (main.size > 3 && tokens(main + extra) > 75) main.removeAt(main.size - 1)
         val out = main + extra.filter { tokens(main + it) <= 75 }
         return ImagePrompt(out.joinToString(", "), negatives.joinToString(", "))
+    }
+}
+
+/**
+ * Z-Image Turbo is distilled and gives almost the same picture for the same request whatever the seed (the same mountain,
+ * the same castle, the same face). The prompt is the only thing that can make it vary, so a request gets a few random
+ * choices of composition, light, weather and palette (never one the request already names).
+ */
+object PromptVariety {
+    private val GROUPS: List<Pair<Regex, List<String>>> = listOf(
+        Regex("(?i)\\b(plano|close|wide|angle|[aá]ngulo|vista|view|aerial|a[eé]rea|panor|lejos|cerca|desde)\\b") to listOf(
+            "low angle", "wide shot", "aerial view", "seen from a distance", "symmetrical composition", "rule of thirds composition",
+            "panoramic view", "seen from below", "small subject in a vast scene", "medium shot"),
+        Regex("(?i)\\b(noche|night|atardecer|sunset|amanecer|sunrise|dawn|dusk|luz|light|sol\\b|sun|luna|moon|ma[nñ]ana|morning|tarde|evening)\\b") to listOf(
+            "golden hour", "blue hour", "soft overcast light", "misty morning", "sunrise", "moonlit night", "harsh midday sun",
+            "backlit", "dramatic stormy sky", "warm evening light"),
+        Regex("(?i)\\b(invierno|winter|nieve|snow|oto[nñ]o|autumn|fall|primavera|spring|verano|summer|lluvia|rain|niebla|fog|tormenta|storm)\\b") to listOf(
+            "autumn colours", "fresh snow", "light rain", "fog", "spring flowers", "summer haze", "winter frost", "after the rain"),
+        Regex("(?i)\\b(color|colour|colores|colours|blanco y negro|monochrome|pastel|vivid|vibrante|tonos)\\b") to listOf(
+            "warm tones", "cool tones", "muted colours", "vivid colours", "pastel colours", "high contrast", "earthy palette")
+    )
+
+    /** Up to [count] random modifiers for [request], from groups the request does not already decide. */
+    fun pick(request: String, count: Int = 2, rnd: java.util.Random = java.util.Random()): String {
+        val free = GROUPS.filter { !it.first.containsMatchIn(request) }.shuffled(rnd)
+        return free.take(count).joinToString(", ") { it.second[rnd.nextInt(it.second.size)] }
     }
 }

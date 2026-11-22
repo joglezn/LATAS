@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 package com.localai.latas
 
 import android.Manifest
@@ -99,6 +102,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var actvMmproj: MaterialAutoCompleteTextView
     private lateinit var btnImportModel: MaterialButton
     private lateinit var btnShowFiles: MaterialButton
+    private lateinit var btnShowLicences: MaterialButton
     private lateinit var btnShowLog: MaterialButton
 
     private lateinit var tvImageStatus: TextView
@@ -179,20 +183,19 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnImgNpuDs).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUDS
         findViewById<View>(R.id.btnImgNpuXl).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXL
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
-            ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.LITE))
+            ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
             val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             if (!checkImage.isChecked) return@setOnCheckedStateChangeListener
             val v = when (checkedId) {
                 R.id.btnImgOff -> null
-                R.id.btnImgXl -> ImageVariant.XL
                 R.id.btnImgDs -> ImageVariant.DSXL
                 R.id.btnImgZ -> ImageVariant.ZIMG
                 R.id.btnImgNpu -> ImageVariant.NPU
                 R.id.btnImgNpu21 -> ImageVariant.NPU21
                 R.id.btnImgNpuDs -> ImageVariant.NPUDS
                 R.id.btnImgNpuXl -> ImageVariant.NPUXL
-                else -> ImageVariant.LITE
+                else -> ImageVariant.DSXL
             }
             imageManager.select(v)
             if (v != null) prefs.edit().putString(PREF_LAST_IMAGE, v.key).apply()
@@ -205,7 +208,7 @@ class MainActivity : AppCompatActivity() {
         checkImage.setOnCheckedChangeListener { _, checked ->
             cardImage.isVisible = checked
             if (checked) {
-                val last = ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.LITE
+                val last = ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL
                 imageManager.select(last)
                 toggleImageModel.check(chipFor(last))
             } else {
@@ -300,6 +303,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
         btnShowFiles.setOnClickListener { showModelFiles() }
+        btnShowLicences.setOnClickListener { showLicences() }
         btnShowLog.setOnClickListener { showLog() }
 
         // Extract the bundled Whisper model in the background so voice is ready at once.
@@ -420,6 +424,7 @@ class MainActivity : AppCompatActivity() {
         actvMmproj = findViewById(R.id.actvMmproj)
         btnImportModel = findViewById(R.id.btnImportModel)
         btnShowFiles = findViewById(R.id.btnShowFiles)
+        btnShowLicences = findViewById(R.id.btnShowLicences)
         btnShowLog = findViewById(R.id.btnShowLog)
         tvImageStatus = findViewById(R.id.tvImageStatus)
         progressImage = findViewById(R.id.progressImage)
@@ -480,8 +485,7 @@ class MainActivity : AppCompatActivity() {
             if (lastImageState == NO_IMAGE_STATE) return
             lastImageState = NO_IMAGE_STATE
             tvImageStatus.text = "🚫 Desactivada: el bot no dibuja y no se usa memoria para imágenes.\n" +
-                "Lite: SD-Turbo, ≈ ${ImageVariant.LITE.approxGb} GB, más rápido. XL Turbo: SDXL-Turbo, ≈ ${ImageVariant.XL.approxGb} GB, más calidad y más lento. " +
-                "DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, mejor anatomía y caras, 768 px con guía 2 (cuenta el prompt negativo), bastante más lento que XL. " +
+                "DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, buena anatomía y caras, 768 px con guía 2 (cuenta el prompt negativo). " +
                 "Z: Z-Image Turbo, ≈ ${ImageVariant.ZIMG.approxGb} GB en 3 archivos, la mejor anatomía, el más lento (experimental)." +
                 (if (NpuSupport.modelUrl() != null) "\nNPU 1.5: Stable Diffusion 1.5 en el NPU, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen. " +
                     "NPU 2.1: Stable Diffusion 2.1 en el NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, algo más lento y normalmente más limpio. " +
@@ -499,7 +503,7 @@ class MainActivity : AppCompatActivity() {
             if (reason != null) {
                 if (lastImageState == reason) return
                 lastImageState = reason
-                tvImageStatus.text = "⚠️ $reason\nElige Lite o XL Turbo para generar en la CPU."
+                tvImageStatus.text = "⚠️ $reason\nElige DS (DreamShaper XL) o Z para generar en la CPU."
                 progressImage.isVisible = false
                 btnImageDownload.isVisible = false
                 btnImageDelete.isVisible = imageManager.isDownloaded(variant)
@@ -725,14 +729,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun chipFor(v: ImageVariant?): Int = when (v) {
         null -> R.id.btnImgOff
-        ImageVariant.XL -> R.id.btnImgXl
         ImageVariant.DSXL -> R.id.btnImgDs
         ImageVariant.ZIMG -> R.id.btnImgZ
         ImageVariant.NPU -> R.id.btnImgNpu
         ImageVariant.NPU21 -> R.id.btnImgNpu21
         ImageVariant.NPUDS -> R.id.btnImgNpuDs
         ImageVariant.NPUXL -> R.id.btnImgNpuXl
-        else -> R.id.btnImgLite
+        else -> R.id.btnImgDs
     }
 
     /**
@@ -782,10 +785,12 @@ class MainActivity : AppCompatActivity() {
         val intro = "<b>Qué puedes enviar al bot</b><br>" +
             "📝 Texto: responde recordando la conversación.<br>" +
             "🎤 Nota de voz: se transcribe con Whisper y se responde.<br>" +
-            "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta.<br>" +
-            "🎨 Dibujar: «dibuja un gato astronauta», /imagen o /img (casilla «Imágenes» y un modelo descargado).<br><br>" +
+            "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta. Con /img, /imagen o /video en el pie, la foto es el punto de partida de una imagen o de un vídeo.<br>" +
+            "🎨 Dibujar: «dibuja un gato astronauta», /imagen o /img (casilla «Imágenes» y un modelo descargado).<br>" +
+            "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto.<br><br>" +
             "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>"
-        val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("\n", "<br>")
+        // Android's Html has no <code> (<tt> is monospace) and ignores line breaks; Telegram's expandable blocks show open.
+        val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")
         val text = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_COMPACT)
         MaterialAlertDialogBuilder(this)
             .setTitle("Ayuda")
@@ -931,11 +936,21 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Lists every model file the app holds (the system file manager cannot see them). */
+    /** Files of models that were taken out of the app (licence): they stay on the phone until deleted, so they are marked in the list. */
+    private val retiredModelFiles = mapOf(
+        "image-sd-turbo.gguf" to "SD-Turbo (retirado)",
+        "image-taesd.safetensors" to "decodificador de SD-Turbo (retirado)",
+        "image-sdxl-turbo.gguf" to "SDXL-Turbo (retirado)",
+        "lfm2.5-8b-a1b.gguf" to "LFM2.5 8B-A1B (retirado)"
+    )
+
+    private fun sizeOf(f: File): Long = if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { it.length() } else f.length()
+
+    /** Lists every model file and folder (NPU models are folders) the app holds; the system file manager cannot see them. */
     private fun showModelFiles() {
         val dirs = listOfNotNull(File(filesDir, "models"), downloader.modelsDir).distinct()
-        val files = dirs.flatMap { d -> d.listFiles()?.filter { it.isFile }.orEmpty() }
-            .sortedBy { it.name.lowercase() }
+        val files = dirs.flatMap { d -> d.listFiles()?.toList().orEmpty() }
+            .sortedWith(compareByDescending<File> { it.name in retiredModelFiles }.thenBy { it.name.lowercase() })
         if (files.isEmpty()) {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Archivos de modelos")
@@ -944,8 +959,10 @@ class MainActivity : AppCompatActivity() {
                 .show()
             return
         }
-        val labels = files.map { "${it.name}\n${ModelManager.formatSize(it.length())} · ${it.parentFile?.absolutePath}" }
-            .toTypedArray()
+        val labels = files.map { f ->
+            val retired = retiredModelFiles[f.name]?.let { "🗑 Modelo retirado de la app: $it\n" }.orEmpty()
+            "$retired${f.name}${if (f.isDirectory) "/" else ""}\n${ModelManager.formatSize(sizeOf(f))} · ${f.parentFile?.absolutePath}"
+        }.toTypedArray()
         MaterialAlertDialogBuilder(this)
             .setTitle("Archivos de modelos (toca uno para eliminarlo)")
             .setItems(labels) { _, index ->
@@ -958,11 +975,69 @@ class MainActivity : AppCompatActivity() {
                     .setTitle("¿Eliminar ${file.name}?")
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Eliminar") { _, _ ->
-                        file.delete()
+                        file.deleteRecursively()
                         reloadOptions(selected?.key)
+                        showModelFiles()   // show the list again, without it
                     }
                     .show()
             }
+            .setPositiveButton("Cerrar", null)
+            .show()
+    }
+
+    /** Legal notices: LATAS's own, third-party code, and Qualcomm's (shipped in the APK assets under licenses/qnn). */
+    private fun showLicences() {
+        val text = "LATAS by Jorge González Núñez (joglezn)\nhttps://github.com/joglezn/LATAS\n" +
+            "Copyright (C) 2026 Jorge González Núñez. Free software under the GNU Affero General Public License v3.0 " +
+            "(AGPL-3.0), with the attribution terms of the NOTICE file in the repository. It comes WITHOUT ANY WARRANTY. " +
+            "Source code: https://github.com/joglezn/LATAS\n" +
+            "Closed commercial use: contact the author first (COMMERCIAL.md in the repository).\n\n" +
+            "Third-party code (each keeps its own licence): llama.cpp, whisper.cpp and stable-diffusion.cpp (MIT, " +
+            "The ggml authors / leejet), nlohmann/json (MIT), OpenCL Headers and ICD Loader (Apache-2.0, Khronos), " +
+            "AndroidX, Material Components, Kotlin coroutines, Room and OkHttp (Apache-2.0).\n\n" +
+            "Qualcomm: this app includes the Qualcomm AI Engine Direct (QNN) runtime, provided by Qualcomm Technologies, Inc. " +
+            "under its AI Stack License and incorporated here in object code only. Copyright (c) Qualcomm Technologies, Inc. " +
+            "and/or its subsidiaries. All rights reserved. Qualcomm, Snapdragon and Hexagon are trademarks of Qualcomm " +
+            "Incorporated, registered in the United States and other countries; all Qualcomm Incorporated trademarks " +
+            "are used with permission. Other products and brand names may be trademarks of their respective owners. " +
+            "The Qualcomm runtime is not covered by the AGPL and is not a contribution to any open source project.\n\n" +
+            "AI models are downloaded from their original sources and keep their own licences.\n\n" +
+            "Models published by the author (CreativeML Open RAIL-M, derived from Stable Diffusion 1.5 and DreamShaper 8):\n" +
+            "• DreamShaper 8 for the NPU: https://huggingface.co/jaygensi/dreamshaper-8-npu\n" +
+            "• NPU VAE encoder (photos as input): https://huggingface.co/jaygensi/sd-vae-encoder-npu"
+        // Links are tappable (and the text can be selected).
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 14f
+            autoLinkMask = android.text.util.Linkify.WEB_URLS
+            setTextIsSelectable(true)
+            setPadding(48, 24, 48, 8)
+        }
+        android.text.util.Linkify.addLinks(tv, android.text.util.Linkify.WEB_URLS)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Licencias y avisos")
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton("Cerrar", null)
+            .setNeutralButton("Aviso completo de Qualcomm") { _, _ -> showQualcommNotice() }
+            .show()
+    }
+
+    private fun showQualcommNotice() {
+        val notice = try {
+            assets.open("licenses/qnn/NOTICE.txt").bufferedReader().use { it.readText() }
+        } catch (_: Exception) {
+            "El archivo de avisos de Qualcomm (licenses/qnn/NOTICE.txt) no está en esta compilación: no se incluyó el runtime de Qualcomm."
+        }
+        val tv = TextView(this).apply {
+            text = notice
+            textSize = 10f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(32, 16, 32, 16)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Qualcomm: NOTICE.txt")
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
             .setPositiveButton("Cerrar", null)
             .show()
     }

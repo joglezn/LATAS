@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 package com.localai.latas.llama
 
 /**
@@ -78,21 +81,23 @@ object ModelCatalog {
             mmprojPreference = listOf("F16", "BF16", "F32")
         ),
         CatalogModel(
+            id = "qwen3.5-9b",
+            displayName = "Qwen3.5 9B",
+            description = "El hermano grande del 4B: más listo y mejor en código e idiomas (cifras de Qwen: MMLU-Pro 82,5 frente a 79,1), " +
+                "pero va a la mitad de velocidad. Texto + visión. Ocupa unos 6,3 GB con visión: con poca RAM libre, mejor sin visión.",
+            // Q4_0 (5.4 GB): the CPU repacks it for its int8 kernels, like the 4B; Q4_K_M (5.7 GB) if it is missing.
+            repo = "unsloth/Qwen3.5-9B-GGUF",
+            approxSizeGb = 6.3,
+            quantPreference = listOf("Q4_0", "Q4_K_M"),
+            mmprojPreference = listOf("F16", "BF16", "F32")
+        ),
+        CatalogModel(
             id = "gemma-4-e4b-it",
             displayName = "Gemma 4 E4B",
             description = "Gemma 4 mediano: buen español y conversación natural. Texto + visión. Versión QAT de Google.",
             repo = "google/gemma-4-E4B-it-qat-q4_0-gguf",
             approxSizeGb = 6.1,
             quantPreference = listOf("q4_0")
-        ),
-        CatalogModel(
-            id = "lfm2.5-8b-a1b",
-            displayName = "LFM2.5 8B-A1B",
-            description = "Liquid AI, MoE con ~1,5B activos: el más rápido de su tamaño en CPU. Solo texto.",
-            repo = "LiquidAI/LFM2.5-8B-A1B-GGUF",
-            approxSizeGb = 4.8,
-            quantPreference = listOf("Q4_0", "Q4_K_M"),
-            hasVision = false
         ),
         // GPU builds (Q4_0). The Adreno OpenCL kernels are tuned for Q4_0; K-quants (the
         // Q4_K_M files above) are no faster there than on the CPU. The vision projector
