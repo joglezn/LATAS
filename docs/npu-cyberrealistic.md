@@ -146,7 +146,7 @@ and CFG 6.5-7 (the app will use about 6.5):
 lowres, bad anatomy, bad hands, mutated hands, poorly drawn hands, extra fingers, fused fingers, extra arms, extra legs, third arm, third leg, duplicate limbs, multiple heads, conjoined, missing fingers, too many fingers, extra limbs, malformed limbs, deformed, disfigured, poorly drawn face, ugly face, asymmetrical eyes, cross-eyed, bad proportions, long neck, cropped, out of frame, worst quality, low quality, jpeg artifacts, blurry, text, watermark, signature, anime, cartoon, illustration, 3d render, painting, drawing, sketch, cgi, semi-realistic
 ```
 
-(check `ImageGenerator.NPU_NEGATIVE_PROMPT` and `RealismGuard.NEGATIVE_PHOTO` in the code; they are the source of truth and
+(check `ImageGenerator.NPU_NEGATIVE_PROMPT` in the code; note: the photo layer `RealismGuard.NEGATIVE_PHOTO` mentioned below was REMOVED from the app on 2026-11-22 at the owner's request, the app only adds anatomy and unrequested-object negatives; the calibration is unaffected because CLIP never saw that layer, and
 `make_calibration.py` takes the negative prompt from its `APP_NEGATIVE`: update that constant to match.)
 
 ```bash

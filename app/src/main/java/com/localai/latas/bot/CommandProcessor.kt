@@ -91,13 +91,12 @@ Ej: <code>/imagen un gato astronauta</code>
 
 <b>/img &lt;prompt&gt;</b>
 Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de Telegram o lo envías sin texto, el bot te contesta con una <b>plantilla lista para copiar</b> (con un negativo ya puesto). Opciones:
-• <code>| negativo</code>: lo que no quieres (se suma al de serie). Para fotos y personas ya se añade solo <code>anime, cartoon, illustration, 3d render, painting, drawing, sketch, cgi, semi-realistic</code> (los modelos NPU tiran a anime); en /imagen, además, el prompt lleva la etiqueta <code>photo</code> y sin etiquetas de ilustración
+• <code>| negativo</code>: lo que no quieres (se suma al de serie, que ya cubre malas anatomías y objetos que no pediste; no se añade nada de estilo: anime, cartoon o foto salen según lo que escribas)
 • <code>--n 1-10</code>: variantes (cada una tarda lo suyo)
 • <code>--seed N</code>: repetir una imagen
 • <code>--refine</code>: una pasada extra de mejora general (+25 % de tiempo). <code>--refine N</code> o <code>--refine xN</code> (1-20): N pasadas, cada una desde un nivel de ruido algo menor (la primera repinta más, las últimas solo pulen). Cada pasada suma otro +25 %, así que x20 tarda unas 6 veces más que sin refine; solo en los modelos NPU. Más pasadas no es siempre mejor: con muchas la imagen puede quedar blanda
 • <code>--x4</code>: ampliar a 2048 px (se envía como archivo)
 • <code>--noup</code>: sin ampliar (512 px)
-• <code>--art</code>: quieres un dibujo, anime, cartoon o pintura a propósito: sin las reglas de foto (el negativo anti-anime y la etiqueta <code>photo</code>). Pedirlo con palabras (anime, cartoon, ilustración, acuarela, 3D…) también lo desactiva. Vale en <code>/img</code> y en <code>/imagen</code>
 • <code>--free</code>: sin las reglas por defecto
 • <code>--cfg X</code>: (RV/DS/Z) guía 1-4; con 1.5-2 cuenta el prompt negativo (mejor anatomía), el doble de tiempo
 • <code>--size N</code>: (RV/DS/Z) tamaño 512-1024

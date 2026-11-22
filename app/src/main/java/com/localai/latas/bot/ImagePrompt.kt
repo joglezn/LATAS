@@ -145,7 +145,7 @@ object PromptCleaner {
      * sides of a contradiction are present, the one the request names (in English or Spanish) stays,
      * otherwise the one written first. Never returns an empty prompt: it falls back to [request].
      */
-    fun clean(raw: String, request: String, style: ImagePromptStyle, photoRules: Boolean = true): ImagePrompt {
+    fun clean(raw: String, request: String, style: ImagePromptStyle): ImagePrompt {
         var text = raw.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
         text = text.trim('"', '\'', '`', '«', '»', '*', ' ').removePrefix("-").removePrefix("•").trim()
         if (text.isBlank() || text.startsWith("⚠️")) return ImagePrompt(request.trim(), "")
@@ -188,11 +188,6 @@ object PromptCleaner {
             val winner = if (named.size == 1) named.first() else if (present.size >= 2) (named.firstOrNull { it in present } ?: present.first()) else continue
             kept = kept.filter { tag -> groupOfTag(family, tag).let { it == null || it == winner } }
             if (named.size == 1 && winner !in present) kept = kept + winner.words.first()
-        }
-        // A photo or a person asked for: the illustration-leaning models (the NPU ones) draw anime unless the prompt says photo.
-        if (photoRules && RealismGuard.isPhotographic(request)) {
-            kept = kept.filter { groupOfTag(MEDIUM, it)?.name != "art" }
-            if (kept.none { groupOfTag(MEDIUM, it)?.name == "photo" }) kept = kept.take(3) + "photo" + kept.drop(3)
         }
         kept = kept.take(style.maxTags)
 

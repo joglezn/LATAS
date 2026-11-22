@@ -15,7 +15,7 @@ import torch
 from diffusers import DPMSolverMultistepScheduler, StableDiffusionPipeline
 
 # What the app sends as the negative prompt: ImageGenerator.NPU_NEGATIVE_PROMPT first, then RealismGuard.NEGATIVE_ALWAYS and
-# NEGATIVE_REALISTIC, then the user's own (which carries RealismGuard.NEGATIVE_PHOTO for photo requests). CLIP keeps only the first
+# NEGATIVE_REALISTIC, then the user's own (RealismGuard.NEGATIVE_PHOTO, a photo layer that existed for one day, was removed from the app on 2026-11-22). CLIP keeps only the first
 # 77 tokens, so what the UNet really sees is the start of NPU_NEGATIVE_PROMPT; the photo layer (about token 110 onwards) is cut off.
 # This is the plan's string of docs/npu-cyberrealistic.md (NPU negative + photo layer); its first 77 tokens are the same as the app's.
 # Half of the UNet calls use it, so calibrate with it.
