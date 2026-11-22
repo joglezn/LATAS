@@ -246,9 +246,9 @@ class TelegramBotEngine(
                                 "/img zorro rojo --x4   ← ampliada a 2048 px (se envía como archivo)\n" +
                                 "/img zorro rojo --noup   ← sin ampliar (512 px)\n" +
                                 "/img zorro rojo --steps 4   ← más pasos: más detalle, más tiempo (DS 1-6, Z 2-12, NPU 8-50)\n" +
-                                "/img zorro rojo --cfg 1.5   ← (DS) hace que cuente el prompt negativo; el doble de tiempo\n" +
-                                "/img zorro rojo --size 768   ← (DS) tamaño 512-1024; más píxeles, más tiempo\n" +
-                                "/img zorro rojo --gpu / --cpu   ← (DS/Z) dibuja en la GPU o en la CPU esta vez, sin cambiar el ajuste de la app\n" +
+                                "/img zorro rojo --cfg 1.5   ← (RV/DS) hace que cuente el prompt negativo; el doble de tiempo\n" +
+                                "/img zorro rojo --size 768   ← (RV/DS) tamaño 512-1024; más píxeles, más tiempo\n" +
+                                "/img zorro rojo --gpu / --cpu   ← (RV/DS/Z) dibuja en la GPU o en la CPU esta vez, sin cambiar el ajuste de la app\n" +
                                 "/img zorro rojo --cache / --nocache   ← (Z) reutiliza cálculo entre pasos parecidos (por defecto en Z)\n" +
                                 "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
                                 "/img zorro rojo --vary   ← añade al azar ángulo, luz, clima y paleta (Z-Image lo hace solo con /imagen; --novary lo quita)\n" +
@@ -264,7 +264,7 @@ class TelegramBotEngine(
                     if (imageSel == null) {
                         sendTelegramMessage(
                             chatId,
-                            "🎨 La generación de imágenes está desactivada.\nActívala en la app LATAS → \"Generación de imágenes\" (DreamShaper XL, Z-Image o un modelo NPU)."
+                            "🎨 La generación de imágenes está desactivada.\nActívala en la app LATAS → \"Generación de imágenes\" (RealVisXL, DreamShaper XL, Z-Image o un modelo NPU)."
                         )
                     } else if (subject.isEmpty()) {
                         sendTelegramMessage(chatId, "🎨 Escribe qué dibujar, por ejemplo:\n/imagen un gato astronauta en la luna")
@@ -456,7 +456,8 @@ class TelegramBotEngine(
         val count = direct?.count ?: 1
         val eta = when {
             sel.variant.npu -> "unos segundos por imagen, en el NPU"
-            sel.variant == com.localai.latas.image.ImageVariant.ZIMG || sel.variant == com.localai.latas.image.ImageVariant.DSXL ->
+            sel.variant == com.localai.latas.image.ImageVariant.ZIMG || sel.variant == com.localai.latas.image.ImageVariant.DSXL ||
+                sel.variant == com.localai.latas.image.ImageVariant.RVXL ->
                 "varios minutos por imagen"
             else -> "1-3 minutos por imagen"
         }

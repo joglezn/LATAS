@@ -98,13 +98,13 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>--x4</code>: ampliar a 2048 px (se envía como archivo)
 • <code>--noup</code>: sin ampliar (512 px)
 • <code>--free</code>: sin las reglas por defecto
-• <code>--cfg X</code>: (DS/Z) guía 1-4; con 1.5-2 cuenta el prompt negativo (mejor anatomía), el doble de tiempo
-• <code>--size N</code>: (DS/Z) tamaño 512-1024
-• <code>--gpu</code> / <code>--cpu</code>: dibuja en la GPU o en la CPU esta vez (DS/Z). Por defecto manda la casilla «Dibujar en la GPU» de la app (independiente de la GPU del texto); Z-Image usa la GPU siempre, salvo con <code>--cpu</code>
+• <code>--cfg X</code>: (RV/DS/Z) guía 1-4; con 1.5-2 cuenta el prompt negativo (mejor anatomía), el doble de tiempo
+• <code>--size N</code>: (RV/DS/Z) tamaño 512-1024
+• <code>--gpu</code> / <code>--cpu</code>: dibuja en la GPU o en la CPU esta vez (RV/DS/Z). Por defecto manda la casilla «Dibujar en la GPU» de la app (independiente de la GPU del texto); Z-Image usa la GPU siempre, salvo con <code>--cpu</code>
 • <code>--strength 0.1-1</code>: solo con una foto, ver «Fotos»
 • <code>--vary</code>: añade al azar ángulo, luz, clima y paleta al prompt, para que la misma petición no dé siempre la misma imagen. <code>/imagen</code> con Z-Image ya lo hace solo (<code>--novary</code> en /img lo desactiva): Z-Image Turbo es un modelo destilado que apenas varía con la semilla
 • <code>--nocache</code>: (Z) sin la caché de pasos, que está activada por defecto
-• <code>--steps N</code>: pasos de muestreo (DS 1-6, por defecto 4; Z 2-12, por defecto 5; NPU 8-50). Más pasos, más detalle y más tiempo
+• <code>--steps N</code>: pasos de muestreo (RV/DS 1-6, por defecto 5/4; Z 2-12, por defecto 5; NPU 8-50). Más pasos, más detalle y más tiempo
 Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
 Las imágenes se amplían a 1024 px con Real-ESRGAN en el NPU.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></blockquote>
@@ -129,6 +129,7 @@ Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></bloc
 
 🧭 <b>Qué modelo de imagen elegir</b> (en la app LATAS → «Generación de imágenes»)
 <blockquote expandable>• <b>NPU SD 2.1 o DreamShaper 8</b>: unos segundos por imagen, 512 px (se amplía a 1024). La mejor opción para probar y para vídeos con muchas diapositivas. DreamShaper 8 debería dibujar mejores caras y manos; compáralos con el mismo prompt. SD 1.5 es el más rápido y flojo. Solo en móviles Snapdragon con NPU compatible.
+• <b>RealVisXL Lightning</b> («RealVis (personas)»): fotorrealista, el mejor de los de CPU/GPU para personas y caras; 768 px, 5 pasos, varios minutos por imagen. Los modelos NPU y DreamShaper tienden al estilo ilustración/anime.
 • <b>Z-Image Turbo</b>: la mejor anatomía y calidad, el más lento (con la GPU activada, mucho menos que en CPU).
 • <b>DreamShaper XL Turbo</b>: buena calidad en CPU, 768 px, licencia que permite uso comercial.
 • Los modelos NPU escriben mejor con prompts cortos en inglés, en forma de etiquetas; el bot ya los reescribe así con /imagen.

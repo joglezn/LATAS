@@ -62,6 +62,7 @@ Imagen:
 | opción | origen | tamaño | licencia (resumen) |
 |---|---|---|---|
 | DreamShaper XL Turbo | `off-grid-ai/dreamshaper-xl-v2-turbo-GGUF` | 4,2 GB | openrail++ (comercial permitido) |
+| RealVisXL V5.0 Lightning | `off-grid-ai/realvisxl-v5.0-lightning-GGUF` | 4,2 GB | openrail++ (comercial permitido) |
 | Z-Image Turbo | `leejet/Z-Image-Turbo-GGUF` (+ Qwen3-4B + VAE Flux) | 6,2 GB | Apache-2.0 |
 | SD 1.5 · NPU, SD 2.1 · NPU | Qualcomm AI Hub | 0,7 / 0,9 GB | CreativeML Open RAIL-M / Open RAIL++-M |
 
@@ -79,6 +80,7 @@ móvil está marcado.
 |---|---|---|
 | Rapidez, para probar o para vídeos | **SD 2.1 · NPU** o **DreamShaper 8 · NPU** | unos segundos por imagen, a 512 px (con ampliación a 1024 con Real-ESRGAN). DreamShaper 8 debería dar mejores caras y manos que SD 2.1, **pero está sin probar en el NPU del móvil**: compáralo con SD 2.1 con el mismo prompt y quédate con el que prefieras |
 | Calidad máxima sin importar el tiempo | **Z-Image Turbo** con la GPU activada | la mejor anatomía de la lista. Medido: 68 s/paso en la GPU frente a 492 s/paso en la CPU, por eso la GPU es lo predeterminado. Para velocidad, `--steps` más bajo |
+| Personas y caras fotorrealistas en CPU/GPU | **RealVisXL V5.0 Lightning** | fotorrealista, 5 pasos; sin versión NPU |
 | Calidad buena en CPU, uso comercial | **DreamShaper XL Turbo** | 768 px, licencia comercial |
 | Vídeos con muchas diapositivas | **un modelo NPU** | una imagen por diapositiva: con CPU o Z-Image tardaría horas |
 

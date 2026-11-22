@@ -189,6 +189,7 @@ class MainActivity : AppCompatActivity() {
             val v = when (checkedId) {
                 R.id.btnImgOff -> null
                 R.id.btnImgDs -> ImageVariant.DSXL
+                R.id.btnImgRv -> ImageVariant.RVXL
                 R.id.btnImgZ -> ImageVariant.ZIMG
                 R.id.btnImgNpu -> ImageVariant.NPU
                 R.id.btnImgNpu21 -> ImageVariant.NPU21
@@ -483,6 +484,7 @@ class MainActivity : AppCompatActivity() {
             if (lastImageState == NO_IMAGE_STATE) return
             lastImageState = NO_IMAGE_STATE
             tvImageStatus.text = "🚫 Desactivada: el bot no dibuja y no se usa memoria para imágenes.\n" +
+                "RealVis: RealVisXL Lightning, ≈ ${ImageVariant.RVXL.approxGb} GB, fotorrealista, el mejor para personas y caras entre los de CPU/GPU, 768 px, 5 pasos. " +
                 "DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, buena anatomía y caras, 768 px con guía 2 (cuenta el prompt negativo). " +
                 "Z: Z-Image Turbo, ≈ ${ImageVariant.ZIMG.approxGb} GB en 3 archivos, la mejor anatomía, el más lento (experimental)." +
                 (if (NpuSupport.modelUrl() != null) "\nNPU 1.5: Stable Diffusion 1.5 en el NPU, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen. " +
@@ -499,7 +501,7 @@ class MainActivity : AppCompatActivity() {
             if (reason != null) {
                 if (lastImageState == reason) return
                 lastImageState = reason
-                tvImageStatus.text = "⚠️ $reason\nElige DS (DreamShaper XL) o Z para generar en la CPU."
+                tvImageStatus.text = "⚠️ $reason\nElige RealVis, DS (DreamShaper XL) o Z para generar en la CPU."
                 progressImage.isVisible = false
                 btnImageDownload.isVisible = false
                 btnImageDelete.isVisible = imageManager.isDownloaded(variant)
@@ -726,6 +728,7 @@ class MainActivity : AppCompatActivity() {
     private fun chipFor(v: ImageVariant?): Int = when (v) {
         null -> R.id.btnImgOff
         ImageVariant.DSXL -> R.id.btnImgDs
+        ImageVariant.RVXL -> R.id.btnImgRv
         ImageVariant.ZIMG -> R.id.btnImgZ
         ImageVariant.NPU -> R.id.btnImgNpu
         ImageVariant.NPU21 -> R.id.btnImgNpu21

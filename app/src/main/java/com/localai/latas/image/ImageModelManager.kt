@@ -85,6 +85,26 @@ enum class ImageVariant(
         sampler = "dpm++2m_sde",
         scheduler = "karras"
     ),
+    // RealVisXL V5.0 Lightning (SG161222, openrail++: commercial use allowed): SDXL aimed at photorealism, much better
+    // faces and people than DreamShaper XL or the NPU models (which lean towards illustration). A Lightning model: 4-6 steps,
+    // guidance 1-2 (its model card: 5 steps, DPM++ SDE Karras, CFG 1-2), so the same settings as DreamShaper XL; 1.5 makes
+    // the negative prompt (bad teeth, extra fingers...) count at twice the time per step (`--cfg 1` is the fast mode).
+    // GGUF Q8_0 from off-grid-ai, converted with stable-diffusion.cpp. No NPU build: SDXL on the NPU is not done (docs/npu-sdxl.md).
+    RVXL(
+        key = "rvxl",
+        label = "RealVisXL Lightning",
+        fileName = "image-realvisxl-lightning.gguf",
+        url = "https://huggingface.co/off-grid-ai/realvisxl-v5.0-lightning-GGUF/resolve/main/realvisxl-v5.0-lightning-Q8_0.gguf?download=true",
+        approxGb = 4.2,
+        steps = 5,
+        decoderFileName = "image-taesdxl.safetensors",
+        decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true",
+        guidance = 1.5f,
+        size = 768,
+        sampler = "dpm++2m_sde",
+        scheduler = "karras",
+        licence = "CreativeML Open RAIL++-M"
+    ),
     // Z-Image-Turbo (Tongyi-MAI, Apache-2.0): a 6B diffusion transformer with the best anatomy of
     // the options, in three parts: the transformer (Q4_0), its text encoder Qwen3-4B (Q4_0) and
     // the Flux VAE. stable-diffusion.cpp loads each part when it is first used, from mapped files
@@ -215,6 +235,7 @@ class ImageModelManager(context: Context) {
     fun selectedVariant(): ImageVariant? = when (appPrefs.getString(PREF_IMAGE_MODEL, "off")) {
         "off" -> null
         "dsxl" -> ImageVariant.DSXL
+        "rvxl" -> ImageVariant.RVXL
         "z" -> ImageVariant.ZIMG
         "npu" -> ImageVariant.NPU
         "npu21" -> ImageVariant.NPU21
