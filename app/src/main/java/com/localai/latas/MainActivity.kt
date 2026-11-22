@@ -524,7 +524,7 @@ class MainActivity : AppCompatActivity() {
             is DownloadState.Downloaded ->
                 "✅ ${variant.label} listo · $size\nPide una imagen por Telegram: \"dibuja un gato astronauta\" o /imagen …"
             is DownloadState.Downloading -> if (imageManager.isExtracting(variant)) {
-                "📦 Descomprimiendo el modelo NPU (≈ 1,1 GB)…"
+                "📦 Descomprimiendo el modelo NPU (≈ ${if (variant.sdVersion == 3) "3,7" else "1,1"} GB)…"
             } else {
                 val pct = if (state.percent >= 0) "${state.percent} %" else "…"
                 "⏳ Descargando $pct · ${ModelManager.formatSize(state.downloadedBytes)}" +

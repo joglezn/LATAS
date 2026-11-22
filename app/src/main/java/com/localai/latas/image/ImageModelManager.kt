@@ -456,6 +456,16 @@ class ImageModelManager(context: Context) {
             if (activeId(v) != null) return Result.success(Unit)
             val url = downloadUrl(v)
                 ?: return Result.failure(IllegalStateException(NpuSupport.unsupportedReason(appContext) ?: "Modelo no disponible para este teléfono."))
+            // NPU models come as a zip that is then unpacked: both copies exist at once (NPU XL: ~3.7 GB + ~3.7 GB), and a
+            // phone short of space would only fail halfway through unpacking.
+            if (v.npu) {
+                val needed = (v.approxGb * 2.1 * 1_000_000_000).toLong()
+                if ((modelsDir?.usableSpace ?: Long.MAX_VALUE) < needed) {
+                    return Result.failure(IllegalStateException(
+                        "Espacio insuficiente: necesitas ≈ ${"%.1f".format(java.util.Locale.US, needed / 1e9)} GB libres " +
+                            "(el zip y el modelo descomprimido)."))
+                }
+            }
             partFile(v).delete()
             val request = DownloadManager.Request(Uri.parse(url))
                 .setTitle("LATAS · ${v.label}")
