@@ -71,3 +71,27 @@ notice in `LICENSE-CLIP.txt`).
 
 The files were compiled with Qualcomm's QAIRT SDK; running them needs Qualcomm's QNN runtime, which has its
 own licence and is not included here.
+
+## Which licence applies to what
+
+| what | licence |
+|---|---|
+| the three `.bin` files and the zips in this repository | **CreativeML Open RAIL-M** only (`LICENSE.txt`), with the MIT notice for the CLIP text encoder in `LICENSE-CLIP.txt` |
+| LATAS: the Android app and engine that load these files, and the scripts that built them (`tools/npu_finetune/`), at <https://github.com/joglezn/LATAS> | **GNU AGPL v3** plus the attribution terms of its NOTICE: full text in `LICENSE-LATAS-AGPL-3.0.txt`, the notice in `NOTICE-LATAS.txt`. A commercial licence (no obligation to release your source) is available from the LATAS author for the software: see `COMMERCIAL.md` in that repository |
+| Qualcomm's QNN runtime, needed to run the files | Qualcomm's own licence; not included here, not covered by either licence above |
+
+What that means:
+
+- **The AGPL does not apply to the model files**, and neither does LATAS's commercial licence. The `.bin` files are
+  Derivatives of DreamShaper 8 and Stable Diffusion 1.5, so their use is governed by CreativeML Open RAIL-M: commercial use is allowed within its
+  use restrictions, there is no obligation to publish source, and the use restrictions must be passed on to anyone you give
+  the files to. The two licences are kept apart on purpose: the AGPL does not allow adding restrictions to the work it
+  covers, and Open RAIL's use restrictions are exactly that, so they cannot govern the same files.
+- **Using the files in your own program:** only the CreativeML Open RAIL-M conditions above apply to the files. The AGPL comes in
+  only if you also use LATAS's code (the engine, the conversion scripts) in that program.
+- **Running LATAS** unmodified, for yourself, needs nothing beyond these licences. If you modify LATAS and distribute it or
+  let users reach it over a network (a Telegram bot counts), the AGPL requires you to offer the source of your version and to
+  keep the attribution in `NOTICE-LATAS.txt`; to keep your changes closed, contact the author first.
+- **The pictures you generate:** the licensors claim no rights in them; you are accountable for what you do with them.
+
+This is not legal advice.

@@ -41,7 +41,7 @@ class Wrapper(torch.nn.Module):
         return self.te(input_ids=tokens.long(), return_dict=True).last_hidden_state
 
 
-def fold_causal_mask(src, dst, mask_value=-100.0):
+def fold_causal_mask(src, dst, mask_value=-100.0, dim=768):
     """The QAIRT converter has no Trilu (used to build CLIP's causal mask), and the HTP compiler refuses the
     mask's -3.4e38 ("Output def has a bad scale"). The mask only depends on the fixed shape, so onnxruntime's
     basic optimizer folds it into a constant, and the masked entries are set to -100: the attention logits stay
@@ -57,8 +57,8 @@ def fold_causal_mask(src, dst, mask_value=-100.0):
     n = 0
     for i, init in enumerate(m.graph.initializer):
         x = numpy_helper.to_array(init)
-        if x.size and x.min() < -1e30:
-            m.graph.initializer[i].CopyFrom(numpy_helper.from_array(np.where(x < -1e30, mask_value, x).astype(x.dtype), init.name))
+        if x.size and x.min() < -6e4:
+            m.graph.initializer[i].CopyFrom(numpy_helper.from_array(np.where(x < -6e4, mask_value, x).astype(x.dtype), init.name))
             n += 1
     ops = {nd.op_type for nd in m.graph.node}
     if "Trilu" in ops or n == 0:
@@ -72,7 +72,8 @@ def fold_causal_mask(src, dst, mask_value=-100.0):
     enc = {}
     for init in m.graph.initializer:
         x = numpy_helper.to_array(init)
-        if x.ndim >= 2 and x.shape[-1] == 768 and ("token_embedding" in init.name or "position_embedding" in init.name):
+        if x.ndim >= 2 and x.shape[-1] == dim and ("token_embedding" in init.name or "position_embedding" in init.name
+                                                   or tuple(x.shape[-2:]) == (77, dim)):   # dynamo export: folded position table
             enc[init.name] = [{"bitwidth": 16, "dtype": "int", "min": float(x.min()), "max": float(x.max()),
                                "is_symmetric": "False"}]
     ov = os.path.splitext(dst)[0] + ".overrides.json"

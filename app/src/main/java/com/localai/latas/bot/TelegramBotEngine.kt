@@ -389,6 +389,15 @@ class TelegramBotEngine(
      */
     private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null, photo: File? = null) {
         val imageModelFile = sel.file
+        // NPU XL has no VAE encoder (the NPU encoder is the 512 px SD 1.x one): it cannot start from a photo yet.
+        if (photo != null && sel.variant.npu && sel.variant.sdVersion == 3) {
+            sendTelegramMessage(
+                chatId,
+                "🎨 NPU XL todavía no admite dibujar a partir de una foto.\nElige NPU 1.5, 2.1 o DS, DreamShaper XL (CPU) o Z-Image " +
+                    "en la app LATAS → \"Generación de imágenes\" para partir de una foto."
+            )
+            return
+        }
         // A photo with an NPU model needs the NPU's VAE encoder (a small separate download, loaded only for this).
         var npuEncoder: File? = null
         if (photo != null && sel.variant.npu) {
@@ -435,6 +444,7 @@ class TelegramBotEngine(
                 val style = when (sel.variant) {
                     com.localai.latas.image.ImageVariant.NPU21 -> ImagePromptStyle.SD21
                     com.localai.latas.image.ImageVariant.NPUDS -> ImagePromptStyle.DREAMSHAPER
+                    com.localai.latas.image.ImageVariant.NPUXL -> ImagePromptStyle.DREAMSHAPER
                     else -> ImagePromptStyle.SD15
                 }
                 val ip = agentOrchestrator.buildNpuImagePrompt(subject, style, guarded, realistic)
@@ -451,6 +461,7 @@ class TelegramBotEngine(
         }
         val count = direct?.count ?: 1
         val eta = when {
+            sel.variant.sdVersion == 3 && sel.variant.npu -> "más que los otros modelos NPU: es SDXL a 768 px, en el NPU"
             sel.variant.npu -> "unos segundos por imagen, en el NPU"
             sel.variant == com.localai.latas.image.ImageVariant.ZIMG || sel.variant == com.localai.latas.image.ImageVariant.DSXL ||
                 sel.variant == com.localai.latas.image.ImageVariant.RVXL ->
@@ -462,7 +473,8 @@ class TelegramBotEngine(
             (if (photo != null) "\n📷 A partir de tu foto, fuerza ${"%.2f".format(java.util.Locale.US, photoStrength)}" else "") + "\n«$prompt»"
         // NPU models are small (≈ 1.1 GB): with enough free RAM the text model can stay loaded, which saves
         // unloading it and reading it again for every picture (and keeps its prompt cache).
-        val keepLlm = sel.variant.npu && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
+        // NPU XL is the biggest one (~3.7 GB of binaries, not measured on a phone): the text model is always unloaded for it.
+        val keepLlm = sel.variant.npu && sel.variant.sdVersion != 3 && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
         if (!keepLlm) editOrSend(chatId, statusId, "$header\n📤 Liberando la RAM del modelo de texto…")
 
         // The tiny decoder (≈ 10 MB) must be there: without it the full VAE takes ≈ 30 minutes on the CPU.
@@ -482,11 +494,17 @@ class TelegramBotEngine(
                 val picLabel = if (count > 1) "Imagen ${k + 1} de $count · " else ""
                 val seed = direct?.seed?.plus(k) ?: ((System.currentTimeMillis() and 0x7fffffff) + k)
                 // Pictures (NPU and CPU models) are upscaled by Real-ESRGAN on the NPU when this chip has a build (1024 px, or 2048 with --x4).
-                // Steps: the model's default, or --steps (Turbo models 1-6, NPU models 8-50).
-                val steps = direct?.steps?.let { if (sel.variant.npu) it.coerceIn(8, 50) else it.coerceIn(sel.variant.stepRange.first, sel.variant.stepRange.last) }
+                // Steps: the model's default, or --steps (Turbo models 1-6, NPU SD models 8-50, NPU XL 2-12).
+                val steps = direct?.steps?.let {
+                    if (sel.variant.sdVersion == 3) it.coerceIn(sel.variant.stepRange.first, sel.variant.stepRange.last)
+                    else if (sel.variant.npu) it.coerceIn(8, 50)
+                    else it.coerceIn(sel.variant.stepRange.first, sel.variant.stepRange.last)
+                }
                     ?: sel.variant.steps
                 val upscaleTo = when {
                     sel.upscaler == null || direct?.noUpscale == true -> 0
+                    // 768 px pictures (NPU XL) are only enlarged on request (--x4): the engine makes a 1536 px picture.
+                    sel.variant.sdVersion == 3 && direct?.big != true -> 0
                     direct?.big == true -> 2048
                     else -> 1024
                 }
@@ -690,7 +708,8 @@ class TelegramBotEngine(
         val durations = plan.slides.map { req.sec ?: com.localai.latas.video.VideoPlanner.autoSeconds(it) }
         val totalSec = durations.sum()
         val header = "🎬 «${plan.title}» · $n diapositivas, ${totalSec} s, con ${sel.variant.label} (puede tardar $eta)"
-        val keepLlm = sel.variant.npu && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
+        // NPU XL is the biggest one (~3.7 GB of binaries, not measured on a phone): the text model is always unloaded for it.
+        val keepLlm = sel.variant.npu && sel.variant.sdVersion != 3 && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
         if (!keepLlm) editOrSend(chatId, statusId, "$header\n📤 Liberando la RAM del modelo de texto…")
 
         var decoderFile = sel.decoder
@@ -705,9 +724,10 @@ class TelegramBotEngine(
         try {
             val upscaleTo = if (sel.upscaler != null) 1024 else 0
             // --base on an NPU model: the photo goes through the NPU's VAE encoder (downloaded once, loaded per picture).
-            val videoEncoder = if (photo != null && req.base && sel.variant.npu) ensureNpuEncoder() else null
+            val videoEncoder = if (photo != null && req.base && sel.variant.npu && sel.variant.sdVersion != 3) ensureNpuEncoder() else null
             if (photo != null && req.base && sel.variant.npu && videoEncoder == null) {
-                phases += "⚠️ sin codificador del NPU: las imágenes no parten de la foto"
+                phases += if (sel.variant.sdVersion == 3) "⚠️ NPU XL no parte de la foto: las imágenes se dibujan desde cero"
+                          else "⚠️ sin codificador del NPU: las imágenes no parten de la foto"
             }
             val baseSeed = System.currentTimeMillis() and 0x7fffffff
             for ((i, sl) in plan.slides.withIndex()) {
@@ -871,7 +891,8 @@ class TelegramBotEngine(
             else -> "mucho rato (varios minutos por imagen en CPU: mejor un modelo NPU)"
         }
         val header = "🎞️ Vídeo de $n imágenes a ${req.fps} por segundo con ${sel.variant.label} (puede tardar $eta)"
-        val keepLlm = sel.variant.npu && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
+        // NPU XL is the biggest one (~3.7 GB of binaries, not measured on a phone): the text model is always unloaded for it.
+        val keepLlm = sel.variant.npu && sel.variant.sdVersion != 3 && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
         if (!keepLlm) editOrSend(chatId, statusId, "$header\n📤 Liberando la RAM del modelo de texto…")
         var decoderFile = sel.decoder
         if (!sel.variant.npu && decoderFile == null && sel.variant.decoderFileName.isNotEmpty()) {
@@ -887,9 +908,10 @@ class TelegramBotEngine(
         var failed = 0
         try {
             // Each picture starts from the previous one; on the NPU that needs the VAE encoder (a small download).
-            val npuEncoder = if (sel.variant.npu) ensureNpuEncoder() else null
+            val npuEncoder = if (sel.variant.npu && sel.variant.sdVersion != 3) ensureNpuEncoder() else null
             val chain = !sel.variant.npu || npuEncoder != null
-            if (!chain) phases += "⚠️ sin codificador del NPU: las imágenes no parten unas de otras y el vídeo será menos fluido"
+            if (!chain) phases += if (sel.variant.sdVersion == 3) "⚠️ NPU XL no parte de la imagen anterior: las imágenes no parten unas de otras y el vídeo será menos fluido"
+                                  else "⚠️ sin codificador del NPU: las imágenes no parten unas de otras y el vídeo será menos fluido"
             val seed = System.currentTimeMillis() and 0x7fffffff
             var prev: File? = null
             for (k in 0 until n) {
