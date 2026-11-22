@@ -220,6 +220,8 @@ def main():
     ap.add_argument("--steps", type=int, default=4)
     ap.add_argument("--cfg", type=float, default=2.0)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--perturb", help="comma-separated relative error per step: adds Gaussian noise of that size (relative "
+                    "to the eps' rms) to each eps, to measure how much the sampler amplifies quantization error")
     ap.add_argument("--compare", nargs=2)
     a = ap.parse_args()
     if a.compare:
@@ -247,6 +249,11 @@ def main():
         for i in range(first, a.steps):
             c_in = 1.0 / np.sqrt(sig[i] ** 2 + 1.0)
             eps_c, eps_u = unet((x * c_in).astype(np.float32), float(ts[i]), [(ec, pc), (eu, pu)], i)
+            if a.perturb:
+                lvl = [float(v) for v in a.perturb.split(",")][min(i, len(a.perturb.split(",")) - 1)]
+                prng = np.random.default_rng(1000 + i)
+                eps_c = eps_c + (lvl * np.sqrt((eps_c ** 2).mean()) * prng.standard_normal(eps_c.shape)).astype(np.float32)
+                eps_u = eps_u + (lvl * np.sqrt((eps_u ** 2).mean()) * prng.standard_normal(eps_u.shape)).astype(np.float32)
             eps = eps_u + a.cfg * (eps_c - eps_u)
             x = sde_step(x, (x - sig[i] * eps).astype(np.float32), i, sig, st, rng)
             np.savez(ck, x=x, i=i + 1, old=st[0] if st[0] is not None else np.zeros(1), has_old=st[0] is not None,
