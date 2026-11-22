@@ -251,6 +251,7 @@ class TelegramBotEngine(
                                 "/img zorro rojo --gpu / --cpu   ← (DS/Z) dibuja en la GPU o en la CPU esta vez, sin cambiar el ajuste de la app\n" +
                                 "/img zorro rojo --cache / --nocache   ← (Z) reutiliza cálculo entre pasos parecidos (por defecto en Z)\n" +
                                 "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
+                                "/img zorro rojo --vary   ← añade al azar ángulo, luz, clima y paleta (Z-Image lo hace solo con /imagen; --novary lo quita)\n" +
                                 "/img zorro rojo --refine   ← una pasada extra de mejora sobre toda la imagen (+25 % de tiempo); --refine 5 o --refine x20 = hasta 20 pasadas (solo NPU)\n" +
                                 "📷 Envía una FOTO con el pie /img misma escena de noche --strength 0.6 para dibujar a partir de ella\n\n" +
                                 "Mejor en inglés. Con \"NPU 1.5/2.1/DS\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
@@ -428,7 +429,8 @@ class TelegramBotEngine(
         val phases = mutableListOf<String>()
         if (direct != null) {
             statusId = sendTelegramMessage(chatId, "🎨 Preparando…")
-            prompt = direct.prompt
+            // --vary adds random composition / light choices (a direct prompt is otherwise used as typed).
+            prompt = if (direct.vary == true) "${direct.prompt}, ${PromptVariety.pick(direct.prompt)}" else direct.prompt
         } else {
             statusId = sendTelegramMessage(chatId, "✍️ El modelo de texto escribe el prompt…")
             val t0 = System.currentTimeMillis()
@@ -443,7 +445,10 @@ class TelegramBotEngine(
                 prompt = ip.positive
                 llmNegative = ip.negative.ifBlank { null }
             } else {
-                prompt = agentOrchestrator.buildImagePrompt(subject, guarded, realistic)
+                // Z-Image Turbo gives nearly the same picture for the same request: its prompts are written freely and get random choices.
+                val creative = sel.variant == com.localai.latas.image.ImageVariant.ZIMG
+                val written = agentOrchestrator.buildImagePrompt(subject, guarded, realistic, creative)
+                prompt = if (creative) "$written, ${PromptVariety.pick(subject + " " + written)}" else written
             }
             val speed = agentOrchestrator.speedLine().removePrefix("⏱ ").substringBefore("\n").substringBefore(" · prompt")
             phases += "prompt ${secs(t0)}" + if (speed.isNotBlank()) " ($speed)" else ""

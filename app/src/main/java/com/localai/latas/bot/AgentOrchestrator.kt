@@ -153,7 +153,7 @@ class AgentOrchestrator(
         return result
     }
 
-    suspend fun buildImagePrompt(request: String, guarded: Boolean = true, realistic: Boolean = true): String {
+    suspend fun buildImagePrompt(request: String, guarded: Boolean = true, realistic: Boolean = true, creative: Boolean = false): String {
         val messages = org.json.JSONArray()
             .put(
                 org.json.JSONObject()
@@ -161,7 +161,7 @@ class AgentOrchestrator(
                     .put(
                         "content",
                         "You write prompts for a text-to-image model (Stable Diffusion). " +
-                            "Reply with ONLY one English prompt of at most 40 words: the subject, " +
+                            "Reply with ONLY one English prompt of at most ${if (creative) 55 else 40} words: the subject, " +
                             "its setting, style and lighting, as comma-separated phrases. " +
                             (if (guarded) {
                                 "Describe ONLY what the user asked for: do not add objects, people, animals or text " +
@@ -173,12 +173,18 @@ class AgentOrchestrator(
                                     else " (e.g. anime proportions for anime, the anatomy of a dragon for a dragon, " +
                                         "a believable muscular build for a very muscular character). ")
                             } else "") +
+                            (if (creative) {
+                                // For models that always give the same picture (Z-Image Turbo): free choices make the prompt differ.
+                                "The same request must never give the same picture twice: invent a distinctive composition " +
+                                    "(camera angle and distance), the time of day, the weather or season, a colour palette and specific " +
+                                    "details of the subject that the user did not fix (shape, material, age, size, surroundings). "
+                            } else "") +
                             "No quotes, no explanations, no line breaks."
                     )
             )
             .put(org.json.JSONObject().put("role", "user").put("content", request))
         val reply = try {
-            llamaClient.generateChatCompletion(messages, maxTokens = 120, temperature = 0.4f)
+            llamaClient.generateChatCompletion(messages, maxTokens = if (creative) 170 else 120, temperature = if (creative) 0.95f else 0.4f)
         } catch (_: Throwable) {
             ""
         }

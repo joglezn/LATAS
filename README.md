@@ -40,6 +40,8 @@ Una **foto enviada al bot con un pie** que empiece por un comando se usa como en
 
 `--n` de `/img` admite ahora hasta 10 variantes.
 
+**Z-Image siempre da lo mismo.** Z-Image Turbo es un modelo destilado y varía muy poco con la semilla: la misma petición da casi siempre la misma montaña, el mismo castillo o la misma cara. Lo único que lo hace variar es el prompt, así que con `/imagen` y Z-Image el modelo de texto escribe el prompt con total libertad de composición, hora del día, clima, paleta y detalles del sujeto (temperatura 0,95 en vez de 0,4, `buildImagePrompt(creative = true)`), y `PromptVariety.pick` añade dos elecciones al azar (ángulo, luz, clima o paleta) de los grupos que la petición no fija ya. `/img ... --vary` hace lo mismo con un prompt escrito por ti, y `--novary` lo quita en Z-Image. Sin medir en el móvil cuánto diversifica.
+
 `--refine N` (o `--refine xN`, 1-20): N pasadas de refinado en los modelos NPU (`--refine` solo = 1). Cada pasada vuelve a ensuciar el latente y lo limpia en 10 pasos, desde un nivel de ruido algo menor cada vez (sigma 1,2 la primera, hasta 0,6 la última), y suma otro ≈ 25 % de tiempo; con x20 la imagen tarda unas 6 veces más y puede quedar blanda. Sin medir en el móvil qué número de pasadas conviene.
 
 ## Presentaciones en vídeo (`/videop`)

@@ -34,7 +34,9 @@ data class DirectImage(
     /** `--cache` / `--nocache`: step cache on or off (null = the model's default). */
     val stepCache: Boolean? = null,
     /** `--strength X` (0.1-1): with a photo, how far the picture may depart from it (0.3 small changes, 0.9 almost new). */
-    val strength: Float? = null
+    val strength: Float? = null,
+    /** `--vary` adds random composition / light / weather choices to the prompt; `--novary` turns it off for Z-Image (null = Z-Image only, for /imagen). */
+    val vary: Boolean? = null
 ) {
     companion object {
         private val gpuOpt = Regex("--(gpu|cpu)\\b", RegexOption.IGNORE_CASE)
@@ -48,6 +50,7 @@ data class DirectImage(
         private val refineOpt = Regex("--refine(?:[\\s=]+x?(\\d{1,2})\\b)?", RegexOption.IGNORE_CASE)
         private val noUpOpt = Regex("--noup\\b", RegexOption.IGNORE_CASE)
         private val seedOpt = Regex("--seed\\s+(\\d+)", RegexOption.IGNORE_CASE)
+        private val varyOpt = Regex("--(no)?vary\\b", RegexOption.IGNORE_CASE)
         private val strengthOpt = Regex("--strength\\s+(\\d*[.,]?\\d+)", RegexOption.IGNORE_CASE)
 
         /** Parses what follows "/img"; null when there is no prompt. */
@@ -68,6 +71,9 @@ data class DirectImage(
             rest = countOpt.replace(rest, " ")
             val seed = seedOpt.find(rest)?.groupValues?.get(1)?.toLongOrNull()
             rest = seedOpt.replace(rest, " ")
+            val varyMatch = varyOpt.find(rest)
+            val vary = varyMatch?.let { it.groupValues[1].isEmpty() }
+            rest = varyOpt.replace(rest, " ")
             val strength = strengthOpt.find(rest)?.groupValues?.get(1)?.replace(',', '.')?.toFloatOrNull()?.coerceIn(0.1f, 1f)
             rest = strengthOpt.replace(rest, " ")
             val big = bigOpt.containsMatchIn(rest)
@@ -83,7 +89,7 @@ data class DirectImage(
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength, vary)
         }
     }
 }
