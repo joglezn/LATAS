@@ -192,6 +192,24 @@ enum class ImageVariant(
         npuUrl = "https://huggingface.co/jaygensi/dreamshaper-8-npu/resolve/main/dreamshaper8-npu-{soc}.zip",
         licence = "CreativeML OpenRAIL-M"
     ),
+    // CyberRealistic v9 (Cyberdelia's photorealistic fine-tune of SD 1.5) converted by LATAS for the NPU (docs/npu-cyberrealistic.md):
+    // its own text encoder (clip skip 1), UNet and VAE decoder, w8a16, one zip per NPU generation, hosted at
+    // jaygensi/cyberrealistic-npu. Same engine, contract and size as NPUDS (895.8 MB unet.bin at v73). 28 steps, CFG 6.5: the settings the
+    // conversion was calibrated and compared with (DPM++ 2M Karras, CFG 6.5). Not run on a phone yet.
+    NPUCY(
+        key = "npucy",
+        label = "CyberRealistic · NPU",
+        fileName = "image-cyberrealistic-npu",
+        url = "",
+        approxGb = 0.95,
+        steps = 28,
+        decoderFileName = "",
+        decoderUrl = "",
+        npu = true,
+        guidance = 6.5f,
+        npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-npu/resolve/main/cyberrealistic-npu-{soc}.zip",
+        licence = "CreativeML OpenRAIL-M"
+    ),
     // DreamShaper XL v2 Turbo (SDXL, openrail++) converted by LATAS for the NPU (docs/npu-sdxl.md): 768 px, 4 steps,
     // CFG 2 (so the negative prompt counts), DPM++ 2M SDE Karras. Six binaries: two text encoders, the UNet in three
     // parts and the VAE (~3.7 GB, one zip per NPU generation). Engine: sdVersion = 3.
@@ -264,6 +282,7 @@ class ImageModelManager(context: Context) {
         "npu" -> ImageVariant.NPU
         "npu21" -> ImageVariant.NPU21
         "npuds" -> ImageVariant.NPUDS
+        "npucy" -> ImageVariant.NPUCY
         "npuxl" -> ImageVariant.NPUXL
         else -> ImageVariant.DSXL   // also the old "lite" / "xl" choices (see README: Removed models)
     }
@@ -291,7 +310,7 @@ class ImageModelManager(context: Context) {
 
     /**
      * The NPU VAE encoder, for starting a picture from a photo on the NPU models: one small binary per NPU generation,
-     * shared by SD 1.5, SD 2.1 and DreamShaper 8 (their encoders are the same to within 0.13 %). It is downloaded
+     * shared by SD 1.5, SD 2.1, DreamShaper 8 (0.13 % difference) and CyberRealistic v9 (bit-identical to SD 1.5's). It is downloaded
      * only the first time a photo is sent with an NPU model, and loaded into the NPU only for that picture.
      */
     fun npuEncoderFile(): File = File(modelsDir ?: appContext.filesDir, "image-npu-vae-encoder.bin")

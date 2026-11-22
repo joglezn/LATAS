@@ -50,6 +50,21 @@ enum class ImagePromptStyle(
             "the subject (with its count: 'one woman', 'two dogs'), one or two key details, the setting, ONE lighting, ONE style " +
             "(for a photo: 'photo, 85mm, soft light'; for an illustration: 'illustration' or 'anime' plus 'flat colors' or 'detailed shading'). " +
             "Example: one young woman, long red hair, green eyes, forest, soft light, photo, 85mm, shallow depth of field"
+    ),
+
+    /**
+     * NPU Cyber (CyberRealistic v9, a photorealistic SD 1.5 fine-tune): the same tag list, but photographic by default. The suffix
+     * does not name a medium, so a request for an illustration is not contradicted; [clean] adds "photo" for photo and people requests.
+     */
+    PHOTO(
+        suffix = listOf("best quality", "highly detailed"),
+        maxTags = 14,
+        maxTagWords = 4,
+        instruction = "Reply with ONLY one line of 8 to 12 comma-separated English tags, most important first: " +
+            "the subject (with its count: 'one woman', 'two dogs'), one or two key details, the setting, ONE lighting, ONE style. " +
+            "The model is photorealistic: unless the user asks for a drawing, use 'photo' and photographic words " +
+            "('85mm', 'soft light', 'natural skin', 'shallow depth of field'). " +
+            "Example: one middle aged man, short grey beard, kind eyes, kitchen, window light, photo, 85mm, shallow depth of field"
     );
 
     /** Full system prompt: the style's instruction plus the rules every style shares. */

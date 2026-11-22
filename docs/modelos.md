@@ -46,7 +46,7 @@ generación de NPU para la que se compiló, por eso hay uno por chip; la app des
 
 [`jaygensi/cyberrealistic-npu`](https://huggingface.co/jaygensi/cyberrealistic-npu): [CyberRealistic v9](https://huggingface.co/cyberdelia/CyberRealistic)
 de Cyberdelia (archivo `CyberRealistic_V9_FP16.safetensors`), un ajuste fino fotorrealista de SD 1.5, mismo contrato y mismo tamaño que DreamShaper 8.
-Cómo se hizo y todos los números: `docs/npu-cyberrealistic.md` (sección «Results»). Aún **no hay opción en la app** (Parte B del plan).
+Cómo se hizo y todos los números: `docs/npu-cyberrealistic.md` (sección «Results»). En la app es la opción **NPU Cyber** (`ImageVariant.NPUCY`, clave `npucy`, 28 pasos, guía 6,5), añadida en la Parte B; sin compilar ni probar en un móvil.
 
 | archivo | chip | tamaño |
 |---|---|---|
@@ -234,7 +234,7 @@ tienen cada red en su propio archivo `.bin` (un «binario de contexto» de Qualc
 | modelo (repositorio) | archivos de cada zip | tamaño de imagen | pasos / guía | codificadores de texto |
 |---|---|---|---|---|
 | DreamShaper 8 · NPU (`dreamshaper-8-npu`) | `text_encoder.bin`, `unet.bin`, `vae.bin` | 512 px | 30 pasos, guía 7 | uno (CLIP, 768 números por palabra) |
-| CyberRealistic v9 · NPU (`cyberrealistic-npu`, sin opción en la app todavía) | `text_encoder.bin`, `unet.bin`, `vae.bin` | 512 px | unos 28 pasos, guía 6,5 (propuesta) | uno (CLIP, 768 números por palabra) |
+| CyberRealistic v9 · NPU (`cyberrealistic-npu`, opción NPU Cyber) | `text_encoder.bin`, `unet.bin`, `vae.bin` | 512 px | 28 pasos, guía 6,5 | uno (CLIP, 768 números por palabra) |
 | DreamShaper XL · NPU (`dreamshaper-xl-v2-turbo-npu`) | `text_encoder.bin`, `text_encoder_2.bin`, `unet_1.bin`, `unet_2.bin`, `unet_3.bin`, `vae.bin` | 768 px | 4 pasos, guía 2 | dos (CLIP y OpenCLIP bigG, que se juntan en 2048 números) |
 | Codificador para fotos (`sd-vae-encoder-npu`) | un `.bin` por chip | 512 px | — | — |
 

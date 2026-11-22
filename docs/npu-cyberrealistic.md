@@ -257,7 +257,7 @@ enough). Record the SHA-256 of every file in the doc.
 - Open a pull request to `main` with the scripts, prompts, card and docs (no binaries: they live on Hugging Face). A negative result is useful too:
   if quality is not acceptable after the fallbacks in step 4, say so with the numbers.
 
-## Part B: the app (not for the model session)
+## Part B: the app (done in the follow-up PR, unbuilt; see the end of this file)
 
 For whoever owns the app code, once the repository exists (the URL pattern is `https://huggingface.co/jaygensi/cyberrealistic-npu/resolve/main/cyberrealistic-npu-{soc}.zip`):
 
@@ -452,3 +452,17 @@ calibration here used the same 77-token prefix the app sends, so the quantizatio
 - UNet and VAE on v75 / v79 / v81 were compiled but not simulated.
 - The quality numbers rest on 3 UNet samples, 2 VAE pictures and 10 text-encoder prompts.
 - The licence wording discrepancy of the source repo (metadata `creativeml-openrail-m`, text "OpenRAIL++-M") is stated in the card; not legal advice.
+
+## Part B: what was done in the app (follow-up branch `cyberrealistic-npu-part-b`)
+
+Added, mirroring NPU DS: `ImageVariant.NPUCY` (key `npucy`, "CyberRealistic · NPU", folder `image-cyberrealistic-npu`, ≈ 0.95 GB, 28 steps, CFG 6.5, OpenRAIL-M, `npuUrl` with the
+`{soc}` pattern) and its `selectedVariant()` mapping; the chip "NPU Cyber" (`btnImgNpuCy`) in `activity_main.xml` with its visibility, selection, `chipFor` and status-text entries in
+`MainActivity.kt`; the three prompt-style choices in `TelegramBotEngine.kt` (`/imagen`, `/video`, slides) use a new `ImagePromptStyle.PHOTO` (tag list, photographic by default, suffix "best quality, highly detailed",
+no medium word so a drawing request is not contradicted); README and `docs/modelos.md`. Unchanged on purpose: `NpuSupport` (same `SOC_FAMILY` mapping), the engine, the shared VAE encoder (identical to
+CyberRealistic's), the licence notice before the download (it reads `ImageVariant.licence`).
+
+**Not built, not run.** The Android SDK does not fit the build machine's disk, so none of this was compiled; the edits are small and copy the NPU DS ones one to one. First thing to do: build, then on a phone
+compare against NPU DS with the same prompt and seed: `NPU timing` in the log (tag `LATAS_NPU`) and people.
+
+**Open, not changed:** the photo-negative layer is cut off by the engine's 77-token limit (`npu_engine.cpp`, "truncate like the original tokenizer", confirmed in the code); the app's negative for every NPU model starts with
+the default `NPU_NEGATIVE_PROMPT`, so `RealismGuard.NEGATIVE_PHOTO` never reaches the model. Reordering would change all NPU models and could not be tested here.
