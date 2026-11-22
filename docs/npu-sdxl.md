@@ -247,3 +247,33 @@ What was checked on the build machine (no phone, no Android build, no Kotlin com
 Not checked: the Kotlin changes (not compiled), running the engine against the real QNN runtime, speed and memory
 on the phone (the three UNet parts plus nothing else: the text encoders are freed before they load, the VAE after
 they are freed; the HTP's limit on mapped context size on v73 is the open question), the zip packaging.
+
+## VAE variants (2026-11-21/22, simulator, held-out image 0 at 768 px, PSNR against the fp32 decode)
+
+| variant | `vae.bin` | PSNR | mean error | max error |
+|---|---|---|---|---|
+| baseline: per-row 8-bit weights, min-max activations | 91.0 MB | 39.4 dB | 1.94 / 255 | 54 |
+| **A: top 12 convolutions at 16-bit weights** (`weight_sensitivity_vae.py`) | 109.1 MB | **42.6 dB** | 1.47 | 22 |
+| B: percentile 99.999 activation calibration | 91.7 MB | 40.4 dB | 1.81 | 44 |
+| C: all 36 convolutions at 16-bit weights | 139.2 MB | 42.5 dB | 1.50 | 18 |
+
+Weight-only quantization of every convolution to 8 bits (activations fp32) costs 0.74 % relative image error, about 50 dB:
+the baseline's 39.4 dB means most of its error is not the weights. 16-bit weights on the 12 most sensitive layers
+recover +3.2 dB; the other 24 add nothing (C); clipping activation outliers adds +1.0 dB alone. **A is the VAE to ship**
+(+18 MB). What is left (~43 dB) is probably the 16-bit activations of this decoder (SDXL's VAE is known for huge
+activation outliers) and its 8-bit attention matmuls; A + percentile calibration was not tried (one more build and an
+hour of simulator per image). The 28 further convolutions in `weight_sensitivity_vae.py`'s ranking belong to the
+encoder, which the exported graph does not contain. Memory note: two 768 px VAE quantizers in parallel exceed the
+14 GB limit (one was OOM-killed at 6.9 GB RSS plus the other's): run them one at a time.
+
+Builds: `NAME=vae QUANT_EXTRA=--use_per_row_quantization CONV_EXTRA="--quantization_overrides
+work/sdxl/vae/vae.overrides.json" convert_quantize_compile.sh work/sdxl/vae/vae.onnx work/sdxl/vae/calib/input_list.txt
+work/sdxl/vae_out_16w` (B: `ACT_CALIB=percentile ACT_CALIB_EXTRA="--percentile_calibration_value 99.999"`).
+
+## First picture (fp32 path, 2026-11-21)
+
+`sdxl_reference_pipeline.py --mode fp32 --prompt "portrait of an old fisherman with a weathered face, detailed skin,
+dramatic lighting, photo" --seed 7` (my sampler, text assembly, UNet through the three parts, VAE; 4 steps, CFG 2,
+the app's negative prompt): a coherent, detailed SDXL portrait (`work/pic/fp32/image.png`); the same algorithm is what
+`generate_xl()` implements. The NPU twin (`--mode sim`, same prompt and seed, compiled binaries) takes ~5 hours of
+simulator for the four steps.
