@@ -131,7 +131,10 @@ class ImageGenerator {
                     modelDir = modelDir.absolutePath,
                     libDir = libDir,
                     prompt = prompt,
-                    negativePrompt = withDefaults(negativePrompt, NPU_NEGATIVE_PROMPT, guarded, realistic),
+                    negativePrompt = NegativePrompt.build(
+                        negativePrompt, NPU_NEGATIVE_PROMPT,
+                        com.localai.latas.bot.RealismGuard.NEGATIVE_ALWAYS.takeIf { guarded },
+                        com.localai.latas.bot.RealismGuard.NEGATIVE_REALISTIC.takeIf { guarded && realistic }),
                     steps = steps,
                     guidance = guidance,
                     seed = seed ?: (System.currentTimeMillis() and 0x7fffffff),
@@ -300,14 +303,14 @@ class ImageGenerator {
         private const val NEGATIVE_PROMPT = "blurry, low quality, deformed, text, watermark, bad anatomy, extra arms, extra legs, " +
             "extra limbs, duplicate limbs, multiple heads, bad hands, extra fingers, mutated hands, conjoined"
 
-        /** SD 1.5 uses classifier-free guidance, so a rich negative prompt really steers it (the Turbo models do not). */
+        /**
+         * SD 1.5 uses classifier-free guidance, so a negative prompt really steers it (the Turbo models do not). The engine keeps only the first
+         * 75 tokens (see [NegativePrompt]): this list was 116 tokens, so its last 40 never reached the model; it is now ordered by importance
+         * and short (about 45 tokens), which leaves room for the user's part and the photo layer, which go before it.
+         */
         private const val NPU_NEGATIVE_PROMPT =
-            "lowres, bad anatomy, bad hands, mutated hands, poorly drawn hands, extra fingers, fused fingers, " +
-                "extra arms, extra legs, third arm, third leg, duplicate limbs, multiple heads, conjoined, " +
-                "missing fingers, too many fingers, extra limbs, extra arms, extra legs, malformed limbs, " +
-                "deformed, disfigured, poorly drawn face, ugly face, asymmetrical eyes, cross-eyed, bad proportions, " +
-                "long neck, cropped, out of frame, worst quality, low quality, jpeg artifacts, blurry, " +
-                "text, watermark, signature"
+            "lowres, worst quality, low quality, blurry, bad anatomy, bad hands, extra fingers, missing fingers, " +
+                "extra limbs, deformed, disfigured, poorly drawn face, text, watermark, jpeg artifacts, fused fingers"
 
         /** True if liblatas_sd.so was built against the QNN SDK (NPU engine compiled in). */
         fun npuCompiledIn(): Boolean = libraryLoaded && try {

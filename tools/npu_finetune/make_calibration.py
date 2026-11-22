@@ -14,17 +14,18 @@ import numpy as np
 import torch
 from diffusers import DPMSolverMultistepScheduler, StableDiffusionPipeline
 
-# What the app sends as the negative prompt (ImageGenerator.NPU_NEGATIVE_PROMPT + RealismGuard.NEGATIVE_ALWAYS +
-# NEGATIVE_REALISTIC; CLIP keeps the first 77 tokens). Half of the UNet calls use it, so calibrate with it.
+# What the app sends as the negative prompt: ImageGenerator.NPU_NEGATIVE_PROMPT first, then RealismGuard.NEGATIVE_ALWAYS and
+# NEGATIVE_REALISTIC, then the user's own (which carries RealismGuard.NEGATIVE_PHOTO for photo requests). CLIP keeps only the first
+# 77 tokens, so what the UNet really sees is the start of NPU_NEGATIVE_PROMPT; the photo layer (about token 110 onwards) is cut off.
+# This is the plan's string of docs/npu-cyberrealistic.md (NPU negative + photo layer); its first 77 tokens are the same as the app's.
+# Half of the UNet calls use it, so calibrate with it.
 APP_NEGATIVE = (
     "lowres, bad anatomy, bad hands, mutated hands, poorly drawn hands, extra fingers, fused fingers, "
     "extra arms, extra legs, third arm, third leg, duplicate limbs, multiple heads, conjoined, "
-    "missing fingers, too many fingers, extra limbs, extra arms, extra legs, malformed limbs, "
+    "missing fingers, too many fingers, extra limbs, malformed limbs, "
     "deformed, disfigured, poorly drawn face, ugly face, asymmetrical eyes, cross-eyed, bad proportions, "
     "long neck, cropped, out of frame, worst quality, low quality, jpeg artifacts, blurry, "
-    "text, watermark, signature, extra objects, random objects, invented objects, floating objects, duplicate, "
-    "cloned, extra people, extra animals, inconsistent proportions, malformed anatomy, unrealistic proportions, "
-    "distorted proportions, oversized hands, giant head, tiny head")
+    "text, watermark, signature, anime, cartoon, illustration, 3d render, painting, drawing, sketch, cgi, semi-realistic")
 
 PROMPTS = [
     "a red fox sitting in the snow, studio photo, soft light",

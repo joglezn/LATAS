@@ -42,6 +42,25 @@ generación de NPU para la que se compiló, por eso hay uno por chip; la app des
   modelo cuantizado.
 - Si el chip del móvil no está en la lista, la app no encuentra una descarga para él (`NpuSupport.modelUrl` devuelve null) y no ofrece la opción.
 
+### CyberRealistic v9 en el NPU (publicado el 2026-11-22)
+
+[`jaygensi/cyberrealistic-npu`](https://huggingface.co/jaygensi/cyberrealistic-npu): [CyberRealistic v9](https://huggingface.co/cyberdelia/CyberRealistic)
+de Cyberdelia (archivo `CyberRealistic_V9_FP16.safetensors`), un ajuste fino fotorrealista de SD 1.5, mismo contrato y mismo tamaño que DreamShaper 8.
+Cómo se hizo y todos los números: `docs/npu-cyberrealistic.md` (sección «Results»). En la app es la opción **NPU Cyber** (`ImageVariant.NPUCY`, clave `npucy`, 28 pasos, guía 6,5), añadida en la Parte B; sin compilar ni probar en un móvil.
+
+| archivo | chip | tamaño |
+|---|---|---|
+| `cyberrealistic-npu-sm8550.zip` | Snapdragon 8 Gen 2 (Hexagon v73) | 919 MB |
+| `cyberrealistic-npu-sm8650.zip` | Snapdragon 8 Gen 3 (v75) | 920 MB |
+| `cyberrealistic-npu-sm8750.zip` | Snapdragon 8 Elite (v79) | 920 MB |
+| `cyberrealistic-npu-sm8850.zip` | Snapdragon 8 Elite Gen 5 (v81) | 921 MB |
+
+- **Cambios:** los mismos que en DreamShaper 8 (ONNX, w8a16 con pesos por fila, GPTQ, 12 convoluciones a 16 bits, calibración con 96 muestras, 64 de ellas de personas). Se mantuvo el *clip skip* 1.
+- **Calidad medida** en el simulador x86 (no en un móvil), con muestras no usadas en la calibración: error relativo del UNet 0,99 / 1,59 / 2,73 % (t = 299 / 37 / 3), coseno medio del codificador de texto 0,994, VAE a 52,7 y 59,4 dB.
+- **Codificador del VAE para fotos:** el del checkpoint es idéntico bit a bit al de SD 1.5, así que sirve el compartido (`sd-vae-encoder-npu`).
+- **Licencia:** CreativeML Open RAIL-M. El repositorio de origen declara `creativeml-openrail-m` en sus metadatos pero su texto dice «Open RAIL++-M»; ambas permiten el uso comercial con restricciones de uso. No es asesoramiento legal.
+- **No verificado:** ninguna compilación se ha ejecutado en un móvil; para v75, v79 y v81 solo se simuló el codificador de texto.
+
 ### Codificador del VAE para fotos en el NPU (publicado)
 
 `vae-encoder-{sm8550,sm8650,sm8750,sm8850}.bin` (≈ 42 MB cada uno): el codificador del VAE de Stable Diffusion 1.x para el NPU,
@@ -215,6 +234,7 @@ tienen cada red en su propio archivo `.bin` (un «binario de contexto» de Qualc
 | modelo (repositorio) | archivos de cada zip | tamaño de imagen | pasos / guía | codificadores de texto |
 |---|---|---|---|---|
 | DreamShaper 8 · NPU (`dreamshaper-8-npu`) | `text_encoder.bin`, `unet.bin`, `vae.bin` | 512 px | 30 pasos, guía 7 | uno (CLIP, 768 números por palabra) |
+| CyberRealistic v9 · NPU (`cyberrealistic-npu`, opción NPU Cyber) | `text_encoder.bin`, `unet.bin`, `vae.bin` | 512 px | 28 pasos, guía 6,5 | uno (CLIP, 768 números por palabra) |
 | DreamShaper XL · NPU (`dreamshaper-xl-v2-turbo-npu`) | `text_encoder.bin`, `text_encoder_2.bin`, `unet_1.bin`, `unet_2.bin`, `unet_3.bin`, `vae.bin` | 768 px | 4 pasos, guía 2 | dos (CLIP y OpenCLIP bigG, que se juntan en 2048 números) |
 | Codificador para fotos (`sd-vae-encoder-npu`) | un `.bin` por chip | 512 px | — | — |
 

@@ -450,6 +450,14 @@
                         android:text="NPU DS" />
 
                     <com.google.android.material.chip.Chip
+                        android:id="@+id/btnImgNpuCy"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checkable="true"
+                        android:text="NPU Cyber" />
+
+                    <com.google.android.material.chip.Chip
                         android:id="@+id/btnImgNpuXl"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"

@@ -444,6 +444,7 @@ class TelegramBotEngine(
                 val style = when (sel.variant) {
                     com.localai.latas.image.ImageVariant.NPU21 -> ImagePromptStyle.SD21
                     com.localai.latas.image.ImageVariant.NPUDS -> ImagePromptStyle.DREAMSHAPER
+                    com.localai.latas.image.ImageVariant.NPUCY -> ImagePromptStyle.PHOTO
                     com.localai.latas.image.ImageVariant.NPUXL -> ImagePromptStyle.DREAMSHAPER
                     else -> ImagePromptStyle.SD15
                 }
@@ -685,6 +686,7 @@ class TelegramBotEngine(
         val style = when (sel.variant) {
             com.localai.latas.image.ImageVariant.NPU21 -> ImagePromptStyle.SD21
             com.localai.latas.image.ImageVariant.NPUDS -> ImagePromptStyle.DREAMSHAPER
+            com.localai.latas.image.ImageVariant.NPUCY -> ImagePromptStyle.PHOTO
             else -> ImagePromptStyle.SD15
         }
         val noText = "text, letters, words, watermark, logo, caption, ${com.localai.latas.video.VideoPlanner.CLOSEUP_NEGATIVE}"
@@ -876,6 +878,7 @@ class TelegramBotEngine(
         val promptStyle = when (sel.variant) {
             com.localai.latas.image.ImageVariant.NPU21 -> ImagePromptStyle.SD21
             com.localai.latas.image.ImageVariant.NPUDS -> ImagePromptStyle.DREAMSHAPER
+            com.localai.latas.image.ImageVariant.NPUCY -> ImagePromptStyle.PHOTO
             else -> ImagePromptStyle.SD15
         }
         val noText = "text, letters, words, watermark, logo, caption, ${com.localai.latas.video.VideoPlanner.CLOSEUP_NEGATIVE}"

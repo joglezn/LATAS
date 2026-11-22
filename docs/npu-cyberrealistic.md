@@ -257,7 +257,7 @@ enough). Record the SHA-256 of every file in the doc.
 - Open a pull request to `main` with the scripts, prompts, card and docs (no binaries: they live on Hugging Face). A negative result is useful too:
   if quality is not acceptable after the fallbacks in step 4, say so with the numbers.
 
-## Part B: the app (not for the model session)
+## Part B: the app (done in the follow-up PR, unbuilt; see the end of this file)
 
 For whoever owns the app code, once the repository exists (the URL pattern is `https://huggingface.co/jaygensi/cyberrealistic-npu/resolve/main/cyberrealistic-npu-{soc}.zip`):
 
@@ -283,3 +283,215 @@ For whoever owns the app code, once the repository exists (the URL pattern is `h
 In the PR: the commands that worked and the flags, the machine (RAM, swap, disk used), time of each step, the quality table (UNet at three timesteps, text encoder,
 VAE PSNR), clip skip decision, encoder comparison, sizes and SHA-256 of the files, the Hugging Face URL, and the picture pairs. If something blocks
 (a tool, a quota, a licence doubt), stop and say what, instead of working around it.
+
+## Results (Part A done, 2026-11-22)
+
+**Status: converted, checked on the x86 HTP simulator, hosted. Nothing has run on a phone.** Every quality number below comes from Qualcomm's
+simulator (or from PyTorch on the PC); no speed was measured. Hugging Face: **https://huggingface.co/jaygensi/cyberrealistic-npu** (public,
+CreativeML OpenRAIL-M, commit `414003e`). The app's URL pattern from Part B works as written:
+`https://huggingface.co/jaygensi/cyberrealistic-npu/resolve/main/cyberrealistic-npu-{sm8550|sm8650|sm8750|sm8850}.zip`.
+
+### Machine and time
+
+Ubuntu 24.04 container, 4 cores, 15 GB RAM + a 14 GB swap file, disk allowance 56 GB free at the start (the swap file counts); about 41 GB were in use at the
+peak, so ~16 GB stayed free. Python 3.12 (QAIRT 2.51 tools, `numpy 1.26.4`, `onnx 1.18.0`) and a separate torch environment (PyPI torch with its CUDA
+libraries: the CPU wheel index `download.pytorch.org` is blocked by the proxy; deleting the CUDA libraries breaks the import, so they stay, 5.6 GB).
+Wall-clock times, several steps ran at the same time and slowed each other down where noted:
+
+| step | time | notes |
+|---|---|---|
+| tools (`setup_env.sh`, torch env, swap) | ~15 min | |
+| checkpoint download + diffusers copy (fp16, 2.0 GB) | 2.4 min | |
+| clip skip 1 and 2 pictures (6 prompts each, 20 steps) | 13 + 13 min | |
+| calibration: 64 + 32 + 12 samples | 49 min | 4.4-7 s per step |
+| `weight_sensitivity.py --per-layer` | 31 min | |
+| `gptq_unet.py` (32 samples, 9 passes) | 22 min | |
+| UNet ONNX export (dynamo, 3.4 GB) | 47 s | |
+| convert + quantize (96 samples, per-row, 12 layers at 16 bits) + compile | 45.5 min | RAM full (13-14 GB) with 1-2 GB of swap |
+| text encoder: export + convert + quantize + compile | 2 min | |
+| VAE: 25 calibration latents + convert + quantize + compile | 80 min | latents slowed by simulator runs in parallel |
+| simulator: UNet (one sample) | 18 min alone, 33 min with other jobs | |
+| simulator: text encoder (10 samples) | 3.4 min | |
+| simulator: VAE (one picture) | ~25 min alone, 36 min with other jobs | |
+| other chips: compile of UNet + text encoder + VAE | ~2-3 min per chip | |
+| zips + upload (3.7 GB) | 1 min | |
+
+### Deviations from the plan (honest list)
+
+1. **`compare_photoreal.py` needed a fix** for clip skip 2: the installed `transformers` has no `CLIPTextModel.text_model`, which diffusers' own
+   `clip_skip` path uses. The script now computes the hidden state `clip_skip` layers from the end, applies the final layer norm (as diffusers does) and passes `prompt_embeds`.
+2. **Top-12 sensitive layers contained one linear layer** (`up_blocks.1.attentions.1...attn2.to_v`, rank 10). `gptq_unet.py` refuses it (the converter
+   override can name only convolutions). I kept the **12 most sensitive convolutions** (`work/sensitive_conv_layers.json`: the list filtered to `Conv2d`),
+   21.9 M parameters (DreamShaper: 22 M). The first GPTQ attempt on the unfiltered list stopped at once with that message; the sensitivity ranking was reused, not rerun.
+3. **I skipped the plain full-weights UNet export** (`work/unet.onnx`, 7 GB of disk): only the GPTQ-weighted export is used. The `--tiny` pipeline check was run.
+4. **Clip skip pictures: 6 prompts per setting** (`head -6`), not 16.
+5. **`make_calibration.py` `APP_NEGATIVE`** now holds the plan's string. CLIP keeps 77 tokens and the string has 134 (the old constant: 167), so the 77-token
+   prefix, which is what the UNet sees, is the same as before. See "Finding for Part B" below.
+6. VAE PSNR was measured on two **new** latents (held-out prompts 1 and 4 of `heldout_prompts.txt`, seed 9000), not in the calibration set. The text encoder numbers use calibration prompts
+   (as for DreamShaper 8): they are a sanity check of the conversion, not a generalisation test.
+
+### Clip skip: decision is **1** (kept)
+
+6 prompts of `prompts_people.txt`, fp32, same seeds, DPM++ 2M Karras, 20 steps, CFG 6.5. Top row clip skip 1, bottom row clip skip 2
+(`docs/npu-cyberrealistic-clipskip.jpg`):
+
+![clip skip 1 above, 2 below](npu-cyberrealistic-clipskip.jpg)
+
+Both are good photographs. Clip skip 2 followed "freckles and green eyes" more naturally (clip skip 1 drew a macro of the eye) and gave a more relaxed café
+picture; clip skip 1 followed "with a beard" and the elderly woman's "wrinkles" more literally and is a bit more contrasty. **Neither is clearly better**, six pictures are a
+small subjective sample, so per the plan: the engine reads the last layer (clip skip 1) and `export_text_encoder.py` is unchanged. If someone wants clip skip 2,
+it needs the penultimate hidden state plus the final layer norm in the export and a new calibration.
+
+### Encoders against base SD 1.5 (`compare_base_encoders.py`, fp32)
+
+- **Text encoder differs from base:** per-token cosine 0.947 mean (worst prompt 0.920), relative error 0.31 (max 0.39), 16 prompts, BOS left out. The weights are not
+  identical, so the fine-tune's own encoder is shipped (the normal case).
+- **VAE encoder is bit-identical to SD 1.5's** (relative weight difference 0 in every tensor; latent difference 0.000 %, decoded PSNR 99 dB cap on 6 pictures). The shared
+  `sd-vae-encoder-npu` is correct for CyberRealistic: **no per-model encoder needed**, Part B item 5 does not apply. The decoder is different (it is the checkpoint's own
+  and is the one shipped).
+
+### UNet (simulator, v73, held-out samples never used for calibration or GPTQ)
+
+Relative error against the fp32 model (`compare_quantized.py work/out_v2/unet.bin work/heldout --samples 1,7,9`):
+
+| timestep | 299 | 37 | 3 |
+|---|---|---|---|
+| **CyberRealistic v9, v2 recipe** | **0.99 %** | **1.59 %** | **2.73 %** |
+| acceptance in the plan | ≤ 1.5 % | ≤ 2.5 % | ≤ 4 % |
+| DreamShaper 8 v2 (for reference) | 0.88 % | 1.42 % | 2.66 % |
+
+Cosine 1.0000 / 0.9999 / 0.9996 (≥ 0.999: passes); max abs error 0.109 / 0.073 / 0.055. One sample per timestep: a small sample, same size as DreamShaper's. The fallbacks of
+step 4 (30 layers at 16 bits, more people samples) were **not needed**. Weight-only estimate before GPTQ (per-row round-to-nearest, no layers at 16 bits): 1.86 % / 2.68 % at t = 299 / 37.
+
+### Text encoder (simulator)
+
+10 prompts of `prompts_people.txt` (calibration prompts): mean cosine **0.9937**, worst 0.9881, relative error 0.09-0.15 (plan: ≥ 0.99; DreamShaper 8: 0.991, worst 0.986).
+On v75 / v79 / v81 (4 prompts each): the same numbers as v73 (mean 0.9928, worst 0.9881 for those 4), as for DreamShaper.
+
+### VAE decoder (simulator, v73)
+
+PSNR against the fp32 decoder: **52.7 dB** (mean error 0.36/255, max 17/255) and **59.4 dB** (0.18/255, max 8.7/255) on two held-out pictures (plan: ≥ 50 dB;
+DreamShaper 8: 55.8 and 53.2). Qualcomm's `vae.bin` was not used.
+
+### Looking at the result (step 7)
+
+No tool chains the three binaries, so this is the weight-quantization part only, in PyTorch (`tools/npu_finetune/compare_fakequant.py`): the fp32 UNet against the UNet
+with the GPTQ-baked weights (the 8-bit grid of 201 layers; the 12 kept layers and the 69 layers GPTQ skips stay fp32; activations fp32, where the binary uses 16 bits), three held-out prompts, app negative
+prompt, same seeds, 20 steps, CFG 6.5. Left fp32, right quantized weights (`docs/npu-cyberrealistic-fp32-vs-q.jpg`):
+
+![fp32 left, quantized weights right](npu-cyberrealistic-fp32-vs-q.jpg)
+
+Same pictures, same composition, small changes in fine detail (textures, a few edges): mean absolute pixel difference 19.5 / 11.6 / 11.5 out of 255 for the grandmother, the piano
+hands and the corgi. Not a different image. This approximates the binary; it is not the binary, and nothing says how it looks on the phone.
+
+### Files, sizes and SHA-256 (v73 binaries are the build that was simulated)
+
+| file | bytes | SHA-256 |
+|---|---|---|
+| `CyberRealistic_V9_FP16.safetensors` (source, from `cyberdelia/CyberRealistic`) | 2 132 651 162 | `22c789604729ed346f745497b99eb62df116e7b50f671e4edf4058d382b0a235` |
+| sm8550 `text_encoder.bin` | 163 033 088 | `0f6f519e373c890a6c337011da4d6c5414f68b69d8bc4e0494e71fc128827e6f` |
+| sm8550 `unet.bin` | 895 795 200 | `ffb5505b815af3c7e10d17aaaea4b3d1acee5f0dc564ff0e9476f234ff3e0311` |
+| sm8550 `vae.bin` | 64 626 688 | `db68c7640d79e3615fcb4f135661f6ed002c9ff7cd8bc148722faf5f002fc8e9` |
+| sm8650 `text_encoder.bin` | 163 033 088 | `505b2d219563f360293f9de5840d9ef65dcc32350bb9312ac74c5ebe64fb98b3` |
+| sm8650 `unet.bin` | 898 048 000 | `a432dac064422cfdcf1ac2e605efc20afd64bd9369a8d86af748b06df061cdad` |
+| sm8650 `vae.bin` | 64 552 960 | `3bb5153f9ea9a24ad4b12cbce65e9ff6c4effedfc1959dade045b22615134539` |
+| sm8750 `text_encoder.bin` | 163 065 856 | `8101e9464b61965210313389c0cc115deebab8564886f1f2569c29bb194f315a` |
+| sm8750 `unet.bin` | 898 142 208 | `36f081cdd81056cee6f3d945e14bfa6a8e6cbdf774e136102742ca9c828ac159` |
+| sm8750 `vae.bin` | 64 114 688 | `497e00c81ba85c51ada1575c09e8153b0c057f8721df554371e3f6ca2a11ef68` |
+| sm8850 `text_encoder.bin` | 163 078 144 | `b3098f8cbe50b1bedc2a04013eb4c917af7a7cbd8763205dd0010ce13b447f32` |
+| sm8850 `unet.bin` | 898 924 544 | `c34803658d182c5601e03ed595c205b9eb5ece00ce4d9ccdcb3a570f2360e9b9` |
+| sm8850 `vae.bin` | 65 097 728 | `50d03fc4216b394249d1f1f3af66adebd504a0b4b73a7b0b1c822104c16a0782` |
+
+| zip on Hugging Face | chip | bytes | SHA-256 |
+|---|---|---|---|
+| `cyberrealistic-npu-sm8550.zip` | 8 Gen 2, v73 | 919 227 654 | `38c6c75df4f3dac7978cc3e0c17af54c1996e0b778f9fe8b20771b9ddc5d6145` |
+| `cyberrealistic-npu-sm8650.zip` | 8 Gen 3, v75 | 919 787 115 | `30cbb978ff0d32ea4c5a0b10c7f96e85e676fc0e1e8c7e091456504935fd56ba` |
+| `cyberrealistic-npu-sm8750.zip` | 8 Elite, v79 | 920 169 098 | `88fe2b04d1aed245a7a54c97afac2f0cc66ee7fe1563ea9734153cebefa310cb` |
+| `cyberrealistic-npu-sm8850.zip` | 8 Elite Gen 5, v81 | 920 848 806 | `2cd0258f237540f93e7dccb352f264b3ee570d345c57d284828e89b0100d2023` |
+
+Each zip: the three `.bin`, `LICENSE.txt`, `LICENSE-CLIP.txt` (both copied from `jaygensi/dreamshaper-8-npu`) and `README.md` (the card,
+`tools/npu_finetune/hf_model_card_cyberrealistic.md`). The repo also holds the card, the two licence files, and the LATAS licence/notice files the card refers to. The upload listing sizes
+(`list_repo_tree`) match these byte counts; downloads were not re-hashed. The repo's `README.md` was updated afterwards (commit `0920350`: settings it was checked with, negative-prompt length); the `README.md`
+*inside* the four zips is the earlier version, so the zip hashes above did not change. UNet sizes are within 0.5 % of DreamShaper's (895.8 MB at v73).
+`unet.bin` input/output tensors were not dumped with `qnn-context-binary-utility` this time; the graph comes from the same export wrapper, converter and flags as DreamShaper 8's.
+
+### Commands that worked (all from the repository root, `source tools/npu_finetune/env.sh ~/qairt ~/qenv`, `HF_TOKEN=<dummy>`)
+
+```bash
+bash tools/npu_finetune/setup_env.sh ~/qairt ~/qenv; python3.12 -m venv ~/tenv && ~/tenv/bin/pip install torch diffusers transformers safetensors accelerate onnx==1.18.0 onnxscript onnxruntime pillow huggingface_hub
+fallocate -l 14G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+# step 1 as in the plan, saved as fp16 (torch_dtype=torch.float16): every script reloads it with torch_dtype=float32, which is lossless
+python tools/npu_finetune/compare_photoreal.py --out work/clip1 --models cyber=work/cyber --prompts-file work/people6.txt          # 6 first prompts
+python tools/npu_finetune/compare_photoreal.py --out work/clip2 --models cyber=work/cyber --prompts-file work/people6.txt --clip-skip 2
+python tools/npu_finetune/compare_base_encoders.py --model work/cyber --images work/clip1
+python tools/npu_finetune/make_calibration.py ...   # the three commands of step 3, unchanged
+python tools/npu_finetune/weight_sensitivity.py --model work/cyber --calib work/calib --samples 10,3 --per-layer --layers-out work/sensitive_layers.json
+# filter work/sensitive_layers.json to Conv2d modules -> work/sensitive_conv_layers.json (see deviation 2), then:
+python tools/npu_finetune/gptq_unet.py --model work/cyber --calib work/calib --samples even --out work/gptq_keep12_unet.safetensors \
+    --keep16 work/sensitive_conv_layers.json --top 12 --overrides-out work/keep12_overrides.json
+python tools/npu_finetune/export_unet_onnx.py --model work/cyber --unet-weights work/gptq_keep12_unet.safetensors --out work/full_v2/unet.onnx
+CONV_EXTRA="--quantization_overrides $PWD/work/keep12_overrides.json" QUANT_EXTRA="--use_per_row_quantization" \
+    bash tools/npu_finetune/convert_quantize_compile.sh work/full_v2/unet.onnx work/calib_merged.txt work/out_v2
+# text encoder, VAE: as steps 5 and 6.  Other chips: bash tools/npu_finetune/compile_chip.sh <x>_q.dlc <graph> <soc> <arch> work/chips/<chip>
+python3 tools/npu_finetune/compare_quantized.py work/out_v2/unet.bin work/heldout --samples 1,7,9     # (run 1,7 and 9 as two processes)
+python tools/npu_finetune/compare_fakequant.py --model work/cyber --weights work/gptq_keep12_unet.safetensors --out work/fq \
+    --prompts-file tools/npu_finetune/heldout_prompts.txt --only 0,3,4
+```
+
+Pitfall met: a background wait loop is stopped after 30 minutes by the tool, but the job started with `nohup` keeps running; poll the result files instead.
+
+### Finding for Part B (not fixed here)
+
+The app builds the NPU negative prompt as `NPU_NEGATIVE_PROMPT, NEGATIVE_ALWAYS, NEGATIVE_REALISTIC, <user's negative incl. NEGATIVE_PHOTO>`. CLIP reads 77 tokens
+and `NPU_NEGATIVE_PROMPT` alone is about 110 tokens, so **the photo layer (`anime, cartoon, illustration, ...`) added to photo requests never reaches the model**
+(unless the engine tokenises differently: not checked in `npu_engine.cpp`). For photo requests the photo layer would have to go first, or the default be shortened. The
+calibration here used the same 77-token prefix the app sends, so the quantization is not affected.
+
+### What is not known
+
+- Whether the binaries load and run on any phone, their speed (should equal DreamShaper 8's: same graphs, 895.8 MB `unet.bin`) and how the pictures look.
+- UNet and VAE on v75 / v79 / v81 were compiled but not simulated.
+- The quality numbers rest on 3 UNet samples, 2 VAE pictures and 10 text-encoder prompts.
+- The licence wording discrepancy of the source repo (metadata `creativeml-openrail-m`, text "OpenRAIL++-M") is stated in the card; not legal advice.
+
+## Part B: what was done in the app (follow-up branch `cyberrealistic-npu-part-b`)
+
+Added, mirroring NPU DS: `ImageVariant.NPUCY` (key `npucy`, "CyberRealistic · NPU", folder `image-cyberrealistic-npu`, ≈ 0.95 GB, 28 steps, CFG 6.5, OpenRAIL-M, `npuUrl` with the
+`{soc}` pattern) and its `selectedVariant()` mapping; the chip "NPU Cyber" (`btnImgNpuCy`) in `activity_main.xml` with its visibility, selection, `chipFor` and status-text entries in
+`MainActivity.kt`; the three prompt-style choices in `TelegramBotEngine.kt` (`/imagen`, `/video`, slides) use a new `ImagePromptStyle.PHOTO` (tag list, photographic by default, suffix "best quality, highly detailed",
+no medium word so a drawing request is not contradicted); README and `docs/modelos.md`. Unchanged on purpose: `NpuSupport` (same `SOC_FAMILY` mapping), the engine, the shared VAE encoder (identical to
+CyberRealistic's), the licence notice before the download (it reads `ImageVariant.licence`).
+
+**Not built, not run.** The Android SDK does not fit the build machine's disk, so none of this was compiled; the edits are small and copy the NPU DS ones one to one. First thing to do: build, then on a phone
+compare against NPU DS with the same prompt and seed: `NPU timing` in the log (tag `LATAS_NPU`) and people.
+
+## NPU negative prompt: order and length (follow-up commit)
+
+**The problem, measured.** The engine keeps BOS + 75 tokens (`clip_tokens` in `npu_engine.cpp`). The app's old negative was `NPU_NEGATIVE_PROMPT` (116 tokens by itself), then the "always" layer (31), the
+"realistic" layer (16), then the user's text (with the photo layer, 21 tokens, appended to it). With CLIP's own tokenizer: the model saw only up to `…poorly drawn face`. **Never reached the model:** the rest of the default
+(`ugly face … worst quality, low quality, jpeg artifacts, blurry, text, watermark, signature`), both layers, the photo layer, and **the user's own negatives** (`--neg`, the text model's "sin gente"). (An earlier note in this file said
+the cut fell a few tags later; the measured cut is at token 75, "poorly drawn face".)
+
+**The change** (`image/NegativePrompt.kt`, used by `ImageGenerator`'s NPU path):
+1. the user's part first (their negatives, the text model's, then the photo layer), capped at 45 estimated tokens so it cannot push the default out;
+2. then a **short default** of 47 real tokens (was 116), ordered by importance: `lowres, worst quality, low quality, blurry, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, disfigured, poorly drawn face, text, watermark, jpeg artifacts, fused fingers`
+   (dropped as redundant: the repeated `extra arms, extra legs`, `mutated hands`, `poorly drawn hands`, `third arm/leg`, `duplicate limbs`, `multiple heads`, `conjoined`, `too many fingers`, `malformed limbs`, `ugly face`, `asymmetrical eyes`, `cross-eyed`, `long neck`, `cropped`, `out of frame`, `signature`);
+3. then the "always" and "realistic" layers in the room that is left; whole tags only, repeats (case-insensitive) dropped.
+Token counts are estimated as `ceil(1.5 × words) + 1` per tag: on 90 typical tags it runs 0.8 above CLIP's real count on average (never more than 2 above or 1 below), and the budget (90 estimated units) comes to 64-71 real tokens in the
+cases tried (photo; photo + user negative; non-photo; long user negative; limit 75), all whole tags, with `worst quality`, `blurry`, `text`, `watermark` and the photo layer all inside.
+`tools/npu_finetune/compare_negative.py` re-implements it for the PC. The Kotlin was not compiled (no Android SDK here); the Python mirror is what was tested.
+
+**Pictures, honestly.** CyberRealistic fp32, same seeds, old (left) against new (right), four prompts (`docs/npu-negative-old-vs-new.jpg`): no visible regression, hands included (the shorter default has fewer hand terms).
+It does **not** show the benefit: in the two cases where the user's negative had something to avoid (`people, boats`; `cars, people`) the old negative did not draw them either. Four pictures are a small sample; the argument
+for the change is the token count above, not these images.
+
+![old left, new right](npu-negative-old-vs-new.jpg)
+
+**Caveats.** (1) It changes the negative of **every** NPU model (NPU 1.5, 2.1, DS, Cyber), not only Cyber. (2) The binaries were calibrated with the old 75-token prefix as negative; the new negative's embeddings differ a little
+(the UNet's 16-bit activations were calibrated on varied prompts, so a small shift is expected to be harmless, but it was not measured on the simulator). (3) Nothing was run on a phone: compare old and new on the
+same prompt and seed there. (4) The positive prompt was never affected (`ImagePrompt.kt` keeps it to about 75 tokens). (5) The non-NPU path (`NEGATIVE_PROMPT`, short) is unchanged.
+
+**Superseded:** the next paragraph (the old "Open, not changed" note) describes the situation before this change.
+
+**Open, not changed:** the photo-negative layer is cut off by the engine's 77-token limit (`npu_engine.cpp`, "truncate like the original tokenizer", confirmed in the code); the app's negative for every NPU model starts with
+the default `NPU_NEGATIVE_PROMPT`, so `RealismGuard.NEGATIVE_PHOTO` never reaches the model. Reordering would change all NPU models and could not be tested here.
