@@ -411,7 +411,8 @@ hands and the corgi. Not a different image. This approximates the binary; it is 
 
 Each zip: the three `.bin`, `LICENSE.txt`, `LICENSE-CLIP.txt` (both copied from `jaygensi/dreamshaper-8-npu`) and `README.md` (the card,
 `tools/npu_finetune/hf_model_card_cyberrealistic.md`). The repo also holds the card, the two licence files, and the LATAS licence/notice files the card refers to. The upload listing sizes
-(`list_repo_tree`) match these byte counts; downloads were not re-hashed. UNet sizes are within 0.5 % of DreamShaper's (895.8 MB at v73).
+(`list_repo_tree`) match these byte counts; downloads were not re-hashed. The repo's `README.md` was updated afterwards (commit `0920350`: settings it was checked with, negative-prompt length); the `README.md`
+*inside* the four zips is the earlier version, so the zip hashes above did not change. UNet sizes are within 0.5 % of DreamShaper's (895.8 MB at v73).
 `unet.bin` input/output tensors were not dumped with `qnn-context-binary-utility` this time; the graph comes from the same export wrapper, converter and flags as DreamShaper 8's.
 
 ### Commands that worked (all from the repository root, `source tools/npu_finetune/env.sh ~/qairt ~/qenv`, `HF_TOKEN=<dummy>`)
