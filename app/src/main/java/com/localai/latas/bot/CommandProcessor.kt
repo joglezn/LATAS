@@ -92,9 +92,9 @@ Ej: <code>/imagen un gato astronauta</code>
 <b>/img &lt;prompt&gt;</b>
 Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>| negativo</code>: lo que no quieres (se suma al de serie)
-• <code>--n 1-4</code>: variantes
+• <code>--n 1-10</code>: variantes (cada una tarda lo suyo)
 • <code>--seed N</code>: repetir una imagen
-• <code>--refine</code>: pasada extra de mejora general (+25 % de tiempo)
+• <code>--refine</code>: una pasada extra de mejora general (+25 % de tiempo). <code>--refine N</code> o <code>--refine xN</code> (1-20): N pasadas, cada una desde un nivel de ruido algo menor (la primera repinta más, las últimas solo pulen). Cada pasada suma otro +25 %, así que x20 tarda unas 6 veces más que sin refine; solo en los modelos NPU. Más pasadas no es siempre mejor: con muchas la imagen puede quedar blanda
 • <code>--x4</code>: ampliar a 2048 px (se envía como archivo)
 • <code>--noup</code>: sin ampliar (512 px)
 • <code>--free</code>: sin las reglas por defecto
@@ -102,11 +102,12 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>--size N</code>: (DS/Z) tamaño 512-1024
 • <code>--gpu</code> / <code>--cpu</code>: dibuja en la GPU o en la CPU esta vez (DS/Z). Por defecto manda la casilla «Dibujar en la GPU» de la app (independiente de la GPU del texto); Z-Image usa la GPU siempre, salvo con <code>--cpu</code>
 • <code>--strength 0.1-1</code>: solo con una foto, ver «Fotos»
+• <code>--vary</code>: añade al azar ángulo, luz, clima y paleta al prompt, para que la misma petición no dé siempre la misma imagen. <code>/imagen</code> con Z-Image ya lo hace solo (<code>--novary</code> en /img lo desactiva): Z-Image Turbo es un modelo destilado que apenas varía con la semilla
 • <code>--nocache</code>: (Z) sin la caché de pasos, que está activada por defecto
 • <code>--steps N</code>: pasos de muestreo (DS 1-6, por defecto 4; Z 2-12, por defecto 5; NPU 8-50). Más pasos, más detalle y más tiempo
 Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
 Las imágenes se amplían a 1024 px con Real-ESRGAN en el NPU.
-Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockquote>
+Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></blockquote>
 
 📷 <b>Fotos: analizar, variar y vídeo</b>
 <blockquote expandable>Envía una <b>foto</b> (como foto normal de Telegram, no como archivo) y lo que escribas en el <b>pie</b> decide qué hace:
@@ -117,7 +118,8 @@ Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockqu
   – La foto se recorta a un cuadrado centrado.
   – <b>No es una edición exacta</b>: no se puede pedir «quítale el sombrero». Es una variación guiada por tu texto; puede cambiar más de lo que quieres. Si no gusta, prueba otra fuerza o <code>--seed</code>.
   – Funciona con DreamShaper XL y Z-Image (CPU/GPU) y con los modelos NPU (SD 1.5, SD 2.1, DreamShaper 8). Con los NPU se descarga una vez un pequeño codificador de imagen (≈ 42 MB) que solo se carga cuando envías una foto.
-• <b>/video</b> (con o sin tema): el modelo con visión describe la foto y el vídeo trata de ella; con <code>/video el tema</code> trata del tema y la foto es la portada. La foto es siempre la diapositiva 1, sin dibujarla. Con <code>--base</code> también es el punto de partida de las demás imágenes (conserva colores y composición). Sin tema hace falta un modelo con visión.</blockquote>
+• <b>/video</b> + lo que debe pasar: la foto es el primer fotograma y se anima (ver «Vídeo»). Ej: <code>/video el barco avanza hacia la tormenta</code>
+• <b>/videop</b> (con o sin tema): presentación sobre la foto: el modelo con visión la describe y el vídeo trata de ella; con <code>/videop el tema</code> trata del tema y la foto es la portada. La foto es siempre la diapositiva 1, sin dibujarla. Con <code>--base</code> también es el punto de partida de las demás imágenes (conserva colores y composición). Sin tema hace falta un modelo con visión.</blockquote>
 
 💡 <b>Sin comandos</b>
 <blockquote expandable>• Escribe normal y el modelo conversa; recuerda la conversación (con resumen automático).
@@ -133,13 +135,21 @@ Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockqu
 • Los modelos rápidos dibujan mal caras y manos de cerca: los vídeos evitan primeros planos de ellas.</blockquote>
 
 🎬 <b>Vídeo</b>
-<blockquote expandable><b>/video &lt;tema&gt;</b>
+<blockquote expandable><b>/video &lt;idea&gt;</b>
+Vídeo corto y mudo con <b>pocos fotogramas por segundo</b>. El modelo de texto planifica una secuencia de imágenes de la misma escena que cambian poco de una a la siguiente (el sujeto avanza, la cámara se acerca, cambia la luz); el modelo de imágenes dibuja la primera y cada una de las siguientes partiendo de la anterior (imagen a imagen, misma semilla), y se unen con fundidos para que se vea fluido (10 fps de reproducción). Es como un stop-motion, no un vídeo de verdad.
+• <code>--sec 2-10</code>: duración (por defecto 4 s)
+• <code>--fps 1-4</code>: imágenes dibujadas por segundo (por defecto 2). Más fps = más fluido pero más imágenes que dibujar (4 s a 2 fps = 8 imágenes)
+• <code>--strength 0.2-0.9</code>: cuánto cambia cada imagen respecto a la anterior (por defecto 0.55): bajo = movimiento suave pero la escena casi no avanza; alto = más movimiento pero se pierde coherencia
+Con una foto y <code>/video</code> en el pie, la foto es el primer fotograma. Con un modelo NPU tarda unos minutos (necesita el codificador de imagen del NPU, descarga única); con los de CPU, varios minutos por imagen: mejor un modelo NPU. Evita caras y manos de cerca.
+Ej: <code>/video un barco que navega hacia una tormenta --sec 6 --fps 2</code>
+
+<b>/videop &lt;tema&gt;</b> (presentación)
 Presentación en vídeo: el modelo de texto planifica las diapositivas (título, texto y qué imagen enseñar) y el modelo de imágenes dibuja cada una. Se envía un MP4 sin audio, con cada diapositiva el tiempo de leerla.
 • <code>--slides 2-12</code>: fijar el número de diapositivas (sin esto lo decide el modelo según el tema, 4-10)
 • <code>--sec 4-15</code>: fijar los segundos por diapositiva (sin esto cada una dura lo que se tarda en leer su texto, 5-15 s)
-Ej: <code>/video historia del café --slides 8 --sec 6</code>
+Ej: <code>/videop historia del café --slides 8 --sec 6</code>
 Con el contenido ya preparado, escríbelo tú después del comando (sin que el modelo de texto lo invente):
-<code>/video --sec 6
+<code>/videop --sec 6
 TITULO_GENERAL: El café
 ESTILO_VISUAL: flat illustration
 DIAPOSITIVA 1

@@ -94,6 +94,7 @@ Estimación a partir del tamaño y del tipo de modelo, no de mediciones de calid
 | necesitas | usa |
 |---|---|
 | Uso diario, buen equilibrio en 12 GB | **Qwen3.5 4B** (3,3 GB, texto + visión) o **Qwen3-VL 8B** (6,1 GB, muy bueno en español) |
+| Mejor que el 4B sin pasar de ≈ 6 GB | **Qwen3.5 9B** (Q4_0, 5,4 GB + 0,9 GB de visión; según Qwen MMLU-Pro 82,5 frente a 79,1 y LiveCodeBench 65,6 frente a 55,8; va a la mitad de velocidad que el 4B) |
 | Máxima calidad de respuesta | **Gemma 4 12B QAT** (7,2 GB; deja poca RAM libre: no cabe junto a un modelo de imágenes y el bot lo descarga mientras dibuja) |
 | Rapidez | **Qwen3-VL 2B** |
 | Con modelo de imágenes NPU sin descargar el de texto | un modelo pequeño (2B-4B), para que el bot conserve la RAM libre necesaria (≈ 3,6 GB) y no recargue |
