@@ -365,6 +365,14 @@ and recompiling for v73 gave binaries **byte-identical** to the checked ones (SH
 deterministic: the other chips are the same quantized models, compiled for their Hexagon. File sizes differ by up to 9 %
 between chips (the VAE most: 109 / 109 / 100 / 104 MB for v73 / v75 / v79 / v81). Nothing was run on a phone.
 
+Licence files in the repository root (added 2026-11-22, after the zips): `LICENSE.txt` (CreativeML Open RAIL++-M),
+`LICENSE-CLIP.txt`, `LICENSE-OPENCLIP.txt`, `LICENSE-LATAS-AGPL-3.0.txt` (LATAS's own licence, from the repository's `LICENSE`),
+`NOTICE-LATAS.txt` (the part of the repository's `NOTICE` that concerns the software: copyright and attribution terms) and, in
+the card, "Which licence applies to what": the model files are Open RAIL++-M only (the AGPL cannot govern them: it forbids adding
+restrictions, Open RAIL's use restrictions are restrictions), the AGPL covers the app, engine and scripts. The zips keep the card
+they were built with (it predates that section and does not contradict it); `COMMERCIAL.md` and `CONTRIBUTING.md` are not
+copied, the card links to them.
+
 How: `tools/npu_finetune/compile_chip.sh` (compiles a quantized DLC for a chip; soc / arch 43 v73, 57 v75, 69 v79, 87 v81)
 and `package_sdxl.py` (the zip with licences and card; the card is `hf_model_card_xl.md`), upload with `huggingface_hub`.
 **Keep the six quantized DLCs next time** (about 3.7 GB; the three UNet quantizations take 14 / 9 / 19 min, the GPTQ shards

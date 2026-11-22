@@ -2,9 +2,11 @@
 
 ## 1. Lo que hemos publicado en Hugging Face
 
-Comprobado en la API de Hugging Face: la cuenta `jaygensi` tiene **un solo repositorio**,
-[`jaygensi/dreamshaper-8-npu`](https://huggingface.co/jaygensi/dreamshaper-8-npu). Es el único modelo modificado
-que la app descarga de nosotros (`ImageVariant.NPUDS`, "DreamShaper 8 · NPU").
+Comprobado en la API de Hugging Face (2026-11-22): la cuenta `jaygensi` tiene **tres repositorios públicos**:
+[`jaygensi/dreamshaper-8-npu`](https://huggingface.co/jaygensi/dreamshaper-8-npu) (`ImageVariant.NPUDS`, "DreamShaper 8 · NPU"),
+[`jaygensi/dreamshaper-xl-v2-turbo-npu`](https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu) (`ImageVariant.NPUXL`,
+"DreamShaper XL · NPU", más abajo) y `jaygensi/sd-vae-encoder-npu` (el codificador del VAE para fotos). Los dos primeros son los
+modelos modificados que la app descarga de nosotros; esta sección empieza por DreamShaper 8.
 
 | archivo | chip | tamaño |
 |---|---|---|
@@ -48,10 +50,43 @@ Calidad en el simulador x86 (no en móvil): similitud coseno 1,0000 y error rela
 `huggingface.co/jaygensi/sd-vae-encoder-npu` (subido el 2026-11-21 con la ficha y la licencia; ficha fuente en
 `tools/npu_finetune/hf_model_card_vae_encoder.md`). Sin probar en un móvil.
 
-### Lo que está en preparación y no se ha publicado
+### DreamShaper XL v2 Turbo en el NPU (publicado el 2026-11-22)
 
-- **SDXL (DreamShaper XL v2 Turbo) en NPU:** el UNet se parte en tres grafos y la cadena de herramientas se verificó con un
-  modelo pequeño, pero **no hay ningún binario del modelo real** ni nada subido (`docs/npu-sdxl.md`).
+[`jaygensi/dreamshaper-xl-v2-turbo-npu`](https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu), `ImageVariant.NPUXL`
+("DreamShaper XL · NPU"). Cómo se hizo y los números completos: `docs/npu-sdxl.md`.
+
+| archivo | chip | tamaño |
+|---|---|---|
+| `dreamshaper-xl-npu-sm8550.zip` | Snapdragon 8 Gen 2 (Hexagon v73) | 3,73 GB |
+| `dreamshaper-xl-npu-sm8650.zip` | Snapdragon 8 Gen 3 (v75) | 3,73 GB |
+| `dreamshaper-xl-npu-sm8750.zip` | Snapdragon 8 Elite (v79) | 3,72 GB |
+| `dreamshaper-xl-npu-sm8850.zip` | Snapdragon 8 Elite Gen 5 (v81) | 3,73 GB |
+
+Cada zip lleva seis binarios (`text_encoder.bin`, `text_encoder_2.bin`, `unet_1.bin`, `unet_2.bin`, `unet_3.bin`, `vae.bin`),
+`LICENSE.txt`, `LICENSE-CLIP.txt`, `LICENSE-OPENCLIP.txt` y la ficha. El repositorio añade `LICENSE-LATAS-AGPL-3.0.txt`,
+`NOTICE-LATAS.txt` y la ficha con la tabla por chip y la explicación de qué licencia vale para qué.
+
+- **Base:** [DreamShaper XL v2 Turbo](https://huggingface.co/Lykon/dreamshaper-xl-v2-turbo) de Lykon (ajuste fino de SDXL base 1.0),
+  a 768 px, 4 pasos, guía 2. El UNet (2,6 B de parámetros) se parte en tres grafos para que cada uno tenga el tamaño de un UNet de SD 1.5.
+- **Cambios:** exportado de diffusers a ONNX; cuantizado con QAIRT 2.51 a pesos de 8 bits y activaciones de 16 bits; en el UNet los
+  pesos se redondearon con GPTQ y las 30 convoluciones más sensibles se dejaron a 16 bits; en el VAE, las 12 más sensibles; los
+  dos codificadores de texto con tablas de embeddings a 16 bits (el de OpenCLIP bigG está escrito a mano con operaciones simples);
+  compilado a binarios de contexto HTP.
+- **Calidad medida** en el simulador x86 de Qualcomm (no en un móvil), con entradas no usadas en la calibración: error relativo del UNet
+  frente a fp32 de 0,11 / 0,29 / 0,70 / 1,07 % en los instantes 999 / 687 / 146 / 0; similitud coseno de 0,996 (CLIP-L) y 0,9997
+  (bigG); VAE a 42,6 dB de PSNR. Una imagen completa con el mismo prompt y semilla es **la misma imagen** que la de fp32 con
+  diferencias pequeñas (color de ojos, textura fina; 21 dB de PSNR).
+- **Licencia:** CreativeML Open RAIL++-M (la de SDXL y DreamShaper XL), más avisos MIT de CLIP (OpenAI) y OpenCLIP (LAION). Mismas
+  condiciones que en DreamShaper 8: restricciones de uso transmitidas, licencia incluida, cambios declarados.
+
+**Qué NO está verificado:** nunca se ha ejecutado en un móvil real; la velocidad y la memoria están sin medir (tres grafos que suman
+2,7 GB, y el límite de memoria que acepta el HTP en v73 no se conoce). Para v75, v79 y v81 solo se comprobaron en el simulador los
+codificadores de texto (el UNet y el VAE son el mismo modelo cuantizado, compilado para su chip; la reconstrucción del cuantizado dio
+binarios idénticos bit a bit). NPU XL no admite partir de una foto ni encadenar imágenes en `/video` (el codificador del VAE del NPU
+es el de SD 1.x a 512 px), y la descarga necesita ≈ 7,8 GB libres (el zip y el modelo descomprimido).
+
+### Los demás modelos
+
 - Los demás modelos de la app (DS XL, Z-Image, SD 1.5 y 2.1 de Qualcomm, los de texto) **no son nuestros**: se
   descargan de sus repositorios originales, sin modificar (sección 2).
 
@@ -80,6 +115,7 @@ móvil está marcado.
 | Rapidez, para probar o para vídeos | **SD 2.1 · NPU** o **DreamShaper 8 · NPU** | unos segundos por imagen, a 512 px (con ampliación a 1024 con Real-ESRGAN). DreamShaper 8 debería dar mejores caras y manos que SD 2.1, **pero está sin probar en el NPU del móvil**: compáralo con SD 2.1 con el mismo prompt y quédate con el que prefieras |
 | Calidad máxima sin importar el tiempo | **Z-Image Turbo** con la GPU activada | la mejor anatomía de la lista. Medido: 68 s/paso en la GPU frente a 492 s/paso en la CPU, por eso la GPU es lo predeterminado. Para velocidad, `--steps` más bajo |
 | Calidad buena en CPU, uso comercial | **DreamShaper XL Turbo** | 768 px, licencia comercial |
+| Calidad SDXL en el NPU | **DreamShaper XL · NPU** | el mismo modelo a 768 px en 4 pasos, pero **sin probar en un móvil**: velocidad y memoria sin medir, ocupa 3,7 GB y no admite fotos de partida |
 | Vídeos con muchas diapositivas | **un modelo NPU** | una imagen por diapositiva: con CPU o Z-Image tardaría horas |
 
 Otros:
@@ -123,7 +159,8 @@ texto de la licencia. SD-Turbo, SDXL-Turbo (Stability AI) y LFM2.5 (Liquid AI) s
 | TAESD, TAESDXL, TAEF1 | MIT | sí | conservar el aviso |
 | Whisper (whisper.cpp) | MIT | sí | conservar el aviso |
 | Real-ESRGAN x4plus (Qualcomm) | BSD-3-Clause | sí | conservar el aviso, no usar el nombre de los autores para promocionar |
-| DreamShaper XL v2 Turbo | OpenRAIL++ | sí | restricciones de uso (abajo) |
+| DreamShaper XL v2 Turbo (y nuestro XL NPU) | OpenRAIL++ | sí | restricciones de uso (abajo) |
+| CLIP ViT-L/14 (OpenAI) y OpenCLIP ViT-bigG/14 (LAION), dentro de nuestro XL NPU | MIT | sí | conservar el aviso de copyright (`LICENSE-CLIP.txt`, `LICENSE-OPENCLIP.txt` en cada zip) |
 | SD 1.5, SD 2.1 (Qualcomm), DreamShaper 8 (y nuestro DS8 NPU) | CreativeML OpenRAIL-M (la app ya lo etiqueta así también para SD 2.1) | sí | restricciones de uso (abajo) |
 
 ### Restricciones, una por una
@@ -144,6 +181,11 @@ texto de la licencia. SD-Turbo, SDXL-Turbo (Stability AI) y LFM2.5 (Liquid AI) s
 
 - Para **uso personal** (el caso actual) todos son utilizables sin trámites.
 - Para uso **comercial** o para repartir LATAS con modelos incluidos: los RAIL traen restricciones de uso que se transmiten; los Apache, MIT y BSD no.
+- **La licencia de LATAS (AGPL v3, `LICENSE` y `NOTICE`) no es la de los modelos.** La AGPL cubre el software (la app, el motor y los
+  scripts de `tools/npu_finetune/`); los modelos que publicamos en Hugging Face son obras derivadas de modelos ajenos y conservan **su**
+  licencia (OpenRAIL-M / OpenRAIL++-M, con restricciones de uso). No se pueden poner bajo la AGPL: la AGPL no permite añadir
+  restricciones y las de uso de OpenRAIL lo son. `COMMERCIAL.md` trata solo del software: no cambia las licencias de los modelos. El
+  repositorio de XL en Hugging Face lleva el texto de la AGPL, la parte de `NOTICE` que atañe al software y esta misma explicación.
 - LATAS no incluye ningún modelo en el repositorio ni en el APK: se descargan del origen, así que cada persona acepta la
   licencia al descargarlo. Mostrar el nombre de la licencia antes de cada descarga (ya se hace en SD 1.5, SD 2.1 y DS8 NPU)
   sería buena idea para el resto.
