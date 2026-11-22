@@ -277,3 +277,41 @@ dramatic lighting, photo" --seed 7` (my sampler, text assembly, UNet through the
 the app's negative prompt): a coherent, detailed SDXL portrait (`work/pic/fp32/image.png`); the same algorithm is what
 `generate_xl()` implements. The NPU twin (`--mode sim`, same prompt and seed, compiled binaries) takes ~5 hours of
 simulator for the four steps.
+
+## The first NPU picture (2026-11-22): compiled binaries on the simulator vs fp32
+
+Same prompt ("portrait of an old fisherman with a weathered face, detailed skin, dramatic lighting, photo"), seed 7, 4 steps,
+CFG 2, the app's negative prompt, same noise: `sdxl_reference_pipeline.py --mode fp32` and `--mode sim` (text encoders,
+UNet v3 parts chained by name, VAE variant A, all as compiled for v73). Side by side: `docs/npu-sdxl-fp32-vs-npu.jpg`
+(left fp32, right NPU).
+
+**It is the same picture**: same composition, face, cap, beard, light and background, from the compiled binaries. Visible
+differences: the eyes (blue-grey in fp32, brown on the NPU) and the fine texture of skin and wrinkles. PSNR 21.0 dB,
+mean error 13/255, relative L2 0.16. The final latents differ by 34 % (cosine 0.943).
+
+Why 21 dB, and why it is not a defect (measured, not assumed):
+- Per step, on the NPU's own inputs, the UNet's guided eps error against fp32 is 0.15 / 0.52 / 0.90 / 1.21 % at t = 999 /
+  687 / 146 / 0; at step 0 the text encoders add 0.09 % and the sum is 0.26 % (guidance term (e_c - e_u) is only 3.4 %
+  of e_c). Nothing anomalous at any step.
+- Injecting *random* noise of those sizes into the fp32 run changes the final latent by 6.8 %: the sampler removes white
+  error. The NPU's quantization error is not white (smooth, systematic), so it survives denoising and is multiplied by
+  sigma (14.6 at the first step): hence 34 %. A 4-step distilled model has no later steps to correct it.
+- So expect "the same image with small differences", not pixel equality; seeds will not reproduce CPU pictures exactly.
+
+Limits: one prompt, one seed, simulator only. Not measured: speed and memory on the phone, whether the three UNet parts
+plus nothing else fit the HTP's mapped-memory limit on v73, how often the eyes-type difference appears.
+
+Binaries for the Snapdragon 8 Gen 2 (v73), engine names in parentheses (rename when packaging; `.bin` files only):
+
+| file | bytes | SHA-256 |
+|---|---|---|
+| `text_encoder.bin` | 155 914 240 | `681a74c4fada08a2b99c3bcc128ae8a4c9c633da0dd8a587405caac54bdd9021` |
+| `text_encoder_2.bin` | 766 750 720 | `d754d46b86acaf481dd850a2a1d2c6c96a21a36c3a68b416c4fd3e866cabb5fc` |
+| `part1.bin` (`unet_1.bin`) | 859 086 848 | `9c74557ea61c1038e37a5945f57008ab61948482679ec267276742fe89c74aaf` |
+| `part2.bin` (`unet_2.bin`) | 827 310 080 | `a1fa86dd3f437527e751e759544373eaefa827ac52d2f716f6e2bdc97ea6ee9f` |
+| `part3.bin` (`unet_3.bin`) | 1 011 208 192 | `80d925920d28ed0fff1db462c652aab4bada7e1e4b70fb01ebb2ff7222450be1` |
+| `vae.bin` (variant A) | 109 084 672 | `bf5c010f3c184ea19fb821250165a1ef01f25a3f96d1c20fc7d0340af528eeec` |
+
+Not done: packaging and hosting (nothing was uploaded; the zip is 3.7 GB and the build machine had 2 GB free), the other
+chips (one compile each from the same quantized DLCs; the DLCs were deleted to save disk and the quantizer step takes ~1.5 h
+per part, so keep them next time), the model card (`hf_model_card.md` is for DreamShaper 8), running on a phone.
