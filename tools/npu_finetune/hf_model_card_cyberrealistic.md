@@ -41,6 +41,14 @@ licence files.
 All inputs and outputs are 16-bit fixed point; the scale and offset of each are stored in the binaries.
 Classifier-free guidance runs the UNet twice per step (prompt and negative prompt). 512 × 512 only.
 
+## Settings it was checked with
+
+512 × 512, DPM++ 2M Karras sampler on the epsilon prediction, about 28 steps, guidance (CFG) 6.5, clip skip 1 (the last text-encoder layer, what `text_encoder.bin` outputs).
+Prompts as short tag lists work best. CLIP reads only the first 77 tokens (75 of text) of the prompt **and of the negative prompt**: put what matters first and keep the negative
+prompt short (about 45-60 tokens of the most important terms, e.g. `lowres, worst quality, low quality, blurry, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, disfigured, text, watermark`);
+anything past the 75th token is ignored. To avoid an illustrated look add `anime, cartoon, illustration, 3d render, painting` to the negative, near its start.
+These settings come from the PC comparison and the calibration, not from tests on a phone.
+
 ## Changes made to the original model (notice required by the licence)
 
 These files are **modified** versions of CyberRealistic v9 (UNet, CLIP text encoder and VAE decoder):
