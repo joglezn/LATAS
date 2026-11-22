@@ -2,8 +2,8 @@
 
 Goal: add **"NPU CyberRealistic"** next to "NPU DS" (DreamShaper 8): the same Stable Diffusion 1.5 architecture, so the same speed
 (a few seconds per picture), but a photorealistic fine-tune that draws people better and does not drift to the anime look.
-Read `docs/npu-finetune.md` first: it is the record of how DreamShaper 8 was done, and this plan reuses every script. Read
-`docs/npu-sdxl.md` only to know why SDXL (RealVisXL) is **not** the target (see "Why not RealVisXL").
+Read `docs/npu-finetune.md` first: it is the record of how DreamShaper 8 was done, and this plan reuses every script. The SDXL
+alternative (RealVisXL) is discussed in "RealVisXL as the alternative"; `docs/npu-sdxl.md` records how NPU XL was done.
 
 Two parts, so that two sessions do not touch the same files:
 
@@ -27,13 +27,35 @@ Constraints that make it a good target:
   card and use the OpenRAIL-M text (copy `LICENSE.txt` from `huggingface.co/jaygensi/dreamshaper-8-npu`). Not legal advice; the
   provenance of the merge's parts cannot be verified from outside, the same assumption as for DreamShaper 8.
 - **Speed**: same graphs and shapes as SD 1.5, so the engine is unchanged (`npu_engine.cpp`, contract in `docs/npu-finetune.md`).
-- **No SDXL needed**, no new engine path.
+- **No SDXL needed**, no new engine path, and it fits the 8 Gen 2's NPU memory (the same size as DreamShaper 8).
 
-## Why not RealVisXL (decision already made)
+## RealVisXL as the alternative (status after PR "NPU XL")
 
-SDXL on the NPU is an unfinished project (`docs/npu-sdxl.md`: three UNet parts, two text encoders, new engine path) and may not fit
-the Snapdragon 8 Gen 2's NPU memory (about 3 GB for one session): the community's SDXL NPU builds only exist for the 8 Gen 3.
-For CPU/GPU the app already has `RealVisXL Lightning` (GGUF). Do not start SDXL here.
+The first version of this plan said that SDXL on the NPU was unfinished. **That is out of date**: another session built
+**"NPU XL"** (DreamShaper XL v2 Turbo on the NPU, `docs/npu-sdxl.md`, merged to `main`): three UNet parts, two text encoders, the
+engine path `sd_version = 3`, 768 px, 4 steps, hosted for the four chips at `jaygensi/dreamshaper-xl-v2-turbo-npu`. So **RealVisXL V5.0
+Lightning** (`SG161222/RealVisXL_V5.0_Lightning`, openrail++, photorealistic, 5 steps, CFG 1-2: the best people model we found) could be
+converted with that same pipeline: no engine work, only the compute and a new app option.
+
+What is still unknown, and decides the order of work: **nothing of NPU XL has run on a phone.** The three UNet parts are loaded
+together (about 2.7 GB) and "the HTP's limit on mapped context size on v73 is the open question" (`docs/npu-sdxl.md`); the community's SDXL NPU
+builds only exist for the 8 Gen 3. Rough speed, an estimate and not a measurement: about 4 times the work of an SD 1.5 pass per UNet pass
+(768 px), so about 8-12 s per picture if everything stays loaded.
+
+| | CyberRealistic v9 (this plan) | RealVisXL V5.0 Lightning (same pipeline as NPU XL) |
+|---|---|---|
+| Needs | the DreamShaper 8 recipe (`docs/npu-finetune.md`) | the NPU XL recipe (`docs/npu-sdxl.md`, `sdxl_parts.py`, `compile_chip.sh`, `package_sdxl.py`) |
+| Compute | about 3-5 h | many hours: the three UNet quantizations took 14 / 9 / 19 min, the GPTQ shards (4.8 GB) hours, about 1.2 h to rebuild from the shards |
+| Disk | about 35 GB | about 45 GB (keep the six quantized DLCs, 3.7 GB) |
+| Fits on the 8 Gen 2? | yes (same size as DreamShaper 8, which runs) | **unknown**: the NPU XL phone test must say |
+| People quality | best of the SD 1.5 candidates in our test | expected better (SDXL, 768 px), not tested here |
+| Speed | a few seconds | probably 8-12 s if it fits |
+
+**Order of work:** (1) the owner tests "NPU XL" on the phone (does it load, how long, how much RAM). (2) If it loads and the time is acceptable,
+RealVisXL Lightning through the NPU XL pipeline is worth the extra hours and gives the best people. (3) If it does not load, or is slow,
+CyberRealistic (this plan) is the safe path. The plan below is CyberRealistic's and does not depend on that test; the RealVisXL conversion
+would be a separate task following `docs/npu-sdxl.md` with RealVisXL's weights, the calibration at 768 px with its own settings (5 steps,
+DPM++ SDE Karras, CFG 1-2) and `RealVisXL`'s own VAE, and a new `ImageVariant` (same six files as `NPUXL`).
 
 ## Machine
 

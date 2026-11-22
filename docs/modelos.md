@@ -115,7 +115,7 @@ móvil está marcado.
 |---|---|---|
 | Rapidez, para probar o para vídeos | **SD 2.1 · NPU** o **DreamShaper 8 · NPU** | unos segundos por imagen, a 512 px (con ampliación a 1024 con Real-ESRGAN). DreamShaper 8 debería dar mejores caras y manos que SD 2.1, **pero está sin probar en el NPU del móvil**: compáralo con SD 2.1 con el mismo prompt y quédate con el que prefieras |
 | Calidad máxima sin importar el tiempo | **Z-Image Turbo** con la GPU activada | la mejor anatomía de la lista. Medido: 68 s/paso en la GPU frente a 492 s/paso en la CPU, por eso la GPU es lo predeterminado. Para velocidad, `--steps` más bajo |
-| Personas y caras fotorrealistas en CPU/GPU | **RealVisXL V5.0 Lightning** | fotorrealista, 5 pasos; sin versión NPU |
+| Personas y caras fotorrealistas en CPU/GPU | **RealVisXL V5.0 Lightning** | fotorrealista, 5 pasos; sin versión NPU todavía (ver NPU XL) |
 | Calidad buena en CPU, uso comercial | **DreamShaper XL Turbo** | 768 px, licencia comercial |
 | Calidad SDXL en el NPU | **DreamShaper XL · NPU** | el mismo modelo a 768 px en 4 pasos, pero **sin probar en un móvil**: velocidad y memoria sin medir, ocupa 3,7 GB y no admite fotos de partida |
 | Vídeos con muchas diapositivas | **un modelo NPU** | una imagen por diapositiva: con CPU o Z-Image tardaría horas |

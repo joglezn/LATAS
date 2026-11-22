@@ -91,7 +91,8 @@ enum class ImageVariant(
     // faces and people than DreamShaper XL or the NPU models (which lean towards illustration). A Lightning model: 4-6 steps,
     // guidance 1-2 (its model card: 5 steps, DPM++ SDE Karras, CFG 1-2), so the same settings as DreamShaper XL; 1.5 makes
     // the negative prompt (bad teeth, extra fingers...) count at twice the time per step (`--cfg 1` is the fast mode).
-    // GGUF Q8_0 from off-grid-ai, converted with stable-diffusion.cpp. No NPU build: SDXL on the NPU is not done (docs/npu-sdxl.md).
+    // GGUF Q8_0 from off-grid-ai, converted with stable-diffusion.cpp. No NPU build yet (it could go through the NPU XL pipeline,
+    // docs/npu-sdxl.md, once NPU XL is known to load on a phone: docs/npu-cyberrealistic.md).
     RVXL(
         key = "rvxl",
         label = "RealVisXL Lightning",

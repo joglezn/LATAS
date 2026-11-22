@@ -901,7 +901,7 @@ class TelegramBotEngine(
         }
         if (!keepLlm) unloadLlm()
 
-        val size = if (sel.variant.npu) 512 else sel.variant.size
+        val size = sel.variant.size   // 512 for SD 1.x NPU models, 768 for NPU XL and the SDXL ones
         val frames = mutableListOf<android.graphics.Bitmap>()
         val video = File(cacheDir, "clip_${System.currentTimeMillis()}.mp4")
         val files = mutableListOf<File>()
