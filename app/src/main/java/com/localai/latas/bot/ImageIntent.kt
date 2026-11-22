@@ -113,6 +113,22 @@ object RealismGuard {
     /** True for a photographic / ordinary request, where realistic human proportions are wanted. */
     fun applies(text: String) = !stylised.containsMatchIn(text)
 
+    private val photographic = Regex(
+        "\\b(foto|fotograf\\w*|photo\\w*|retrato|portrait|selfie|persona|personas|gente|people|person|hombre|mujer|chico|chica|" +
+            "ni[nñ]o|ni[nñ]a|man|woman|men|women|girl|boy|cara|face|realista|realistic|amigos|amigas|friends|familia|family)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** A request for a photo or for people, not stylised: the models that lean to illustration (the NPU ones) must be pushed to photo. */
+    fun isPhotographic(text: String) = photographic.containsMatchIn(text) && applies(text)
+
+    /** Negative added to photographic requests: what the illustration-leaning models drift to (they come out as anime). */
+    const val NEGATIVE_PHOTO = "anime, cartoon, illustration, 3d render, painting, drawing, sketch, cgi, semi-realistic"
+
+    /** The negative suggested by the bare `/img` template: the one that gave photographic people in the tests (see README). */
+    const val SUGGESTED_NEGATIVE =
+        "anime, cartoon, illustration, 3d render, painting, blurry, deformed, bad anatomy, bad hands, extra fingers, lowres"
+
     /** Negative prompt layer for every style. */
     const val NEGATIVE_ALWAYS =
         "extra objects, random objects, invented objects, floating objects, duplicate, cloned, " +
