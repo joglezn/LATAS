@@ -66,3 +66,314 @@ fresh machine: ≥ 40 GB free disk, 15 GB RAM + a 12-16 GB swap file (`fallocate
 
 Rough expectation (not measured): the SDXL UNet at 768 px is ~4-5× the work of SD 1.5 at 512, so ~0.5 s per
 call on the 8 Gen 2 NPU, 4 steps × 2 calls ≈ 4 s per picture, if it fits.
+
+## Result of the first 768 px UNet run (2026-11-20, v73, simulator only)
+
+Machine: 4 cores, 15 GB RAM + 16 GB swap file, 56 GB disk (ended at 6 GB free: delete each part's `.dlc` / `_q.dlc`
+and ONNX data as you go). Commands: `export_sdxl_parts.py --res 768 --fp16`, `make_calibration_sdxl.py` (5 prompts
+of `prompts.txt` x 4 steps x 2 = **40 samples**; held-out: 2 prompts of `heldout_prompts.txt`, seed 5000, 16 calls),
+then per part `NAME=partN QUANT_EXTRA=--use_per_row_quantization convert_quantize_compile.sh` (min-max, no GPTQ, no
+16-bit layers), then `compare_sdxl_chain.py work/sdxl/out work/sdxl/heldout --samples 0,3,4,7`.
+
+| part | `.bin` | quantizer | simulator, 4 samples |
+|---|---|---|---|
+| 1 | 848 728 064 | ~17 min | 61 min |
+| 2 | 827 310 080 | ~10 min | 41 min |
+| 3 | 945 246 208 | ~22 min | 77 min |
+
+All three compile for v73 and **fit** (2.62 GB together); the quantizer peaked near 13 GB RAM, swap unused.
+
+Chained parts vs the fp32 UNet on held-out calls (4 samples, 2 prompts; cosine / relative error / max abs):
+
+| timestep | 999 | 687 | 146 | 0 |
+|---|---|---|---|---|
+| cosine | 0.99999 | 0.99998 | 0.99988 | 0.99919 |
+| rel. error | 0.45 % | 0.67 % | 1.57 % | **4.04 %** |
+
+For scale (SD 1.5, `docs/npu-finetune.md`): Qualcomm's base binary 2.8 % at t=299, 5.5 % at t=37; our DreamShaper 8
+v1 (same recipe as here) 3.5 % at t=37, 6.2 % at t=3; v2 (GPTQ + 16-bit layers) 1.4 % / 2.7 %. So this is v1-level:
+as good as what "NPU 1.5" already delivers, not yet v2-level. The weak spot is the last step (t=0, 4 %), which
+matters most with only 4 steps. **Not shown:** pictures, speed or memory on the phone, other timesteps/prompts
+(4 samples only). Next: `weight_sensitivity.py` / `gptq_unet.py` on the parts (per-row + GPTQ + 12-30 layers at
+16 bits gave 2.3-2.5x less error for SD 1.5), then the text encoders, VAE and engine (steps 6-8 above).
+
+## v2: GPTQ + 16-bit convolutions (2026-11-20/21, v73, simulator only)
+
+Same 4 held-out calls, same chain check, relative error against the fp32 UNet:
+
+| timestep | 999 | 687 | 146 | 0 |
+|---|---|---|---|---|
+| v1 (per-row, round-to-nearest) | 0.45 % | 0.67 % | 1.57 % | 4.04 % |
+| **v2** (per-row + GPTQ + 16 convs at 16 bits) | **0.11 %** | **0.30 %** | **0.73 %** | **1.11 %** |
+
+Cosine 0.99994 at worst (v1: 0.99919); mean relative error 0.56 % (v1: 1.68 %). 2.2x to 4.1x less error, the
+largest gain at the last step, which matters most with 4 steps. Better than the SD 1.5 v2 builds (0.88 / 1.42 /
+2.66 %). `.bin` sizes: 852 426 752 + 827 305 984 + 956 825 600 = 2.64 GB (v1: 2.62 GB). 4 samples, 2 prompts,
+simulator only: no pictures, no speed or memory on the phone.
+
+Recipe (scripts in `tools/npu_finetune/`):
+1. `weight_sensitivity_sdxl.py --calib work/sdxl/calib --samples 6,13 --layers-out work/sdxl/sensitive_layers.json`
+   (convolutions only, 51 of them, 15 min; the up_blocks.2 convs, down_blocks.0 convs, conv_in/out lead the ranking,
+   as in SD 1.5; all 51 at 8 bits alone give 4.6 % / 1.2 % at t = 0 / 146, about the whole simulator error).
+2. `gptq_sdxl.py --calib work/sdxl/calib --samples even --out work/sdxl/gptq --keep16 work/sdxl/sensitive_layers.json
+   --top 16 --onnx-dir work/sdxl/onnx --overrides-prefix work/sdxl/keep16` (20 samples, 16 passes, 71 min; 604 of
+   778 layers baked, 16 convs / 15.5 M parameters kept at 16 bits: 5 in part 1, 0 in part 2, 11 in part 3). Left to
+   the quantizer's rounding (174): time embeddings and the cross-attention `to_k` / `to_v` (only 77 text tokens per
+   call) and the 3x3 convolutions at the lowest resolutions (too few positions for 20 samples): more calibration
+   samples would let GPTQ cover them too.
+3. `export_sdxl_parts.py --res 768 --fp16 --baked work/sdxl/gptq --out work/sdxl/onnx_v2`, then per part
+   `convert_quantize_compile.sh` with `QUANT_EXTRA=--use_per_row_quantization` and, for parts 1 and 3,
+   `CONV_EXTRA="--quantization_overrides work/sdxl/keep16_partN.json"` (the converter accepted them on the real model).
+4. `compare_sdxl_chain.py work/sdxl/out_v2 work/sdxl/heldout --samples 0,3,4,7 --work work/sdxl/heldout/chain_out_v2`
+   (55 + 35 + 69 min on the simulator).
+
+Memory notes: the container's cgroup limit is ~14 GB and the swap file does not count toward it, but the
+**quantizer of part 3 needs the swap**: it was OOM-killed three times (with and without overrides, with 28 or 1
+samples) after a machine restart had switched the swap file off, and passed once `swapon /swapfile` was run again.
+Check `swapon --show` after any restart. GPTQ on the fp32 UNet (10 GB) was also killed at 13.9 GB; `gptq_sdxl.py`
+keeps the conv / linear weights in fp16 (the checkpoint's own precision) and upcasts per layer, and writes one shard per pass.
+
+## v3: 30 convolutions at 16 bits + GPTQ on the layers that lacked data (2026-11-21, simulator only)
+
+Both levers at once: 40 more calibration samples (`make_calibration_sdxl.py --out work/sdxl/calib2
+--prompts-file prompts_app.txt --max-prompts 5 --seed 2000`), GPTQ again with all 80 samples but only on the 174
+layers v2 had skipped (`gptq_sdxl.py --calib work/sdxl/calib,work/sdxl/calib2 --samples all --max-samples 40 --out
+work/sdxl/gptq2 --skip-from work/sdxl/gptq --keep16 work/sdxl/sensitive_layers.json --top 30 ...`, 8 passes, 112 min:
+153 baked, only the 21 time-embedding linears stay round-to-nearest), and the top 30 instead of 16 convolutions at 16
+bits (76 M parameters: 9 in part 1, 0 in part 2, 21 in part 3; `export_sdxl_parts.py --baked gptq,gptq2 --keep16
+... --top 30` leaves their original weights instead of an 8-bit grid value). The quantizer's calibration stayed at
+the original 40 samples. `.bin`: 859 086 848 + 827 310 080 + 1 011 208 192 = 2.70 GB (v2: 2.64 GB).
+
+Relative error against the fp32 UNet, same 4 held-out calls:
+
+| timestep | 999 | 687 | 146 | 0 |
+|---|---|---|---|---|
+| v1 | 0.45 % | 0.67 % | 1.57 % | 4.04 % |
+| v2 | 0.11 % | 0.30 % | 0.73 % | 1.11 % |
+| **v3** | 0.11 % | 0.29 % | 0.70 % | **1.07 %** |
+
+Mean relative error 0.54 % (v2 0.56 %). A gain of about 3-4 %, as the weight-only estimate predicted (the 174 layers
+caused ~6 % of v2's error energy, at 8 bits alone: 0.03 / 0.07 / 0.08 / 0.28 %). **Diminishing returns: v3 costs
++54 MB and ~2.5 h more than v2 for ~0.05 points at the last step.** The remaining ~1 % at t = 0 does not come from
+8-bit weights; the next suspects are the 16-bit activations (all intermediate tensors), fp16 storage of the baked
+weights, and the activation ranges from 40 calibration samples. Either build is a reasonable base for the engine;
+the next step with the most to learn is a real picture, not more quantization work.
+
+Practical notes: the container restarted twice during this work and switched the swap file off each time
+(`swapon /swapfile` before any quantizer run); disk was the other constraint (the pipeline ran one part at a time:
+export, convert/quantize/compile, delete the DLCs and ONNX data, next part). `work/sdxl/calib2/*.raw` was deleted to
+make room: regenerate with the command above (same seed) if GPTQ has to be repeated.
+
+## Text encoders and VAE decoder (2026-11-21, v73, simulator only)
+
+Contracts for the engine (all inputs/outputs 16-bit quantized by the quantizer, as for the UNet):
+
+| binary | input | output(s) | size |
+|---|---|---|---|
+| `text_encoder.bin` (CLIP-L) | `tokens` int32 `[1,77]` | `text_embedding` `[1,77,768]` = hidden_states[-2] | 155 914 240 |
+| `text_encoder_2.bin` (bigG) | `tokens` int32 `[1,77]` | `text_embedding` `[1,77,1280]` = hidden_states[-2]; `pooled_all` `[1,77,1280]` = text_projection(final layer norm) at every position | 766 750 720 |
+| `vae.bin` | `latent` `[1,96,96,4]` NHWC (the graph divides by 0.13025) | `image` `[1,768,768,3]` RGB in [0,1] | 91 021 312 |
+
+Engine side: UNet `text_emb` = concat(`text_embedding` of both) -> `[1,77,2048]`; `text_embeds` = `pooled_all[:, eos]` of
+the second encoder, `eos` = index of the first 49407 token (what CLIPTextModelWithProjection does with argmax).
+**Tokenization must match exactly** (the UNet attends to all 77 positions): both: BOS 49406, text, EOS 49407,
+padded to 77; `text_encoder` pads with 49407, **`text_encoder_2` pads with 0** ("!"). Token ids are written as
+float32 in the calibration files (the quantizer reads `.raw` inputs as float32).
+
+Quality on the simulator, against fp32, on the 6 held-out prompts (`heldout_prompts.txt`, not used for calibration):
+
+| | cosine (mean / worst token) | relative error | notes |
+|---|---|---|---|
+| CLIP-L | 0.9958 / 0.9872 | 1.4 % | SD 1.5's CLIP: 0.991, 9-17 % |
+| bigG | 0.9997 / 0.9987 | 2.1 % | pooled at EOS: cosine 0.9999, 1.5 % |
+| VAE, 3 held-out images | PSNR 39.4 / 40.0 / 39.6 dB | mean error 1.8-1.9 / 255, max 54-106 | SD 1.5 VAE (ours): 53-56 dB; Qualcomm's: 28-31 dB |
+
+The text-encoder errors are in the range of the UNet's (~1 %), so conditioning is not the weak link. The VAE is the
+weakest piece: 39.7 dB is far below our SD 1.5 VAE (55 dB) but visibly lossless at normal size (2 % of pixels off
+by more than 8/255, 0.04 % by more than 32/255, on fine texture: rocks, grass, roofs). Candidates if it shows in real
+pictures: 16-bit weights for the most sensitive convolutions (the UNet recipe) or more calibration latents (28 here:
+the four denoised estimates of each of the 5 + 2 recorded prompts; see `export_sdxl_vae.py`). Simulator time: ~50 min
+per 768 px VAE image (3 h for 3), 1 min per text-encoder prompt for CLIP-L, 1 min for bigG.
+
+Recipe: `export_sdxl_text_encoders.py --out work/sdxl/te --calib-prompts-file prompts.txt,prompts_app.txt
+--eval-prompts-file heldout_prompts.txt`, then for each encoder `NAME=text_encoder[_2]
+CONV_EXTRA="--quantization_overrides work/sdxl/te/<name>.overrides.json" QUANT_EXTRA=--use_per_row_quantization
+convert_quantize_compile.sh work/sdxl/te/<name>.onnx work/sdxl/te/calib{1,2}/input_list.txt work/sdxl/te_out`;
+`export_sdxl_vae.py --out work/sdxl/vae/vae.onnx --calib work/sdxl/vae/calib --from work/sdxl/calib --eval
+work/sdxl/vae/eval --eval-from work/sdxl/heldout`, then `NAME=vae QUANT_EXTRA=--use_per_row_quantization
+convert_quantize_compile.sh ... work/sdxl/vae_out`; checks: `compare_sdxl_te.py`, `compare_sdxl_vae.py`.
+
+Pitfalls found (all in the scripts now): (1) bigG in fp32 is 2.8 GB, over the 2 GB protobuf limit: the legacy exporter
+then spills a file per tensor into the output folder (and fills the disk); it is exported with fp16 weights, the
+checkpoint's own precision. (2) transformers 5 changed the CLIP module layout (`CLIPTextModel` is flat). (3) The HF
+module exported through the dynamo exporter (fp16) failed the quantizer's validation of the embedding `Add` whichever
+way it was tuned (a constant position table as an operand of the Add gets 8 bits next to a 16-bit tensor; constant 0
+cannot be quantized; integer ops fail the CPU validation); **bigG is therefore written out by hand** (`Enc2` in
+`export_sdxl_text_encoders.py`: plain ops over the model's layers, token and position embeddings as Gathers of named
+tables at 16 bits through the override, constant -100 causal mask, attention scale folded into q_proj; checked
+against the HF module to 3e-5), which mirrors CLIP-L's graph that passes. (4) The first simulator run of the 768 px VAE
+took 8651 s for 3 images: budget for it.
+
+The whole bundle for the NPU (v3 UNet 2.70 GB + 156 + 767 + 91 MB) is 3.71 GB on disk; its memory use on a 12 GB phone
+is untested. **Nothing has run on a phone, and no SDXL picture has been generated through the compiled chain yet.**
+Not done: the engine path in `npu_engine.cpp` (three UNet graphs by name, two text encoders, the SDE sampler,
+`time_ids` = [768, 768, 0, 0, 768, 768]), packaging per chip, hosting, `ImageVariant.NPUXL`.
+
+## Engine path (2026-11-21): `sd_version = 3` in `npu_engine.cpp`
+
+`latas_npu::generate()` dispatches `sd_version == 3` to `generate_xl()` (the JNI signature is unchanged). Folder with six
+binaries, named `text_encoder.bin`, `text_encoder_2.bin`, `unet_1.bin`, `unet_2.bin`, `unet_3.bin` (= `part1..3.bin`
+of the build), `vae.bin`. Flow: both text encoders (prompt, and the negative prompt when guidance > 1), freed;
+the three UNet parts loaded together (~2.7 GB), 4 steps of DPM++ 2M SDE Karras (`npu_sampler.h`) with CFG,
+tensors passed between the parts by name and requantized to each part's encoding (all 13 cross-part tensors have
+different encodings, so each costs a float round trip on the CPU), freed; the VAE loaded last. 768 x 768 output;
+`--x4` makes a 1536 px picture through the Real-ESRGAN tiler (x4 then one halving). Kotlin: `ImageVariant.NPUXL`
+("NPU XL", `sdVersion = 3`, 4 steps, CFG 2, six `modelFiles`), a chip in the image-model selector, steps 2-12 with
+`/img --steps`, prompt style as DreamShaper. The download URL points to
+`https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/main/dreamshaper-xl-npu-{soc}.zip`
+(hosted since 2026-11-22, see "Hosting" below). To test without the download, copy the six files into
+`Android/data/com.localai.latas/files/models/image-dreamshaper-xl-npu/`.
+
+What was checked on the build machine (no phone, no Android build, no Kotlin compiler):
+- `npu_engine.cpp` compiles on the host against the real QNN headers (`g++ -std=c++17 -fsyntax-only -Wall
+  -DLATAS_HAS_QNN -I<stub android/log.h> -I<qairt>/include/QNN -I app/src/main/cpp/sd.cpp-src/src npu_engine.cpp`;
+  the headers can be fetched with `fetch_qairt_tools.py` and the pattern `/include/QNN/`).
+- `engine_tests/test_sampler.cpp` + `gen_sampler_vectors.py`: the C++ sampler gives the Python reference's result
+  (`sdxl_reference_pipeline.py`) to 2e-5 for 1, 2, 4 and 8 steps with identical noise; the schedule matches the
+  timesteps diffusers recorded (999, 687.15, 145.94, 0).
+- `engine_tests/check_contract.py` on the dumps of `qnn-context-binary-utility`: the six binaries have the names,
+  shapes and 16-bit quantized types `generate_xl()` requires, and every input of part 2 and 3 is produced by an
+  earlier part under the same name.
+Not checked: the Kotlin changes (not compiled), running the engine against the real QNN runtime, speed and memory
+on the phone (the three UNet parts plus nothing else: the text encoders are freed before they load, the VAE after
+they are freed; the HTP's limit on mapped context size on v73 is the open question), the zip packaging.
+
+## VAE variants (2026-11-21/22, simulator, held-out image 0 at 768 px, PSNR against the fp32 decode)
+
+| variant | `vae.bin` | PSNR | mean error | max error |
+|---|---|---|---|---|
+| baseline: per-row 8-bit weights, min-max activations | 91.0 MB | 39.4 dB | 1.94 / 255 | 54 |
+| **A: top 12 convolutions at 16-bit weights** (`weight_sensitivity_vae.py`) | 109.1 MB | **42.6 dB** | 1.47 | 22 |
+| B: percentile 99.999 activation calibration | 91.7 MB | 40.4 dB | 1.81 | 44 |
+| C: all 36 convolutions at 16-bit weights | 139.2 MB | 42.5 dB | 1.50 | 18 |
+
+Weight-only quantization of every convolution to 8 bits (activations fp32) costs 0.74 % relative image error, about 50 dB:
+the baseline's 39.4 dB means most of its error is not the weights. 16-bit weights on the 12 most sensitive layers
+recover +3.2 dB; the other 24 add nothing (C); clipping activation outliers adds +1.0 dB alone. **A is the VAE to ship**
+(+18 MB). What is left (~43 dB) is probably the 16-bit activations of this decoder (SDXL's VAE is known for huge
+activation outliers) and its 8-bit attention matmuls; A + percentile calibration was not tried (one more build and an
+hour of simulator per image). The 28 further convolutions in `weight_sensitivity_vae.py`'s ranking belong to the
+encoder, which the exported graph does not contain. Memory note: two 768 px VAE quantizers in parallel exceed the
+14 GB limit (one was OOM-killed at 6.9 GB RSS plus the other's): run them one at a time.
+
+Builds: `NAME=vae QUANT_EXTRA=--use_per_row_quantization CONV_EXTRA="--quantization_overrides
+work/sdxl/vae/vae.overrides.json" convert_quantize_compile.sh work/sdxl/vae/vae.onnx work/sdxl/vae/calib/input_list.txt
+work/sdxl/vae_out_16w` (B: `ACT_CALIB=percentile ACT_CALIB_EXTRA="--percentile_calibration_value 99.999"`).
+
+## First picture (fp32 path, 2026-11-21)
+
+`sdxl_reference_pipeline.py --mode fp32 --prompt "portrait of an old fisherman with a weathered face, detailed skin,
+dramatic lighting, photo" --seed 7` (my sampler, text assembly, UNet through the three parts, VAE; 4 steps, CFG 2,
+the app's negative prompt): a coherent, detailed SDXL portrait (`work/pic/fp32/image.png`); the same algorithm is what
+`generate_xl()` implements. The NPU twin (`--mode sim`, same prompt and seed, compiled binaries) takes ~5 hours of
+simulator for the four steps.
+
+## The first NPU picture (2026-11-22): compiled binaries on the simulator vs fp32
+
+Same prompt ("portrait of an old fisherman with a weathered face, detailed skin, dramatic lighting, photo"), seed 7, 4 steps,
+CFG 2, the app's negative prompt, same noise: `sdxl_reference_pipeline.py --mode fp32` and `--mode sim` (text encoders,
+UNet v3 parts chained by name, VAE variant A, all as compiled for v73). Side by side: `docs/npu-sdxl-fp32-vs-npu.jpg`
+(left fp32, right NPU).
+
+**It is the same picture**: same composition, face, cap, beard, light and background, from the compiled binaries. Visible
+differences: the eyes (blue-grey in fp32, brown on the NPU) and the fine texture of skin and wrinkles. PSNR 21.0 dB,
+mean error 13/255, relative L2 0.16. The final latents differ by 34 % (cosine 0.943).
+
+Why 21 dB, and why it is not a defect (measured, not assumed):
+- Per step, on the NPU's own inputs, the UNet's guided eps error against fp32 is 0.15 / 0.52 / 0.90 / 1.21 % at t = 999 /
+  687 / 146 / 0; at step 0 the text encoders add 0.09 % and the sum is 0.26 % (guidance term (e_c - e_u) is only 3.4 %
+  of e_c). Nothing anomalous at any step.
+- Injecting *random* noise of those sizes into the fp32 run changes the final latent by 6.8 %: the sampler removes white
+  error. The NPU's quantization error is not white (smooth, systematic), so it survives denoising and is multiplied by
+  sigma (14.6 at the first step): hence 34 %. A 4-step distilled model has no later steps to correct it.
+- So expect "the same image with small differences", not pixel equality; seeds will not reproduce CPU pictures exactly.
+
+Limits: one prompt, one seed, simulator only. Not measured: speed and memory on the phone, whether the three UNet parts
+plus nothing else fit the HTP's mapped-memory limit on v73, how often the eyes-type difference appears.
+
+Binaries for the Snapdragon 8 Gen 2 (v73), engine names in parentheses (rename when packaging; `.bin` files only):
+
+| file | bytes | SHA-256 |
+|---|---|---|
+| `text_encoder.bin` | 155 914 240 | `681a74c4fada08a2b99c3bcc128ae8a4c9c633da0dd8a587405caac54bdd9021` |
+| `text_encoder_2.bin` | 766 750 720 | `d754d46b86acaf481dd850a2a1d2c6c96a21a36c3a68b416c4fd3e866cabb5fc` |
+| `part1.bin` (`unet_1.bin`) | 859 086 848 | `9c74557ea61c1038e37a5945f57008ab61948482679ec267276742fe89c74aaf` |
+| `part2.bin` (`unet_2.bin`) | 827 310 080 | `a1fa86dd3f437527e751e759544373eaefa827ac52d2f716f6e2bdc97ea6ee9f` |
+| `part3.bin` (`unet_3.bin`) | 1 011 208 192 | `80d925920d28ed0fff1db462c652aab4bada7e1e4b70fb01ebb2ff7222450be1` |
+| `vae.bin` (variant A) | 109 084 672 | `bf5c010f3c184ea19fb821250165a1ef01f25a3f96d1c20fc7d0340af528eeec` |
+
+Not done: running on a phone (see "Hosting" for what each chip's zip was checked with).
+
+
+## Licences (2026-11-22, not legal advice)
+
+The binaries are Derivatives of DreamShaper XL v2 Turbo, itself a fine-tune of Stable Diffusion XL base 1.0; both are
+**CreativeML Open RAIL++-M** (the card of `Lykon/dreamshaper-xl-v2-turbo` declares `openrail++`; the licence text,
+dated July 26, 2023, is the `LICENSE.md` of `stabilityai/stable-diffusion-xl-base-1.0`, kept in
+`tools/npu_finetune/licences/LICENSE-OpenRAIL++-M.txt`). Its distribution conditions (Section III) and what we do:
+
+| condition | where it is met |
+|---|---|
+| the use-based restrictions (paragraph 5, Attachment A) must be an enforceable provision of any licence or agreement governing the use or distribution, and users must be told | model card ("Licence"), `LICENSE.txt` in every zip, the notice the app shows before the download |
+| every recipient gets a copy of the licence | `LICENSE.txt` in every zip and in the repository root |
+| modified files carry prominent notices that they were changed | model card, "Changes made to the original model" (also in every zip) |
+| copyright, patent, trademark and attribution notices are kept | card ("Attribution and third-party notices"), `LICENSE-CLIP.txt`, `LICENSE-OPENCLIP.txt` |
+| no endorsement, no use of the licensors' marks | card: "not an official release ... no endorsement" |
+
+Text encoders: CLIP ViT-L/14 is OpenAI's (MIT, "Copyright (c) 2021 OpenAI"); OpenCLIP ViT-bigG/14 weights are LAION's,
+the code and licence OpenCLIP's (MIT, copyright of the OpenCLIP authors; the weights' card says MIT). Both notices are in the
+zips. The VAE is SDXL's (OpenRAIL++-M). The Real-ESRGAN upscaler the app bundles is separate and unchanged.
+Qualcomm: no Qualcomm file is in the zips; the compiled context binaries are outputs of the QAIRT tools run on our own
+inputs (the same reading as for DreamShaper 8, `docs/npu-finetune.md`, "Qualcomm's SDK licence and our binaries"), and
+running them needs Qualcomm's QNN runtime under its own licence. The grey area noted there (a context binary may embed
+compiled runtime code) applies here too. Not checked: DreamShaper's Civitai page (not reachable from the build machine; the
+weights came from Hugging Face, whose card declares `openrail++` without extra terms).
+
+
+## Hosting (2026-11-22)
+
+**https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu** (public; next to `jaygensi/dreamshaper-8-npu`, which is
+unchanged). One zip per chip, each with the six `.bin` files (engine names), `LICENSE.txt` (CreativeML Open RAIL++-M),
+`LICENSE-CLIP.txt`, `LICENSE-OPENCLIP.txt` and a card; the repository root also has the licence files and the card with
+the chip table. Download URL: `https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/main/dreamshaper-xl-npu-<soc>.zip`
+(`NpuSupport.CHIPSETS` / `SOC_FAMILY` give the chip -> `sm8550` / `sm8650` / `sm8750` / `sm8850` map).
+
+| zip | chip | Hexagon | soc id | bytes | SHA-256 |
+|---|---|---|---|---|---|
+| `dreamshaper-xl-npu-sm8550.zip` | 8 Gen 2 | v73 | 43 | 3 729 379 703 | `5287c958b1745b17aa942eb58da36e8689383448b3bcdde0936352d5e4139b3f` |
+| `dreamshaper-xl-npu-sm8650.zip` | 8 Gen 3 | v75 | 57 | 3 729 580 535 | `8840257e25e8643dce42b90f3b405282c6a14b675e16d69f0815d395c0590b8f` |
+| `dreamshaper-xl-npu-sm8750.zip` | 8 Elite | v79 | 69 | 3 719 127 543 | `69080cba9cddc4b2ab25735be704758922e4bc858c161fcdfa50bfed7786ab43` |
+| `dreamshaper-xl-npu-sm8850.zip` | 8 Elite Gen 5 | v81 | 87 | 3 727 376 893 | `ee7abf64ed8296ec1bf6e89f6032933fc1b0801167e1bb68ad31e44f1c339347` |
+
+Checks done: the SHA-256 and size Hugging Face reports for each zip equal the local file's; the SM8550 zip was also
+downloaded in full from the public URL (the exact pattern the app uses; 3 min 17 s) and its hash and archive test pass
+(the SM8850 URL could not be fetched from the build machine's proxy, its API size and hash were checked). Per chip, on the
+x86 HTP simulator: **v73** the UNet chained, both text encoders, the VAE and one complete picture (this document);
+**v75, v79, v81** both text encoders give the same results as v73 (CLIP-L cosine 0.9958 / bigG 0.9997), UNet and VAE not
+simulated. All six quantized models were rebuilt before compiling the other chips (the DLCs had been deleted to save disk)
+and recompiling for v73 gave binaries **byte-identical** to the checked ones (SHA-256 equal), so the pipeline is
+deterministic: the other chips are the same quantized models, compiled for their Hexagon. File sizes differ by up to 9 %
+between chips (the VAE most: 109 / 109 / 100 / 104 MB for v73 / v75 / v79 / v81). Nothing was run on a phone.
+
+Licence files in the repository root (added 2026-11-22, after the zips): `LICENSE.txt` (CreativeML Open RAIL++-M),
+`LICENSE-CLIP.txt`, `LICENSE-OPENCLIP.txt`, `LICENSE-LATAS-AGPL-3.0.txt` (LATAS's own licence, from the repository's `LICENSE`),
+`NOTICE-LATAS.txt` (the part of the repository's `NOTICE` that concerns the software: copyright and attribution terms) and, in
+the card, "Which licence applies to what": the model files are Open RAIL++-M only (the AGPL cannot govern them: it forbids adding
+restrictions, Open RAIL's use restrictions are restrictions), the AGPL covers the app, engine and scripts. The zips keep the card
+they were built with (it predates that section and does not contradict it); `COMMERCIAL.md` and `CONTRIBUTING.md` are not
+copied, the card links to them.
+
+How: `tools/npu_finetune/compile_chip.sh` (compiles a quantized DLC for a chip; soc / arch 43 v73, 57 v75, 69 v79, 87 v81)
+and `package_sdxl.py` (the zip with licences and card; the card is `hf_model_card_xl.md`), upload with `huggingface_hub`.
+**Keep the six quantized DLCs next time** (about 3.7 GB; the three UNet quantizations take 14 / 9 / 19 min, the GPTQ shards
+4.8 GB took hours): rebuilding them from the shards took about 1.2 h.

@@ -58,7 +58,7 @@ def gptq_layer(W, H, bits=8, block=128, damp=0.01):
     H = H.clone()
     H[dead, dead] = 1
     W[:, dead] = 0
-    H += damp * torch.mean(torch.diag(H)) * torch.eye(d)
+    H.diagonal().add_(damp * torch.mean(torch.diag(H)))        # same as H += damp * mean * I, without a d x d eye
     Hinv = torch.linalg.cholesky(torch.cholesky_inverse(torch.linalg.cholesky(H)), upper=True)
     Q = torch.zeros_like(W)
     for i1 in range(0, d, block):

@@ -63,7 +63,9 @@ enum class ImageVariant(
      */
     val npuUrl: String = "",
     /** Licence the user has to accept, shown before the download (empty = none shown). */
-    val licence: String = ""
+    val licence: String = "",
+    /** NPU models: the context binaries the engine needs in the model folder (SDXL has six, see docs/npu-sdxl.md). */
+    val modelFiles: List<String> = listOf("text_encoder.bin", "unet.bin", "vae.bin")
 ) {
     // DreamShaper XL v2 Turbo (Lykon, openrail++: commercial use allowed), GGUF converted with stable-diffusion.cpp. A fine-tune with much
     // better anatomy and faces than base SDXL-Turbo, but trained at 1024 px: below ~768 it
@@ -168,6 +170,27 @@ enum class ImageVariant(
         guidance = 7.0f,
         npuUrl = "https://huggingface.co/jaygensi/dreamshaper-8-npu/resolve/main/dreamshaper8-npu-{soc}.zip",
         licence = "CreativeML OpenRAIL-M"
+    ),
+    // DreamShaper XL v2 Turbo (SDXL, openrail++) converted by LATAS for the NPU (docs/npu-sdxl.md): 768 px, 4 steps,
+    // CFG 2 (so the negative prompt counts), DPM++ 2M SDE Karras. Six binaries: two text encoders, the UNet in three
+    // parts and the VAE (~3.7 GB, one zip per NPU generation). Engine: sdVersion = 3.
+    NPUXL(
+        key = "npuxl",
+        label = "DreamShaper XL · NPU",
+        fileName = "image-dreamshaper-xl-npu",
+        url = "",
+        approxGb = 3.7,
+        steps = 4,
+        decoderFileName = "",
+        decoderUrl = "",
+        npu = true,
+        guidance = 2.0f,
+        sdVersion = 3,
+        size = 768,
+        stepRange = 2..12,
+        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/main/dreamshaper-xl-npu-{soc}.zip",
+        licence = "CreativeML Open RAIL++-M",
+        modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )
 }
 
@@ -219,6 +242,7 @@ class ImageModelManager(context: Context) {
         "npu" -> ImageVariant.NPU
         "npu21" -> ImageVariant.NPU21
         "npuds" -> ImageVariant.NPUDS
+        "npuxl" -> ImageVariant.NPUXL
         else -> ImageVariant.DSXL   // also the old "lite" / "xl" choices (see README: Removed models)
     }
 
@@ -421,7 +445,7 @@ class ImageModelManager(context: Context) {
     private fun decoderKey(v: ImageVariant) = "image_dl_dec_${v.key}"
 
     fun isDownloaded(v: ImageVariant): Boolean = if (v.npu) {
-        NpuSupport.MODEL_FILES.all { File(modelFile(v), it).let { f -> f.exists() && f.length() > 1_000_000 } }
+        v.modelFiles.all { File(modelFile(v), it).let { f -> f.exists() && f.length() > 1_000_000 } }
     } else {
         modelFile(v).let { it.exists() && it.length() > 1_000_000 } && parts(v).all { auxReady(it.first) }
     }
@@ -432,6 +456,16 @@ class ImageModelManager(context: Context) {
             if (activeId(v) != null) return Result.success(Unit)
             val url = downloadUrl(v)
                 ?: return Result.failure(IllegalStateException(NpuSupport.unsupportedReason(appContext) ?: "Modelo no disponible para este teléfono."))
+            // NPU models come as a zip that is then unpacked: both copies exist at once (NPU XL: ~3.7 GB + ~3.7 GB), and a
+            // phone short of space would only fail halfway through unpacking.
+            if (v.npu) {
+                val needed = (v.approxGb * 2.1 * 1_000_000_000).toLong()
+                if ((modelsDir?.usableSpace ?: Long.MAX_VALUE) < needed) {
+                    return Result.failure(IllegalStateException(
+                        "Espacio insuficiente: necesitas ≈ ${"%.1f".format(java.util.Locale.US, needed / 1e9)} GB libres " +
+                            "(el zip y el modelo descomprimido)."))
+                }
+            }
             partFile(v).delete()
             val request = DownloadManager.Request(Uri.parse(url))
                 .setTitle("LATAS · ${v.label}")
@@ -545,7 +579,7 @@ class ImageModelManager(context: Context) {
             val target = modelFile(v)
             Thread {
                 try {
-                    unzipModel(part, target)
+                    unzipModel(part, target, v)
                     part.delete()
                 } catch (e: Exception) {
                     android.util.Log.e("ImageModelManager", "No se pudo descomprimir el modelo NPU", e)
@@ -560,7 +594,7 @@ class ImageModelManager(context: Context) {
     }
 
     /** Extracts the model files (flattening the zip's top folder) into [target], atomically. */
-    private fun unzipModel(zip: File, target: File) {
+    private fun unzipModel(zip: File, target: File, v: ImageVariant) {
         val tmp = File(target.parentFile, "${target.name}.tmp").apply { deleteRecursively(); mkdirs() }
         java.util.zip.ZipInputStream(zip.inputStream().buffered(1 shl 20)).use { zin ->
             while (true) {
@@ -570,7 +604,7 @@ class ImageModelManager(context: Context) {
                 File(tmp, name).outputStream().buffered(1 shl 20).use { zin.copyTo(it, 1 shl 20) }
             }
         }
-        val missing = NpuSupport.MODEL_FILES.filterNot { File(tmp, it).length() > 1_000_000 }
+        val missing = v.modelFiles.filterNot { File(tmp, it).length() > 1_000_000 }
         if (missing.isNotEmpty()) {
             tmp.deleteRecursively()
             throw IllegalStateException("faltan ${missing.joinToString()} en el zip")
