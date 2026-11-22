@@ -464,5 +464,33 @@ CyberRealistic's), the licence notice before the download (it reads `ImageVarian
 **Not built, not run.** The Android SDK does not fit the build machine's disk, so none of this was compiled; the edits are small and copy the NPU DS ones one to one. First thing to do: build, then on a phone
 compare against NPU DS with the same prompt and seed: `NPU timing` in the log (tag `LATAS_NPU`) and people.
 
+## NPU negative prompt: order and length (follow-up commit)
+
+**The problem, measured.** The engine keeps BOS + 75 tokens (`clip_tokens` in `npu_engine.cpp`). The app's old negative was `NPU_NEGATIVE_PROMPT` (116 tokens by itself), then the "always" layer (31), the
+"realistic" layer (16), then the user's text (with the photo layer, 21 tokens, appended to it). With CLIP's own tokenizer: the model saw only up to `…poorly drawn face`. **Never reached the model:** the rest of the default
+(`ugly face … worst quality, low quality, jpeg artifacts, blurry, text, watermark, signature`), both layers, the photo layer, and **the user's own negatives** (`--neg`, the text model's "sin gente"). (An earlier note in this file said
+the cut fell a few tags later; the measured cut is at token 75, "poorly drawn face".)
+
+**The change** (`image/NegativePrompt.kt`, used by `ImageGenerator`'s NPU path):
+1. the user's part first (their negatives, the text model's, then the photo layer), capped at 45 estimated tokens so it cannot push the default out;
+2. then a **short default** of 47 real tokens (was 116), ordered by importance: `lowres, worst quality, low quality, blurry, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, disfigured, poorly drawn face, text, watermark, jpeg artifacts, fused fingers`
+   (dropped as redundant: the repeated `extra arms, extra legs`, `mutated hands`, `poorly drawn hands`, `third arm/leg`, `duplicate limbs`, `multiple heads`, `conjoined`, `too many fingers`, `malformed limbs`, `ugly face`, `asymmetrical eyes`, `cross-eyed`, `long neck`, `cropped`, `out of frame`, `signature`);
+3. then the "always" and "realistic" layers in the room that is left; whole tags only, repeats (case-insensitive) dropped.
+Token counts are estimated as `ceil(1.5 × words) + 1` per tag: on 90 typical tags it runs 0.8 above CLIP's real count on average (never more than 2 above or 1 below), and the budget (90 estimated units) comes to 64-71 real tokens in the
+cases tried (photo; photo + user negative; non-photo; long user negative; limit 75), all whole tags, with `worst quality`, `blurry`, `text`, `watermark` and the photo layer all inside.
+`tools/npu_finetune/compare_negative.py` re-implements it for the PC. The Kotlin was not compiled (no Android SDK here); the Python mirror is what was tested.
+
+**Pictures, honestly.** CyberRealistic fp32, same seeds, old (left) against new (right), four prompts (`docs/npu-negative-old-vs-new.jpg`): no visible regression, hands included (the shorter default has fewer hand terms).
+It does **not** show the benefit: in the two cases where the user's negative had something to avoid (`people, boats`; `cars, people`) the old negative did not draw them either. Four pictures are a small sample; the argument
+for the change is the token count above, not these images.
+
+![old left, new right](npu-negative-old-vs-new.jpg)
+
+**Caveats.** (1) It changes the negative of **every** NPU model (NPU 1.5, 2.1, DS, Cyber), not only Cyber. (2) The binaries were calibrated with the old 75-token prefix as negative; the new negative's embeddings differ a little
+(the UNet's 16-bit activations were calibrated on varied prompts, so a small shift is expected to be harmless, but it was not measured on the simulator). (3) Nothing was run on a phone: compare old and new on the
+same prompt and seed there. (4) The positive prompt was never affected (`ImagePrompt.kt` keeps it to about 75 tokens). (5) The non-NPU path (`NEGATIVE_PROMPT`, short) is unchanged.
+
+**Superseded:** the next paragraph (the old "Open, not changed" note) describes the situation before this change.
+
 **Open, not changed:** the photo-negative layer is cut off by the engine's 77-token limit (`npu_engine.cpp`, "truncate like the original tokenizer", confirmed in the code); the app's negative for every NPU model starts with
 the default `NPU_NEGATIVE_PROMPT`, so `RealismGuard.NEGATIVE_PHOTO` never reaches the model. Reordering would change all NPU models and could not be tested here.
