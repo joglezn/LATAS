@@ -398,6 +398,7 @@ std::string generate_npu(
         const std::string & upscaler_model,
         int upscale_to,
         int refine_steps,
+        int refine_passes,
         const std::string & init_encoder_model,
         const std::string & init_rgb_path,
         float strength,
@@ -417,7 +418,7 @@ std::string generate_npu(
     set_info("NPU");
     latas_progress::set(latas_progress::LOADING);
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
-                                               (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps,
+                                               (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps, refine_passes,
                                                init_rgb.empty() ? std::string() : init_encoder_model, init_rgb, strength);
     latas_progress::set(latas_progress::IDLE);
     if (!img.error.empty()) return "ERROR: " + img.error;

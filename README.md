@@ -40,6 +40,8 @@ Una **foto enviada al bot con un pie** que empiece por un comando se usa como en
 
 `--n` de `/img` admite ahora hasta 10 variantes.
 
+`--refine N` (o `--refine xN`, 1-20): N pasadas de refinado en los modelos NPU (`--refine` solo = 1). Cada pasada vuelve a ensuciar el latente y lo limpia en 10 pasos, desde un nivel de ruido algo menor cada vez (sigma 1,2 la primera, hasta 0,6 la última), y suma otro ≈ 25 % de tiempo; con x20 la imagen tarda unas 6 veces más y puede quedar blanda. Sin medir en el móvil qué número de pasadas conviene.
+
 ## Presentaciones en vídeo (`/videop`)
 
 `/videop <tema> [--slides 2-12] [--sec 4-15]` crea un MP4 sin audio: el modelo de texto planifica la presentación

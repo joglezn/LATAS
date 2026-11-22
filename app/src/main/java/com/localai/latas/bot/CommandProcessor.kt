@@ -94,7 +94,7 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>| negativo</code>: lo que no quieres (se suma al de serie)
 • <code>--n 1-10</code>: variantes (cada una tarda lo suyo)
 • <code>--seed N</code>: repetir una imagen
-• <code>--refine</code>: pasada extra de mejora general (+25 % de tiempo)
+• <code>--refine</code>: una pasada extra de mejora general (+25 % de tiempo). <code>--refine N</code> o <code>--refine xN</code> (1-20): N pasadas, cada una desde un nivel de ruido algo menor (la primera repinta más, las últimas solo pulen). Cada pasada suma otro +25 %, así que x20 tarda unas 6 veces más que sin refine; solo en los modelos NPU. Más pasadas no es siempre mejor: con muchas la imagen puede quedar blanda
 • <code>--x4</code>: ampliar a 2048 px (se envía como archivo)
 • <code>--noup</code>: sin ampliar (512 px)
 • <code>--free</code>: sin las reglas por defecto
@@ -106,7 +106,7 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
 • <code>--steps N</code>: pasos de muestreo (DS 1-6, por defecto 4; Z 2-12, por defecto 5; NPU 8-50). Más pasos, más detalle y más tiempo
 Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
 Las imágenes se amplían a 1024 px con Real-ESRGAN en el NPU.
-Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine</code></blockquote>
+Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></blockquote>
 
 📷 <b>Fotos: analizar, variar y vídeo</b>
 <blockquote expandable>Envía una <b>foto</b> (como foto normal de Telegram, no como archivo) y lo que escribas en el <b>pie</b> decide qué hace:

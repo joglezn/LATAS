@@ -251,7 +251,7 @@ class TelegramBotEngine(
                                 "/img zorro rojo --gpu / --cpu   ← (DS/Z) dibuja en la GPU o en la CPU esta vez, sin cambiar el ajuste de la app\n" +
                                 "/img zorro rojo --cache / --nocache   ← (Z) reutiliza cálculo entre pasos parecidos (por defecto en Z)\n" +
                                 "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
-                                "/img zorro rojo --refine   ← pasada extra de mejora sobre toda la imagen (+25 % de tiempo)\n" +
+                                "/img zorro rojo --refine   ← una pasada extra de mejora sobre toda la imagen (+25 % de tiempo); --refine 5 o --refine x20 = hasta 20 pasadas (solo NPU)\n" +
                                 "📷 Envía una FOTO con el pie /img misma escena de noche --strength 0.6 para dibujar a partir de ella\n\n" +
                                 "Mejor en inglés. Con \"NPU 1.5/2.1/DS\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
                         )
@@ -497,7 +497,7 @@ class TelegramBotEngine(
                             imageModelFile, sel.libDir, prompt, out, steps, sel.variant.guidance,
                             sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative ?: llmNegative,
                             upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
-                            refineSteps = if (direct?.refine == true) 10 else 0,
+                            refineSteps = if ((direct?.refine ?: 0) > 0) 10 else 0, refinePasses = direct?.refine ?: 1,
                             guarded = guarded, realistic = realistic,
                             initImage = photo, encoder = npuEncoder, strength = photoStrength
                         )

@@ -18,7 +18,7 @@ std::string upscale_image(const std::string &, const std::string &, std::vector<
     return "esta compilación no incluye el soporte de NPU";
 }
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
-               int, float, uint64_t, int, const std::string &, int, int, const std::string &,
+               int, float, uint64_t, int, const std::string &, int, int, int, const std::string &,
                const std::vector<uint8_t> &, float) {
     Image img;
     img.error = "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)";
@@ -602,6 +602,7 @@ Image generate(const std::string & model_dir,
                const std::string & upscaler_model,
                int upscale_to,
                int refine_steps,
+               int refine_passes,
                const std::string & init_encoder_model,
                const std::vector<uint8_t> & init_rgb,
                float strength) {
@@ -758,11 +759,17 @@ Image generate(const std::string & model_dir,
         denoise(sched, run_steps);
         // Optional refine pass ("restart" sampling): put part of the noise back into the finished latent
         // and denoise it again, which cleans leftover artifacts and sharpens fine detail for ~25% more time.
+        // Several passes (up to 20) each start from a lower noise level, from sigma 1.2 down to 0.6, so that the
+        // later ones only polish what the first ones fixed instead of redrawing the picture again and again.
         if (refine_steps > 0 && img.error.empty()) {
-            const Dpm again(refine_steps, 1.2);
-            old_den.clear();
-            for (auto & v : x) v += normal(rng) * again.init_sigma;
-            denoise(again, refine_steps);
+            const int passes = std::max(1, std::min(refine_passes, 20));
+            for (int pass = 0; pass < passes && img.error.empty(); ++pass) {
+                const double hi = passes <= 1 ? 1.2 : 1.2 - 0.6 * pass / (passes - 1);
+                const Dpm again(refine_steps, hi);
+                old_den.clear();
+                for (auto & v : x) v += normal(rng) * again.init_sigma;
+                denoise(again, refine_steps);
+            }
         }
         const double t_unet = now_ms();
 

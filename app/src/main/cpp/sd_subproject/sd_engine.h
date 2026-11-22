@@ -50,6 +50,7 @@ std::string generate_npu(
         const std::string & upscaler_model,
         int upscale_to,
         int refine_steps,
+        int refine_passes,
         // Image-to-image on the NPU: the VAE encoder binary and a raw 512x512x3 RGB file of the photo ("" = none).
         const std::string & init_encoder_model,
         const std::string & init_rgb_path,

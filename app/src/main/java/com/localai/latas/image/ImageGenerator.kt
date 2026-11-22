@@ -52,6 +52,7 @@ class ImageGenerator {
         upscaler: String,
         upscaleTo: Int,
         refineSteps: Int,
+        refinePasses: Int,
         initEncoder: String,
         initRgb: String,
         strength: Float,
@@ -104,6 +105,8 @@ class ImageGenerator {
         upscaleTo: Int = 1024,
         /** Extra low-noise "restart" steps after sampling (0 = off); about +25% time for ~10. */
         refineSteps: Int = 0,
+        /** How many of those passes, 1-20 (each from a slightly lower noise level). */
+        refinePasses: Int = 1,
         /** Add the default guard (no invented or floating objects, consistent anatomy) to the negative prompt. */
         guarded: Boolean = true,
         /** Also add realistic human proportions (photographic requests, not anime / fantasy). */
@@ -136,6 +139,7 @@ class ImageGenerator {
                     upscaler = upscaler?.absolutePath ?: "",
                     upscaleTo = if (upscaler != null) upscaleTo else 0,
                     refineSteps = refineSteps,
+                    refinePasses = refinePasses.coerceIn(1, 20),
                     initEncoder = if (rawInit != null) encoder!!.absolutePath else "",
                     initRgb = rawInit?.absolutePath ?: "",
                     strength = strength.coerceIn(0.05f, 1f),

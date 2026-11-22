@@ -36,7 +36,8 @@ Image generate(const std::string & model_dir,
                int sd_version,   // 1 = SD 1.5 (epsilon), 2 = SD 2.1 (v-prediction)
                const std::string & upscaler_model = "",  // Real-ESRGAN context binary; "" = no upscaling
                int upscale_to = 0,   // 1024 or 2048 (pixels per side)
-               int refine_steps = 0,   // extra low-noise steps after the main loop (0 = off)
+               int refine_steps = 0,   // steps of each extra low-noise pass after the main loop (0 = off)
+               int refine_passes = 1,  // how many of those passes (restart sampling), each from a slightly lower noise level
                // Image-to-image: a raw 512x512 RGB picture (init_rgb, 786432 bytes) is encoded by the VAE encoder
                // context binary init_encoder_model (loaded only for this, then freed) and the sampler starts from it,
                // noised to `strength` (0 = keep it, 1 = ignore it). "" / empty = draw from noise.
