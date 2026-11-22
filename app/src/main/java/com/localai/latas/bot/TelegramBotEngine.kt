@@ -247,6 +247,7 @@ class TelegramBotEngine(
                                 "• Mejor en inglés y con etiquetas cortas.\n" +
                                 "• Opciones útiles: <code>--n 4</code> variantes (hasta 10), <code>--seed 42</code>, <code>--steps 30</code>, " +
                                 "<code>--refine x3</code> (NPU), <code>--vary</code>. Con una FOTO y este comando en el pie: <code>--strength 0.6</code>.\n" +
+                                "• Si quieres un <b>dibujo, anime o cartoon</b>: pídelo en el prompt (anime, cartoon, acuarela…) o añade <code>--art</code>; entonces no se aplican las reglas de foto.\n" +
                                 "• Todas las opciones: /help"
                         )
                     } else {
@@ -262,7 +263,8 @@ class TelegramBotEngine(
                     } else if (subject.isEmpty()) {
                         sendTelegramMessage(chatId, "🎨 Escribe qué dibujar, por ejemplo:\n/imagen un gato astronauta en la luna")
                     } else {
-                        handleImageRequest(chatId, subject, imageSel)
+                        val artOpt = Regex("(?i)--art\\b")
+                        handleImageRequest(chatId, subject.replace(artOpt, " ").trim().replace(Regex("\\s+"), " "), imageSel, artFlag = artOpt.containsMatchIn(subject))
                     }
                 } else if (trimmed.equals("/video", ignoreCase = true) || trimmed.startsWith("/video ", ignoreCase = true)) {
                     val req = ClipRequest.parse(trimmed.substring("/video".length))
@@ -387,7 +389,7 @@ class TelegramBotEngine(
      * `/img` command) the prompt is used exactly as typed, with its own negative prompt, seed and
      * number of variants.
      */
-    private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null, photo: File? = null) {
+    private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null, photo: File? = null, artFlag: Boolean = false) {
         val imageModelFile = sel.file
         // NPU XL has no VAE encoder (the NPU encoder is the 512 px SD 1.x one): it cannot start from a photo yet.
         if (photo != null && sel.variant.npu && sel.variant.sdVersion == 3) {
@@ -422,9 +424,11 @@ class TelegramBotEngine(
         }
         // Realistic proportions and no invented objects, unless the request is stylised or has --free.
         val guarded = direct?.free != true
-        val realistic = guarded && RealismGuard.applies(subject)
+        // --art: a drawing, anime, cartoon or painting on purpose: none of the photo rules (anti-anime negative, realistic proportions, photo tag).
+        val art = artFlag || direct?.art == true
+        val realistic = guarded && !art && RealismGuard.applies(subject)
         // Photos and people: push away from the illustration look (the NPU models drift to anime), on top of the user's own negative.
-        val photoNegative = if (guarded && RealismGuard.isPhotographic(subject)) RealismGuard.NEGATIVE_PHOTO else null
+        val photoNegative = if (guarded && !art && RealismGuard.isPhotographic(subject)) RealismGuard.NEGATIVE_PHOTO else null
         fun withPhotoNegative(n: String?) = listOfNotNull(n?.takeIf { it.isNotBlank() }, photoNegative).joinToString(", ").ifBlank { null }
         val statusId: Int?
         val prompt: String
@@ -693,7 +697,7 @@ class TelegramBotEngine(
         val prompts = plan.slides.map { sl ->
             val tags = listOf(sl.image, plan.style).filter { it.isNotBlank() }.joinToString(", ")
             if (sel.variant.npu) {
-                val ip = PromptCleaner.clean(tags, "${plan.title} ${sl.title}", style)
+                val ip = PromptCleaner.clean(tags, "${plan.title} ${sl.title}", style, photoRules = RealismGuard.applies(tags))
                 ip.positive to listOf(ip.negative, noText).filter { it.isNotBlank() }.joinToString(", ")
             } else {
                 tags to noText
@@ -885,7 +889,7 @@ class TelegramBotEngine(
         val prompts = tags.map { t ->
             val all = listOf(t, style).filter { it.isNotBlank() }.joinToString(", ")
             if (sel.variant.npu) {
-                val ip = PromptCleaner.clean(all, topic, promptStyle)
+                val ip = PromptCleaner.clean(all, topic, promptStyle, photoRules = RealismGuard.applies(all))
                 ip.positive to listOf(ip.negative, noText).filter { it.isNotBlank() }.joinToString(", ")
             } else all to noText
         }

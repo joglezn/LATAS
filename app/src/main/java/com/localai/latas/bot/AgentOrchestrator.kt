@@ -147,7 +147,7 @@ class AgentOrchestrator(
         } catch (_: Throwable) {
             ""
         }
-        val result = PromptCleaner.clean(reply, request, style)
+        val result = PromptCleaner.clean(reply, request, style, photoRules = realistic)
         android.util.Log.i("LATAS_AGENT", "Prompt NPU (${style.name}): «${reply.trim().take(200)}» → «${result.positive}»" +
             if (result.negative.isNotBlank()) " | negativo: ${result.negative}" else "")
         return result

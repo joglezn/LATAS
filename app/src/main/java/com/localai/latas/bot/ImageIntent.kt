@@ -36,7 +36,9 @@ data class DirectImage(
     /** `--strength X` (0.1-1): with a photo, how far the picture may depart from it (0.3 small changes, 0.9 almost new). */
     val strength: Float? = null,
     /** `--vary` adds random composition / light / weather choices to the prompt; `--novary` turns it off for Z-Image (null = Z-Image only, for /imagen). */
-    val vary: Boolean? = null
+    val vary: Boolean? = null,
+    /** `--art`: this is a drawing / anime / cartoon / painting: no photo rules (no anti-anime negative, no realistic proportions). */
+    val art: Boolean = false
 ) {
     companion object {
         private val gpuOpt = Regex("--(gpu|cpu)\\b", RegexOption.IGNORE_CASE)
@@ -50,6 +52,7 @@ data class DirectImage(
         private val refineOpt = Regex("--refine(?:[\\s=]+x?(\\d{1,2})\\b)?", RegexOption.IGNORE_CASE)
         private val noUpOpt = Regex("--noup\\b", RegexOption.IGNORE_CASE)
         private val seedOpt = Regex("--seed\\s+(\\d+)", RegexOption.IGNORE_CASE)
+        private val artOpt = Regex("--art\\b", RegexOption.IGNORE_CASE)
         private val varyOpt = Regex("--(no)?vary\\b", RegexOption.IGNORE_CASE)
         private val strengthOpt = Regex("--strength\\s+(\\d*[.,]?\\d+)", RegexOption.IGNORE_CASE)
 
@@ -71,6 +74,8 @@ data class DirectImage(
             rest = countOpt.replace(rest, " ")
             val seed = seedOpt.find(rest)?.groupValues?.get(1)?.toLongOrNull()
             rest = seedOpt.replace(rest, " ")
+            val art = artOpt.containsMatchIn(rest)
+            rest = artOpt.replace(rest, " ")
             val varyMatch = varyOpt.find(rest)
             val vary = varyMatch?.let { it.groupValues[1].isEmpty() }
             rest = varyOpt.replace(rest, " ")
@@ -89,7 +94,7 @@ data class DirectImage(
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength, vary)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength, vary, art)
         }
     }
 }
@@ -106,7 +111,12 @@ object RealismGuard {
     private val stylised = Regex(
         "fantas|surreal|cartoon|caricatur|anime|manga|chibi|c[oó]mic|abstract|monster|monstruo|dragon|drag[oó]n|" +
             "alien|gigante|giant|sci-?fi|ciencia ficci|cyberpunk|steampunk|m[ií]tic|mythic|pixel ?art|low ?poly|" +
-            "cubis|pintura|painting|ilustraci|illustration|dibujo|drawing|sketch|boceto|pixar|disney|musculos|muscular",
+            "cubis|pintura|painting|ilustraci|illustration|dibujo|drawing|sketch|boceto|pixar|disney|musculos|muscular|" +
+            // Other ways of asking for a drawn / painted look, so that the photo rules never fight them.
+            "animad|\\banim[eé]\\b|toon|acuarela|watercolou?r|[oó]leo|oil paint|gouache|carboncillo|charcoal|\\btinta\\b|\\bink\\b|" +
+            "ghibli|dreamworks|simpsons|south park|marvel|lineart|line art|vector|flat design|\\b3d\\b|render|cel.?shad|" +
+            "concept art|digital art|arte digital|pop art|retro|vintage|pastel|collage|lego|plastilina|clay|voxel|isom[eé]tric|" +
+            "cuadro|lienzo|canvas|ilustrad|\\bart\\b|\\barte\\b|art[ií]stic|stylis|stylized|estiliz|cuento|fairy ?tale|storybook",
         RegexOption.IGNORE_CASE
     )
 
