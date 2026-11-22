@@ -236,25 +236,18 @@ class TelegramBotEngine(
                             "🎨 La generación de imágenes está desactivada.\nActívala en la app LATAS → \"Generación de imágenes\"."
                         )
                     } else if (direct == null) {
-                        sendTelegramMessage(
+                        // Chosen from Telegram's "/" menu there is only "/img": answer with the template, ready to copy (tap it).
+                        sendTelegramHtml(
                             chatId,
-                            "🎨 /img dibuja exactamente lo que escribas, sin reescribirlo con el modelo de texto.\n\n" +
-                                "/img un zorro rojo en la nieve, foto de estudio\n" +
-                                "/img zorro rojo | borroso, texto   ← lo de después de | es el prompt negativo\n" +
-                                "/img zorro rojo --n 3   ← 3 variantes (hasta 10)\n" +
-                                "/img zorro rojo --seed 42   ← misma semilla, misma imagen\n" +
-                                "/img zorro rojo --x4   ← ampliada a 2048 px (se envía como archivo)\n" +
-                                "/img zorro rojo --noup   ← sin ampliar (512 px)\n" +
-                                "/img zorro rojo --steps 4   ← más pasos: más detalle, más tiempo (DS 1-6, Z 2-12, NPU 8-50)\n" +
-                                "/img zorro rojo --cfg 1.5   ← (RV/DS) hace que cuente el prompt negativo; el doble de tiempo\n" +
-                                "/img zorro rojo --size 768   ← (RV/DS) tamaño 512-1024; más píxeles, más tiempo\n" +
-                                "/img zorro rojo --gpu / --cpu   ← (RV/DS/Z) dibuja en la GPU o en la CPU esta vez, sin cambiar el ajuste de la app\n" +
-                                "/img zorro rojo --cache / --nocache   ← (Z) reutiliza cálculo entre pasos parecidos (por defecto en Z)\n" +
-                                "/img zorro rojo --free   ← sin las reglas por defecto (sin objetos inventados ni flotantes, proporciones coherentes)\n" +
-                                "/img zorro rojo --vary   ← añade al azar ángulo, luz, clima y paleta (Z-Image lo hace solo con /imagen; --novary lo quita)\n" +
-                                "/img zorro rojo --refine   ← una pasada extra de mejora sobre toda la imagen (+25 % de tiempo); --refine 5 o --refine x20 = hasta 20 pasadas (solo NPU)\n" +
-                                "📷 Envía una FOTO con el pie /img misma escena de noche --strength 0.6 para dibujar a partir de ella\n\n" +
-                                "Mejor en inglés. Con \"NPU 1.5/2.1/DS\" ayudan etiquetas como: masterpiece, best quality, highly detailed."
+                            "🎨 <b>/img</b> dibuja EXACTAMENTE lo que escribas, sin reescribirlo con el modelo de texto.\n" +
+                                "Toca la plantilla para copiarla, cambia el texto de antes de <b>|</b> y envíala:\n\n" +
+                                "<code>/img a young woman smiling in a cafe, natural light, photo | ${RealismGuard.SUGGESTED_NEGATIVE}</code>\n\n" +
+                                "• Lo de después de <b>|</b> es el negativo (lo que NO quieres). Si no lo pones, para fotos y personas ya se añade " +
+                                "<code>${RealismGuard.NEGATIVE_PHOTO}</code> (los modelos NPU tiran a anime).\n" +
+                                "• Mejor en inglés y con etiquetas cortas.\n" +
+                                "• Opciones útiles: <code>--n 4</code> variantes (hasta 10), <code>--seed 42</code>, <code>--steps 30</code>, " +
+                                "<code>--refine x3</code> (NPU), <code>--vary</code>. Con una FOTO y este comando en el pie: <code>--strength 0.6</code>.\n" +
+                                "• Todas las opciones: /help"
                         )
                     } else {
                         handleImageRequest(chatId, direct.prompt, imageSel, direct)
@@ -421,6 +414,9 @@ class TelegramBotEngine(
         // Realistic proportions and no invented objects, unless the request is stylised or has --free.
         val guarded = direct?.free != true
         val realistic = guarded && RealismGuard.applies(subject)
+        // Photos and people: push away from the illustration look (the NPU models drift to anime), on top of the user's own negative.
+        val photoNegative = if (guarded && RealismGuard.isPhotographic(subject)) RealismGuard.NEGATIVE_PHOTO else null
+        fun withPhotoNegative(n: String?) = listOfNotNull(n?.takeIf { it.isNotBlank() }, photoNegative).joinToString(", ").ifBlank { null }
         val statusId: Int?
         val prompt: String
         // Things the user excluded ("sin gente"), found by the text model: they go to the negative prompt.
@@ -501,7 +497,7 @@ class TelegramBotEngine(
                         // a direct (/img) one is used as typed (the CLIP encoder cuts anything past 77 tokens).
                         imageGenerator.generateNpu(
                             imageModelFile, sel.libDir, prompt, out, steps, sel.variant.guidance,
-                            sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative ?: llmNegative,
+                            sel.variant.sdVersion, seed = seed, negativePrompt = withPhotoNegative(direct?.negative ?: llmNegative),
                             upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             refineSteps = if ((direct?.refine ?: 0) > 0) 10 else 0, refinePasses = direct?.refine ?: 1,
                             guarded = guarded, realistic = realistic,
@@ -522,7 +518,7 @@ class TelegramBotEngine(
                             gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
                             stepCache = direct?.stepCache ?: sel.variant.stepCache,
                             keepLoaded = k < count - 1,
-                            seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
+                            seed = seed, negativePrompt = withPhotoNegative(direct?.negative), guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             initImage = photo, strength = photoStrength
                         )
@@ -1256,7 +1252,7 @@ class TelegramBotEngine(
             add("video", "Vídeo corto: imágenes que cambian poco, pocos fps (admite una foto)")
             add("videop", "Presentación en vídeo: diapositivas con texto e imágenes")
             add("web", "Buscar en internet y responder con fuentes")
-            add("img", "Dibujar: tu texto tal cual (| negativo, --n, --seed, --refine, --x4)")
+            add("img", "Dibujar: tu texto tal cual; sin texto te da la plantilla con negativo")
             add("help", "Explicación de todos los comandos")
             add("stats", "Modelo, dónde corre (CPU/GPU/NPU) y memoria")
             add("bench", "Medir la velocidad del modelo de texto")

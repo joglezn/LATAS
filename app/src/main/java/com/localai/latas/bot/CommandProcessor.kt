@@ -90,8 +90,8 @@ El modelo de texto convierte tu idea en un prompt en inglés (más detallado) y 
 Ej: <code>/imagen un gato astronauta</code>
 
 <b>/img &lt;prompt&gt;</b>
-Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Opciones:
-• <code>| negativo</code>: lo que no quieres (se suma al de serie)
+Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de Telegram o lo envías sin texto, el bot te contesta con una <b>plantilla lista para copiar</b> (con un negativo ya puesto). Opciones:
+• <code>| negativo</code>: lo que no quieres (se suma al de serie). Para fotos y personas ya se añade solo <code>anime, cartoon, illustration, 3d render, painting, drawing, sketch, cgi, semi-realistic</code> (los modelos NPU tiran a anime); en /imagen, además, el prompt lleva la etiqueta <code>photo</code> y sin etiquetas de ilustración
 • <code>--n 1-10</code>: variantes (cada una tarda lo suyo)
 • <code>--seed N</code>: repetir una imagen
 • <code>--refine</code>: una pasada extra de mejora general (+25 % de tiempo). <code>--refine N</code> o <code>--refine xN</code> (1-20): N pasadas, cada una desde un nivel de ruido algo menor (la primera repinta más, las últimas solo pulen). Cada pasada suma otro +25 %, así que x20 tarda unas 6 veces más que sin refine; solo en los modelos NPU. Más pasadas no es siempre mejor: con muchas la imagen puede quedar blanda
