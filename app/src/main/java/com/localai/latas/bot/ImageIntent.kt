@@ -64,7 +64,7 @@ data class DirectImage(
             rest = cfgOpt.replace(rest, " ")
             val steps = stepsOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()
             rest = stepsOpt.replace(rest, " ")
-            val count = countOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 4) ?: 1
+            val count = countOpt.find(rest)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 10) ?: 1
             rest = countOpt.replace(rest, " ")
             val seed = seedOpt.find(rest)?.groupValues?.get(1)?.toLongOrNull()
             rest = seedOpt.replace(rest, " ")

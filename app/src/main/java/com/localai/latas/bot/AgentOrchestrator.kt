@@ -123,6 +123,21 @@ class AgentOrchestrator(
         return com.localai.latas.video.VideoPlanner.parse(reply, slides ?: 12, topic)
     }
 
+    /** Plans a clip of [frames] consecutive pictures about [topic]: the shared style and what each picture shows. */
+    suspend fun planClip(topic: String, frames: Int): Pair<String, List<String>>? {
+        val messages = org.json.JSONArray()
+            .put(org.json.JSONObject().put("role", "system").put("content", com.localai.latas.video.VideoPlanner.clipSystemPrompt(frames)))
+            .put(org.json.JSONObject().put("role", "user").put("content", topic))
+        val reply = try {
+            llamaClient.generateChatCompletion(messages, maxTokens = frames * 45 + 80, temperature = 0.5f)
+        } catch (_: Throwable) {
+            ""
+        }
+        android.util.Log.i("LATAS_AGENT", "Plan de clip: ${reply.trim().take(1500)}")
+        if (reply.startsWith("⚠️")) return null
+        return com.localai.latas.video.VideoPlanner.parseClip(reply, frames)
+    }
+
     suspend fun buildNpuImagePrompt(request: String, style: ImagePromptStyle, guarded: Boolean, realistic: Boolean): ImagePrompt {
         val messages = org.json.JSONArray()
             .put(org.json.JSONObject().put("role", "system").put("content", style.systemPrompt(guarded, realistic)))

@@ -33,14 +33,20 @@ Una **foto enviada al bot con un pie** que empiece por un comando se usa como en
 
 **Ayuda en la app:** el botón «Ayuda: qué hace el bot y sus comandos» de la pantalla principal muestra el mismo texto que `/help` (`CommandProcessor.HELP_HTML`, con `<code>` y saltos de línea adaptados a `Html.fromHtml`; los bloques plegables de Telegram salen desplegados), precedido de un resumen de lo que se puede enviar al bot.
 
-## Presentaciones en vídeo (`/video`)
+## Vídeo corto (`/video`)
 
-`/video <tema> [--slides 2-12] [--sec 4-15]` crea un MP4 sin audio: el modelo de texto planifica la presentación
+`/video <idea> [--sec 2-10] [--fps 1-4] [--strength 0.2-0.9]` crea un vídeo mudo con **pocos fotogramas por segundo** (1-4 imágenes dibujadas por segundo, por defecto 4 s a 2 fps = 8 imágenes). El modelo de texto planifica una secuencia de la misma escena con cambios pequeños (`VideoPlanner.clipSystemPrompt` / `parseClip`: líneas `ESTILO:` y `n: etiquetas`); el modelo de imágenes dibuja la primera y cada siguiente **a partir de la anterior** (imagen a imagen con `--strength`, misma semilla; en los modelos NPU con el codificador del VAE) y `VideoEncoder.encodeClip` las une con fundidos para reproducirlas a 10 fps. Es una animación tipo stop-motion, no un modelo de vídeo. Con una foto y `/video` en el pie, la foto es el primer fotograma. Reglas de las imágenes planificadas: sin caras ni manos de cerca. Con modelos de CPU tarda varios minutos por imagen; con NPU, unos minutos en total. Sin probar en un móvil.
+
+`--n` de `/img` admite ahora hasta 10 variantes.
+
+## Presentaciones en vídeo (`/videop`)
+
+`/videop <tema> [--slides 2-12] [--sec 4-15]` crea un MP4 sin audio: el modelo de texto planifica la presentación
 (título, estilo visual común y, por diapositiva, título, texto e imagen; formato de líneas tolerante, `video/VideoPlan.kt`),
 el modelo de imágenes elegido dibuja cada diapositiva (con los prompts limpiados por `PromptCleaner` en los modelos NPU y el
 estilo común añadido), `SlideRenderer` compone cada fotograma 1280x720 (portada a pantalla completa, imagen + texto en las demás)
 y `VideoEncoder` lo codifica en H.264 con MediaCodec a 10 fps: cada diapositiva se mantiene unos segundos con un fundido de
-medio segundo. Sin `--slides` el modelo de texto decide cuántas diapositivas (4-10); sin `--sec` cada una dura 2 s + 1 s por cada 3 palabras de su texto (5-15 s). Con contenido ya preparado (`/video` seguido de `TITULO_GENERAL / ESTILO_VISUAL / DIAPOSITIVA n / TITULO / TEXTO / IMAGEN`) se usa tal cual, sin plan del modelo de texto; si falta `IMAGEN`, el modelo de texto la escribe. Las imágenes planificadas no llevan caras ni manos (los modelos rápidos las dibujan mal; los primeros planos de objetos, paisajes o animales sí valen): el modelo de texto lo recibe como regla, `VideoPlanner.avoidCloseups` quita las etiquetas de cara o mano que se cuelen y el negativo lleva `portrait, face, hands, fingers`; lo que escribas tú en un guion preparado se usa tal cual, solo con ese negativo. Un solo paso del modelo de texto; con NPU y RAM libre el LLM no se descarga.
+medio segundo. Sin `--slides` el modelo de texto decide cuántas diapositivas (4-10); sin `--sec` cada una dura 2 s + 1 s por cada 3 palabras de su texto (5-15 s). Con contenido ya preparado (`/videop` seguido de `TITULO_GENERAL / ESTILO_VISUAL / DIAPOSITIVA n / TITULO / TEXTO / IMAGEN`) se usa tal cual, sin plan del modelo de texto; si falta `IMAGEN`, el modelo de texto la escribe. Las imágenes planificadas no llevan caras ni manos (los modelos rápidos las dibujan mal; los primeros planos de objetos, paisajes o animales sí valen): el modelo de texto lo recibe como regla, `VideoPlanner.avoidCloseups` quita las etiquetas de cara o mano que se cuelen y el negativo lleva `portrait, face, hands, fingers`; lo que escribas tú en un guion preparado se usa tal cual, solo con ese negativo. Un solo paso del modelo de texto; con NPU y RAM libre el LLM no se descarga.
 
 ## Licence
 

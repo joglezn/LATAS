@@ -25,8 +25,42 @@ object VideoEncoder {
     /** Encodes [frames], slide i held [secPerSlide][i] seconds (all [SlideRenderer.WIDTH] x [SlideRenderer.HEIGHT]) into [out]. [onProgress] gets 0..1. */
     fun encode(frames: List<Bitmap>, secPerSlide: List<Int>, out: File, onProgress: (Float) -> Unit = {}) {
         require(frames.isNotEmpty() && secPerSlide.size == frames.size) { "no frames" }
-        val w = SlideRenderer.WIDTH
-        val h = SlideRenderer.HEIGHT
+        val totalFrames = secPerSlide.sumOf { it * FPS }
+        encodeCore(SlideRenderer.WIDTH, SlideRenderer.HEIGHT, out, totalFrames, frames.last(), onProgress) { hold, fade ->
+            for ((i, slide) in frames.withIndex()) {
+                val next = frames.getOrNull(i + 1)
+                val holdFrames = secPerSlide[i] * FPS - if (next != null) FADE_FRAMES else 0
+                repeat(holdFrames) { hold(slide) }
+                if (next != null) for (f in 1..FADE_FRAMES) fade(slide, next, 255 * f / (FADE_FRAMES + 1))
+            }
+        }
+    }
+
+    /**
+     * Encodes a clip made of [frames] (all the same size) generated at [genFps] pictures per second: each picture is
+     * cross-faded into the next so that the clip plays at 10 frames per second instead of stepping, and the last
+     * picture is held for one interval.
+     */
+    fun encodeClip(frames: List<Bitmap>, genFps: Int, out: File, onProgress: (Float) -> Unit = {}) {
+        require(frames.isNotEmpty() && genFps in 1..FPS) { "no frames" }
+        val perPicture = Math.round(FPS.toDouble() / genFps).toInt().coerceAtLeast(1)   // output frames per generated picture
+        val w = frames[0].width and 1.inv()
+        val h = frames[0].height and 1.inv()
+        encodeCore(w, h, out, frames.size * perPicture, frames.last(), onProgress) { hold, fade ->
+            for ((i, pic) in frames.withIndex()) {
+                val next = frames.getOrNull(i + 1)
+                if (next == null) { repeat(perPicture) { hold(pic) }; break }
+                hold(pic)
+                for (f in 1 until perPicture) fade(pic, next, 255 * f / perPicture)
+            }
+        }
+    }
+
+    /** The encoder and the muxer; [feed] pushes the frames in order with `hold(picture)` and `fade(from, to, alpha 0-255)`. */
+    private fun encodeCore(
+        w: Int, h: Int, out: File, totalFrames: Int, last: Bitmap, onProgress: (Float) -> Unit,
+        feed: (hold: (Bitmap) -> Unit, fade: (Bitmap, Bitmap, Int) -> Unit) -> Unit
+    ) {
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000)
@@ -67,7 +101,6 @@ object VideoEncoder {
                 }
             }
 
-            val totalFrames = secPerSlide.sumOf { it * FPS }
             var frameNo = 0
             val blend = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val blendCanvas = Canvas(blend)
@@ -93,21 +126,17 @@ object VideoEncoder {
                 onProgress(frameNo.toFloat() / (totalFrames + 1))
             }
 
-            for ((i, slide) in frames.withIndex()) {
-                val next = frames.getOrNull(i + 1)
-                val holdFrames = secPerSlide[i] * FPS - if (next != null) FADE_FRAMES else 0
-                repeat(holdFrames) { submit(slide, slide, endOfStream = false) }
-                if (next != null) {
-                    for (f in 1..FADE_FRAMES) {
-                        blendCanvas.drawBitmap(slide, 0f, 0f, null)
-                        paint.alpha = 255 * f / (FADE_FRAMES + 1)
-                        blendCanvas.drawBitmap(next, 0f, 0f, paint)
-                        submit(blend, null, endOfStream = false)
-                    }
+            feed(
+                { pic -> submit(pic, pic, endOfStream = false) },
+                { from, to, alpha ->
+                    blendCanvas.drawBitmap(from, null, android.graphics.Rect(0, 0, w, h), null)
+                    paint.alpha = alpha
+                    blendCanvas.drawBitmap(to, null, android.graphics.Rect(0, 0, w, h), paint)
+                    submit(blend, null, endOfStream = false)
                 }
-            }
+            )
             // The last frame again, flagged as the end of the stream.
-            submit(frames.last(), frames.last(), endOfStream = true)
+            submit(last, last, endOfStream = true)
             while (!drain(10_000)) { /* wait for the end of the stream */ }
             blend.recycle()
         } finally {

@@ -74,6 +74,27 @@ object VideoPlanner {
     /** The text has at least one "DIAPOSITIVA n" header: it is a ready-made presentation, not a topic. */
     fun hasSlides(text: String): Boolean = SLIDE_HEADER.containsMatchIn(text)
 
+    /** System prompt for a clip of [frames] consecutive pictures (see [parseClip]). */
+    fun clipSystemPrompt(frames: Int): String =
+        "Eres el director de un vídeo corto y mudo. Divide la idea del usuario en EXACTAMENTE $frames fotogramas consecutivos que se " +
+            "ven uno tras otro: la MISMA escena, el MISMO sujeto y el mismo fondo, con un cambio pequeño de un fotograma al siguiente " +
+            "(el sujeto avanza un poco, la cámara se acerca o se desplaza, cambia la luz o el gesto). Responde SOLO con este formato:\n" +
+            "ESTILO: <3 a 5 etiquetas en inglés comunes a todos los fotogramas>\n" +
+            "1: <6 a 8 etiquetas en inglés: el sujeto con su número, la escena y lo que hace en este momento>\n" +
+            "2: <...>\n(y así hasta el $frames)\n" +
+            "Reglas: cambios graduales, nunca saltos; nada de texto ni letras; nada de caras ni manos de cerca (los modelos rápidos las " +
+            "dibujan mal): plano general o medio, el sujeto pequeño, de lejos, de espaldas o de perfil si es una persona."
+
+    private val CLIP_LINE = Regex("(?imu)^\\s*[#*\\s-]*(?:fotograma|frame|escena)?\\s*(\\d+)\\s*[:.)\\-]\\s*(.+)$")
+    private val CLIP_STYLE = Regex("(?imu)^\\s*[#*\\s-]*(?:estilo|style)[_ ]?(?:visual)?\\s*[:：]\\s*(.+)$")
+
+    /** The style and the frame descriptions (at most [max]) of a clip plan, or null with fewer than two frames. */
+    fun parseClip(raw: String, max: Int): Pair<String, List<String>>? {
+        val style = CLIP_STYLE.find(raw)?.groupValues?.get(1)?.let { clean(it) }.orEmpty()
+        val frames = CLIP_LINE.findAll(raw).map { clean(it.groupValues[2]) }.filter { it.isNotEmpty() }.take(max).toList()
+        return if (frames.size >= 2) style to frames else null
+    }
+
     /** Parses the model's [raw] reply; at most [max] slides. Returns null when there is no slide at all. */
     fun parse(raw: String, max: Int, topic: String): VideoPlan? {
         val headers = SLIDE_HEADER.findAll(raw).toList()

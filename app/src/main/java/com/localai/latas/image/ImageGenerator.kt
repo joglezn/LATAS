@@ -242,6 +242,24 @@ class ImageGenerator {
          * orientation, cut to a centred square and scaled. False if it cannot be read.
          */
         fun prepareInit(photo: File, size: Int, rawOut: File): Boolean = try {
+            val scaled = loadSquare(photo, size) ?: throw IllegalStateException("decode")
+            val px = IntArray(size * size)
+            scaled.getPixels(px, 0, size, 0, 0, size, size)
+            val rgb = ByteArray(size * size * 3)
+            for (i in px.indices) {
+                rgb[i * 3] = ((px[i] shr 16) and 0xff).toByte()
+                rgb[i * 3 + 1] = ((px[i] shr 8) and 0xff).toByte()
+                rgb[i * 3 + 2] = (px[i] and 0xff).toByte()
+            }
+            rawOut.writeBytes(rgb)
+            scaled.recycle()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+
+        /** [photo] upright (EXIF), cut to a centred square and scaled to [size]; null if it cannot be read. */
+        fun loadSquare(photo: File, size: Int): android.graphics.Bitmap? = try {
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeFile(photo.absolutePath, bounds)
             var sample = 1
@@ -261,19 +279,9 @@ class ImageGenerator {
             }
             val side = minOf(bmp.width, bmp.height)
             val square = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
-            val scaled = android.graphics.Bitmap.createScaledBitmap(square, size, size, true)
-            val px = IntArray(size * size)
-            scaled.getPixels(px, 0, size, 0, 0, size, size)
-            val rgb = ByteArray(size * size * 3)
-            for (i in px.indices) {
-                rgb[i * 3] = ((px[i] shr 16) and 0xff).toByte()
-                rgb[i * 3 + 1] = ((px[i] shr 8) and 0xff).toByte()
-                rgb[i * 3 + 2] = (px[i] and 0xff).toByte()
-            }
-            rawOut.writeBytes(rgb)
-            true
+            android.graphics.Bitmap.createScaledBitmap(square, size, size, true)
         } catch (_: Throwable) {
-            false
+            null
         }
 
         /** The user's negative prompt is added to the default one, so hands/faces protection is never lost. */
