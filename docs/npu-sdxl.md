@@ -315,3 +315,28 @@ Binaries for the Snapdragon 8 Gen 2 (v73), engine names in parentheses (rename w
 Not done: packaging and hosting (nothing was uploaded; the zip is 3.7 GB and the build machine had 2 GB free), the other
 chips (one compile each from the same quantized DLCs; the DLCs were deleted to save disk and the quantizer step takes ~1.5 h
 per part, so keep them next time), the model card (`hf_model_card.md` is for DreamShaper 8), running on a phone.
+
+
+## Licences (2026-11-22, not legal advice)
+
+The binaries are Derivatives of DreamShaper XL v2 Turbo, itself a fine-tune of Stable Diffusion XL base 1.0; both are
+**CreativeML Open RAIL++-M** (the card of `Lykon/dreamshaper-xl-v2-turbo` declares `openrail++`; the licence text,
+dated July 26, 2023, is the `LICENSE.md` of `stabilityai/stable-diffusion-xl-base-1.0`, kept in
+`tools/npu_finetune/licences/LICENSE-OpenRAIL++-M.txt`). Its distribution conditions (Section III) and what we do:
+
+| condition | where it is met |
+|---|---|
+| the use-based restrictions (paragraph 5, Attachment A) must be an enforceable provision of any licence or agreement governing the use or distribution, and users must be told | model card ("Licence"), `LICENSE.txt` in every zip, the notice the app shows before the download |
+| every recipient gets a copy of the licence | `LICENSE.txt` in every zip and in the repository root |
+| modified files carry prominent notices that they were changed | model card, "Changes made to the original model" (also in every zip) |
+| copyright, patent, trademark and attribution notices are kept | card ("Attribution and third-party notices"), `LICENSE-CLIP.txt`, `LICENSE-OPENCLIP.txt` |
+| no endorsement, no use of the licensors' marks | card: "not an official release ... no endorsement" |
+
+Text encoders: CLIP ViT-L/14 is OpenAI's (MIT, "Copyright (c) 2021 OpenAI"); OpenCLIP ViT-bigG/14 weights are LAION's,
+the code and licence OpenCLIP's (MIT, copyright of the OpenCLIP authors; the weights' card says MIT). Both notices are in the
+zips. The VAE is SDXL's (OpenRAIL++-M). The Real-ESRGAN upscaler the app bundles is separate and unchanged.
+Qualcomm: no Qualcomm file is in the zips; the compiled context binaries are outputs of the QAIRT tools run on our own
+inputs (the same reading as for DreamShaper 8, `docs/npu-finetune.md`, "Qualcomm's SDK licence and our binaries"), and
+running them needs Qualcomm's QNN runtime under its own licence. The grey area noted there (a context binary may embed
+compiled runtime code) applies here too. Not checked: DreamShaper's Civitai page (not reachable from the build machine; the
+weights came from Hugging Face, whose card declares `openrail++` without extra terms).
