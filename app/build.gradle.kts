@@ -198,8 +198,8 @@ android {
         applicationId = "com.localai.latas"
         minSdk = 28
         targetSdk = 34
-        versionCode = 5
-        versionName = "5.0"
+        versionCode = 6
+        versionName = "6.0.0-beta.1"
 
         ndk {
             abiFilters.add("arm64-v8a")
@@ -215,6 +215,28 @@ android {
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+        // Release key: PRIVATE, never in the repository. Give it with -Platas.keystore=/path/to/release.jks (or LATAS_KEYSTORE) and
+        // the passwords with -Platas.keystorePassword / -Platas.keyAlias / -Platas.keyPassword (or LATAS_KEYSTORE_PASSWORD,
+        // LATAS_KEY_ALIAS, LATAS_KEY_PASSWORD). Without it `assembleRelease` makes an UNSIGNED apk. See BUILDING.md.
+        create("release") {
+            val ks = (findProperty("latas.keystore") as String?) ?: System.getenv("LATAS_KEYSTORE")
+            if (!ks.isNullOrBlank()) {
+                storeFile = file(ks)
+                storePassword = (findProperty("latas.keystorePassword") as String?) ?: System.getenv("LATAS_KEYSTORE_PASSWORD")
+                keyAlias = (findProperty("latas.keyAlias") as String?) ?: System.getenv("LATAS_KEY_ALIAS")
+                keyPassword = (findProperty("latas.keyPassword") as String?) ?: System.getenv("LATAS_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isDebuggable = false
+            // No shrinking: the native code reaches Kotlin by name (JNI) and Room generates classes.
+            isMinifyEnabled = false
+            val hasKey = !((findProperty("latas.keystore") as String?) ?: System.getenv("LATAS_KEYSTORE")).isNullOrBlank()
+            if (hasKey) signingConfig = signingConfigs.getByName("release")
         }
     }
 

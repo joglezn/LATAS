@@ -24,6 +24,11 @@ object AppLog {
 
     fun file(context: Context) = File(context.applicationContext.filesDir, "latas.log")
 
+    private val TELEGRAM_TOKEN = Regex("(?:bot)?\\d{6,12}:[A-Za-z0-9_-]{30,}")
+
+    /** The log is shared and pasted around: a Telegram bot token that slipped into a message (a URL in an error) never reaches the file. */
+    internal fun redact(line: String): String = TELEGRAM_TOKEN.replace(line, "<token oculto>")
+
     @Synchronized
     fun start(context: Context) {
         if (started) return
@@ -48,7 +53,7 @@ object AppLog {
                     if (repeats > 0) { writer.write("   (… repetida $repeats veces)"); writer.newLine() }
                     lastBody = b
                     repeats = 0
-                    writer.write(line)
+                    writer.write(redact(line))
                     writer.newLine()
                     // Flush every line: a native abort kills the process, and the lines just
                     // before it are the ones that explain it.

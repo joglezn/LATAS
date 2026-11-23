@@ -1,25 +1,66 @@
 # LATAS (Local AI Telegram Android Server)
 
-Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`mtmd` vision) and `whisper.cpp` (voice) via NDK/JNI, controlled privately through your personal Telegram bot.
+**An AI assistant that runs on your Android phone and that you talk to from Telegram.** The language model, the voice model and the image models run
+on the phone (CPU, GPU, and the NPU of recent Snapdragons); Telegram is only the chat window. Free software under the AGPL-3.0.
 
-## What Was Fixed in v6 (Server Startup)
-1. **llama.cpp upgraded `b5650` → `v1.0.0`:** the old snapshot could not load Qwen3-VL or Gemma 4 GGUFs ("unknown model architecture"), so the server never started. Vision (`mtmd`) is now actually compiled and linked (it was silently disabled before).
-2. **Gemma 4 prompt format:** Gemma 4's `<|turn>` chat format is built natively (the non-jinja template engine does not support it) and its thinking channel is stripped from replies.
-3. **LLM loads first:** the Whisper download no longer blocks model loading; voice loads in the background.
-4. **Optimized for modern phones:** native code is compiled for `armv8.2-a+dotprod+fp16+i8mm` (Snapdragon 8 Gen 2+, Dimensity 9200+, Tensor G3+, Exynos 2400) and inference runs only on the performance cores. Older CPUs get a clear "CPU no compatible" error instead of a crash.
-5. **Visible errors:** load failures stay on screen (no longer overwritten by "Apagado"), are sent to your Telegram chat, and llama.cpp logs go to logcat (tag `LATAS_LLAMA`).
+*Resumen en español:* un asistente de IA que funciona en tu móvil Android y se maneja desde Telegram: conversa con memoria, entiende notas de voz y
+fotos, busca en internet, dibuja imágenes y hace vídeos, con modelos que corren en el propio teléfono. **Es una beta**: mucho de lo nuevo aún no se ha
+probado en un móvil (tabla de abajo).
 
-## What Was Fixed in v5 (Final Out-of-the-Box Audit)
-1. **Isolated CMake Subprojects (`ExternalProject_Add` + Archive Bundling):**
-   - Separated `llama.cpp` (now `v1.0.0`) and `whisper.cpp` (`v1.7.4`) into isolated CMake subprojects (`llama_subproject` and `whisper_subproject`) so their internal `ggml` CMake targets never collide during Android Studio Gradle sync.
-   - Top-level `latas_llama` and `latas_whisper` remain native `SHARED` targets recognized directly by Android Gradle Plugin's CMake File API (`codemodel-v2`).
-2. **Android Opus/Ogg `MediaFormat` Safety (`AudioDecoder.kt`):**
-   - Handles containers where `KEY_SAMPLE_RATE` / `KEY_CHANNEL_COUNT` are emitted dynamically on `INFO_OUTPUT_FORMAT_CHANGED`, preventing `NullPointerException` on Telegram voice notes.
-3. **Resilient `START_STICKY` Service Recovery (`TelegramLlamaService.kt`):**
-   - Automatically restores `BOT_TOKEN`, `CHAT_ID`, and model paths from `SharedPreferences` if Android restarts the foreground service with a `null` intent, and uses explicit `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` on Android 14+.
-4. **Clean Multimodal History (`AgentOrchestrator.kt`):**
-   - `/img <prompt>` draws exactly what you type (no LLM rewriting, no automatic quality tags). Options: `| negative prompt`, `--n 1-4` variants, `--seed S` to reproduce an image; the caption shows the seed used.
-   - Stores `[Imagen enviada]` in Room history instead of raw `<__media__>` tokens so follow-up text-only turns remain clean.
+## What it does
+
+- **Chat** with a local model (Qwen3.5, Qwen3-VL, Gemma 4, imported GGUFs), with memory and automatic summaries; **vision** (photos with a question) and
+  **voice notes** (Whisper).
+- **Web search** on request or automatically, answering with the sources.
+- **Images:** `/imagen` (the model writes the prompt) and `/img` (your prompt as typed), with several image models, including ones converted for the
+  Snapdragon NPU; image to image from a photo; up to 10 variants; refinement passes.
+- **Video:** `/video` (a short low-frame-rate clip) and `/videop` (a slide presentation planned by the model or written by you).
+- **Private by design:** nothing goes to the author, no analytics. Telegram sees the chat, though: see [PRIVACY.md](PRIVACY.md).
+
+Every command is explained by `/help` in the chat and by the **Ayuda** button of the app.
+
+## Status: beta
+
+Reported working on the author's phone (Galaxy Z Fold 5, Snapdragon 8 Gen 2, 12 GB): text chat on the CPU, images with Z-Image, DreamShaper XL and the NPU
+models SD 1.5 / 2.1 / DreamShaper 8.
+
+**Not yet run on a phone** (written and compiled, checked on the PC or on Qualcomm's simulator): NPU Cyber and NPU XL, RealVisXL, photo input on the NPU
+(an open problem: at strength 0.3 the picture changed completely), `/video` and `/videop`, `--refine`, Qwen3.5 9B, a text model partly on the NPU,
+the 10-variant batches. The list to run before a release is in [docs/release-checklist.md](docs/release-checklist.md). **Do not rely on any of
+it yet.**
+
+## Requirements
+
+- Android 9 or newer, **arm64**, a recent chip (the native code needs `armv8.2-a` with dot-product and fp16; older CPUs get a clear error).
+- RAM decides the models: 8 GB for 2-4B models, **12 GB recommended** for 8B and the larger image models. The NPU options need a Snapdragon 8 Gen 2, 8 Gen 3,
+  8 Elite or 8 Elite Gen 5.
+- Storage: 2-7 GB per text model, 1-4 GB per image model, downloaded from Hugging Face (not included in the app).
+- A Telegram bot (`@BotFather`) and your numeric chat id (`@userinfobot`).
+
+## Quick start
+
+1. Install the APK (or build it: [BUILDING.md](BUILDING.md)). Release APKs are signed with the author's private key; never install a *debug* build
+   from a source you do not trust.
+2. Open LATAS, enter the **bot token** and **chat id**, pick a model, tap **Iniciar servidor** (missing files are downloaded), and write to your bot.
+3. Try `/help`.
+
+## Responsible use
+
+The text and image models can produce any kind of content: **neither they nor the app filter it.** The licences of the image models
+(CreativeML Open RAIL-M and Open RAIL++-M) forbid, among other things, harming or exploiting minors, harassment, defamation, deceptive content and
+passing off generated media as real, and they pass these restrictions on to whoever uses the model. Do not use LATAS to make or spread such content, and do
+not draw or edit photos of real people without their consent. You are responsible for what you generate and for following Telegram's terms.
+
+## Documentation
+
+[BUILDING.md](BUILDING.md) · [PRIVACY.md](PRIVACY.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) ·
+[docs/modelos.md](docs/modelos.md) (models, licences and what we recommend) · [docs/npu-finetune.md](docs/npu-finetune.md),
+[docs/npu-sdxl.md](docs/npu-sdxl.md), [docs/npu-cyberrealistic.md](docs/npu-cyberrealistic.md) (how the NPU models were made) ·
+[COMMERCIAL.md](COMMERCIAL.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [NOTICE](NOTICE)
+
+---
+
+# Technical notes
 
 ## Fotos como punto de partida
 

@@ -1001,8 +1001,10 @@ class MainActivity : AppCompatActivity() {
             "Source code: https://github.com/joglezn/LATAS\n" +
             "Closed commercial use: contact the author first (COMMERCIAL.md in the repository).\n\n" +
             "Third-party code (each keeps its own licence): llama.cpp, whisper.cpp and stable-diffusion.cpp (MIT, " +
-            "The ggml authors / leejet), nlohmann/json (MIT), OpenCL Headers and ICD Loader (Apache-2.0, Khronos), " +
-            "AndroidX, Material Components, Kotlin coroutines, Room and OkHttp (Apache-2.0).\n\n" +
+            "The ggml authors / leejet), and inside them cpp-httplib, nlohmann/json, miniz, miniaudio, subprocess.h, stb, xxHash, " +
+            "oniguruma (BSD-2-Clause), utf8proc (MIT, Unicode data), darts-clone (BSD-3-Clause), zip; OpenCL Headers and ICD " +
+            "Loader (Apache-2.0, Khronos); the Whisper voice model packaged in the app (OpenAI Whisper, MIT); " +
+            "AndroidX, Material Components, Kotlin coroutines, Room and OkHttp (Apache-2.0). Full list in the NOTICE file of the repository.\n\n" +
             "Qualcomm: this app includes the Qualcomm AI Engine Direct (QNN) runtime, provided by Qualcomm Technologies, Inc. " +
             "under its AI Stack License and incorporated here in object code only. Copyright (c) Qualcomm Technologies, Inc. " +
             "and/or its subsidiaries. All rights reserved. Qualcomm, Snapdragon and Hexagon are trademarks of Qualcomm " +

@@ -18,12 +18,20 @@ additional terms; every other term is the plain AGPL v3.
 
 THIRD-PARTY CODE (not covered by the terms above; each keeps its own licence)
 -----------------------------------------------------------------------------
-Included in the repository, with their licence files:
+Included in the repository, with their licence files or headers:
   - llama.cpp (app/src/main/cpp/llama.cpp-1.0.0)        MIT, Copyright (c) 2023-2026 The ggml authors
   - whisper.cpp (app/src/main/cpp/whisper.cpp-1.7.4)    MIT, Copyright (c) 2023-2024 The ggml authors
   - stable-diffusion.cpp (app/src/main/cpp/sd.cpp-src)  MIT, Copyright (c) 2023 leejet
-  - nlohmann/json (llama.cpp-1.0.0/licenses)            MIT, Copyright (c) 2013-2025 Niels Lohmann
+  - Inside llama.cpp (vendor/): cpp-httplib (MIT, Yuji Hirose), nlohmann/json (MIT, Niels Lohmann), miniaudio (public domain or
+    MIT-0, David Reid), subprocess.h (Unlicense, Neil Henning), stb_image (public domain or MIT, Sean Barrett), xxHash / SHA-1 /
+    SHA-256 / rotate-bits helpers (vendor/hash: BSD-2-Clause or public domain, see each file)
+  - Inside stable-diffusion.cpp (thirdparty/): cpp-httplib and nlohmann/json (MIT), miniz (public domain / Unlicense, Rich Geldreich),
+    zip (kuba--/zip, see zip.h), stb_image, stb_image_write, stb_image_resize (public domain or MIT), oniguruma (BSD-2-Clause,
+    K. Kosako), utf8proc (MIT, Jan Behrens and the Julia developers, with Unicode data under the Unicode licence),
+    darts-clone (BSD-3-Clause, Susumu Yata)
   - OpenCL Headers and ICD Loader (app/src/main/cpp/opencl_deps)   Apache-2.0, Khronos Group
+  - Whisper voice model packaged in the APK (default ggml-base-q5_1.bin from huggingface.co/ggerganov/whisper.cpp): OpenAI Whisper,
+    MIT, converted by the whisper.cpp authors
 Used through Gradle (not in the repository): AndroidX, Material Components, Kotlin coroutines, Room, OkHttp (Apache-2.0).
 
 NOT in the repository, and not licensed by LATAS:
