@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 """Quality of the compiled SDXL VAE decoder on the x86 HTP simulator: decoded 768 px images against the fp32 decode
 (eval/ of export_sdxl_vae.py). PSNR (dB, images in [0, 1]), mean and max absolute error on the 0..255 scale.
 

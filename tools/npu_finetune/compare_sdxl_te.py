@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 """Quality of the compiled SDXL text encoders on the x86 HTP simulator (the held-out prompts of
 export_sdxl_text_encoders.py: eval1/ for text_encoder, eval2/ for text_encoder_2) against their fp32 references.
 
