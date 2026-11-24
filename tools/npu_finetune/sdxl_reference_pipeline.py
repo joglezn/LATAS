@@ -38,8 +38,14 @@ def sigma_table():
     return np.array(full)
 
 
-def schedule(steps):
+def schedule(steps, kind="karras"):
+    """kind: "karras" (what the app uses) or "uniform" (timesteps linspace(999, 0, steps + 1)[:-1], the "sgm_uniform" /
+    trailing spacing that few-step distilled models are normally run with)."""
     full = sigma_table()
+    if kind == "uniform":
+        ts = np.linspace(999, 0, steps + 1)[:-1]
+        sig = np.exp(np.interp(ts, np.arange(1000), np.log(full)))
+        return np.array(list(sig) + [0.0]), ts
     rho, smin, smax = 7.0, full[0], full[-1]
     inv_min, inv_max = smin ** (1 / rho), smax ** (1 / rho)
     sigmas, timesteps = [], []
@@ -220,6 +226,7 @@ def main():
     ap.add_argument("--steps", type=int, default=4)
     ap.add_argument("--cfg", type=float, default=2.0)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--schedule", choices=["karras", "uniform"], default="karras", help="sigma schedule (the app uses karras)")
     ap.add_argument("--perturb", help="comma-separated relative error per step: adds Gaussian noise of that size (relative "
                     "to the eps' rms) to each eps, to measure how much the sampler amplifies quantization error")
     ap.add_argument("--compare", nargs=2)
@@ -234,7 +241,7 @@ def main():
         t0 = time.time()
         (ec, pc), (eu, pu) = encode_text(a, [a.prompt, a.negative], work)
         print(f"text done {time.time() - t0:.0f} s", flush=True)
-        sig, ts = schedule(a.steps)
+        sig, ts = schedule(a.steps, a.schedule)
         print("sigmas", np.round(sig, 4), "timesteps", np.round(ts, 2), flush=True)
         rng = np.random.default_rng(a.seed)
         x = (rng.standard_normal((1, N, N, 4)) * sig[0]).astype(np.float32)
