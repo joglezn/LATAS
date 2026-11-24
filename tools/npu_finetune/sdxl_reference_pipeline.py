@@ -113,9 +113,9 @@ def encode_text(a, texts, work):
         import torch
         from transformers import CLIPTextModel, CLIPTextModelWithProjection
         torch.set_grad_enabled(False)
-        te1 = CLIPTextModel.from_pretrained(a.model, subfolder="text_encoder", torch_dtype=torch.float16).float().eval()
+        te1 = CLIPTextModel.from_pretrained(a.model, subfolder="text_encoder", torch_dtype=torch.float16, variant="fp16").float().eval()
         te2 = CLIPTextModelWithProjection.from_pretrained(a.model, subfolder="text_encoder_2",
-                                                          torch_dtype=torch.float16).float().eval()
+                                                          torch_dtype=torch.float16, variant="fp16").float().eval()
         for i1, i2 in ids:
             h1 = te1(input_ids=torch.from_numpy(i1)[None].long(), output_hidden_states=True).hidden_states[-2]
             o2 = te2(input_ids=torch.from_numpy(i2)[None].long(), output_hidden_states=True)
@@ -191,7 +191,7 @@ def decode(a, latent, work):
         from diffusers import AutoencoderKL
         from export_sdxl_vae import Wrapper
         torch.set_grad_enabled(False)
-        vae = AutoencoderKL.from_pretrained(a.model, subfolder="vae", torch_dtype=torch.float16).float().eval()
+        vae = AutoencoderKL.from_pretrained(a.model, subfolder="vae", torch_dtype=torch.float16, variant="fp16").float().eval()
         img = Wrapper(vae)(torch.from_numpy(latent)).numpy()[0]
     else:
         d = os.path.join(work, "vae")
