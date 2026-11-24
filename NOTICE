@@ -61,3 +61,48 @@ source project. Qualcomm's own licence (LICENSE.pdf) and third-party notices (NO
 unaltered into every APK built with the SDK, under assets/licenses/qnn/, and are shown in the app (main screen, "Licencias y
 avisos"). They must not be removed. The Hexagon SDK's own licence is not copied by the build: read it before you distribute
 builds made with it.
+
+EXPORT CONTROL AND SANCTIONS
+----------------------------
+LATAS's own source code is published under the AGPL-3.0. A build of LATAS that includes Qualcomm software (the QNN / QAIRT
+runtime, or files built with the Hexagon SDK such as libggml-htp-*.so) also contains material that Qualcomm supplies under its
+own terms, and those terms include export-control and sanctions obligations.
+
+What Qualcomm's terms say (summary of Qualcomm's "Export Control" clause in the QAIRT AI Stack License, LICENSE.pdf, and of the
+"Export Compliance Assurance" shown when the Hexagon SDK is downloaded; the original texts prevail, read them):
+  - Qualcomm hardware, software, technology and certain services ("Items") may be subject to U.S. export control and economic
+    sanctions laws and regulations, among them the Export Administration Regulations (EAR, 15 CFR Parts 730-774) and the Foreign
+    Assets Control Regulations (31 CFR Parts 500-599), and to similar laws of other countries. They may also be subject to
+    encryption regulations of the country of download, transfer or use.
+  - The recipient must comply with those laws, obtain any licence or authorisation they require, and not do anything that would
+    reasonably be expected to make Qualcomm violate them.
+  - The recipient must not export, re-export, transfer or release any Item "whether or not incorporated into another item", or
+    any direct product of it, to a destination, person, entity or end use prohibited or restricted by those laws without prior
+    U.S. government authorisation. That covers countries or territories under comprehensive sanctions or an embargo (at the
+    time of writing: Cuba, Iran, North Korea and the Crimea and other regions of Ukraine controlled by Russia), and extensive
+    controls apply to others (among them Belarus, Russia, Syria and Venezuela); the list changes over time.
+  - Items must not be used for, or exported to, end uses or end users that violate Part 744 of the EAR: for example missile or
+    unmanned aerial vehicle technology, nuclear, chemical or biological weapons activities, certain supercomputer and
+    semiconductor manufacturing uses, and military end uses or end users.
+  - The recipient certifies that it is not located, organised or resident in an embargoed country and is not on a U.S. (or
+    UK, EU or other) restricted-party list, such as the SDN List, the Entity List, the Denied Persons List or the MEU List, nor
+    owned 50 % or more or controlled by parties on such lists.
+  - The recipient indemnifies Qualcomm for damages and claims arising from its violation of these laws, and a breach can end
+    its licence.
+
+What this means for LATAS and for whoever uses it:
+  - The author of LATAS (Jorge González Núñez) provides the LATAS source code, and any build of it, WITHOUT ANY WARRANTY (see the
+    AGPL) and does not assure that it can lawfully be exported, re-exported, transferred or used in any particular country, by
+    any particular person or for any particular purpose.
+  - Whoever builds LATAS with Qualcomm's SDKs accepts Qualcomm's licence and export terms personally. Whoever distributes,
+    exports, re-exports or transfers a build that contains Qualcomm software, or a model or file obtained with it, is responsible
+    for checking and complying with the export-control, sanctions and encryption laws that apply to them and to the recipient,
+    and for obtaining any authorisation those laws require.
+  - Anyone who exports, re-exports, transfers, releases or uses LATAS, or any part of it that contains Qualcomm software, in
+    breach of those laws, or without the authorisation they require, does so on their own responsibility. The author assumes no
+    liability for it and, to the extent the law allows, the person who does it will hold the author harmless from any claim,
+    penalty, loss or expense that arises from it.
+  - Nothing in this project, in the AGPL or in this notice grants any right or authorisation under export-control or sanctions
+    laws, or any licence under Qualcomm's patents.
+  - This section is a notice, not legal advice. It cannot reduce obligations that a person has accepted towards Qualcomm or that the
+    law imposes on them. Ask a lawyer before publishing builds that include Qualcomm software.

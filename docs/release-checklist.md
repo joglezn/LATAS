@@ -36,5 +36,6 @@ the release notes as "known problem" or the feature is hidden.
 ## Release steps
 - [ ] `versionCode` / `versionName` bumped, `CHANGELOG.md` updated.
 - [ ] Signed with the private release key; `apksigner verify --print-certs` shows it; SHA-256 recorded.
+- [ ] Export control: Qualcomm's export terms (see "EXPORT CONTROL AND SANCTIONS" in `NOTICE`) read by the publisher, and the channel chosen (public download open to every country?) checked against them.
 - [ ] The Hexagon SDK licence read by the publisher (it is not in the trimmed SDK) and found compatible with shipping `libggml-htp-*.so`.
 - [ ] README status table matches what was actually checked.
