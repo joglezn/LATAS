@@ -4,6 +4,8 @@
 
 First version meant to be published. Beta: a lot of it has not been run on a phone yet (see "Status" in the README).
 
+- **Adaptive context.** On the CPU the text model now asks for a window of up to 8192 tokens and takes the largest of 8192 / 4096 / 2048 / 1024 that fits the free RAM (same 2 GB headroom as before; the KV cache was already 8-bit). The GPU and the NPU keep 4096 at most. With the larger window the memory manager keeps more recent history (10 messages instead of 6, summary after 22 instead of 14, up to 14 000 characters instead of 6 000). `/stats` shows the real size. Not measured on a phone.
+- **Messages from the native code** (RAM notes, load errors, NPU and image errors, the "running on" line) are in English by default and Spanish on a Spanish phone, like the rest of the app.
 - **Text on the NPU, measured** on a Snapdragon 8 Gen 2 (Qwen3.5 4B, `/bench`): partly on the NPU 196 tok/s prompt and 11.45 tok/s generation, against 36.7 and 5.60 on the CPU (≈ 5 × and 2 ×). Details and limits in the README.
 - **NPU SD 1.5 and SD 2.1 removed** (Qualcomm AI Hub exports): LATAS's own NPU DS, Cyber and XL builds replace them. The README says how to add them back; their files stay on the phone, marked as retired.
 - **Verified downloads.** After a model download finishes, its SHA-256 is compared with the one Hugging Face publishes for that file (`X-Linked-Etag`); a corrupt file is deleted and the app reports it. Files that are not on Hugging Face (the Qualcomm AI Hub zips) or have no published hash are accepted as before. This detects corruption and tampering in transit, not a malicious change in the repository itself (that would need hashes pinned in the app).
