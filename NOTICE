@@ -106,3 +106,43 @@ What this means for LATAS and for whoever uses it:
     laws, or any licence under Qualcomm's patents.
   - This section is a notice, not legal advice. It cannot reduce obligations that a person has accepted towards Qualcomm or that the
     law imposes on them. Ask a lawyer before publishing builds that include Qualcomm software.
+
+RESTRICTED USES (QUALCOMM SOFTWARE AND MODELS)
+----------------------------------------------
+Summary of the use restrictions in Qualcomm's AI Stack License that comes with the QAIRT SDK (LICENSE.pdf, sections 1-2); the
+original text prevails. They apply to the Qualcomm software inside a LATAS build and to derivatives of it, and the person who
+builds, distributes or uses such a build is bound by them:
+  - Licence scope: use and copy the software to develop your own applications, and distribute it ONLY in object code form and as
+    incorporated in your own application, never on its own. The licence is non-exclusive, non-transferable, revocable and limited.
+  - No reverse engineering, decompiling or disassembling of the Qualcomm software delivered in object code or compiled form, nor
+    helping a third party to do so.
+  - Do not remove or alter its copyright, proprietary-information or restricted-rights notices.
+  - You alone answer for what you do with the software and for any content, training data, inputs, prompts or outputs created by or
+    used with it: that it complies with the law, follows ethical principles, causes no harm, does not infringe third-party rights,
+    is fit for the use and has adequate privacy and security. You must also comply with every applicable third-party licence,
+    read-me file, law and regulation.
+  - PROHIBITED USE CASES ("Unacceptable Risk Applications"): the software, or derivatives of it, must not be used for or in
+    connection with: unfair, manipulative or deceptive acts; exploiting vulnerabilities of age, disability or social or economic
+    situation; predictive policing; social scoring; emotion recognition in the workplace and in education; real-time remote
+    biometric identification in publicly accessible spaces for law enforcement; biometric categorisation systems (sensitive
+    characteristics); generating facial-recognition databases by scraping images from the internet or CCTV footage.
+  - HIGH-RISK USE CASES ("High-Risk Applications"), which Qualcomm advises against: biometric identification (not already
+    prohibited); critical infrastructure; education and vocational training; employment; access to and enjoyment of essential
+    private and public services and benefits; law enforcement; migration, asylum and border management; recommender systems of
+    social media platforms; administration of justice and democratic processes; and any other AI system that, when deployed,
+    makes or is a substantial factor in making a consequential decision.
+  - Export-control end uses (missiles, UAVs, weapons of mass destruction, certain supercomputer and semiconductor uses, military
+    end uses): see the previous section.
+  - The Hexagon SDK is downloaded under its own agreement, whose text may differ from the AI Stack License; read it.
+
+AI models used with LATAS keep their own use restrictions, which also pass on to whoever receives the files: for example the
+CreativeML Open RAIL-M and OpenRAIL++-M licences of Stable Diffusion and its derivatives (DreamShaper, CyberRealistic, RealVisXL)
+and the licence of each text model (see docs/modelos.md and the licence shown before each download).
+
+What this means for LATAS and for whoever uses it:
+  - LATAS is a general-purpose local assistant; it is not designed, tested or offered for any of the uses listed above, and the
+    author does not authorise them. Nobody may use LATAS, or a build that includes Qualcomm software or any model, for them.
+  - Whoever uses, builds, distributes or modifies LATAS for a prohibited or restricted use, or otherwise breaks the licences above,
+    does so on their own responsibility. The author assumes no liability for it and, to the extent the law allows, that person
+    will hold the author harmless from any claim, penalty, loss or expense that arises from it.
+  - This section is a summary and not legal advice; it does not replace the licences themselves.
