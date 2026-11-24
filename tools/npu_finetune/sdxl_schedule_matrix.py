@@ -14,7 +14,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sdxl_reference_pipeline import schedule, sde_step, encode_text  # noqa: E402
+from sdxl_reference_pipeline import schedule, sde_step, encode_text, load_vae  # noqa: E402
 from sdxl_parts import run_parts  # noqa: E402
 from make_calibration import APP_NEGATIVE  # noqa: E402
 
@@ -78,7 +78,7 @@ def main():
     del unet
     gc.collect()
 
-    vae = AutoencoderKL.from_pretrained(a.model, subfolder="vae", torch_dtype=torch.float16, variant="fp16").float().eval()
+    vae = load_vae(a.model)
     if any(c[4] > 768 for c in cfgs):
         vae.enable_tiling()
     scale = float(vae.config.scaling_factor)
