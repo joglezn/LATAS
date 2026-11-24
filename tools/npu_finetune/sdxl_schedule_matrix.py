@@ -74,7 +74,7 @@ def main():
     del unet
     gc.collect()
 
-    vae = AutoencoderKL.from_pretrained(a.model, subfolder="vae", torch_dtype=torch.float16).float().eval()
+    vae = AutoencoderKL.from_pretrained(a.model, subfolder="vae", torch_dtype=torch.float16, variant="fp16").float().eval()
     if any(c[4] > 768 for c in cfgs):
         vae.enable_tiling()
     scale = float(vae.config.scaling_factor)
