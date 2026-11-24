@@ -310,7 +310,7 @@ Límites de la prueba: una sola frase y una sola semilla; pesos fp32 de diffuser
 k-diffusion, punto medio), no el GGUF Q8_0 ni el motor del móvil, así que **hay que confirmarlo en el teléfono**; las manos siguen
 siendo el punto débil de SDXL a 768 px. Nada de esto está medido con otros prompts. El motor NPU XL usa también Karras con 4 pasos
 (las imágenes de prueba de `docs/npu-sdxl.md` muestran los mismos halos); cambiarlo exige comprobar el cuantizado (se calibró con los instantes
-de Karras) y queda pendiente. Lo mismo vale para RealVisXL Lightning (Karras, 5 pasos): sin probar.
+de Karras) y queda pendiente. RealVisXL Lightning: ver la parrilla de abajo (también cambiado a `sgm_uniform`).
 
 **¿Hay versiones más nuevas?** En Hugging Face, lo más reciente de Lykon en SDXL es de principios de 2024: `dreamshaper-xl-v2-turbo`
 (feb 2024; el mismo repositorio trae también `v2_1` y una variante SFW) y `dreamshaper-xl-lightning` (mar 2024, un modelo distinto
@@ -320,3 +320,41 @@ Lightning; la v2.1 solo existe como copias sin GGUF. Para personas y caras, la a
 Probado con la misma prueba (fp32, 4 pasos, `sgm_uniform`, guía 2, negativo largo): DreamShaper XL Lightning también da una imagen limpia, con manos de
 cinco dedos, y en esta muestra algo más nítida que la Turbo; una sola muestra no basta para decir que sea mejor. Probarlo en la app exigiría un
 GGUF (solo hay una conversión de la comunidad, `Solictous/dreamshaper-xl-lightning-GGUF`, sin revisar).
+
+### Parrilla de ajustes con 4 prompts (misma semilla 11, fp32, 768 px salvo la última fila)
+
+Prompts: mujer saludando en un parque, dos amigas riendo en una cafetería, guitarrista en la calle, retrato de un anciano
+(`tools/npu_finetune/prompts_anatomy.txt`); negativo largo de la app; script `tools/npu_finetune/sdxl_schedule_matrix.py`.
+Juzgado a ojo sobre las hojas de contacto (no hay métrica de «naturalidad»; los píxeles «neón» y la saturación solo confirman los halos).
+
+**DreamShaper XL Turbo**
+
+| ajustes | píxeles neón | saturación media | s/imagen (este equipo) | aspecto |
+|---|---|---|---|---|
+| 4 pasos, Karras, guía 2 (antes) | 0,12 % | 0,282 | 74 | halos, caras emborronadas, aspecto de filtro en los 4 prompts |
+| 4 pasos, sgm_uniform, guía 2 | 0,00 % | 0,288 | 70 | natural; manos aceptables |
+| **6 pasos, sgm_uniform, guía 2 (nuevo por defecto)** | 0,00 % | 0,326 | 99 | natural; dedos algo más nítidos (saludo, guitarra) |
+| 8 pasos, sgm_uniform, guía 2 | 0,01 % | 0,336 | 141 | natural, parecido a 6 pasos |
+| 4 pasos, sgm_uniform, guía 1,5 | 0,00 % | 0,269 | 75 | natural, algo más apagado; sin ventaja clara sobre 2 |
+| 4 pasos, sgm_uniform, guía 2, **1024 px** | 0,00 % | 0,280 | 130 | la mejor composición (cuerpo entero, manos), pero casi el doble de tiempo y memoria |
+
+**RealVisXL V5.0 Lightning** (5 pasos)
+
+| ajustes | píxeles neón | saturación media | s/imagen | aspecto |
+|---|---|---|---|---|
+| Karras, guía 1,5 (antes) | 0,00 % | 0,332 | 93 | flecos de color, cara sobreafilada, barba como de plástico |
+| **sgm_uniform, guía 1,5 (nuevo por defecto)** | 0,00 % | 0,300 | 91 | natural |
+| sgm_uniform, guía 1 | 0,00 % | 0,262 | 43 | natural y la mitad de tiempo, pero obedece peor al prompt (ropa y banco raros) |
+
+**Qué cambia por defecto:** DreamShaper XL pasa a 6 pasos con `sgm_uniform` (rango de `--steps` 2..10); RealVisXL pasa a `sgm_uniform`
+(5 pasos, guía 1,5; rango 2..10). 768 px se mantiene: 1024 px mejora la composición pero duplica el tiempo y la memoria del móvil.
+**Anatomía:** con estos ajustes no vi caras deformadas ni miembros de más en las 4 imágenes de cada configuración, pero las manos siguen
+siendo irregulares (dedos fundidos o de más en algún plano) y 4 prompts no son una estadística.
+
+**Sin cambios, y por qué:** los modelos NPU SD 1.5/2.1 usan Karras con 28-40 pasos, donde es el calendario habitual y limpio;
+Z-Image usa su propio calendario de flujo. **NPU XL** sigue con Karras y 4 pasos: pasar al calendario uniforme está soportado por el
+muestreador del motor (`SdeKarras(steps, uniform)`, probado), pero el cuantizado se calibró con los instantes de Karras (999/687/146/0) y
+hay que medir el error en el simulador con los instantes 999/749/499/250 (recompilar los binarios v73 y ~75 min de simulación) antes de
+cambiar el motor y volver a publicar los binarios. Queda pendiente.
+
+Límites: pesos fp32 de diffusers y mi muestreador, no el GGUF Q8_0 ni el motor del móvil; una sola semilla; **no probado en el teléfono**.

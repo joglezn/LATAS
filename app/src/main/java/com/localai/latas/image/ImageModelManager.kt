@@ -109,8 +109,11 @@ enum class ImageVariant(
         decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true",
         guidance = 1.5f,
         size = 768,
+        stepRange = 2..10,
+        // sgm_uniform, not Karras: at 5 steps Karras gave colour fringes and an over-sharpened face on the same prompts and
+        // seed (fp32, 768 px); uniform is natural at the same time per picture. See docs/modelos.md section 6.
         sampler = "dpm++2m_sde",
-        scheduler = "karras",
+        scheduler = "sgm_uniform",
         licence = "CreativeML Open RAIL++-M"
     ),
     // Z-Image-Turbo (Tongyi-MAI, Apache-2.0): a 6B diffusion transformer with the best anatomy of
