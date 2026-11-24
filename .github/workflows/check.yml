@@ -1,0 +1,27 @@
+# Manual only: nothing here runs on push or pull request, so it never spends Actions minutes by itself.
+# Run it from the Actions tab ("Run workflow") when you want it.
+name: Check strings
+
+on:
+  workflow_dispatch:
+
+# Starting it again cancels a run that is still going.
+concurrency:
+  group: check-strings-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  strings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app/src/main/res
+            tools/check_strings.py
+      - name: English and Spanish strings match
+        run: python3 tools/check_strings.py
