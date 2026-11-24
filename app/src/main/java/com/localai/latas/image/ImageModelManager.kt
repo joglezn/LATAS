@@ -3,6 +3,7 @@
 
 package com.localai.latas.image
 
+import com.localai.latas.Integrity
 import com.localai.latas.tr
 import android.app.DownloadManager
 import android.content.Context
@@ -332,7 +333,7 @@ class ImageModelManager(context: Context) {
             if (conn.responseCode != 200) { conn.disconnect(); return@withContext null }
             conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
             conn.disconnect()
-            if (part.length() > 1_000_000 && part.renameTo(f)) f else { part.delete(); null }
+            if (part.length() > 1_000_000 && Integrity.check(part, url) == null && part.renameTo(f)) f else { part.delete(); null }
         } catch (e: Exception) {
             android.util.Log.w("ImageModelManager", "No se pudo descargar el codificador del NPU: ${e.message}")
             null
@@ -387,11 +388,11 @@ class ImageModelManager(context: Context) {
             }
             when (status) {
                 DownloadManager.STATUS_SUCCESSFUL -> {
-                    if (part.exists() && !part.renameTo(auxFile(name))) {
-                        part.copyTo(auxFile(name), overwrite = true)
-                        part.delete()
-                    }
-                    dlPrefs.edit().remove(auxKey(name)).apply()
+                    // Checked against the SHA-256 Hugging Face publishes; a corrupt file is deleted and downloaded again.
+                    Integrity.takeFailure(auxFile(name))?.let { android.util.Log.w("ImageModelManager", "$name: $it") }
+                    val verifying = Integrity.isVerifying(auxFile(name)) ||
+                        (part.exists() && Integrity.finishDownload(part, auxFile(name), url))
+                    if (!verifying) dlPrefs.edit().remove(auxKey(name)).apply()
                 }
                 DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> Unit
                 else -> try {
@@ -431,11 +432,10 @@ class ImageModelManager(context: Context) {
             when (status) {
                 DownloadManager.STATUS_SUCCESSFUL -> {
                     val part = decoderPart(v)
-                    if (part.exists() && !part.renameTo(decoderFile(v))) {
-                        part.copyTo(decoderFile(v), overwrite = true)
-                        part.delete()
-                    }
-                    dlPrefs.edit().remove(decoderKey(v)).apply()
+                    Integrity.takeFailure(decoderFile(v))?.let { android.util.Log.w("ImageModelManager", "${v.decoderFileName}: $it") }
+                    val verifying = Integrity.isVerifying(decoderFile(v)) ||
+                        (part.exists() && Integrity.finishDownload(part, decoderFile(v), v.decoderUrl))
+                    if (!verifying) dlPrefs.edit().remove(decoderKey(v)).apply()
                     return
                 }
                 DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> return
@@ -477,7 +477,7 @@ class ImageModelManager(context: Context) {
             conn.instanceFollowRedirects = true
             conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
             conn.disconnect()
-            if (part.length() > 1_000_000 && part.renameTo(decoderFile(v))) true else { part.delete(); false }
+            if (part.length() > 1_000_000 && Integrity.check(part, v.decoderUrl) == null && part.renameTo(decoderFile(v))) true else { part.delete(); false }
         } catch (e: Exception) {
             android.util.Log.w("ImageModelManager", "No se pudo descargar el decodificador: ${e.message}")
             false
@@ -545,7 +545,10 @@ class ImageModelManager(context: Context) {
                 done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).coerceAtLeast(0)
                 when (c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
                     DownloadManager.STATUS_SUCCESSFUL ->
-                        if (v.npu) return finalizeNpu(v, total) else finalizePart(v)
+                        if (v.npu) return finalizeNpu(v, total) else {
+                            val (verifying, error) = finalizePart(v)
+                            if (error != null) failure = error else if (verifying) running = true
+                        }
                     DownloadManager.STATUS_FAILED ->
                         failure = tr("Download error (code ${c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))})", "Error de descarga (código ${c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))})")
                     else -> running = true
@@ -591,13 +594,14 @@ class ImageModelManager(context: Context) {
         decoderFile(v).delete()
     }
 
-    private fun finalizePart(v: ImageVariant) {
+    /** (still verifying its SHA-256, error): see [Integrity.finishDownload]. */
+    private fun finalizePart(v: ImageVariant): Pair<Boolean, String?> {
         val part = partFile(v)
         val target = modelFile(v)
-        if (part.exists() && !target.exists() && !part.renameTo(target)) {
-            part.copyTo(target, overwrite = true)
-            part.delete()
-        }
+        if (Integrity.isVerifying(target)) return true to null
+        Integrity.takeFailure(target)?.let { return false to it }
+        if (part.exists() && !target.exists()) return Integrity.finishDownload(part, target, v.url) to null
+        return false to null
     }
 
     /**
@@ -622,6 +626,7 @@ class ImageModelManager(context: Context) {
             val target = modelFile(v)
             Thread {
                 try {
+                    downloadUrl(v)?.let { url -> Integrity.check(part, url)?.let { throw IllegalStateException(it) } }
                     unzipModel(part, target, v)
                     part.delete()
                 } catch (e: Exception) {

@@ -3,6 +3,7 @@
 
 package com.localai.latas.llama
 
+import com.localai.latas.Integrity
 import com.localai.latas.tr
 import android.app.DownloadManager
 import android.content.Context
@@ -108,7 +109,11 @@ class ModelDownloader(context: Context) {
                 if (t > 0) total += t
                 done += d.coerceAtLeast(0)
                 when (c.getInt(statusCol)) {
-                    DownloadManager.STATUS_SUCCESSFUL -> finalize(id)
+                    DownloadManager.STATUS_SUCCESSFUL -> {
+                        val r = finalize(id)
+                        if (r.verifying) running = true
+                        r.error?.let { failure = it }
+                    }
                     DownloadManager.STATUS_FAILED -> failure = tr("Download error (code ${c.getInt(reasonCol)})", "Error de descarga (código ${c.getInt(reasonCol)})")
                     else -> running = true
                 }
@@ -155,21 +160,27 @@ class ModelDownloader(context: Context) {
             .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
         val id = dm.enqueue(request)
-        prefs.edit().putString("target_$id", target.absolutePath).apply()
+        prefs.edit().putString("target_$id", target.absolutePath).putString("url_$id", url).apply()
         return id
     }
 
-    private fun finalize(id: Long) {
-        val targetPath = prefs.getString("target_$id", null) ?: return
+    private class Finalized(val verifying: Boolean = false, val error: String? = null)
+
+    /**
+     * Moves a finished download to its final name after checking its SHA-256 (in the background: [Integrity]).
+     * [Finalized.verifying] is true while that check runs; [Finalized.error] when the file was corrupt (it is deleted).
+     */
+    private fun finalize(id: Long): Finalized {
+        val targetPath = prefs.getString("target_$id", null) ?: return Finalized()
         val target = File(targetPath)
         val part = File("$targetPath.part")
-        if (part.exists() && !target.exists()) {
-            if (!part.renameTo(target)) {
-                part.copyTo(target, overwrite = true)
-                part.delete()
-            }
+        if (Integrity.isVerifying(target)) return Finalized(verifying = true)
+        val error = Integrity.takeFailure(target)
+        if (error == null && part.exists() && !target.exists()) {
+            if (Integrity.finishDownload(part, target, prefs.getString("url_$id", "").orEmpty())) return Finalized(verifying = true)
         }
-        prefs.edit().remove("target_$id").apply()
+        prefs.edit().remove("target_$id").remove("url_$id").apply()
+        return Finalized(error = error)
     }
 
     private fun activeIds(m: CatalogModel): List<Long> =

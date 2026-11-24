@@ -9,6 +9,7 @@ does.)
   are processed on the device.
 - The conversation memory (a local database), the settings, the downloaded models (the app's folder under `Android/data/com.localai.latas`) and
   the log file. Uninstalling the app removes them.
+- The bot token is stored encrypted (AES-256-GCM, key in the Android Keystore, `TokenStore.kt`); a token saved in plain text by an earlier version is encrypted the first time the app starts. If a phone's Keystore cannot be used, the token stays in plain text and a warning is logged.
 - Backups are off (`allowBackup=false`): the bot token and the memory are not copied to Google's backup or by `adb backup`.
 - The log file (`latas.log`, shown and shareable from the app) is meant for bug reports; a Telegram bot token that slipped into a line is
   replaced by `<token oculto>` before it is written. Look at it before posting it anyway: it can contain parts of your messages and prompts.

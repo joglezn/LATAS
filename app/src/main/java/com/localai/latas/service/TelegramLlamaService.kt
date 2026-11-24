@@ -76,8 +76,7 @@ class TelegramLlamaService : Service() {
         val modelsDir = File(filesDir, "models")
 
         val botToken = intent?.getStringExtra("BOT_TOKEN")
-            ?: prefs.getString("BOT_TOKEN", "")
-            ?: ""
+            ?: com.localai.latas.TokenStore.load(prefs)
         val chatId = intent?.getLongExtra("CHAT_ID", 0L)
             ?: prefs.getLong("CHAT_ID", 0L)
         // With a null intent (START_STICKY restart) fall back to the last saved selection.

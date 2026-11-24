@@ -243,7 +243,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        etBotToken.setText(prefs.getString("BOT_TOKEN", ""))
+        etBotToken.setText(TokenStore.load(prefs))
         prefs.getLong("CHAT_ID", 0L).takeIf { it != 0L }?.let { etChatId.setText(it.toString()) }
         setupConnectionCard()
         setupHelpAndAdvanced()
@@ -839,7 +839,8 @@ class MainActivity : AppCompatActivity() {
             renderServerState(false, tr("⚠️ Enter your Bot Token and your numeric Chat ID.", "⚠️ Introduce tu Bot Token y tu Chat ID numérico."))
             return
         }
-        prefs.edit().putString("BOT_TOKEN", token).putLong("CHAT_ID", chatId).apply()
+        TokenStore.save(prefs, token)
+        prefs.edit().putLong("CHAT_ID", chatId).apply()
 
         val option = selected ?: return
         val modelFile: File
