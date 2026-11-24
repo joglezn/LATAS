@@ -58,7 +58,8 @@ class ImageGenerator {
         initEncoder: String,
         initRgb: String,
         strength: Float,
-        outPath: String
+        outPath: String,
+        keepLoaded: Boolean
     ): String
 
     private external fun npuCompiledInNative(): Boolean
@@ -120,7 +121,9 @@ class ImageGenerator {
         initImage: File? = null,
         encoder: File? = null,
         /** With [initImage]: 0 keeps the photo, 1 ignores it. */
-        strength: Float = 0.6f
+        strength: Float = 0.6f,
+        /** More pictures of the request follow: the NPU networks and the prompt's embeddings stay loaded for them (freed by [release]). Ignored when starting from a photo. */
+        keepLoaded: Boolean = false
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -152,7 +155,8 @@ class ImageGenerator {
                     initEncoder = if (rawInit != null) encoder!!.absolutePath else "",
                     initRgb = rawInit?.absolutePath ?: "",
                     strength = strength.coerceIn(0.05f, 1f),
-                    outPath = out.absolutePath
+                    outPath = out.absolutePath,
+                    keepLoaded = keepLoaded
                 )
                 if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)
                 else Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))

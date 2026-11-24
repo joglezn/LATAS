@@ -20,11 +20,12 @@ std::string upscale_image(const std::string &, const std::string &, std::vector<
 }
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
                int, float, uint64_t, int, const std::string &, int, int, int, const std::string &,
-               const std::vector<uint8_t> &, float) {
+               const std::vector<uint8_t> &, float, bool) {
     Image img;
     img.error = lt("this build does not include NPU support (the QAIRT SDK was missing when it was built)", "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)");
     return img;
 }
+void release_session() {}
 }  // namespace latas_npu
 
 #else  // LATAS_HAS_QNN
@@ -662,8 +663,49 @@ std::shared_ptr<std::vector<uint16_t>> quantized(const TensorSpec * s, const std
 
 }  // namespace xl
 
+// Kept between the pictures of one request (keep_loaded): for SD 1.x / 2.x the runtime, the three networks and the prompt's
+// embeddings; for SDXL only the embeddings (its six networks do not fit together). Never freed by a destructor at exit
+// (allocated once and left), only by reset() / release_session().
+struct SdSession {
+    std::unique_ptr<Runtime> rt;
+    Graph te, unet, vae;
+    std::string key;                 // model_dir | lib_dir | sd_version
+    bool loaded = false;             // te / unet / vae are loaded
+    std::string prompt, negative;    // the text the embeddings below were made from
+    std::vector<uint16_t> emb_q[2];
+    bool has_emb = false;
+
+    /** Frees the networks and the embeddings but keeps the runtime (the upscaler still needs it). */
+    void reset_graphs() {
+        if (rt) { rt->free_graph(te); rt->free_graph(unet); rt->free_graph(vae); }
+        loaded = false;
+        has_emb = false;
+        prompt.clear();
+        negative.clear();
+        emb_q[0].clear();
+        emb_q[1].clear();
+    }
+    void reset() {
+        reset_graphs();
+        rt.reset();
+        key.clear();
+    }
+};
+struct XlCache {
+    std::string key, prompt, negative;
+    bool cfg = false, has = false;
+    std::vector<float> text_f[2], pooled_f[2];
+};
+static SdSession & g_sd_session = *new SdSession;
+static XlCache & g_xl_cache = *new XlCache;
+
+void release_session() {
+    g_sd_session.reset();
+    g_xl_cache = XlCache();
+}
+
 Image generate_xl(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
-                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed) {
+                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded) {
     using namespace xl;
     Image img;
     const double t_start = now_ms();
@@ -678,7 +720,14 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
     // text_emb = concat(hidden_states[-2] of CLIP-L, of bigG) per token [77, 2048]; text_embeds = bigG's pooled
     // output at the first EOS token [1280]. The tokenizers pad differently: CLIP-L with 49407, bigG with 0.
     std::vector<float> text_f[2], pooled_f[2];
-    {
+    const std::string xl_key = model_dir + "|" + lib_dir;
+    const bool xl_cached = g_xl_cache.has && g_xl_cache.key == xl_key && g_xl_cache.prompt == prompt &&
+                           g_xl_cache.negative == negative_prompt && g_xl_cache.cfg == cfg;
+    if (xl_cached) {
+        for (int k = 0; k < 2; ++k) { text_f[k] = g_xl_cache.text_f[k]; pooled_f[k] = g_xl_cache.pooled_f[k]; }
+        LOGI("SDXL: the prompt's embeddings are kept from the previous picture (text encoders not loaded)");
+    }
+    if (!xl_cached) {
         Graph te1, te2;
         err = rt.load(model_dir + "/text_encoder.bin", te1);
         if (err.empty()) err = rt.load(model_dir + "/text_encoder_2.bin", te2);
@@ -723,7 +772,14 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         rt.free_graph(te1);
         rt.free_graph(te2);
     }
-    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return img; }
+    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); g_xl_cache = XlCache(); return img; }
+    if (keep_loaded && !xl_cached) {
+        g_xl_cache.key = xl_key; g_xl_cache.prompt = prompt; g_xl_cache.negative = negative_prompt; g_xl_cache.cfg = cfg;
+        for (int k = 0; k < 2; ++k) { g_xl_cache.text_f[k] = text_f[k]; g_xl_cache.pooled_f[k] = pooled_f[k]; }
+        g_xl_cache.has = true;
+    } else if (!keep_loaded) {
+        g_xl_cache = XlCache();
+    }
     const double t_text = now_ms();
     LOGI("SDXL: models for text loaded and run in %.1fs", (t_text - t_start) / 1000.0);
 
@@ -866,7 +922,8 @@ Image generate(const std::string & model_dir,
                int refine_passes,
                const std::string & init_encoder_model,
                const std::vector<uint8_t> & init_rgb,
-               float strength) {
+               float strength,
+               bool keep_loaded) {
     Image img;
     if (sd_version == 3) {  // SDXL (DreamShaper XL Turbo, 768 px): six binaries, see generate_xl
         // No image-to-image yet: the VAE encoder binary is the 512 px SD 1.x one. Say so instead of drawing from noise.
@@ -876,7 +933,7 @@ Image generate(const std::string & model_dir,
             return img;
         }
         if (refine_steps > 0) LOGW("SDXL: refine passes are not implemented, ignored");
-        img = generate_xl(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed);
+        img = generate_xl(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded && init_rgb.empty());
         if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
             latas_progress::set(latas_progress::UPSCALING);
             // 768 px x4 = 3072; one halving gives 1536 (the 1024 / 2048 targets of the 512 px models do not fit).
@@ -889,9 +946,24 @@ Image generate(const std::string & model_dir,
     const double t_start = now_ms();
     steps = std::max(1, std::min(steps, 50));
 
-    Runtime rt;
-    std::string err = rt.init(lib_dir);
-    if (!err.empty()) { img.error = err; return img; }
+    // The runtime, the networks and the embeddings stay loaded between the pictures of a request (keep_loaded). Starting from a
+    // photo loads the VAE encoder next to the networks, so it uses a private, throw-away session instead (and frees the kept one).
+    const bool use_session = init_encoder_model.empty();
+    SdSession local_session;
+    if (!use_session) g_sd_session.reset();
+    SdSession & S = use_session ? g_sd_session : local_session;
+    const std::string session_key = model_dir + "|" + lib_dir + "|" + std::to_string(sd_version);
+    if (S.loaded && S.key != session_key) S.reset();
+    bool keep = false;   // set at the end of a good picture when more follow
+    struct Finish { SdSession & s; bool & keep; ~Finish() { if (!keep) s.reset(); } } finish{S, keep};
+
+    std::string err;
+    if (!S.rt) {
+        S.rt = std::make_unique<Runtime>();
+        err = S.rt->init(lib_dir);
+        if (!err.empty()) { img.error = err; return img; }
+    }
+    Runtime & rt = *S.rt;
 
     // Image-to-image: encode the photo first with the separate VAE encoder (loaded only now, freed right away so it
     // does not share the NPU's memory with the other three networks).
@@ -922,18 +994,23 @@ Image generate(const std::string & model_dir,
         LOGI("photo encoded in %.2fs", (now_ms() - t_start) / 1000.0);
     }
 
-    Graph te, unet, vae;
-    if ((err = rt.load(model_dir + "/text_encoder.bin", te)).empty() &&
-        (err = rt.load(model_dir + "/unet.bin", unet)).empty()) {
-        err = rt.load(model_dir + "/vae.bin", vae);
-    }
-    if (!err.empty()) {
-        img.error = err;
-        rt.free_graph(te); rt.free_graph(unet); rt.free_graph(vae);
-        return img;
+    Graph & te = S.te;
+    Graph & unet = S.unet;
+    Graph & vae = S.vae;
+    if (!S.loaded) {
+        if ((err = rt.load(model_dir + "/text_encoder.bin", te)).empty() &&
+            (err = rt.load(model_dir + "/unet.bin", unet)).empty()) {
+            err = rt.load(model_dir + "/vae.bin", vae);
+        }
+        if (!err.empty()) {
+            img.error = err;
+            return img;   // `finish` frees whatever was loaded
+        }
+        S.loaded = true;
+        S.key = session_key;
     }
     const double t_loaded = now_ms();
-    LOGI("models loaded in %.1fs", (t_loaded - t_start) / 1000.0);
+    LOGI("models %s in %.1fs", S.has_emb ? "kept from the previous picture" : "loaded", (t_loaded - t_start) / 1000.0);
 
     // Check the shapes this pipeline relies on.
     const TensorSpec * te_out = te.outputs.size() == 1 ? te.outputs[0].get() : nullptr;
@@ -962,11 +1039,13 @@ Image generate(const std::string & model_dir,
     if (img.error.empty()) {
         // 1. Text: conditional and unconditional embeddings, requantized for the UNet input.
         CLIPTokenizer tok;
-        std::vector<uint16_t> emb_q[2];
+        std::vector<uint16_t> (&emb_q)[2] = S.emb_q;
+        // The same prompt and negative prompt as the previous picture (--n): its embeddings are already there.
+        const bool emb_cached = S.has_emb && S.prompt == prompt && S.negative == negative_prompt;
         const std::string texts[2] = {prompt, negative_prompt};
         std::vector<uint16_t> te_buf(77 * dim);
         std::vector<float> emb_f(77 * dim);
-        for (int k = 0; k < 2 && img.error.empty(); ++k) {
+        for (int k = 0; k < 2 && !emb_cached && img.error.empty(); ++k) {
             std::vector<int32_t> ids = clip_tokens(tok, texts[k], v2 ? 0 : 49407);
             img.error = rt.execute(te, {ids.data()}, {te_buf.data()});
             if (!img.error.empty()) break;
@@ -974,6 +1053,7 @@ Image generate(const std::string & model_dir,
             emb_q[k].resize(77 * dim);
             u_emb->quantize(emb_f.data(), emb_q[k].data());
         }
+        if (!emb_cached && img.error.empty()) { S.has_emb = true; S.prompt = prompt; S.negative = negative_prompt; }
         const double t_text = now_ms();
 
         // 2. Denoising loop (latents NHWC, as the UNet expects).
@@ -1075,9 +1155,10 @@ Image generate(const std::string & model_dir,
              (t_unet - t_text) / 1000.0 / run_steps, (t_end - t_unet) / 1000.0, (t_end - t_start) / 1000.0);
     }
 
-    rt.free_graph(te);
-    rt.free_graph(unet);
-    rt.free_graph(vae);
+    // More pictures follow and this one went well: keep the networks (and the runtime) for them; otherwise free the
+    // networks now (the upscaler below needs the NPU memory) and the runtime when this function returns (`finish`).
+    keep = keep_loaded && use_session && img.error.empty();
+    if (!keep) S.reset_graphs();
 
     // 4. Optional Real-ESRGAN upscale on the NPU: x4 (2048 px), or x2 (1024 px) averaged down from it.
     // A failure here keeps the original picture; it is only logged.

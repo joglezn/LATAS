@@ -403,7 +403,8 @@ std::string generate_npu(
         const std::string & init_encoder_model,
         const std::string & init_rgb_path,
         float strength,
-        const std::string & out_png_path) {
+        const std::string & out_png_path,
+        bool keep_loaded) {
     std::lock_guard<std::mutex> lock(g_mutex);
     std::vector<uint8_t> init_rgb;
     if (!init_encoder_model.empty() && !init_rgb_path.empty()) {
@@ -420,7 +421,7 @@ std::string generate_npu(
     latas_progress::set(latas_progress::LOADING);
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
                                                (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps, refine_passes,
-                                               init_rgb.empty() ? std::string() : init_encoder_model, init_rgb, strength);
+                                               init_rgb.empty() ? std::string() : init_encoder_model, init_rgb, strength, keep_loaded);
     latas_progress::set(latas_progress::IDLE);
     if (!img.error.empty()) return "ERROR: " + img.error;
     // A .jpg path (the big x4 pictures) is written as JPEG: a 2048 px PNG is too heavy for Telegram.
@@ -434,6 +435,7 @@ std::string generate_npu(
 void release() {
     std::lock_guard<std::mutex> lock(g_mutex);
     release_kept_ctx();
+    latas_npu::release_session();
 }
 
 bool cores_restricted() {
