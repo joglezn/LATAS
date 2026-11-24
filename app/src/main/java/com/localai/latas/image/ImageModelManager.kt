@@ -78,7 +78,8 @@ enum class ImageVariant(
         fileName = "image-dreamshaper-xl-turbo.gguf",
         url = "https://huggingface.co/off-grid-ai/dreamshaper-xl-v2-turbo-GGUF/resolve/main/dreamshaper-xl-v2-turbo-Q8_0.gguf?download=true",
         approxGb = 4.2,
-        steps = 4,
+        steps = 6,   // 4 is clean too; 6 gives crisper fingers/faces for +40 % time (grid in docs/modelos.md)
+        stepRange = 2..10,
         decoderFileName = "image-taesdxl.safetensors",
         decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true",
         guidance = 2.0f,
