@@ -27,7 +27,11 @@ def main():
     ap.add_argument("--model", default="Lykon/dreamshaper-xl-v2-turbo")
     ap.add_argument("--out", required=True)
     ap.add_argument("--res", type=int, default=768)
-    ap.add_argument("--steps", type=int, default=4)
+    ap.add_argument("--steps", default="4", help="steps per prompt; a comma list (e.g. 4,8,12) is cycled over the prompts, so "
+                    "the recorded timesteps cover several step counts")
+    ap.add_argument("--schedule", choices=["karras", "uniform"], default="karras",
+                    help="uniform = evenly spaced ('trailing') timesteps 999, 749, 499, 249 for 4 steps: what the app uses since the "
+                    "sgm_uniform fix; karras = the old schedule (999, 687, 146, 0)")
     ap.add_argument("--cfg", type=float, default=2.0)
     ap.add_argument("--prompts-file", required=True)
     ap.add_argument("--max-prompts", type=int, default=6)
@@ -54,8 +58,14 @@ def main():
     unet = UNet2DConditionModel.from_pretrained(a.model, subfolder="unet", variant="fp16").float().eval()
     pipe = StableDiffusionXLPipeline.from_pretrained(a.model, unet=unet, vae=None, text_encoder=None,
                                                      text_encoder_2=None, torch_dtype=torch.float32)
-    pipe.scheduler = DPMSolverMultistepScheduler.from_config(scheduler_cfg, use_karras_sigmas=True,
-                                                             algorithm_type="sde-dpmsolver++", solver_order=2)
+    if a.schedule == "karras":
+        pipe.scheduler = DPMSolverMultistepScheduler.from_config(scheduler_cfg, use_karras_sigmas=True,
+                                                                 algorithm_type="sde-dpmsolver++", solver_order=2)
+    else:
+        pipe.scheduler = DPMSolverMultistepScheduler.from_config(scheduler_cfg, use_karras_sigmas=False,
+                                                                 timestep_spacing="trailing",
+                                                                 algorithm_type="sde-dpmsolver++", solver_order=2)
+    steps_list = [int(x) for x in a.steps.split(",")]
     os.makedirs(a.out, exist_ok=True)
     lists = {1: [], 2: [], 3: []}
     count = [0]
@@ -82,9 +92,10 @@ def main():
     unet.forward = spy
 
     for i, (p, (e, ne, pe, npe)) in enumerate(zip(prompts, embs)):
-        print(f"[{i + 1}/{len(prompts)}] {p}", flush=True)
+        n_steps = steps_list[i % len(steps_list)]
+        print(f"[{i + 1}/{len(prompts)}] {n_steps} steps, {a.schedule}: {p}", flush=True)
         pipe(prompt_embeds=e, negative_prompt_embeds=ne, pooled_prompt_embeds=pe, negative_pooled_prompt_embeds=npe,
-             num_inference_steps=a.steps, guidance_scale=a.cfg, height=a.res, width=a.res, output_type="latent",
+             num_inference_steps=n_steps, guidance_scale=a.cfg, height=a.res, width=a.res, output_type="latent",
              generator=torch.Generator().manual_seed(a.seed + i))
     for k in lists:
         open(os.path.join(a.out, f"part{k}_list.txt"), "w").write("\n".join(lists[k]) + "\n")
