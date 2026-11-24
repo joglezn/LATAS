@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -21,7 +22,10 @@ struct SdeKarras {
         double h_last = 0.0;
     };
 
-    explicit SdeKarras(int steps) {
+    // `uniform`: evenly spaced timesteps, linspace(999, 0, steps + 1) without the last one (stable-diffusion.cpp's sgm_uniform,
+    // the "trailing" spacing few-step distilled models are run with) instead of Karras. With 4 steps Karras reaches sigma 0.03 by the
+    // fourth step and the picture comes out with halos (docs/modelos.md, section 6).
+    explicit SdeKarras(int steps, bool uniform = false) {
         const int train = 1000;
         std::vector<double> full(train);
         const double b0 = std::sqrt(0.00085), b1 = std::sqrt(0.012);
@@ -30,6 +34,17 @@ struct SdeKarras {
             const double b = b0 + (b1 - b0) * i / (train - 1);
             prod *= 1.0 - b * b;
             full[i] = std::sqrt((1.0 - prod) / prod);
+        }
+        if (uniform) {
+            for (int i = 0; i < steps; ++i) {
+                const double t = 999.0 * (steps - i) / steps;
+                const int lo = std::min(train - 2, (int) std::floor(t));
+                const double w = t - lo;
+                sigmas.push_back((float) std::exp((1.0 - w) * std::log(full[lo]) + w * std::log(full[lo + 1])));
+                timesteps.push_back((float) t);
+            }
+            sigmas.push_back(0.0f);
+            return;
         }
         const double rho = 7.0;
         const double inv_min = std::pow(full[0], 1.0 / rho), inv_max = std::pow(full[train - 1], 1.0 / rho);
