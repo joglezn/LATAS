@@ -48,8 +48,12 @@ All inputs and outputs are 16-bit fixed point (uint16 with scale and offset), ex
 - `text_emb` = concat(`text_embedding` of both encoders) -> `[1, 77, 2048]`; `text_embeds` = `pooled_all[:, eos]` of the
   second encoder, `eos` = position of the first 49407 token. `time_ids` = `[768, 768, 0, 0, 768, 768]`.
 - `latent` is the sample times 1/sqrt(sigma^2 + 1); `timestep` is the raw model timestep (fractional, 0-999).
-- Recommended (the model's own): 4 steps, CFG 2 (the UNet runs twice per step, prompt and negative prompt),
-  DPM++ 2M SDE with Karras sigmas over the SD sigma table (scaled-linear betas 0.00085 to 0.012). 768 x 768 only.
+- Recommended: 4 to 8 steps (the app uses 6), CFG 2 (the UNet runs twice per step, prompt and negative prompt),
+  DPM++ 2M SDE over the SD sigma table (scaled-linear betas 0.00085 to 0.012) with **evenly spaced timesteps**
+  (`t = 999 * (steps - i) / steps`: 999, 749, 499, 249 for 4 steps; "trailing" / `sgm_uniform`), **not** Karras: at few
+  steps Karras ends at sigma 0.03 and gives neon halos. The activations were calibrated on this schedule at 4, 6 and 8
+  steps; more steps (up to 16 in the app) stay inside the calibrated range but were not checked separately.
+  768 x 768 only.
 
 ## Changes made to the original model (notice required by the licence)
 
@@ -60,7 +64,7 @@ These files are **modified** versions of DreamShaper XL v2 Turbo (UNet, both tex
   [0, 1]); the OpenCLIP bigG graph is written out by hand with plain operations over the model's own layers and a
   constant causal mask (-100) instead of the library module (checked against it to 3e-5);
 - **quantized** with Qualcomm's QAIRT 2.51 tools: 8-bit weights (per output channel, also for the linear layers),
-  16-bit activations, min-max calibration on DreamShaper XL's own outputs (4 steps, CFG 2); in the UNet the weights of
+  16-bit activations, min-max calibration on DreamShaper XL's own outputs (evenly spaced timesteps; 4, 6 and 8 steps, CFG 2); in the UNet the weights of
   most layers were rounded with GPTQ and the 30 most sensitive convolutions kept at 16 bits; in the VAE the 12 most
   sensitive convolutions are 16-bit; in the text encoders the embedding tables are 16-bit;
 - compiled into HTP context binaries (see the table above).
