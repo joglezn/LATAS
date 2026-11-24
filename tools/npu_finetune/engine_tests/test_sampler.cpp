@@ -10,8 +10,8 @@
 int main(int argc, char ** argv) {
     FILE * f = fopen(argv[1], "rb");
     if (!f) { printf("no vectors file\n"); return 2; }
-    int steps, n;
-    if (fread(&steps, 4, 1, f) != 1 || fread(&n, 4, 1, f) != 1) return 2;
+    int steps, n, uniform;
+    if (fread(&steps, 4, 1, f) != 1 || fread(&n, 4, 1, f) != 1 || fread(&uniform, 4, 1, f) != 1) return 2;
     std::vector<float> sig(steps + 1), ts(steps), x(n), x_ref(n);
     bool ok = fread(sig.data(), 4, steps + 1, f) == (size_t) steps + 1 && fread(ts.data(), 4, steps, f) == (size_t) steps &&
               fread(x.data(), 4, n, f) == (size_t) n;
@@ -22,14 +22,14 @@ int main(int argc, char ** argv) {
     ok = ok && fread(x_ref.data(), 4, n, f) == (size_t) n;
     if (!ok) { printf("short file\n"); return 2; }
 
-    latas_npu::SdeKarras s(steps);
+    latas_npu::SdeKarras s(steps, uniform != 0);
     double d_sig = 0, d_ts = 0, d_x = 0;
     for (int i = 0; i <= steps; ++i) d_sig = std::fmax(d_sig, std::fabs(s.sigmas[i] - sig[i]) / (1e-6 + sig[i]));
     for (int i = 0; i < steps; ++i) d_ts = std::fmax(d_ts, std::fabs(s.timesteps[i] - ts[i]));
     latas_npu::SdeKarras::State st;
     for (int i = 0; i < steps; ++i) s.step(i, eps[i].data(), x.data(), st, noise[i].data(), n);
     for (int j = 0; j < n; ++j) d_x = std::fmax(d_x, std::fabs(x[j] - x_ref[j]));
-    printf("steps %d: max rel sigma diff %.2e, max timestep diff %.2e, max |x - x_ref| %.2e\n", steps, d_sig, d_ts, d_x);
+    printf("steps %d %s: max rel sigma diff %.2e, max timestep diff %.2e, max |x - x_ref| %.2e\n", steps, uniform ? "uniform" : "karras", d_sig, d_ts, d_x);
     const bool pass = d_sig < 1e-5 && d_ts < 1e-3 && d_x < 1e-4;
     printf(pass ? "PASS\n" : "FAIL\n");
     return pass ? 0 : 1;
