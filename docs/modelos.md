@@ -316,3 +316,7 @@ de Karras) y queda pendiente. Lo mismo vale para RealVisXL Lightning (Karras, 5 
 (feb 2024; el mismo repositorio trae también `v2_1` y una variante SFW) y `dreamshaper-xl-lightning` (mar 2024, un modelo distinto
 pensado para 4 pasos). No se encontró nada posterior. Solo hay GGUF de la v2 Turbo (la de la app) y una conversión de la comunidad de
 Lightning; la v2.1 solo existe como copias sin GGUF. Para personas y caras, la app ya ofrece RealVisXL Lightning.
+
+Probado con la misma prueba (fp32, 4 pasos, `sgm_uniform`, guía 2, negativo largo): DreamShaper XL Lightning también da una imagen limpia, con manos de
+cinco dedos, y en esta muestra algo más nítida que la Turbo; una sola muestra no basta para decir que sea mejor. Probarlo en la app exigiría un
+GGUF (solo hay una conversión de la comunidad, `Solictous/dreamshaper-xl-lightning-GGUF`, sin revisar).
