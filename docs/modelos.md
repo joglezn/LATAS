@@ -285,3 +285,34 @@ con 8 bits (256 valores posibles por canal) y las **activaciones** (los números
 - **Fotos de partida:** el codificador para fotos es el de SD 1.x a 512 px: sirve para SD 1.5, SD 2.1 y DreamShaper 8, **no para XL**
   (la app lo dice en vez de fallar).
 - **Chip no incluido:** si tu Snapdragon no está en la lista, la app no ofrece la descarga.
+
+## 6. DreamShaper XL: los halos de «filtro» y la anatomía (medido, 2026-11-24)
+
+**Síntoma:** DreamShaper XL Turbo (CPU) devolvía imágenes con aspecto de filtro (halos de colores de neón, colores quemados) y mala
+anatomía. **Causa encontrada: el calendario de sigmas Karras con solo 4 pasos.** Con 4 pasos Karras llega a sigma 0,03 en el cuarto paso
+(instantes 999, 687, 146, 0), y un modelo destilado para pocos pasos espera pasos repartidos de forma uniforme (999, 749, 499, 250):
+`sgm_uniform` en stable-diffusion.cpp. **Arreglo:** `scheduler = "sgm_uniform"` en `ImageVariant.DSXL`; mismo tiempo por imagen.
+
+Prueba (mismos prompt y semilla, 768 px, DPM++ 2M SDE; prompt «a woman waving at the camera in a park, full body, hands visible, photo»):
+
+| ajustes | resultado |
+|---|---|
+| 4 pasos, **Karras**, guía 2, negativo largo de la app (lo de antes) | halos verdes y rosas, aspecto de filtro |
+| 4 pasos, Karras, guía 2, sin negativo | los halos siguen, brazos con fantasma |
+| 4 pasos, Karras, guía 1 | sin halos, pero borroso y con fantasmas |
+| 8 pasos, Karras, guía 1 / guía 2 sin negativo / guía 2 con el negativo largo | limpio, manos de cinco dedos |
+| 4 pasos, **sgm_uniform**, guía 2, con y sin negativo largo | limpio, manos de cinco dedos |
+
+Lo que NO era la causa: **el negativo largo** (con 8 pasos funciona igual de bien con él) ni **el decodificador pequeño TAESDXL**
+(frente al VAE completo: 30-33 dB, mismo brillo y saturación; solo pierde algo de detalle fino).
+
+Límites de la prueba: una sola frase y una sola semilla; pesos fp32 de diffusers y mi propio muestreador (DPM++ 2M SDE de
+k-diffusion, punto medio), no el GGUF Q8_0 ni el motor del móvil, así que **hay que confirmarlo en el teléfono**; las manos siguen
+siendo el punto débil de SDXL a 768 px. Nada de esto está medido con otros prompts. El motor NPU XL usa también Karras con 4 pasos
+(las imágenes de prueba de `docs/npu-sdxl.md` muestran los mismos halos); cambiarlo exige comprobar el cuantizado (se calibró con los instantes
+de Karras) y queda pendiente. Lo mismo vale para RealVisXL Lightning (Karras, 5 pasos): sin probar.
+
+**¿Hay versiones más nuevas?** En Hugging Face, lo más reciente de Lykon en SDXL es de principios de 2024: `dreamshaper-xl-v2-turbo`
+(feb 2024; el mismo repositorio trae también `v2_1` y una variante SFW) y `dreamshaper-xl-lightning` (mar 2024, un modelo distinto
+pensado para 4 pasos). No se encontró nada posterior. Solo hay GGUF de la v2 Turbo (la de la app) y una conversión de la comunidad de
+Lightning; la v2.1 solo existe como copias sin GGUF. Para personas y caras, la app ya ofrece RealVisXL Lightning.

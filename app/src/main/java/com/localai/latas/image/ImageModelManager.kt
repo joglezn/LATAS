@@ -83,9 +83,13 @@ enum class ImageVariant(
         decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true",
         guidance = 2.0f,
         size = 768,
-        // stable-diffusion.cpp has no "DPM++ SDE"; DPM++ 2M SDE with Karras sigmas is the closest.
+        // stable-diffusion.cpp has no "DPM++ SDE"; DPM++ 2M SDE is the closest. The schedule is sgm_uniform (evenly spaced
+        // timesteps, what few-step distilled models are run with), NOT Karras: at 4 steps Karras reaches sigma 0.03 by the
+        // fourth step (timesteps 999, 687, 146, 0) and the picture comes out with neon halos and a filtered look at
+        // guidance 2. Measured on the same prompt and seed (fp32, 768 px, 4 steps): Karras = halos, sgm_uniform = clean,
+        // same time per picture; Karras only comes out clean from about 8 steps. See docs/modelos.md.
         sampler = "dpm++2m_sde",
-        scheduler = "karras"
+        scheduler = "sgm_uniform"
     ),
     // RealVisXL V5.0 Lightning (SG161222, openrail++: commercial use allowed): SDXL aimed at photorealism, much better
     // faces and people than DreamShaper XL or the NPU models (which lean towards illustration). A Lightning model: 4-6 steps,
