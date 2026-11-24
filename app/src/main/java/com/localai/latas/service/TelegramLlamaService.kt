@@ -55,14 +55,17 @@ class TelegramLlamaService : Service() {
         val prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
         if (accel == Accel.NPU) prefs.edit().putBoolean(PREF_NPU_PENDING, true).commit()
         try {
-            return llamaClient.loadModel(
+            val loaded = llamaClient.loadModel(
                 modelPath = modelPath,
                 mmprojPath = mmprojPath?.takeIf { File(it).exists() },
-                nCtx = 4096,
+                nCtx = 8192,   // a ceiling: the engine takes the largest of 8192/4096/… that fits the free RAM
                 accel = accel,
                 libDir = libDir,
                 npuSessions = com.localai.latas.image.NpuSupport.npuSessions()
             )
+            // The memory manager keeps as much history as the real window allows.
+            if (loaded.isSuccess) com.localai.latas.memory.AdvancedMemoryManager.contextTokens = llamaClient.contextSize().takeIf { it > 0 } ?: 4096
+            return loaded
         } finally {
             if (accel == Accel.NPU) prefs.edit().putBoolean(PREF_NPU_PENDING, false).commit()
         }

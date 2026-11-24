@@ -563,7 +563,8 @@ class TelegramBotEngine(
                             upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             refineSteps = if ((direct?.refine ?: 0) > 0) 10 else 0, refinePasses = direct?.refine ?: 1,
                             guarded = guarded, realistic = realistic,
-                            initImage = photo, encoder = npuEncoder, strength = photoStrength
+                            initImage = photo, encoder = npuEncoder, strength = photoStrength,
+                            keepLoaded = k < count - 1
                         )
                     } else {
                         // Turbo models ignore the negative prompt (no guidance), so the default rules go in the prompt.
@@ -811,7 +812,8 @@ class TelegramBotEngine(
                                 sel.variant.sdVersion, seed = baseSeed + i, negativePrompt = negative,
                                 upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                                 refineSteps = 0, guarded = false, realistic = false,
-                                initImage = photo.takeIf { videoEncoder != null }, encoder = videoEncoder, strength = 0.75f
+                                initImage = photo.takeIf { videoEncoder != null }, encoder = videoEncoder, strength = 0.75f,
+                                keepLoaded = i < n - 1
                             )
                         } else {
                             imageGenerator.generate(
@@ -994,7 +996,8 @@ class TelegramBotEngine(
                                 sel.file, sel.libDir, prompt, out, sel.variant.steps, sel.variant.guidance,
                                 sel.variant.sdVersion, seed = seed, negativePrompt = negative,
                                 upscaler = null, upscaleTo = 0, refineSteps = 0, guarded = false, realistic = false,
-                                initImage = prev.takeIf { chain && k > 0 }, encoder = npuEncoder, strength = req.strength
+                                initImage = prev.takeIf { chain && k > 0 }, encoder = npuEncoder, strength = req.strength,
+                                keepLoaded = k < n - 1
                             )
                         } else {
                             imageGenerator.generate(
