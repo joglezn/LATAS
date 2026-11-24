@@ -189,11 +189,6 @@ object PromptCleaner {
             kept = kept.filter { tag -> groupOfTag(family, tag).let { it == null || it == winner } }
             if (named.size == 1 && winner !in present) kept = kept + winner.words.first()
         }
-        // A photo or a person asked for: the illustration-leaning models (the NPU ones) draw anime unless the prompt says photo.
-        if (RealismGuard.isPhotographic(request)) {
-            kept = kept.filter { groupOfTag(MEDIUM, it)?.name != "art" }
-            if (kept.none { groupOfTag(MEDIUM, it)?.name == "photo" }) kept = kept.take(3) + "photo" + kept.drop(3)
-        }
         kept = kept.take(style.maxTags)
 
         // The style's own tags (quality words) go last, once, and the 77-token window is respected (about

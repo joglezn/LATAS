@@ -3,6 +3,7 @@
 
 package com.localai.latas.image
 
+import com.localai.latas.tr
 import android.content.Context
 import android.os.Build
 import java.io.File
@@ -34,8 +35,6 @@ object NpuSupport {
         "SM8850P" to "snapdragon_8_elite_gen5_for_galaxy",
     )
 
-    private const val MODELS_BASE = "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/"
-
     /** Files the native engine needs in the model directory. */
     val MODEL_FILES = listOf("text_encoder.bin", "unet.bin", "vae.bin")
 
@@ -53,15 +52,13 @@ object NpuSupport {
         "snapdragon_8_elite_gen5_for_galaxy" to "sm8850",
     )
 
-    /**
-     * Download URL of the model built for this phone's NPU, or null if there is none. With a [template]
-     * (a URL containing "{soc}") it is one of LATAS's own builds; otherwise Qualcomm AI Hub's SD 1.5 / 2.1.
-     */
-    fun modelUrl(sdVersion: Int = 1, template: String = ""): String? {
+    /** LATAS publishes NPU builds for this phone's chip (a Snapdragon 8 Gen 2 / 8 Gen 3 / 8 Elite / 8 Elite Gen 5). */
+    fun hasNpuBuilds(): Boolean = soc()?.let { CHIPSETS[it] }?.let { SOC_FAMILY.containsKey(it) } == true
+
+    /** Download URL of LATAS's own build for this phone's NPU: [template] is a URL containing "{soc}"; null if there is none. */
+    fun modelUrl(template: String): String? {
         val chipset = soc()?.let { CHIPSETS[it] } ?: return null
-        if (template.isNotEmpty()) return SOC_FAMILY[chipset]?.let { template.replace("{soc}", it) }
-        val model = if (sdVersion == 2) "stable_diffusion_v2_1" else "stable_diffusion_v1_5"
-        return "$MODELS_BASE$model/releases/v0.66.0/$model-qnn_context_binary-w8a16-qualcomm_$chipset.zip"
+        return SOC_FAMILY[chipset]?.let { template.replace("{soc}", it) }
     }
 
     /**
@@ -110,8 +107,8 @@ object NpuSupport {
 
     /** Null when the NPU can be used, otherwise why not (shown in the app). */
     fun unsupportedReason(context: Context): String? = when {
-        modelUrl() == null -> "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible."
-        !runtimeInstalled(context) -> "Esta compilación de LATAS no incluye el motor NPU (se compila con el SDK QAIRT de Qualcomm)."
+        !hasNpuBuilds() -> tr("This phone (${soc() ?: "unknown SoC"}) has no compatible Snapdragon NPU.", "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible.")
+        !runtimeInstalled(context) -> tr("This build of LATAS does not include the NPU engine (it is built with Qualcomm's QAIRT SDK).", "Esta compilación de LATAS no incluye el motor NPU (se compila con el SDK QAIRT de Qualcomm).")
         else -> null
     }
 
@@ -130,9 +127,9 @@ object NpuSupport {
 
     /** Null when the text model can use the NPU, otherwise why not (shown in the app). */
     fun textUnsupportedReason(context: Context): String? = when {
-        !textChipSupported() -> "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible."
+        !textChipSupported() -> tr("This phone (${soc() ?: "unknown SoC"}) has no compatible Snapdragon NPU.", "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible.")
         !textKernelsPackaged(context) ->
-            "Esta compilación no incluye los kernels del NPU para texto (se compilan con el Hexagon SDK; ver README)."
+            tr("This build does not include the NPU kernels for text (they are built with the Hexagon SDK; see the README).", "Esta compilación no incluye los kernels del NPU para texto (se compilan con el Hexagon SDK; ver README).")
         else -> null
     }
 }

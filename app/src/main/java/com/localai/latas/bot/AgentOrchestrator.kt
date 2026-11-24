@@ -3,6 +3,8 @@
 
 package com.localai.latas.bot
 
+import com.localai.latas.L10n
+import com.localai.latas.tr
 import com.localai.latas.llama.LlamaApiClient
 import com.localai.latas.memory.AdvancedMemoryManager
 import com.localai.latas.memory.PendingTurn
@@ -33,11 +35,17 @@ class AgentOrchestrator(
     suspend fun needsWebSearch(sessionId: String, text: String): Boolean {
         // Wording checked with Qwen3.5 4B on 7 questions (all right); a plainer "do you need current
         // information?" made it answer NO even for "the current president of …".
-        val ask = text + "\n\n[Instrucción interna, no respondas a la pregunta. Tu conocimiento tiene una fecha de corte " +
-            "y puede estar desactualizado. ¿Hace falta buscar en internet para responder bien? Responde SI si la respuesta " +
-            "puede haber cambiado en los últimos años (cargos, precios, versiones, fechas de eventos, deportes, noticias, " +
-            "el tiempo) o si no la sabes con seguridad. Responde NO si es conocimiento estable (definiciones, historia, " +
-            "ciencia, recetas, consejos) o una tarea (escribir, traducir, resumir). Responde solo SI o NO.]"
+        val ask = text + tr(
+            "\n\n[Internal instruction, do not answer the question. Your knowledge has a cutoff date and may be out of date. " +
+                "Is a web search needed to answer well? Answer YES if the answer may have changed in recent years (office holders, " +
+                "prices, versions, event dates, sports, news, the weather) or if you are not sure of it. Answer NO if it is stable " +
+                "knowledge (definitions, history, science, recipes, advice) or a task (write, translate, summarise). Answer only YES or NO.]",
+            "\n\n[Instrucción interna, no respondas a la pregunta. Tu conocimiento tiene una fecha de corte " +
+                "y puede estar desactualizado. ¿Hace falta buscar en internet para responder bien? Responde SI si la respuesta " +
+                "puede haber cambiado en los últimos años (cargos, precios, versiones, fechas de eventos, deportes, noticias, " +
+                "el tiempo) o si no la sabes con seguridad. Responde NO si es conocimiento estable (definiciones, historia, " +
+                "ciencia, recetas, consejos) o una tarea (escribir, traducir, resumir). Responde solo SI o NO.]"
+        )
         val t0 = System.currentTimeMillis()
         val payload = memoryManager.buildPayload(sessionId, ask)
         val answer = try {
@@ -56,22 +64,25 @@ class AgentOrchestrator(
      * keeps the question and the answer, not the pages.
      */
     suspend fun answerWithSources(sessionId: String, question: String, sources: List<WebSource>): String {
-        val today = java.text.SimpleDateFormat("d 'de' MMMM 'de' yyyy", java.util.Locale("es", "ES")).format(java.util.Date())
+        val today = if (L10n.isSpanish()) java.text.SimpleDateFormat("d 'de' MMMM 'de' yyyy", java.util.Locale("es", "ES")).format(java.util.Date())
+            else java.text.SimpleDateFormat("MMMM d, yyyy", java.util.Locale.US).format(java.util.Date())
         val prompt = buildString {
-            append("Pregunta: ").append(question).append("\n\n")
-            append("Resultados de una búsqueda web hecha ahora (hoy es ").append(today).append("):\n")
+            append(tr("Question: ", "Pregunta: ")).append(question).append("\n\n")
+            append(tr("Results of a web search made just now (today is ", "Resultados de una búsqueda web hecha ahora (hoy es ")).append(today).append("):\n")
             sources.forEachIndexed { i, s ->
                 append("[").append(i + 1).append("] ").append(s.title).append(" — ").append(s.url).append("\n")
                 append(s.text).append("\n\n")
             }
-            append("Responde a la pregunta en español usando estos resultados, que son más recientes que lo que ")
-            append("sabes. Cita las fuentes con [1], [2]… Si no contienen la respuesta, dilo.")
+            append(tr("Answer the question in the language it was asked in, using these results, which are more recent than what you ",
+                "Responde a la pregunta en español usando estos resultados, que son más recientes que lo que "))
+            append(tr("know. Cite the sources with [1], [2]… If they do not contain the answer, say so.",
+                "sabes. Cita las fuentes con [1], [2]… Si no contienen la respuesta, dilo."))
         }
         val t0 = System.currentTimeMillis()
         val payload = memoryManager.buildPayload(sessionId, prompt)
         val response = llamaClient.generateChatCompletion(payload)
         android.util.Log.i("LATAS_AGENT", "Respuesta con ${sources.size} fuentes web en ${System.currentTimeMillis() - t0} ms")
-        pendingTurn = memoryManager.newTurn(sessionId, "[Búsqueda web] $question", response)
+        pendingTurn = memoryManager.newTurn(sessionId, tr("[Web search] $question", "[Búsqueda web] $question"), response)
         return response
     }
 
@@ -213,7 +224,7 @@ class AgentOrchestrator(
         val last = messagesPayload.getJSONObject(messagesPayload.length() - 1)
         last.put("content", "<__media__>\n$userPrompt")
         val response = llamaClient.generateVisionCompletion(messagesPayload, imagePath)
-        pendingTurn = memoryManager.newTurn(sessionId, "[Imagen enviada] $userPrompt", response)
+        pendingTurn = memoryManager.newTurn(sessionId, tr("[Image sent] $userPrompt", "[Imagen enviada] $userPrompt"), response)
         return response
     }
 }

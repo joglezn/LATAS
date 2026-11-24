@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 """Exports a Stable Diffusion 1.5 UNet (a fine-tune such as DreamShaper 8) to ONNX with the exact
 inputs and output LATAS's NPU engine (app/src/main/cpp/sd_subproject/npu_engine.cpp) expects:
 

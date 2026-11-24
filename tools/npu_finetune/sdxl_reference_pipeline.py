@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 """Reference of the engine's SDXL path (what npu_engine.cpp's SDXL generate() must do), in two modes:
 
   fp32  the fp32 models in PyTorch (text encoders, UNet through sdxl_parts.run_parts, VAE): the picture the NPU

@@ -3,6 +3,8 @@
 
 package com.localai.latas.llama
 
+import com.localai.latas.tr
+
 /**
  * Curated models offered in the model dropdown. The exact file names are
  * resolved at download time through the Hugging Face API, so the catalog only
@@ -34,28 +36,28 @@ object ModelCatalog {
         CatalogModel(
             id = "qwen3-vl-8b-instruct",
             displayName = "Qwen3-VL 8B",
-            description = "Equilibrado. Texto + visión, muy bueno en español.",
+            description = tr("Balanced. Text + vision, very good in Spanish.", "Equilibrado. Texto + visión, muy bueno en español."),
             repo = "Qwen/Qwen3-VL-8B-Instruct-GGUF",
             approxSizeGb = 6.1
         ),
         CatalogModel(
             id = "qwen3-vl-4b-instruct",
             displayName = "Qwen3-VL 4B",
-            description = "Ligero y rápido. Texto + visión.",
+            description = tr("Light and fast. Text + vision.", "Ligero y rápido. Texto + visión."),
             repo = "Qwen/Qwen3-VL-4B-Instruct-GGUF",
             approxSizeGb = 3.3
         ),
         CatalogModel(
             id = "qwen3-vl-2b-instruct",
             displayName = "Qwen3-VL 2B",
-            description = "Mínimo. Respuestas casi instantáneas.",
+            description = tr("Minimal. Almost instant answers.", "Mínimo. Respuestas casi instantáneas."),
             repo = "ggml-org/Qwen3-VL-2B-Instruct-GGUF",
             approxSizeGb = 1.9
         ),
         CatalogModel(
             id = "gemma-4-12b-it",
             displayName = "Gemma 4 12B",
-            description = "El más capaz para 12 GB de RAM. Texto + visión. Versión QAT de Google (Q4_0 entrenado para 4 bits).",
+            description = tr("The most capable for 12 GB of RAM. Text + vision. Google's QAT version (Q4_0 trained for 4 bits).", "El más capaz para 12 GB de RAM. Texto + visión. Versión QAT de Google (Q4_0 entrenado para 4 bits)."),
             repo = "google/gemma-4-12B-it-qat-q4_0-gguf",
             approxSizeGb = 7.2,
             quantPreference = listOf("Q4_0")
@@ -63,7 +65,7 @@ object ModelCatalog {
         CatalogModel(
             id = "gemma-4-e2b-it",
             displayName = "Gemma 4 E2B",
-            description = "Gemma 4 compacto y rápido. Texto + visión. Versión QAT de Google (Q4_0 entrenado para 4 bits).",
+            description = tr("Compact, fast Gemma 4. Text + vision. Google's QAT version (Q4_0 trained for 4 bits).", "Gemma 4 compacto y rápido. Texto + visión. Versión QAT de Google (Q4_0 entrenado para 4 bits)."),
             repo = "google/gemma-4-E2B-it-qat-q4_0-gguf",
             approxSizeGb = 4.3,
             quantPreference = listOf("q4_0")
@@ -72,7 +74,7 @@ object ModelCatalog {
         CatalogModel(
             id = "qwen3.5-4b",
             displayName = "Qwen3.5 4B",
-            description = "Sucesor de Qwen3-VL 4B (2026): más listo, también en código. Texto + visión. Cabe en RAM con visión.",
+            description = tr("Successor of Qwen3-VL 4B (2026): smarter, also at code. Text + vision. Fits in RAM with vision.", "Sucesor de Qwen3-VL 4B (2026): más listo, también en código. Texto + visión. Cabe en RAM con visión."),
             // The MTP build (May 2026): same weights plus multi-token-prediction layers (unused here,
             // they gave no speed-up on the CPU), Q4_0 so the CPU repacks it for its int8 kernels.
             repo = "unsloth/Qwen3.5-4B-MTP-GGUF",
@@ -83,8 +85,8 @@ object ModelCatalog {
         CatalogModel(
             id = "qwen3.5-9b",
             displayName = "Qwen3.5 9B",
-            description = "El hermano grande del 4B: más listo y mejor en código e idiomas (cifras de Qwen: MMLU-Pro 82,5 frente a 79,1), " +
-                "pero va a la mitad de velocidad. Texto + visión. Ocupa unos 6,3 GB con visión: con poca RAM libre, mejor sin visión.",
+            description = tr("The 4B's bigger sibling: smarter and better at code and languages (Qwen's figures: MMLU-Pro 82.5 vs 79.1), ", "El hermano grande del 4B: más listo y mejor en código e idiomas (cifras de Qwen: MMLU-Pro 82,5 frente a 79,1), ") +
+                tr("but half the speed. Text + vision. About 6.3 GB with vision: with little free RAM, better without vision.", "pero va a la mitad de velocidad. Texto + visión. Ocupa unos 6,3 GB con visión: con poca RAM libre, mejor sin visión."),
             // Q4_0 (5.4 GB): the CPU repacks it for its int8 kernels, like the 4B; Q4_K_M (5.7 GB) if it is missing.
             repo = "unsloth/Qwen3.5-9B-GGUF",
             approxSizeGb = 6.3,
@@ -94,7 +96,7 @@ object ModelCatalog {
         CatalogModel(
             id = "gemma-4-e4b-it",
             displayName = "Gemma 4 E4B",
-            description = "Gemma 4 mediano: buen español y conversación natural. Texto + visión. Versión QAT de Google.",
+            description = tr("Mid-size Gemma 4: good Spanish and natural conversation. Text + vision. Google's QAT version.", "Gemma 4 mediano: buen español y conversación natural. Texto + visión. Versión QAT de Google."),
             repo = "google/gemma-4-E4B-it-qat-q4_0-gguf",
             approxSizeGb = 6.1,
             quantPreference = listOf("q4_0")
@@ -106,7 +108,7 @@ object ModelCatalog {
         CatalogModel(
             id = "qwen3-vl-4b-instruct-q4_0",
             displayName = "Qwen3-VL 4B · GPU",
-            description = "Versión Q4_0 para la aceleración por GPU (Adreno). Texto + visión.",
+            description = tr("Q4_0 version for GPU acceleration (Adreno). Text + vision.", "Versión Q4_0 para la aceleración por GPU (Adreno). Texto + visión."),
             repo = "unsloth/Qwen3-VL-4B-Instruct-GGUF",
             approxSizeGb = 3.2,
             quantPreference = listOf("Q4_0"),
@@ -116,7 +118,7 @@ object ModelCatalog {
         CatalogModel(
             id = "qwen3-vl-2b-instruct-q4_0",
             displayName = "Qwen3-VL 2B · GPU",
-            description = "Versión Q4_0 mínima para GPU. Respuestas casi instantáneas.",
+            description = tr("Minimal Q4_0 version for the GPU. Almost instant answers.", "Versión Q4_0 mínima para GPU. Respuestas casi instantáneas."),
             repo = "unsloth/Qwen3-VL-2B-Instruct-GGUF",
             approxSizeGb = 1.9,
             quantPreference = listOf("Q4_0"),

@@ -3,6 +3,8 @@
 
 package com.localai.latas.video
 
+import com.localai.latas.L10n
+
 /** One slide of a presentation: what it says and what it shows ([image] is empty when it was not given). */
 data class Slide(val title: String, val text: String, val image: String)
 
@@ -47,7 +49,28 @@ object VideoPlanner {
     }
 
     /** System prompt for a presentation of [slides] slides, or of as many as the topic needs when null. */
-    fun systemPrompt(slides: Int?): String =
+    fun systemPrompt(slides: Int?): String = if (L10n.isSpanish()) systemPromptEs(slides) else systemPromptEn(slides)
+
+    private fun systemPromptEn(slides: Int?): String =
+        "You are a presentation designer. Plan a video presentation about the user's topic with " +
+            (if (slides != null) "EXACTLY $slides slides. "
+            else "as many slides as the topic needs: between 4 and 10 (4 or 5 for a simple topic, up to 10 for one with many parts). ") +
+            "Reply ONLY in this format, nothing else:\n" +
+            "GENERAL_TITLE: <short title of the presentation>\n" +
+            "VISUAL_STYLE: <3 to 5 English tags repeated in every picture, e.g. flat illustration, pastel colors>\n" +
+            "SLIDE 1\n" +
+            "TITLE: <at most 6 words>\n" +
+            "TEXT: <1 or 2 short sentences, at most 25 words>\n" +
+            "IMAGE: <6 to 8 English tags separated by commas: the subject with its number, the scene, the light; wide shot or close-up of an object>\n" +
+            "(and so on up to the last one)\n" +
+            "Rules: the first slide is the cover and the last one the conclusion; each slide covers ONE different idea and the IMAGE shows it " +
+            "visually; the IMAGE never contains text, letters, charts or famous people; " +
+            "the IMAGE is a wide shot, medium shot or close-up of landscapes, objects, buildings, animals or scenes: " +
+            "NEVER faces or hands, neither close up nor far away in detail (the fast models draw them badly); if a person is needed, " +
+            "small, far away, from behind or as a silhouette; do not repeat ideas; " +
+            "TITLE and TEXT in the language of the topic, IMAGE always in English."
+
+    private fun systemPromptEs(slides: Int?): String =
         "Eres un diseñador de presentaciones. Planifica una presentación en vídeo sobre el tema del usuario con " +
             (if (slides != null) "EXACTAMENTE $slides diapositivas. "
             else "las diapositivas que el tema necesite: entre 4 y 10 (4 o 5 para un tema sencillo, hasta 10 para uno con muchas partes). ") +
@@ -67,7 +90,7 @@ object VideoPlanner {
             "TITULO y TEXTO en el idioma del tema, IMAGEN siempre en inglés."
 
     private val SLIDE_HEADER = Regex("(?imu)^\\s*[#*\\s]*(?:diapositiva|slide|lámina|lamina)\\s*(\\d+)\\b[^\\n]*$")
-    private val KEY = Regex("(?imu)^\\s*[#*\\s-]*(titulo_general|estilo_visual|titulo|título|texto|imagen|image|text|title)\\s*[:：]\\s*(.*)$")
+    private val KEY = Regex("(?imu)^\\s*[#*\\s-]*(titulo_general|general_title|deck_title|estilo_visual|visual_style|style|titulo|título|texto|imagen|image|text|title)\\s*[:：]\\s*(.*)$")
 
     private fun clean(s: String) = s.replace("**", "").replace("*", "").replace("`", "").trim().trim('"', '«', '»').trim()
 
@@ -75,7 +98,19 @@ object VideoPlanner {
     fun hasSlides(text: String): Boolean = SLIDE_HEADER.containsMatchIn(text)
 
     /** System prompt for a clip of [frames] consecutive pictures (see [parseClip]). */
-    fun clipSystemPrompt(frames: Int): String =
+    fun clipSystemPrompt(frames: Int): String = if (L10n.isSpanish()) clipSystemPromptEs(frames) else clipSystemPromptEn(frames)
+
+    private fun clipSystemPromptEn(frames: Int): String =
+        "You are the director of a short, silent video. Split the user's idea into EXACTLY $frames consecutive frames that are seen one " +
+            "after another: the SAME scene, the SAME subject and the same background, with a small change from one frame to the next " +
+            "(the subject moves a little, the camera moves closer or pans, the light or the expression changes). Reply ONLY in this format:\n" +
+            "STYLE: <3 to 5 English tags shared by all the frames>\n" +
+            "1: <6 to 8 English tags: the subject with its number, the scene and what it does at this moment>\n" +
+            "2: <...>\n(and so on up to $frames)\n" +
+            "Rules: gradual changes, never jumps; no text or letters; no close-up faces or hands (the fast models draw them badly): " +
+            "wide or medium shot, the subject small, far away, from behind or in profile if it is a person."
+
+    private fun clipSystemPromptEs(frames: Int): String =
         "Eres el director de un vídeo corto y mudo. Divide la idea del usuario en EXACTAMENTE $frames fotogramas consecutivos que se " +
             "ven uno tras otro: la MISMA escena, el MISMO sujeto y el mismo fondo, con un cambio pequeño de un fotograma al siguiente " +
             "(el sujeto avanza un poco, la cámara se acerca o se desplaza, cambia la luz o el gesto). Responde SOLO con este formato:\n" +
@@ -124,8 +159,8 @@ object VideoPlanner {
         }.take(max)
         if (slides.isEmpty()) return null
         return VideoPlan(
-            title = value(head, "titulo_general", "titulo", "título").ifEmpty { slides.first().title },
-            style = value(head, "estilo_visual"),
+            title = value(head, "titulo_general", "general_title", "deck_title", "titulo", "título").ifEmpty { slides.first().title },
+            style = value(head, "estilo_visual", "visual_style", "style"),
             slides = slides
         )
     }

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 """The SDXL UNet split into three graphs for the Snapdragon NPU.
 
 Why: the SDXL UNet has 2.6 B parameters (~2.6 GB at w8a16). One context binary that size is risky on the NPU

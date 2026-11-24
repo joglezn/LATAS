@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 """GPTQ for the UNet weights, baked into the model so the existing chain (export -> qairt-converter ->
 qairt-quantizer) keeps working unchanged.
 

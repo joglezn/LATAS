@@ -3,6 +3,7 @@
 
 package com.localai.latas.voice
 
+import com.localai.latas.tr
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -58,7 +59,7 @@ class WhisperModelInstaller(context: Context) {
         try {
             findInstalledModel()?.let { return@withContext Result.success(it) }
             val name = bundledModelName
-                ?: return@withContext Result.failure(IOException("Esta APK no incluye el modelo de voz Whisper."))
+                ?: return@withContext Result.failure(IOException(tr("This APK does not include the Whisper voice model.", "Esta APK no incluye el modelo de voz Whisper.")))
 
             targetDir.mkdirs()
             // Remove older extracted versions and the legacy downloaded ggml-tiny.bin.
@@ -73,7 +74,7 @@ class WhisperModelInstaller(context: Context) {
             }
             val dest = File(targetDir, name)
             dest.delete()
-            if (!tmp.renameTo(dest)) throw IOException("No se pudo preparar el modelo de voz.")
+            if (!tmp.renameTo(dest)) throw IOException(tr("The voice model could not be prepared.", "No se pudo preparar el modelo de voz."))
             Result.success(dest)
         } catch (e: Exception) {
             Result.failure(e)

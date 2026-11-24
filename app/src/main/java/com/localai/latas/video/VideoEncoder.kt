@@ -117,7 +117,7 @@ object VideoEncoder {
                     if (inIdx >= 0) break
                     drain(0)
                 }
-                val image = codec.getInputImage(inIdx) ?: throw IllegalStateException("el codificador no da imagen de entrada")
+                val image = codec.getInputImage(inIdx) ?: throw IllegalStateException("the encoder gives no input image")
                 yuv.copyTo(image)
                 val pts = frameNo * 1_000_000L / FPS
                 codec.queueInputBuffer(inIdx, 0, w * h * 3 / 2, pts, if (endOfStream) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)

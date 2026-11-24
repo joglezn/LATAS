@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 """weight_sensitivity.py for the SDXL UNet (parts chained as in sdxl_parts.py, samples from
 make_calibration_sdxl.py). Fake-quantizes weights to 8 bits per output channel (what the quantizer does with
 --use_per_row_quantization) and measures the relative error of noise_pred against the fp32 reference.

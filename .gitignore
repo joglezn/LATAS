@@ -22,6 +22,12 @@ app/build/
 # Local configuration file (sdk path, etc)
 local.properties
 
+# Release signing keys: private, never commit them (app/debug.keystore, the public debug key, is the only one tracked)
+*.jks
+release.keystore
+*.keystore
+!app/debug.keystore
+
 # Android Studio / IntelliJ
 *.iml
 .idea/

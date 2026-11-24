@@ -3,6 +3,7 @@
 
 package com.localai.latas.service
 
+import com.localai.latas.tr
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -75,8 +76,7 @@ class TelegramLlamaService : Service() {
         val modelsDir = File(filesDir, "models")
 
         val botToken = intent?.getStringExtra("BOT_TOKEN")
-            ?: prefs.getString("BOT_TOKEN", "")
-            ?: ""
+            ?: com.localai.latas.TokenStore.load(prefs)
         val chatId = intent?.getLongExtra("CHAT_ID", 0L)
             ?: prefs.getLong("CHAT_ID", 0L)
         // With a null intent (START_STICKY restart) fall back to the last saved selection.
@@ -103,7 +103,7 @@ class TelegramLlamaService : Service() {
             prefs.edit()
                 .putBoolean(PREF_NPU_TEXT, false)
                 .putBoolean(PREF_NPU_PENDING, false)
-                .putString(PREF_NPU_NOTE, "La última vez, la app se cerró al cargar el modelo en el NPU, así que se ha desactivado.")
+                .putString(PREF_NPU_NOTE, tr("Last time the app closed while loading the model on the NPU, so it has been turned off.", "La última vez, la app se cerró al cargar el modelo en el NPU, así que se ha desactivado."))
                 .commit()
             accel = if (prefs.getBoolean(PREF_GPU_ACCEL, false)) Accel.GPU else Accel.CPU
         }
@@ -111,11 +111,11 @@ class TelegramLlamaService : Service() {
         val libDir = applicationInfo.nativeLibraryDir
 
         acquireWakeLock()
-        updateLiveState("⏳ Cargando el modelo en memoria…", true)
-        startForegroundNotification("Cargando modelo GGUF en memoria...")
+        updateLiveState(tr("⏳ Loading the model into memory…", "⏳ Cargando el modelo en memoria…"), true)
+        startForegroundNotification(tr("Loading the GGUF model into memory...", "Cargando modelo GGUF en memoria..."))
 
         if (botToken.isBlank() || chatId == 0L || modelPath.isBlank()) {
-            val msg = "⚠️ Faltan credenciales o modelo configurado."
+            val msg = tr("⚠️ The credentials or the model are not set.", "⚠️ Faltan credenciales o modelo configurado.")
             updateNotification(msg)
             updateLiveState(msg, false)
             stopSelf()
@@ -128,19 +128,19 @@ class TelegramLlamaService : Service() {
             //    delay startup indefinitely on slow / blocked networks.)
             val modelFile = File(modelPath)
             val loadResult = if (!modelFile.exists()) {
-                Result.failure(IllegalStateException("No existe el archivo del modelo: ${modelFile.name}. Vuelve a importarlo."))
+                Result.failure(IllegalStateException(tr("The model file does not exist: ${modelFile.name}. Import it again.", "No existe el archivo del modelo: ${modelFile.name}. Vuelve a importarlo.")))
             } else {
                 try {
                     loadLlm(modelPath, mmprojPath, chosenAccel, libDir)
                 } catch (t: Throwable) {
                     // Errors thrown in LlamaApiClient's static init arrive wrapped in ExceptionInInitializerError.
                     val root = t.cause ?: t
-                    Result.failure(IllegalStateException(root.message ?: "Librería nativa no disponible: $root"))
+                    Result.failure(IllegalStateException(root.message ?: tr("Native library not available: $root", "Librería nativa no disponible: $root")))
                 }
             }
 
             val statusCode = loadResult.getOrElse { err ->
-                val errorMsg = "❌ Error cargando Llama: ${err.message}"
+                val errorMsg = tr("❌ Error loading Llama: ${err.message}", "❌ Error cargando Llama: ${err.message}")
                 android.util.Log.e("TelegramLlamaService", errorMsg, err)
                 updateNotification(errorMsg)
                 updateLiveState(errorMsg, false)
@@ -150,10 +150,10 @@ class TelegramLlamaService : Service() {
             }
 
             val modelName = modelFile.name
-            val visionTag = if (statusCode == "OK" && !mmprojPath.isNullOrBlank()) " + Visión" else ""
+            val visionTag = if (statusCode == "OK" && !mmprojPath.isNullOrBlank()) tr(" + Vision", " + Visión") else ""
             val device = llamaClient.backendInfo().substringBefore(' ').let { if (it == "GPU" || it == "NPU") it else "CPU" }
-            val activeText = "✅ ${modelFile.nameWithoutExtension}$visionTag · $device · escuchando Telegram"
-            updateNotification("Activo: $modelName$visionTag")
+            val activeText = tr("✅ ${modelFile.nameWithoutExtension}$visionTag · $device · listening on Telegram", "✅ ${modelFile.nameWithoutExtension}$visionTag · $device · escuchando Telegram")
+            updateNotification(tr("Active: $modelName$visionTag", "Activo: $modelName$visionTag"))
             updateLiveState(activeText, true)
 
             val db = AppDatabase.getDatabase(applicationContext)
@@ -203,7 +203,7 @@ class TelegramLlamaService : Service() {
             android.util.Log.i("LATAS_SVC", "Bot iniciado (chat $chatId, modelo $modelName$visionTag)")
             val backend = llamaClient.backendInfo()
             android.util.Log.i("LATAS_SVC", "Ejecución del modelo: $backend")
-            notifyTelegram(botToken, chatId, "✅ LATAS activo con $modelName$visionTag ($backend). Ya puedes escribirme.")
+            notifyTelegram(botToken, chatId, tr("✅ LATAS is active with $modelName$visionTag ($backend). You can write to me now.", "✅ LATAS activo con $modelName$visionTag ($backend). Ya puedes escribirme."))
 
             // 2) Voice-to-text: the Whisper model ships in the APK (copied out once).
             launch {
@@ -214,10 +214,10 @@ class TelegramLlamaService : Service() {
                         android.util.Log.w("TelegramLlamaService", "Whisper no disponible: ${install.exceptionOrNull()?.message}")
                     }
                     if (whisperFile != null && whisperEngine.loadModel(whisperFile.absolutePath)) {
-                        updateNotification("Activo: $modelName$visionTag + Voz")
-                        updateLiveState("✅ ${modelFile.nameWithoutExtension}$visionTag + Voz · escuchando Telegram", true)
+                        updateNotification(tr("Active: $modelName$visionTag + Voice", "Activo: $modelName$visionTag + Voz"))
+                        updateLiveState(tr("✅ ${modelFile.nameWithoutExtension}$visionTag + Voice · listening on Telegram", "✅ ${modelFile.nameWithoutExtension}$visionTag + Voz · escuchando Telegram"), true)
                     } else {
-                        updateNotification("Activo: $modelName$visionTag")
+                        updateNotification(tr("Active: $modelName$visionTag", "Activo: $modelName$visionTag"))
                     }
                 } catch (t: Throwable) {
                     // Covers UnsatisfiedLinkError too: voice is optional, keep going without it.
@@ -273,7 +273,7 @@ class TelegramLlamaService : Service() {
         manager.createNotificationChannel(channel)
 
         val notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("LATAS Servidor IA")
+            .setContentTitle(tr("LATAS AI Server", "LATAS Servidor IA"))
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
@@ -289,7 +289,7 @@ class TelegramLlamaService : Service() {
     private fun updateNotification(text: String) {
         val manager = getSystemService(NotificationManager::class.java)
         val notification = NotificationCompat.Builder(this, "latas_service_channel")
-            .setContentTitle("LATAS Servidor IA")
+            .setContentTitle(tr("LATAS AI Server", "LATAS Servidor IA"))
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
@@ -333,12 +333,12 @@ class TelegramLlamaService : Service() {
         if (wakeLock?.isHeld == true) {
             wakeLock?.release()
         }
-        // Keep a startup error visible in the app instead of overwriting it with "Apagado".
+        // Keep a startup error visible in the app instead of overwriting it with tr("Off", "Apagado").
         val last = lastStatusMessage
         if (last.startsWith("❌") || last.startsWith("⚠️")) {
             updateLiveState(last, false)
         } else {
-            updateLiveState("Estado: Apagado", false)
+            updateLiveState(tr("Status: Off", "Estado: Apagado"), false)
         }
         serviceScope.cancel()
         super.onDestroy()
@@ -349,7 +349,7 @@ class TelegramLlamaService : Service() {
     companion object {
         const val ACTION_STATUS_UPDATE = "com.localai.latas.STATUS_UPDATE"
         @Volatile var isRunning: Boolean = false
-        @Volatile var lastStatusMessage: String = "Estado: Apagado"
+        @Volatile var lastStatusMessage: String = tr("Status: Off", "Estado: Apagado")
 
         const val PREF_MODEL_PATH = "MODEL_PATH"
         const val PREF_MMPROJ_PATH = "MMPROJ_PATH"
@@ -372,14 +372,14 @@ class TelegramLlamaService : Service() {
 
     /** Android's thermal state (API 29+); throttling makes speed measurements meaningless. */
     private fun thermalStatusLabel(): String {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return "desconocido"
-        val pm = getSystemService(PowerManager::class.java) ?: return "desconocido"
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return tr("unknown", "desconocido")
+        val pm = getSystemService(PowerManager::class.java) ?: return tr("unknown", "desconocido")
         return when (pm.currentThermalStatus) {
-            PowerManager.THERMAL_STATUS_NONE -> "normal"
-            PowerManager.THERMAL_STATUS_LIGHT -> "templado"
-            PowerManager.THERMAL_STATUS_MODERATE -> "caliente (limitación moderada)"
-            PowerManager.THERMAL_STATUS_SEVERE -> "muy caliente (limitación fuerte)"
-            else -> "crítico"
+            PowerManager.THERMAL_STATUS_NONE -> tr("normal", "normal")
+            PowerManager.THERMAL_STATUS_LIGHT -> tr("warm", "templado")
+            PowerManager.THERMAL_STATUS_MODERATE -> tr("hot (moderate throttling)", "caliente (limitación moderada)")
+            PowerManager.THERMAL_STATUS_SEVERE -> tr("very hot (heavy throttling)", "muy caliente (limitación fuerte)")
+            else -> tr("critical", "crítico")
         }
     }
 }

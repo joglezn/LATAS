@@ -106,28 +106,21 @@ object RealismGuard {
     private val stylised = Regex(
         "fantas|surreal|cartoon|caricatur|anime|manga|chibi|c[oó]mic|abstract|monster|monstruo|dragon|drag[oó]n|" +
             "alien|gigante|giant|sci-?fi|ciencia ficci|cyberpunk|steampunk|m[ií]tic|mythic|pixel ?art|low ?poly|" +
-            "cubis|pintura|painting|ilustraci|illustration|dibujo|drawing|sketch|boceto|pixar|disney|musculos|muscular",
+            "cubis|pintura|painting|ilustraci|illustration|dibujo|drawing|sketch|boceto|pixar|disney|musculos|muscular|" +
+            // Other ways of asking for a drawn / painted look, so that the photo rules never fight them.
+            "animad|\\banim[eé]\\b|toon|acuarela|watercolou?r|[oó]leo|oil paint|gouache|carboncillo|charcoal|\\btinta\\b|\\bink\\b|" +
+            "ghibli|dreamworks|simpsons|south park|marvel|lineart|line art|vector|flat design|\\b3d\\b|render|cel.?shad|" +
+            "concept art|digital art|arte digital|pop art|retro|vintage|pastel|collage|lego|plastilina|clay|voxel|isom[eé]tric|" +
+            "cuadro|lienzo|canvas|ilustrad|\\bart\\b|\\barte\\b|art[ií]stic|stylis|stylized|estiliz|cuento|fairy ?tale|storybook",
         RegexOption.IGNORE_CASE
     )
 
     /** True for a photographic / ordinary request, where realistic human proportions are wanted. */
     fun applies(text: String) = !stylised.containsMatchIn(text)
 
-    private val photographic = Regex(
-        "\\b(foto|fotograf\\w*|photo\\w*|retrato|portrait|selfie|persona|personas|gente|people|person|hombre|mujer|chico|chica|" +
-            "ni[nñ]o|ni[nñ]a|man|woman|men|women|girl|boy|cara|face|realista|realistic|amigos|amigas|friends|familia|family)\\b",
-        RegexOption.IGNORE_CASE
-    )
-
-    /** A request for a photo or for people, not stylised: the models that lean to illustration (the NPU ones) must be pushed to photo. */
-    fun isPhotographic(text: String) = photographic.containsMatchIn(text) && applies(text)
-
-    /** Negative added to photographic requests: what the illustration-leaning models drift to (they come out as anime). */
-    const val NEGATIVE_PHOTO = "anime, cartoon, illustration, 3d render, painting, drawing, sketch, cgi, semi-realistic"
-
-    /** The negative suggested by the bare `/img` template: the one that gave photographic people in the tests (see README). */
+    /** The negative the bare `/img` template shows: the kind the app adds by default (bad anatomy, objects that were not asked for). */
     const val SUGGESTED_NEGATIVE =
-        "anime, cartoon, illustration, 3d render, painting, blurry, deformed, bad anatomy, bad hands, extra fingers, lowres"
+        "bad anatomy, bad hands, extra fingers, extra limbs, deformed, extra objects, floating objects"
 
     /** Negative prompt layer for every style. */
     const val NEGATIVE_ALWAYS =
