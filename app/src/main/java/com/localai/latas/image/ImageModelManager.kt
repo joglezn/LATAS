@@ -142,41 +142,6 @@ enum class ImageVariant(
         vae = "image-z-flux-ae.safetensors" to
             "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors?download=true"
     ),
-    // Qualcomm AI Hub's Stable Diffusion 1.5 (w8a16), every network on the NPU: about
-    // 0.1 s per UNet pass on a Snapdragon 8 Gen 2 class NPU (Qualcomm's figures), so 20
-    // steps with guidance take a few seconds. Fixed 512x512.
-    NPU(
-        key = "npu",
-        label = "SD 1.5 · NPU",
-        fileName = "image-sd15-npu",
-        url = "",
-        approxGb = 0.7,
-        // 40 steps (DPM++ 2M Karras, which converges faster than the old Euler; lower the count to trade quality for speed): the base SD 1.5 is not distilled, so more steps still help; each step is
-        // ~0.2 s on the NPU, so the cost is a couple of seconds.
-        steps = 40,
-        decoderFileName = "",
-        decoderUrl = "",
-        npu = true,
-        guidance = 7.5f,
-        licence = "CreativeML OpenRAIL-M"
-    ),
-    // Qualcomm AI Hub's Stable Diffusion 2.1 (the 768 v-prediction model, w8a16, compiled at
-    // 512x512): OpenCLIP text encoder (1024-d), DDIM sampler. About 50% slower per UNet pass
-    // than 1.5 (162 ms vs 108 ms on this chip, Qualcomm's figures), usually cleaner images.
-    NPU21(
-        key = "npu21",
-        label = "SD 2.1 · NPU",
-        fileName = "image-sd21-npu",
-        url = "",
-        approxGb = 0.9,
-        steps = 32,
-        decoderFileName = "",
-        decoderUrl = "",
-        npu = true,
-        guidance = 7.5f,
-        sdVersion = 2,
-        licence = "CreativeML OpenRAIL-M"
-    ),
     // DreamShaper 8 (Lykon's fine-tune of SD 1.5: better faces, hands and anatomy) converted by LATAS for the
     // NPU (tools/npu_finetune, docs/npu-finetune.md): its own text encoder, UNet and VAE, w8a16, one zip per
     // NPU generation. Same engine and contract as NPU (SD 1.5). Its model card suggests ~25-30 steps, CFG 7.
@@ -270,7 +235,7 @@ class ImageModelManager(context: Context) {
     private fun partFile(v: ImageVariant) = File(modelFile(v).parentFile, "${v.fileName}.part")
 
     /** URL to download [v] from on this phone; null for an NPU model on an unsupported chip. */
-    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl(v.sdVersion, v.npuUrl) else v.url
+    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl(v.npuUrl) else v.url
 
     /** True while a finished NPU download is being unpacked. */
     fun isExtracting(v: ImageVariant) = v.key in extracting
@@ -281,8 +246,8 @@ class ImageModelManager(context: Context) {
         "dsxl" -> ImageVariant.DSXL
         "rvxl" -> ImageVariant.RVXL
         "z" -> ImageVariant.ZIMG
-        "npu" -> ImageVariant.NPU
-        "npu21" -> ImageVariant.NPU21
+        // The Qualcomm SD 1.5 / 2.1 options were removed (see README: Removed models): their users get DreamShaper 8 on the NPU.
+        "npu", "npu21" -> if (NpuSupport.hasNpuBuilds()) ImageVariant.NPUDS else ImageVariant.DSXL
         "npuds" -> ImageVariant.NPUDS
         "npucy" -> ImageVariant.NPUCY
         "npuxl" -> ImageVariant.NPUXL
@@ -321,7 +286,7 @@ class ImageModelManager(context: Context) {
     suspend fun ensureNpuEncoder(): File? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val f = npuEncoderFile()
         if (f.exists() && f.length() > 1_000_000) return@withContext f
-        val url = NpuSupport.modelUrl(1, NPU_ENCODER_URL) ?: return@withContext null
+        val url = NpuSupport.modelUrl(NPU_ENCODER_URL) ?: return@withContext null
         try {
             val part = File(f.path + ".part")
             part.parentFile?.mkdirs()

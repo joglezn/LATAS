@@ -14,7 +14,7 @@ the release notes as "known problem" or the feature is hidden.
 
 ## Images
 - [ ] `/imagen` and `/img` with each of: Z-Image (GPU), DreamShaper XL, RealVisXL ("RealVis (personas)": download 4.2 GB, time per picture).
-- [ ] NPU: SD 1.5, SD 2.1, DreamShaper 8 (already used), **NPU Cyber** and **NPU XL**: download, load, time per picture, memory; the log line `NPU timing`.
+- [ ] NPU: DreamShaper 8 (already used), **NPU Cyber** and **NPU XL**: download, load, time per picture, memory; the log line `NPU timing`.
 - [ ] `/img` sent alone, or chosen from Telegram's "/" menu: the template.
 - [ ] `--n 10`, `--refine x5` (NPU), `--vary` (Z-Image: three requests of the same subject give different pictures).
 - [ ] **Photo with `/img ... --strength 0.3` on an NPU model** and on the CPU model. Known open problem: on an NPU model the picture changed completely at 0.3.

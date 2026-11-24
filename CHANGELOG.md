@@ -4,6 +4,7 @@
 
 First version meant to be published. Beta: a lot of it has not been run on a phone yet (see "Status" in the README).
 
+- **NPU SD 1.5 and SD 2.1 removed** (Qualcomm AI Hub exports): LATAS's own NPU DS, Cyber and XL builds replace them. The README says how to add them back; their files stay on the phone, marked as retired.
 - **Verified downloads.** After a model download finishes, its SHA-256 is compared with the one Hugging Face publishes for that file (`X-Linked-Etag`); a corrupt file is deleted and the app reports it. Files that are not on Hugging Face (the Qualcomm AI Hub zips) or have no published hash are accepted as before. This detects corruption and tampering in transit, not a malicious change in the repository itself (that would need hashes pinned in the app).
 - **Bot token encrypted** with a key in the Android Keystore (`TokenStore.kt`); an old plain-text token is migrated.
 - **Languages.** The whole app (screens, dialogs, bot replies, `/help`, command menu, model descriptions and the prompts sent to the text model) is in English by default and in Spanish when the phone's language is Spanish; it follows the phone's language, including the per-app language of Android 13+. `/videop` scripts accept English (`SLIDE`, `TITLE`, `TEXT`, `IMAGE`, `GENERAL_TITLE`, `VISUAL_STYLE`) and Spanish keys. Input recognition ("draw me…", "search the web for…") understands both languages. The English web-search decision prompt has not been tuned with a real model yet.

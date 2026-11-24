@@ -395,7 +395,7 @@ class TelegramBotEngine(
         if (photo != null && sel.variant.npu && sel.variant.sdVersion == 3) {
             sendTelegramMessage(
                 chatId,
-                tr("🎨 NPU XL cannot draw from a photo yet.\nPick NPU 1.5, 2.1 or DS, DreamShaper XL (CPU) or Z-Image ", "🎨 NPU XL todavía no admite dibujar a partir de una foto.\nElige NPU 1.5, 2.1 o DS, DreamShaper XL (CPU) o Z-Image ") +
+                tr("🎨 NPU XL cannot draw from a photo yet.\nPick NPU DS or Cyber, DreamShaper XL (CPU) or Z-Image ", "🎨 NPU XL todavía no admite dibujar a partir de una foto.\nElige NPU DS o Cyber, DreamShaper XL (CPU) o Z-Image ") +
                     tr("in the LATAS app → \"Images\" to start from a photo.", "en la app LATAS → \"Generación de imágenes\" para partir de una foto.")
             )
             return
@@ -441,7 +441,6 @@ class TelegramBotEngine(
             if (sel.variant.npu) {
                 // Short tags in the style each NPU model likes, without repeats or contradictions (see ImagePrompt.kt).
                 val style = when (sel.variant) {
-                    com.localai.latas.image.ImageVariant.NPU21 -> ImagePromptStyle.SD21
                     com.localai.latas.image.ImageVariant.NPUDS -> ImagePromptStyle.DREAMSHAPER
                     com.localai.latas.image.ImageVariant.NPUCY -> ImagePromptStyle.PHOTO
                     com.localai.latas.image.ImageVariant.NPUXL -> ImagePromptStyle.DREAMSHAPER
@@ -683,7 +682,6 @@ class TelegramBotEngine(
         // Picture prompts: for the NPU models the cleaner keeps them short and free of contradictions, with the
         // deck's style on every one; for the others the tags are used as written plus the style.
         val style = when (sel.variant) {
-            com.localai.latas.image.ImageVariant.NPU21 -> ImagePromptStyle.SD21
             com.localai.latas.image.ImageVariant.NPUDS -> ImagePromptStyle.DREAMSHAPER
             com.localai.latas.image.ImageVariant.NPUCY -> ImagePromptStyle.PHOTO
             else -> ImagePromptStyle.SD15
@@ -875,7 +873,6 @@ class TelegramBotEngine(
         }
         val n = tags.size
         val promptStyle = when (sel.variant) {
-            com.localai.latas.image.ImageVariant.NPU21 -> ImagePromptStyle.SD21
             com.localai.latas.image.ImageVariant.NPUDS -> ImagePromptStyle.DREAMSHAPER
             com.localai.latas.image.ImageVariant.NPUCY -> ImagePromptStyle.PHOTO
             else -> ImagePromptStyle.SD15

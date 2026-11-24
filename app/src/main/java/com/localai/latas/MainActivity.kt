@@ -177,9 +177,7 @@ class MainActivity : AppCompatActivity() {
         whisperInstaller = WhisperModelInstaller(this)
         imageManager = ImageModelManager(this)
         // The NPU option only appears on Snapdragons with a published NPU model.
-        val npuImages = NpuSupport.modelUrl() != null
-        findViewById<View>(R.id.btnImgNpu).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPU
-        findViewById<View>(R.id.btnImgNpu21).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPU21
+        val npuImages = NpuSupport.hasNpuBuilds()
         findViewById<View>(R.id.btnImgNpuDs).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUDS
         findViewById<View>(R.id.btnImgNpuCy).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUCY
         findViewById<View>(R.id.btnImgNpuXl).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXL
@@ -193,8 +191,6 @@ class MainActivity : AppCompatActivity() {
                 R.id.btnImgDs -> ImageVariant.DSXL
                 R.id.btnImgRv -> ImageVariant.RVXL
                 R.id.btnImgZ -> ImageVariant.ZIMG
-                R.id.btnImgNpu -> ImageVariant.NPU
-                R.id.btnImgNpu21 -> ImageVariant.NPU21
                 R.id.btnImgNpuDs -> ImageVariant.NPUDS
                 R.id.btnImgNpuCy -> ImageVariant.NPUCY
                 R.id.btnImgNpuXl -> ImageVariant.NPUXL
@@ -491,10 +487,8 @@ class MainActivity : AppCompatActivity() {
                 tr("RealVis: RealVisXL Lightning, ≈ ${ImageVariant.RVXL.approxGb} GB, photorealistic, the best of the CPU/GPU ones for people and faces, 768 px, 5 steps. ", "RealVis: RealVisXL Lightning, ≈ ${ImageVariant.RVXL.approxGb} GB, fotorrealista, el mejor para personas y caras entre los de CPU/GPU, 768 px, 5 pasos. ") +
                 tr("DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, good anatomy and faces, 768 px with guidance 2 (the negative prompt counts). ", "DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, buena anatomía y caras, 768 px con guía 2 (cuenta el prompt negativo). ") +
                 tr("Z: Z-Image Turbo, ≈ ${ImageVariant.ZIMG.approxGb} GB in 3 files, the best anatomy, the slowest (experimental).", "Z: Z-Image Turbo, ≈ ${ImageVariant.ZIMG.approxGb} GB en 3 archivos, la mejor anatomía, el más lento (experimental).") +
-                (if (NpuSupport.modelUrl() != null) tr("\nNPU 1.5: Stable Diffusion 1.5 on the NPU, ≈ ${ImageVariant.NPU.approxGb} GB, a few seconds per picture. ", "\nNPU 1.5: Stable Diffusion 1.5 en el NPU, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen. ") +
-                    tr("NPU 2.1: Stable Diffusion 2.1 on the NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, a bit slower and usually cleaner. ", "NPU 2.1: Stable Diffusion 2.1 en el NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, algo más lento y normalmente más limpio. ") +
-                    tr("NPU DS: DreamShaper 8 on the NPU, ≈ ${ImageVariant.NPUDS.approxGb} GB (only the version for this phone\'s processor), ", "NPU DS: DreamShaper 8 en el NPU, ≈ ${ImageVariant.NPUDS.approxGb} GB (solo la versión para el procesador de este teléfono), ") +
-                    tr("better faces, hands and anatomy than 1.5, same time. ", "mejores caras, manos y anatomía que 1.5, mismo tiempo. ") +
+                (if (NpuSupport.hasNpuBuilds()) tr("\nNPU DS: DreamShaper 8 on the NPU, ≈ ${ImageVariant.NPUDS.approxGb} GB (only the version for this phone\'s processor), ", "\nNPU DS: DreamShaper 8 en el NPU, ≈ ${ImageVariant.NPUDS.approxGb} GB (solo la versión para el procesador de este teléfono), ") +
+                    tr("better faces, hands and anatomy than plain Stable Diffusion 1.5, a few seconds per picture. ", "mejores caras, manos y anatomía que Stable Diffusion 1.5 normal, unos segundos por imagen. ") +
                     tr("NPU Cyber: CyberRealistic v9 on the NPU, ≈ ${ImageVariant.NPUCY.approxGb} GB (only the version for this phone\'s processor), ", "NPU Cyber: CyberRealistic v9 en el NPU, ≈ ${ImageVariant.NPUCY.approxGb} GB (solo la versión para el procesador de este teléfono), ") +
                     tr("photorealistic, the best at drawing people of the 512 px ones; same time as NPU DS (not tested on a phone yet). ", "fotorrealista, el que mejor dibuja personas de los de 512 px; mismo tiempo que NPU DS (sin probar todavía en un móvil). ") +
                     tr("NPU XL: DreamShaper XL Turbo on the NPU, ≈ ${ImageVariant.NPUXL.approxGb} GB (only the version for this phone\'s processor), ", "NPU XL: DreamShaper XL Turbo en el NPU, ≈ ${ImageVariant.NPUXL.approxGb} GB (solo la versión para el procesador de este teléfono), ") +
@@ -738,8 +732,6 @@ class MainActivity : AppCompatActivity() {
         ImageVariant.DSXL -> R.id.btnImgDs
         ImageVariant.RVXL -> R.id.btnImgRv
         ImageVariant.ZIMG -> R.id.btnImgZ
-        ImageVariant.NPU -> R.id.btnImgNpu
-        ImageVariant.NPU21 -> R.id.btnImgNpu21
         ImageVariant.NPUDS -> R.id.btnImgNpuDs
         ImageVariant.NPUCY -> R.id.btnImgNpuCy
         ImageVariant.NPUXL -> R.id.btnImgNpuXl
@@ -948,6 +940,8 @@ class MainActivity : AppCompatActivity() {
     /** Files of models that were taken out of the app (licence): they stay on the phone until deleted, so they are marked in the list. */
     private val retiredModelFiles = mapOf(
         "image-sd-turbo.gguf" to tr("SD-Turbo (retired)", "SD-Turbo (retirado)"),
+        "image-sd15-npu" to tr("SD 1.5 NPU (retired)", "SD 1.5 NPU (retirado)"),
+        "image-sd21-npu" to tr("SD 2.1 NPU (retired)", "SD 2.1 NPU (retirado)"),
         "image-taesd.safetensors" to tr("SD-Turbo decoder (retired)", "decodificador de SD-Turbo (retirado)"),
         "image-sdxl-turbo.gguf" to tr("SDXL-Turbo (retired)", "SDXL-Turbo (retirado)"),
         "lfm2.5-8b-a1b.gguf" to tr("LFM2.5 8B-A1B (retired)", "LFM2.5 8B-A1B (retirado)")

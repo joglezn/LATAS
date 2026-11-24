@@ -870,7 +870,7 @@ Image generate(const std::string & model_dir,
     if (sd_version == 3) {  // SDXL (DreamShaper XL Turbo, 768 px): six binaries, see generate_xl
         // No image-to-image yet: the VAE encoder binary is the 512 px SD 1.x one. Say so instead of drawing from noise.
         if (!init_encoder_model.empty() || !init_rgb.empty()) {
-            img.error = "NPU XL todavía no admite empezar desde una foto (imagen a imagen): usa NPU 1.5, 2.1 o DS";
+            img.error = "NPU XL todavía no admite empezar desde una foto (imagen a imagen): usa NPU DS o Cyber";
             LOGE("%s", img.error.c_str());
             return img;
         }
