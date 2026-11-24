@@ -29,6 +29,7 @@ def main():
     ap.add_argument("--configs", nargs="+", required=True)
     ap.add_argument("--seed", type=int, default=11)
     ap.add_argument("--negative", default=APP_NEGATIVE)
+    ap.add_argument("--loras", nargs="*", default=[], help="path.safetensors:scale, merged into the UNet (lora_merge.py)")
     a = ap.parse_args()
     torch.set_grad_enabled(False)
     os.makedirs(a.out, exist_ok=True)
@@ -44,6 +45,9 @@ def main():
     neg = emb[-1]
     print(f"text done {time.time() - t0:.0f} s", flush=True)
     unet = UNet2DConditionModel.from_pretrained(a.model, subfolder="unet", variant="fp16").float().eval()
+    if a.loras:
+        from lora_merge import merge_loras
+        merge_loras(unet, [(l.rsplit(":", 1)[0], float(l.rsplit(":", 1)[1])) for l in a.loras])
 
     def call(lat, t, e, pooled, res):
         tid = torch.tensor([[res, res, 0, 0, res, res]], dtype=torch.float32)
