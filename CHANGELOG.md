@@ -4,6 +4,7 @@
 
 First version meant to be published. Beta: a lot of it has not been run on a phone yet (see "Status" in the README).
 
+- **Text on the NPU, measured** on a Snapdragon 8 Gen 2 (Qwen3.5 4B, `/bench`): partly on the NPU 196 tok/s prompt and 11.45 tok/s generation, against 36.7 and 5.60 on the CPU (≈ 5 × and 2 ×). Details and limits in the README.
 - **NPU SD 1.5 and SD 2.1 removed** (Qualcomm AI Hub exports): LATAS's own NPU DS, Cyber and XL builds replace them. The README says how to add them back; their files stay on the phone, marked as retired.
 - **Verified downloads.** After a model download finishes, its SHA-256 is compared with the one Hugging Face publishes for that file (`X-Linked-Etag`); a corrupt file is deleted and the app reports it. Files that are not on Hugging Face (the Qualcomm AI Hub zips) or have no published hash are accepted as before. This detects corruption and tampering in transit, not a malicious change in the repository itself (that would need hashes pinned in the app).
 - **Bot token encrypted** with a key in the Android Keystore (`TokenStore.kt`); an old plain-text token is migrated.

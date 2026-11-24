@@ -25,12 +25,11 @@ Every command is explained by `/help` in the chat and by the **Ayuda** button of
 
 ## Status: beta
 
-Reported working on the author's phone (Galaxy Z Fold 5, Snapdragon 8 Gen 2, 12 GB): text chat on the CPU, images with Z-Image, DreamShaper XL and the NPU
-models SD 1.5 / 2.1 / DreamShaper 8.
+Reported working on the author's phone (Galaxy Z Fold 5, Snapdragon 8 Gen 2, 12 GB): text chat on the CPU and, with an NPU build, partly on the NPU (about 5 × faster prompt
+and 2 × faster generation than the CPU with Qwen3.5 4B, see "Text model on the NPU"), images with Z-Image, DreamShaper XL and the NPU model DreamShaper 8.
 
 **Not yet run on a phone** (written and compiled, checked on the PC or on Qualcomm's simulator): NPU Cyber and NPU XL, RealVisXL, photo input on the NPU
-(an open problem: at strength 0.3 the picture changed completely), `/video` and `/videop`, `--refine`, Qwen3.5 9B, a text model partly on the NPU,
-the 10-variant batches. The list to run before a release is in [docs/release-checklist.md](docs/release-checklist.md). **Do not rely on any of
+(an open problem: at strength 0.3 the picture changed completely), `/video` and `/videop`, `--refine`, Qwen3.5 9B, the 10-variant batches. The list to run before a release is in [docs/release-checklist.md](docs/release-checklist.md). **Do not rely on any of
 it yet.**
 
 ## Requirements
@@ -271,9 +270,18 @@ Never commit the SDK or its files to this repository: its license allows distrib
 
 ## Text model on the NPU (experimental)
 
-Separate from image generation: the text model (any GGUF) can run on the Hexagon NPU through **llama.cpp's own Hexagon backend** (`ggml-hexagon`, already in the vendored llama.cpp, MIT). It is not tested on a phone, and the NPU kernels have not been compiled here (see "Not verified" below).
+Separate from image generation: the text model (any GGUF) can run on the Hexagon NPU through **llama.cpp's own Hexagon backend** (`ggml-hexagon`, already in the vendored llama.cpp, MIT). It has been run on the author's phone (Snapdragon 8 Gen 2): results below. The NPU kernels were not compiled in the cloud session that wrote this code (see "Not verified" below).
 
 - **Formats:** the backend has NPU kernels for Q4_0, Q8_0 and K-quants (Q4_K, Q5_K, …), so the regular Q4_K_M models are candidates too. Use `/bench` to compare it with the CPU.
+- **Measured on a phone** (`/bench`: 512 prompt tokens + 64 generated; Galaxy Z Fold 5, Snapdragon 8 Gen 2, Qwen3.5 4B with vision, phone cold, temperature "normal" before and after; one run each, so treat it as an order of magnitude):
+
+  | where it ran | prompt (512 tok) | generation (64 tok) |
+  |---|---|---|
+  | **NPU, partial**: the last 30 of 33 layers on the Hexagon NPU, the rest on the CPU | **196.0 tok/s** (2.6 s) | **11.45 tok/s** (5.6 s) |
+  | CPU only (performance cores) | 36.7 tok/s (14.0 s) | 5.60 tok/s (11.4 s) |
+  | NPU vs CPU | ≈ 5.3 × faster | ≈ 2.0 × faster |
+
+  Not measured: the GPU on the same model, other models, quality differences between the two paths, battery use and a longer run (heat). Re-run `/bench` on your phone; the NPU needs an APK built with the Hexagon SDK (see "License" below).
 - **In the app:** "Texto en el NPU (experimental)", next to the GPU switch (CPU = both off). Only one accelerator can be on at a time.
   - It is shown on every supported Snapdragon (8 Gen 2/3, 8 Elite, 8 Elite Gen 5).
   - It stays off and says why when the APK was built without the NPU kernels (`libggml-htp-v*.so`).
