@@ -9,9 +9,3 @@ contribution, including under commercial terms.** If you cannot agree to that, o
 
 Do not include code with an incompatible licence (GPL-2.0-only, non-commercial or proprietary code, or models), and keep the
 copyright notices of any third-party code.
-
-## Checks on GitHub
-
-`.github/workflows/check.yml` only runs when someone starts it by hand (Actions tab, "Run workflow"): it never runs on push or pull request, so it
-does not use up the free Actions minutes. It checks that every string of `values/strings.xml` exists in `values-es/strings.xml` with the same
-placeholders; you can run the same check locally with `python3 tools/check_strings.py`. Texts written in code with `tr(en, es)` are not covered.
