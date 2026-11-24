@@ -71,11 +71,12 @@ These files are **modified** versions of DreamShaper XL v2 Turbo (UNet, both tex
 
 The outputs therefore differ from the original fp32 model. On Qualcomm's x86 HTP simulator (Snapdragon 8 Gen 2
 build), on inputs not used for calibration: the three UNet graphs chained differ from fp32 by a relative error of
-0.11 / 0.29 / 0.70 / 1.07 % at timesteps 999 / 687 / 146 / 0; CLIP-L's mean cosine similarity is 0.996 (relative
+0.10 / 0.28 / 0.84 / 1.05 % at timesteps 999 / 749 / 499 / 249 (the 4-step schedule; 4 held-out calls); CLIP-L's mean cosine similarity is 0.996 (relative
 error 1.4 %), bigG's 0.9997 (2.1 %); the VAE decoder's picture is 42.6 dB PSNR from the fp32 decoder (one image).
-End to end (one prompt, one seed, same noise): the NPU picture is **the same image** as the fp32 one (same
-composition, face, clothing, light) with small differences (eye colour, fine texture), PSNR 21 dB: expect "the same
-picture with small differences", not pixel equality. One prompt and one seed do not make a benchmark.
+End to end, an earlier build of the same graphs (calibrated for the Karras schedule, 4 steps; one prompt, one seed, same
+noise) gave **the same image** as fp32 (same composition, face, clothing, light) with small differences (eye colour, fine
+texture), PSNR 21 dB. That picture check was **not repeated** for this build: expect "the same picture with small
+differences", not pixel equality. One prompt and one seed do not make a benchmark.
 
 The scripts that made them are in the LATAS repository (`tools/npu_finetune/`, guide in `docs/npu-sdxl.md`).
 

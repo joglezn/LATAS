@@ -377,3 +377,30 @@ How: `tools/npu_finetune/compile_chip.sh` (compiles a quantized DLC for a chip; 
 and `package_sdxl.py` (the zip with licences and card; the card is `hf_model_card_xl.md`), upload with `huggingface_hub`.
 **Keep the six quantized DLCs next time** (about 3.7 GB; the three UNet quantizations take 14 / 9 / 19 min, the GPTQ shards
 4.8 GB took hours): rebuilding them from the shards took about 1.2 h.
+
+## v4: evenly spaced timesteps, calibrated for them (2026-11-24, v73 simulator; other chips pending)
+
+**Why:** the v1-v3 binaries were calibrated on the Karras schedule (timesteps 999 / 687 / 146 / 0 at 4 steps), and the engine
+used it. Karras at 4 steps ends at sigma 0.03 and gives neon halos and a filtered look (`docs/modelos.md` section 6), the
+same fault the CPU DreamShaper XL had. The engine now uses evenly spaced timesteps (`SdeKarras(steps, uniform = true)`: 999 / 749 /
+499 / 249 for 4 steps), so the activation ranges of the quantizer had to be calibrated on those timesteps.
+
+**What changed:** only the quantizer's calibration. The GPTQ-baked weights (`work/sdxl/gptq`, `gptq2`) and the 30 16-bit
+convolutions (`keep30_part*.json`) are those of v3. New calibration data: `make_calibration_sdxl.py --schedule uniform --steps 4,6,4,8
+--max-prompts 4 --seed 3000` (44 UNet calls, prompts from `prompts_app.txt`), held-out `--max-prompts 1 --seed 5000 --steps 4`
+(8 calls). Export `export_sdxl_parts.py --baked gptq,gptq2 --keep16 sensitive_layers.json --top 30`, then per part
+`convert_quantize_compile.sh` as in v2/v3. `.bin` (v73): 859 078 656 + 827 285 504 + 1 011 208 192 = 2.70 GB.
+
+Relative error against the fp32 UNet on 4 held-out calls (conditional rows of the 4-step uniform schedule), simulator:
+
+| timestep | 999 | 749 | 499 | 249 |
+|---|---|---|---|---|
+| v4 | 0.10 % | 0.28 % | 0.84 % | 1.05 % |
+
+Mean cosine 0.99998 (worst 0.99994), mean relative error 0.57 %. For reference v3 on its own Karras timesteps (999 / 687 / 146 / 0)
+was 0.11 / 0.29 / 0.70 / 1.07 %: **the quality at the new timesteps is the same as v3's was at its own**. v3 was not measured at the
+new timesteps, so this does not say v4 is better than v3 there. Simulator time for 4 samples: 56 + 37 + 93 min.
+
+**Steps:** the app now allows 2..16 (default 6). The calibration covers 4, 6 and 8 steps; 12 and 16 steps use timesteps inside the same
+range and were not checked separately. **Not done:** an end-to-end v4 picture (a 4-step picture is ~8 UNet calls, ~5.5 h on the simulator),
+anything on a phone, and the v75 / v79 / v81 builds and zips (disk allows one chip at a time).

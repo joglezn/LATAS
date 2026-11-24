@@ -352,9 +352,8 @@ Juzgado a ojo sobre las hojas de contacto (no hay métrica de «naturalidad»; l
 siendo irregulares (dedos fundidos o de más en algún plano) y 4 prompts no son una estadística.
 
 **Sin cambios, y por qué:** los modelos NPU SD 1.5/2.1 usan Karras con 28-40 pasos, donde es el calendario habitual y limpio;
-Z-Image usa su propio calendario de flujo. **NPU XL** sigue con Karras y 4 pasos: pasar al calendario uniforme está soportado por el
-muestreador del motor (`SdeKarras(steps, uniform)`, probado), pero el cuantizado se calibró con los instantes de Karras (999/687/146/0) y
-hay que medir el error en el simulador con los instantes 999/749/499/250 (recompilar los binarios v73 y ~75 min de simulación) antes de
-cambiar el motor y volver a publicar los binarios. Queda pendiente.
+Z-Image usa su propio calendario de flujo. **NPU XL** pasa también al calendario uniforme (por defecto 6 pasos, hasta 16): se recalibró el cuantizado con esos instantes y el error en el
+simulador es el mismo que antes (0,10 / 0,28 / 0,84 / 1,05 % en t = 999/749/499/249; `docs/npu-sdxl.md`, sección v4). Los binarios v73 están
+compilados; v75/v79/v81 y la subida a Hugging Face están pendientes, y hasta entonces los zips publicados son los antiguos (calibrados para Karras).
 
 Límites: pesos fp32 de diffusers y mi muestreador, no el GGUF Q8_0 ni el motor del móvil; una sola semilla; **no probado en el teléfono**.
