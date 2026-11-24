@@ -62,6 +62,32 @@ class TelegramBotEngine(
         const val TAG = "LATAS_BOT"
         /** Free RAM needed to draw with an NPU model while the text model stays loaded: ≈ 1.5 GB for the model plus ~2 GB for Android. */
         const val KEEP_LLM_MIN_FREE_MIB = 3600L
+        /** How long the image model stays loaded after a direct /img waiting for the next one. */
+        const val IMAGE_SESSION_IDLE_MS = 5 * 60 * 1000L
+    }
+
+    /**
+     * "Image session": after a direct /img with a CPU/GPU model the image model stays loaded and the text model stays
+     * unloaded, so the next /img skips both reloads. Any other message (it needs the text model), five idle minutes,
+     * a failure or stopping the bot end it: the image model is freed and the text model is loaded again.
+     * Only touched from the single worker coroutine.
+     */
+    private var imageSession = false
+
+    private suspend fun endImageSession() {
+        if (!imageSession) return
+        imageSession = false
+        imageGenerator.release()
+        reloadLlm().onFailure { err ->
+            sendTelegramMessage(allowedChatId, "⚠️ No pude volver a cargar el modelo de texto: ${err.message}\nReinicia el servidor desde la app.")
+        }
+    }
+
+    /** A text message or photo caption that is a direct `/img` (not `/imagen`): the only thing that can run with the text model unloaded. */
+    private fun isDirectImg(update: JSONObject): Boolean {
+        val m = update.optJSONObject("message") ?: return false
+        val t = (m.optString("text", "").ifBlank { m.optString("caption", "") }).trim()
+        return Regex("^/img(?:@\\w+)?(?:\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(t)
     }
 
     private var workerJob: Job? = null
@@ -77,8 +103,20 @@ class TelegramBotEngine(
         // stop or crash meant it was delivered, and answered, again on the next start.
         val queue = kotlinx.coroutines.channels.Channel<JSONObject>(kotlinx.coroutines.channels.Channel.UNLIMITED)
         workerJob = scope.launch(Dispatchers.IO) {
-            for (update in queue) {
+            while (true) {
+                // With an image session open, wait at most IMAGE_SESSION_IDLE_MS for the next message.
+                val update = if (imageSession) {
+                    val r = kotlinx.coroutines.withTimeoutOrNull(IMAGE_SESSION_IDLE_MS) { queue.receiveCatching() }
+                    if (r == null) { // idle: free the image model, load the text model again
+                        try { endImageSession() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (t: Throwable) { Log.e(TAG, "Error cerrando la sesión de imagen", t) }
+                        continue
+                    }
+                    r.getOrNull() ?: break
+                } else {
+                    queue.receiveCatching().getOrNull() ?: break
+                }
                 try {
+                    if (imageSession && !isDirectImg(update)) endImageSession()
                     handleUpdate(update)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -90,7 +128,8 @@ class TelegramBotEngine(
                 // message waits, so it never delays one) and then saving the turn. It runs in
                 // this same worker, so it never overlaps the next message.
                 try {
-                    agentOrchestrator.afterReply("telegram_$allowedChatId", idle = queue.isEmpty)
+                    // The summary needs the text model, which an open image session has unloaded.
+                    if (!imageSession) agentOrchestrator.afterReply("telegram_$allowedChatId", idle = queue.isEmpty)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (t: Throwable) {
@@ -474,7 +513,12 @@ class TelegramBotEngine(
         // unloading it and reading it again for every picture (and keeps its prompt cache).
         // NPU XL is the biggest one (~3.7 GB of binaries, not measured on a phone): the text model is always unloaded for it.
         val keepLlm = sel.variant.npu && sel.variant.sdVersion != 3 && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
-        if (!keepLlm) editOrSend(chatId, statusId, "$header\n" + tr("📤 Freeing the text model's RAM…", "📤 Liberando la RAM del modelo de texto…"))
+        // A direct /img with a CPU/GPU model opens (or continues) an image session: the image model stays loaded and the
+        // text model stays unloaded for the next /img. Anything else needing the text model closes a session first.
+        val keepSession = direct != null && !sel.variant.npu
+        if (imageSession && !keepSession) endImageSession()
+        val resumed = imageSession   // text model already unloaded, image model possibly loaded
+        if (!keepLlm && !resumed) editOrSend(chatId, statusId, "$header\n" + tr("📤 Freeing the text model's RAM…", "📤 Liberando la RAM del modelo de texto…"))
 
         // The tiny decoder (≈ 10 MB) must be there: without it the full VAE takes ≈ 30 minutes on the CPU.
         var decoderFile = sel.decoder
@@ -486,7 +530,8 @@ class TelegramBotEngine(
 
         // The text model and the image model do not fit in RAM together (a 6 GB LLM plus
         // Android leaves too little for Stable Diffusion), so the LLM is unloaded while drawing.
-        if (!keepLlm) unloadLlm()
+        if (!keepLlm && !resumed) unloadLlm()
+        if (keepSession) imageSession = true   // from here on, a failure must close it (the catch below does)
         try {
             var sent = 0
             for (k in 0 until count) {
@@ -534,7 +579,7 @@ class TelegramBotEngine(
                             textEncoder = sel.textEncoder, vae = if (decoderFile != null) null else sel.vae,
                             gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
                             stepCache = direct?.stepCache ?: sel.variant.stepCache,
-                            keepLoaded = k < count - 1,
+                            keepLoaded = keepSession || k < count - 1,
                             seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             initImage = photo, strength = photoStrength
@@ -559,6 +604,17 @@ class TelegramBotEngine(
                     if (out.exists()) out.delete()
                 }
             }
+            if (keepSession && sent == count) {
+                // Image session: nothing is freed or reloaded; the next /img starts straight away.
+                if (imageGenerator.coresRestricted()) {
+                    phases += tr("⚠️ Android only allowed the slow cores (turn off battery saver and set the LATAS battery to \"Unrestricted\")", "⚠️ Android solo dejó usar los núcleos lentos (quita el ahorro de energía y pon la batería de LATAS «Sin restricciones»)")
+                }
+                val done = if (count > 1) tr("✅ $count pictures ready.", "✅ $count imágenes listas.") else tr("✅ Picture ready.", "✅ Imagen lista.")
+                editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}\n" +
+                    tr("🖼 Image model loaded: the next /img starts without reloading. With any other message (or after 5 min) I free it and reload the text model.", "🖼 Modelo de imagen cargado: la siguiente /img sale sin recargar. Con otro mensaje (o a los 5 min) lo libero y vuelvo a cargar el modelo de texto."))
+                return
+            }
+            if (keepSession) imageSession = false   // a picture failed: close the session below (release + reload)
             imageGenerator.release()
             if (imageGenerator.coresRestricted()) {
                 phases += tr("⚠️ Android only allowed the slow cores (turn off battery saver and set the LATAS battery to \"Unrestricted\")", "⚠️ Android solo dejó usar los núcleos lentos (quita el ahorro de energía y pon la batería de LATAS «Sin restricciones»)")
@@ -586,8 +642,12 @@ class TelegramBotEngine(
                 editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}")
             }
         } catch (t: Throwable) {
-            imageGenerator.release()
-            if (!keepLlm) reloadLlm()
+            if (keepSession && imageSession) {
+                try { endImageSession() } catch (_: Throwable) {}
+            } else {
+                imageGenerator.release()
+                if (!keepLlm && !resumed) reloadLlm()
+            }
             throw t
         }
     }
@@ -1336,5 +1396,7 @@ class TelegramBotEngine(
     fun stop() {
         pollingJob?.cancel()
         workerJob?.cancel()
+        // An open image session holds the image model (the service unloads the text model itself when it stops).
+        if (imageSession) { imageSession = false; kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { imageGenerator.release() } }
     }
 }

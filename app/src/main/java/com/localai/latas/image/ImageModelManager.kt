@@ -80,14 +80,19 @@ enum class ImageVariant(
         fileName = "image-dreamshaper-xl-turbo.gguf",
         url = "https://huggingface.co/off-grid-ai/dreamshaper-xl-v2-turbo-GGUF/resolve/main/dreamshaper-xl-v2-turbo-Q8_0.gguf?download=true",
         approxGb = 4.2,
-        steps = 4,
+        steps = 6,   // 4 is clean too; 6 gives crisper fingers/faces for +40 % time (grid in docs/modelos.md)
+        stepRange = 2..10,
         decoderFileName = "image-taesdxl.safetensors",
         decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true",
         guidance = 2.0f,
         size = 768,
-        // stable-diffusion.cpp has no "DPM++ SDE"; DPM++ 2M SDE with Karras sigmas is the closest.
+        // stable-diffusion.cpp has no "DPM++ SDE"; DPM++ 2M SDE is the closest. The schedule is sgm_uniform (evenly spaced
+        // timesteps, what few-step distilled models are run with), NOT Karras: at 4 steps Karras reaches sigma 0.03 by the
+        // fourth step (timesteps 999, 687, 146, 0) and the picture comes out with neon halos and a filtered look at
+        // guidance 2. Measured on the same prompt and seed (fp32, 768 px, 4 steps): Karras = halos, sgm_uniform = clean,
+        // same time per picture; Karras only comes out clean from about 8 steps. See docs/modelos.md.
         sampler = "dpm++2m_sde",
-        scheduler = "karras"
+        scheduler = "sgm_uniform"
     ),
     // RealVisXL V5.0 Lightning (SG161222, openrail++: commercial use allowed): SDXL aimed at photorealism, much better
     // faces and people than DreamShaper XL or the NPU models (which lean towards illustration). A Lightning model: 4-6 steps,
@@ -106,8 +111,11 @@ enum class ImageVariant(
         decoderUrl = "https://huggingface.co/madebyollin/taesdxl/resolve/main/diffusion_pytorch_model.safetensors?download=true",
         guidance = 1.5f,
         size = 768,
+        stepRange = 2..10,
+        // sgm_uniform, not Karras: at 5 steps Karras gave colour fringes and an over-sharpened face on the same prompts and
+        // seed (fp32, 768 px); uniform is natural at the same time per picture. See docs/modelos.md section 6.
         sampler = "dpm++2m_sde",
-        scheduler = "karras",
+        scheduler = "sgm_uniform",
         licence = "CreativeML Open RAIL++-M"
     ),
     // Z-Image-Turbo (Tongyi-MAI, Apache-2.0): a 6B diffusion transformer with the best anatomy of
