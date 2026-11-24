@@ -1024,6 +1024,29 @@ class MainActivity : AppCompatActivity() {
             .setView(android.widget.ScrollView(this).apply { addView(tv) })
             .setPositiveButton(tr("Close", "Cerrar"), null)
             .setNeutralButton(tr("Full Qualcomm notice", "Aviso completo de Qualcomm")) { _, _ -> showQualcommNotice() }
+            .setNegativeButton(tr("Export & restricted uses", "Exportación y usos restringidos")) { _, _ -> showNoticeFile() }
+            .show()
+    }
+
+    /** The repository's NOTICE file (shipped as an asset): third-party code, Qualcomm notices, export control and restricted uses. */
+    private fun showNoticeFile() {
+        val notice = try {
+            assets.open("licenses/NOTICE.txt").bufferedReader().use { it.readText() }
+        } catch (_: Exception) {
+            "NOTICE: https://github.com/joglezn/LATAS/blob/main/NOTICE"
+        }
+        val tv = TextView(this).apply {
+            this.text = notice
+            textSize = 12f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(48, 24, 48, 8)
+        }
+        android.text.util.Linkify.addLinks(tv, android.text.util.Linkify.WEB_URLS)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("NOTICE")
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton(tr("Close", "Cerrar"), null)
             .show()
     }
 

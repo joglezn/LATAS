@@ -140,6 +140,16 @@ val latasQnnLibs = tasks.register<Copy>("latasQnnLibs") {
         }
     }
 }
+// The repository's NOTICE file travels inside the APK too, so the app shows exactly the text of the repository
+// (export control, restricted uses, third-party code) under "Licencias y avisos".
+val latasNoticeAssetsRoot = File(buildDir, "generated/latas_notice_assets")
+val latasNoticeAsset = tasks.register<Copy>("latasNoticeAsset") {
+    group = "latas"
+    description = "Ship the repository's NOTICE file in the APK"
+    from(File(rootDir, "NOTICE"))
+    rename { "NOTICE.txt" }
+    into(File(latasNoticeAssetsRoot, "licenses"))
+}
 val latasQnnNotices = tasks.register<Copy>("latasQnnNotices") {
     group = "latas"
     description = "Ship Qualcomm's license and notices with the QNN runtime"
@@ -245,6 +255,7 @@ android {
             jniLibs.srcDir(latasJniLibsRoot)
             assets.srcDir(latasAssetsRoot)
             assets.srcDir(latasQnnAssetsRoot)
+            assets.srcDir(latasNoticeAssetsRoot)
         }
     }
 
@@ -274,7 +285,7 @@ android {
 }
 
 tasks.named("preBuild") {
-    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasHtpKernels, latasDownloadWhisper)
+    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasHtpKernels, latasDownloadWhisper)
 }
 
 dependencies {
