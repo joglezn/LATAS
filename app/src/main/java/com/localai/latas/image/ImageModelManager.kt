@@ -227,14 +227,16 @@ enum class ImageVariant(
         fileName = "image-dreamshaper-xl-npu",
         url = "",
         approxGb = 3.7,
-        steps = 4,
+        steps = 6,   // 4 is clean too; 6 gave crisper fingers/faces on the CPU grid (docs/modelos.md section 6). Speed on the NPU not measured.
         decoderFileName = "",
         decoderUrl = "",
         npu = true,
         guidance = 2.0f,
         sdVersion = 3,
         size = 768,
-        stepRange = 2..12,
+        // v4 binaries: activations calibrated on the evenly spaced schedule at 4, 6 and 8 steps; up to 16 allowed (denser
+        // timesteps inside the calibrated range, not separately checked beyond the held-out timesteps in docs/npu-sdxl.md).
+        stepRange = 2..16,
         npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/main/dreamshaper-xl-npu-{soc}.zip",
         licence = "CreativeML Open RAIL++-M",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")

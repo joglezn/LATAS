@@ -104,7 +104,7 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de 
 • <code>--strength 0.1-1</code>: solo con una foto, ver «Fotos»
 • <code>--vary</code>: añade al azar ángulo, luz, clima y paleta al prompt, para que la misma petición no dé siempre la misma imagen. <code>/imagen</code> con Z-Image ya lo hace solo (<code>--novary</code> en /img lo desactiva): Z-Image Turbo es un modelo destilado que apenas varía con la semilla
 • <code>--nocache</code>: (Z) sin la caché de pasos, que está activada por defecto
-• <code>--steps N</code>: pasos de muestreo (RV/DS 1-6, por defecto 5/4; Z 2-12, por defecto 5; NPU 8-50). Más pasos, más detalle y más tiempo
+• <code>--steps N</code>: pasos de muestreo (RV/DS 2-10, por defecto 5/6; Z 2-12, por defecto 5; NPU XL 2-16, por defecto 6; otros NPU 8-50). Más pasos, más detalle y más tiempo
 Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
 Las imágenes se amplían a 1024 px con Real-ESRGAN en el NPU.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></blockquote>

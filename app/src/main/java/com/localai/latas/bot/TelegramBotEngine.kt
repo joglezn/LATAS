@@ -540,7 +540,7 @@ class TelegramBotEngine(
                 val picLabel = if (count > 1) "Imagen ${k + 1} de $count · " else ""
                 val seed = direct?.seed?.plus(k) ?: ((System.currentTimeMillis() and 0x7fffffff) + k)
                 // Pictures (NPU and CPU models) are upscaled by Real-ESRGAN on the NPU when this chip has a build (1024 px, or 2048 with --x4).
-                // Steps: the model's default, or --steps (Turbo models 1-6, NPU SD models 8-50, NPU XL 2-12).
+                // Steps: the model's default, or --steps (Turbo models 1-6, NPU SD models 8-50, NPU XL 2-16).
                 val steps = direct?.steps?.let {
                     if (sel.variant.sdVersion == 3) it.coerceIn(sel.variant.stepRange.first, sel.variant.stepRange.last)
                     else if (sel.variant.npu) it.coerceIn(8, 50)

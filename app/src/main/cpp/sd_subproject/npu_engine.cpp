@@ -774,7 +774,9 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
             return img;
         }
 
-        latas_npu::SdeKarras sched(steps);
+        // Evenly spaced timesteps (999, 749, 499, 249 for 4 steps), not Karras: at few steps Karras ends at sigma ~0.03 and
+        // the picture gets neon halos (see docs/modelos.md section 6). The v4 binaries were calibrated on this schedule.
+        latas_npu::SdeKarras sched(steps, /*uniform=*/true);
         std::mt19937_64 rng(seed);
         std::normal_distribution<float> normal(0.0f, 1.0f);
         x.resize(lat_n);
