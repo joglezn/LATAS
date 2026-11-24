@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 #include "npu_engine.h"
+#include "../latas_lang.h"
 
 #include <android/log.h>
 
@@ -15,13 +16,13 @@
 namespace latas_npu {
 bool compiled_in() { return false; }
 std::string upscale_image(const std::string &, const std::string &, std::vector<uint8_t> &, int &, int &, int) {
-    return "esta compilación no incluye el soporte de NPU";
+    return lt("this build does not include NPU support", "esta compilación no incluye el soporte de NPU");
 }
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
                int, float, uint64_t, int, const std::string &, int, int, int, const std::string &,
                const std::vector<uint8_t> &, float) {
     Image img;
-    img.error = "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)";
+    img.error = lt("this build does not include NPU support (the QAIRT SDK was missing when it was built)", "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)");
     return img;
 }
 }  // namespace latas_npu
@@ -176,17 +177,17 @@ public:
 
         htp_lib_ = dlopen((lib_dir + "/libQnnHtp.so").c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!htp_lib_) htp_lib_ = dlopen("libQnnHtp.so", RTLD_NOW | RTLD_LOCAL);
-        if (!htp_lib_) return std::string("no se pudo cargar libQnnHtp.so: ") + dlerror();
+        if (!htp_lib_) return lt("could not load libQnnHtp.so: ", "no se pudo cargar libQnnHtp.so: ") + dlerror();
         sys_lib_ = dlopen((lib_dir + "/libQnnSystem.so").c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!sys_lib_) sys_lib_ = dlopen("libQnnSystem.so", RTLD_NOW | RTLD_LOCAL);
-        if (!sys_lib_) return std::string("no se pudo cargar libQnnSystem.so: ") + dlerror();
+        if (!sys_lib_) return lt("could not load libQnnSystem.so: ", "no se pudo cargar libQnnSystem.so: ") + dlerror();
 
         using GetProviders = Qnn_ErrorHandle_t (*)(const QnnInterface_t ***, uint32_t *);
         auto get_providers = (GetProviders) dlsym(htp_lib_, "QnnInterface_getProviders");
         const QnnInterface_t ** providers = nullptr;
         uint32_t n = 0;
         if (!get_providers || get_providers(&providers, &n) != QNN_SUCCESS || n == 0) {
-            return "libQnnHtp.so no expone ningún proveedor QNN";
+            return lt("libQnnHtp.so exposes no QNN provider", "libQnnHtp.so no expone ningún proveedor QNN");
         }
         for (uint32_t i = 0; i < n; ++i) {
             if (providers[i]->apiVersion.coreApiVersion.major == QNN_API_VERSION_MAJOR) {
@@ -195,14 +196,14 @@ public:
                 break;
             }
         }
-        if (!have_qnn_) return "versión de la API QNN incompatible";
+        if (!have_qnn_) return lt("incompatible QNN API version", "versión de la API QNN incompatible");
 
         using GetSysProviders = Qnn_ErrorHandle_t (*)(const QnnSystemInterface_t ***, uint32_t *);
         auto get_sys = (GetSysProviders) dlsym(sys_lib_, "QnnSystemInterface_getProviders");
         const QnnSystemInterface_t ** sys_providers = nullptr;
         n = 0;
         if (!get_sys || get_sys(&sys_providers, &n) != QNN_SUCCESS || n == 0) {
-            return "libQnnSystem.so no expone ningún proveedor";
+            return lt("libQnnSystem.so exposes no provider", "libQnnSystem.so no expone ningún proveedor");
         }
         for (uint32_t i = 0; i < n; ++i) {
             if (sys_providers[i]->systemApiVersion.major == QNN_SYSTEM_API_VERSION_MAJOR) {
@@ -211,11 +212,11 @@ public:
                 break;
             }
         }
-        if (!have_sys_) return "versión de la API QNN System incompatible";
+        if (!have_sys_) return lt("incompatible QNN System API version", "versión de la API QNN System incompatible");
 
         if (qnn_.logCreate) qnn_.logCreate(qnn_log, QNN_LOG_LEVEL_WARN, &log_);
         if (qnn_.backendCreate(log_, nullptr, &backend_) != QNN_SUCCESS) {
-            return "no se pudo crear el backend HTP (¿NPU no compatible?)";
+            return lt("the HTP backend could not be created (unsupported NPU?)", "no se pudo crear el backend HTP (¿NPU no compatible?)");
         }
         if (qnn_.deviceCreate && qnn_.deviceCreate(log_, nullptr, &device_) != QNN_SUCCESS) {
             LOGW("deviceCreate failed; continuing without a device handle");
@@ -235,17 +236,17 @@ public:
         // Private writable mapping: the parser takes a non-const pointer.
         void * buf = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
         close(fd);
-        if (buf == MAP_FAILED) return "no se pudo leer " + path;
+        if (buf == MAP_FAILED) return lt("could not read ", "no se pudo leer ") + path;
 
         std::string err = read_info(buf, size, g);
         if (err.empty() &&
             qnn_.contextCreateFromBinary(backend_, device_, nullptr, buf, size, &g.context, nullptr) != QNN_SUCCESS) {
-            err = "el NPU rechazó " + path + " (¿modelo para otro chip o versión de QNN?)";
+            err = lt("the NPU rejected ", "el NPU rechazó ") + path + lt(" (model for another chip or QNN version?)", " (¿modelo para otro chip o versión de QNN?)");
         }
         munmap(buf, size);
         if (!err.empty()) return err;
         if (qnn_.graphRetrieve(g.context, g.graph_name.c_str(), &g.handle) != QNN_SUCCESS) {
-            return "no se encontró el grafo " + g.graph_name + " en " + path;
+            return lt("graph not found: ", "no se encontró el grafo ") + g.graph_name + lt(" in ", " en ") + path;
         }
         return "";
     }
@@ -264,7 +265,7 @@ public:
         }
         const Qnn_ErrorHandle_t rc = qnn_.graphExecute(g.handle, ins.data(), (uint32_t) ins.size(),
                                                        outs.data(), (uint32_t) outs.size(), nullptr, nullptr);
-        if (rc != QNN_SUCCESS) return "fallo al ejecutar " + g.graph_name + " (código " + std::to_string((unsigned long) rc) + ")";
+        if (rc != QNN_SUCCESS) return lt("failed to run ", "fallo al ejecutar ") + g.graph_name + lt(" (code ", " (código ") + std::to_string((unsigned long) rc) + ")";
         return "";
     }
 
@@ -290,7 +291,7 @@ private:
 
     std::string read_info(void * buf, size_t size, Graph & g) {
         QnnSystemContext_Handle_t sys_ctx = nullptr;
-        if (sys_.systemContextCreate(&sys_ctx) != QNN_SUCCESS) return "systemContextCreate falló";
+        if (sys_.systemContextCreate(&sys_ctx) != QNN_SUCCESS) return lt("systemContextCreate failed", "systemContextCreate falló");
         const QnnSystemContext_BinaryInfo_t * info = nullptr;
         Qnn_ContextBinarySize_t info_size = 0;
         std::string err;
@@ -309,7 +310,7 @@ private:
                 default: break;
             }
             if (n_graphs < 1 || !graphs) {
-                err = "el archivo no contiene ningún grafo: " + g.file;
+                err = lt("the file contains no graph: ", "el archivo no contiene ningún grafo: ") + g.file;
             } else {
                 const char * name = nullptr;
                 const Qnn_Tensor_t * in = nullptr; uint32_t n_in = 0;
@@ -325,7 +326,7 @@ private:
                 }
 #undef LATAS_GRAPH_FIELDS
                 if (!name) {
-                    err = "versión de grafo desconocida en " + g.file;
+                    err = lt("unknown graph version in ", "versión de grafo desconocida en ") + g.file;
                 } else {
                     g.graph_name = name;
                     for (uint32_t i = 0; i < n_in; ++i) {
@@ -506,9 +507,9 @@ std::string upscale4x(Runtime & rt, Graph & g, std::vector<uint8_t> & rgb, int &
         g.inputs[0]->elements != (size_t) T * T * 3 || g.outputs[0]->elements != (size_t) T * S * T * S * 3 ||
         base(g.inputs[0]->desc).dataType != QNN_DATATYPE_FLOAT_32 ||
         base(g.outputs[0]->desc).dataType != QNN_DATATYPE_FLOAT_32) {
-        return "el modelo del ampliador no tiene la forma esperada (128x128 float32 -> x4)";
+        return lt("the upscaler model does not have the expected shape (128x128 float32 -> x4)", "el modelo del ampliador no tiene la forma esperada (128x128 float32 -> x4)");
     }
-    if (w < T || h < T) return "imagen demasiado pequeña para ampliar";
+    if (w < T || h < T) return lt("image too small to upscale", "imagen demasiado pequeña para ampliar");
     const int W = w * S, H = h * S;
     std::vector<uint8_t> out((size_t) W * H * 3);
     std::vector<float> in(T * T * 3), res((size_t) T * S * T * S * 3);
@@ -628,9 +629,9 @@ std::string run_named(Runtime & rt, Graph & g, Tensors & t) {
     std::vector<void *> in;
     for (const auto & s : g.inputs) {
         auto it = t.find(s->name);
-        if (it == t.end()) return "falta el tensor '" + s->name + "' para " + g.file;
+        if (it == t.end()) return lt("missing tensor '", "falta el tensor '") + s->name + lt("' for ", "' para ") + g.file;
         const QTensor & src = it->second;
-        if (src.q->size() != s->elements) return "tamaño inesperado del tensor '" + s->name + "' para " + g.file;
+        if (src.q->size() != s->elements) return lt("unexpected size of tensor '", "tamaño inesperado del tensor '") + s->name + lt("' for ", "' para ") + g.file;
         if (src.spec == s.get() || (src.spec->scale == s->scale && src.spec->offset == s->offset)) {
             in.push_back((void *) src.q->data());
         } else {
@@ -870,7 +871,7 @@ Image generate(const std::string & model_dir,
     if (sd_version == 3) {  // SDXL (DreamShaper XL Turbo, 768 px): six binaries, see generate_xl
         // No image-to-image yet: the VAE encoder binary is the 512 px SD 1.x one. Say so instead of drawing from noise.
         if (!init_encoder_model.empty() || !init_rgb.empty()) {
-            img.error = "NPU XL todavía no admite empezar desde una foto (imagen a imagen): usa NPU DS o Cyber";
+            img.error = lt("NPU XL cannot start from a photo (image to image) yet: use NPU DS or Cyber", "NPU XL todavía no admite empezar desde una foto (imagen a imagen): usa NPU DS o Cyber");
             LOGE("%s", img.error.c_str());
             return img;
         }

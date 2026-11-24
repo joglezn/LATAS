@@ -3,6 +3,7 @@
 
 package com.localai.latas.image
 
+import com.localai.latas.L10n
 import com.localai.latas.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -74,6 +75,9 @@ class ImageGenerator {
     }
 
     /** The last picture ran while Android allowed only the slow cores. */
+    private external fun setLanguageNative(spanish: Boolean)
+    private fun syncLanguage() { try { setLanguageNative(L10n.isSpanish()) } catch (_: Throwable) {} }
+
     fun coresRestricted(): Boolean = libraryLoaded && try { coresRestrictedNative() } catch (_: Throwable) { false }
 
     /** What the picture being made is at (polled while [generate] / [generateNpu] run), or null. */
@@ -128,6 +132,7 @@ class ImageGenerator {
                 if (initImage != null && rawInit != null && !prepareInit(initImage, 512, rawInit)) {
                     return@withLock Result.failure(IllegalStateException(tr("The starting photo could not be read.", "No se pudo leer la foto de partida.")))
                 }
+                syncLanguage()
                 val res = generateNpuNative(
                     modelDir = modelDir.absolutePath,
                     libDir = libDir,
@@ -207,6 +212,7 @@ class ImageGenerator {
                 if (initImage != null && rawInit != null && !prepareInit(initImage, size, rawInit)) {
                     return@withLock Result.failure(IllegalStateException(tr("The starting picture could not be read.", "No se pudo leer la imagen de partida.")))
                 }
+                syncLanguage()
                 val res = generateImageNative(
                     modelPath = modelFile.absolutePath,
                     prompt = prompt,

@@ -4,6 +4,7 @@
 #include <jni.h>
 #include <string>
 #include "sd_subproject/sd_engine.h"
+#include "latas_lang.h"
 
 static std::string to_str(JNIEnv * env, jstring s) {
     if (s == nullptr) return "";
@@ -92,4 +93,9 @@ Java_com_localai_latas_image_ImageGenerator_releaseNative(JNIEnv *, jobject) {
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_localai_latas_image_ImageGenerator_coresRestrictedNative(JNIEnv *, jobject) {
     return latas_sd::cores_restricted() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_localai_latas_image_ImageGenerator_setLanguageNative(JNIEnv *, jobject, jboolean spanish) {
+    latas_es_flag().store(spanish == JNI_TRUE);
 }

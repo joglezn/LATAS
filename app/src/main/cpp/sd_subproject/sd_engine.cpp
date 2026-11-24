@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 #include "sd_engine.h"
+#include "../latas_lang.h"
 
 #include <android/log.h>
 #include <cstdint>
@@ -191,9 +192,9 @@ std::string generate(
     if (gpu) {
         set_info("GPU (OpenCL)");
     } else if (fast_cores.restricted) {
-        set_info("CPU, ⚠️ Android solo deja " + std::to_string(fast_cores.allowed) + " núcleos lentos");
+        set_info(lt("CPU, ⚠️ Android only allows ", "CPU, ⚠️ Android solo deja ") + std::to_string(fast_cores.allowed) + lt(" slow cores", " núcleos lentos"));
     } else if (fast_cores.threads > 0) {
-        set_info("CPU, " + std::to_string(fast_cores.threads) + " núcleos rápidos");
+        set_info("CPU, " + std::to_string(fast_cores.threads) + lt(" fast cores", " núcleos rápidos"));
     } else {
         set_info("CPU");
     }
@@ -227,11 +228,11 @@ std::string generate(
             fclose(f);
         }
         if (raw.size() != (size_t) width * height * 3) {
-            init_error = "ERROR: la imagen de partida no tiene el tamaño esperado";
+            init_error = "ERROR: " + lt("the starting picture does not have the expected size", "la imagen de partida no tiene el tamaño esperado");
         } else {
             const int64_t shape[3] = {3, width, height};
             init_tensor = sd_tensor_create(SD_TENSOR_U8, 3, shape, raw.data(), raw.size());
-            if (init_tensor == nullptr) init_error = "ERROR: no se pudo preparar la imagen de partida";
+            if (init_tensor == nullptr) init_error = "ERROR: " + lt("the starting picture could not be prepared", "no se pudo preparar la imagen de partida");
         }
     }
 
@@ -247,13 +248,13 @@ std::string generate(
     auto fail = [&](const char * what) { out = last_error(what); };
 
     if (!ctx_opt || !img_opt) {
-        out = "ERROR: sin memoria al crear las opciones";
+        out = "ERROR: " + lt("out of memory creating the options", "sin memoria al crear las opciones");
     } else if (split && (sd_opt_set_string(ctx_opt, "diffusion_model_path", model_path.c_str()) != SD_STATUS_OK ||
                          sd_opt_set_string(ctx_opt, "llm_path", llm_path.c_str()) != SD_STATUS_OK ||
                          (!vae_path.empty() && sd_opt_set_string(ctx_opt, "vae_path", vae_path.c_str()) != SD_STATUS_OK))) {
         // A model in parts (Z-Image: transformer, Qwen3 text encoder, Flux VAE). Each part is loaded
         // when first used, so the text encoder runs before the transformer is read in.
-        fail("rutas del modelo por partes");
+        fail(lt("model part paths", "rutas del modelo por partes").c_str());
     } else if (!split && sd_opt_set_string(ctx_opt, "model_path", model_path.c_str()) != SD_STATUS_OK) {
         fail("model_path");
     } else if (sd_opt_set_int(ctx_opt, "n_threads", n_threads > 0 ? n_threads : 4) != SD_STATUS_OK) {
@@ -300,7 +301,7 @@ std::string generate(
         if (!created && gpu) {
             // No usable OpenCL device (or the model does not fit there): draw on the CPU instead.
             LOGE("GPU context failed (%s); retrying on the CPU", sd_get_last_error() ? sd_get_last_error() : "?");
-            set_info("CPU (la GPU no se pudo usar)");
+            set_info(lt("CPU (the GPU could not be used)", "CPU (la GPU no se pudo usar)"));
             if (ctx) { sd_ctx_free(ctx); ctx = nullptr; }
             created = sd_opt_set_string(ctx_opt, "backend", "CPU") == SD_STATUS_OK &&
                       sd_ctx_create(ctx_opt, &ctx) == SD_STATUS_OK && ctx != nullptr;
@@ -308,7 +309,7 @@ std::string generate(
         if (!init_error.empty()) {
             out = init_error;
         } else if (!created) {
-            fail("no se pudo cargar el modelo de imagen");
+            fail(lt("the image model could not be loaded", "no se pudo cargar el modelo de imagen").c_str());
         } else if (sd_opt_set_string(img_opt, "prompt", prompt.c_str()) != SD_STATUS_OK ||
                    sd_opt_set_string(img_opt, "negative_prompt", negative_prompt.c_str()) != SD_STATUS_OK ||
                    sd_opt_set_int(img_opt, "width", width) != SD_STATUS_OK ||
@@ -335,11 +336,11 @@ std::string generate(
                    // 1.6 GB buffer, which pushes the phone into swapping.
                    (taesd_path.empty() &&
                     sd_opt_set_bool(img_opt, "vae_tiling.enabled", true) != SD_STATUS_OK)) {
-            fail("opciones de generación");
+            fail(lt("generation options", "opciones de generación").c_str());
         } else if (sd_generate_image(ctx, img_opt, &result) != SD_STATUS_OK || result == nullptr) {
-            fail("falló la generación");
+            fail(lt("generation failed", "falló la generación").c_str());
         } else if (sd_result_get_image_count(result) < 1) {
-            out = "ERROR: el modelo no devolvió ninguna imagen";
+            out = "ERROR: " + lt("the model returned no picture", "el modelo no devolvió ninguna imagen");
         } else {
             const sd_tensor_t * img = sd_result_get_image(result, 0);
             const int channels = (int) sd_tensor_dim(img, 0);
@@ -347,7 +348,7 @@ std::string generate(
             const int h = (int) sd_tensor_dim(img, 2);
             const void * data = sd_tensor_data(img);
             if (!data || channels != 3) {
-                out = "ERROR: la imagen generada no tiene el formato esperado";
+                out = "ERROR: " + lt("the generated picture does not have the expected format", "la imagen generada no tiene el formato esperado");
             } else {
                 pixels.assign((const uint8_t *) data, (const uint8_t *) data + (size_t) w * h * 3);
                 pw = w;
@@ -377,7 +378,7 @@ std::string generate(
             if (!err.empty()) LOGE("upscale skipped: %s", err.c_str());
         }
         if (!write_image(out_png_path, pw, ph, pixels.data())) {
-            out = "ERROR: no se pudo guardar la imagen";
+            out = "ERROR: " + lt("the picture could not be saved", "no se pudo guardar la imagen");
         } else {
             LOGI("Image written: %s (%dx%d)", out_png_path.c_str(), pw, ph);
         }
@@ -411,7 +412,7 @@ std::string generate_npu(
             if (fread(init_rgb.data(), 1, init_rgb.size(), f) != init_rgb.size()) init_rgb.clear();
             fclose(f);
         }
-        if (init_rgb.empty()) return "ERROR: no se pudo leer la foto de partida";
+        if (init_rgb.empty()) return "ERROR: " + lt("the starting photo could not be read", "no se pudo leer la foto de partida");
     }
     LOGI("NPU generation: %s, %d steps, guidance %.1f, model %s", sd_version == 3 ? "SDXL" : sd_version == 2 ? "SD 2.1" : "SD 1.5", steps, guidance,
          model_dir.c_str());
@@ -424,7 +425,7 @@ std::string generate_npu(
     if (!img.error.empty()) return "ERROR: " + img.error;
     // A .jpg path (the big x4 pictures) is written as JPEG: a 2048 px PNG is too heavy for Telegram.
     if (!write_image(out_png_path, img.width, img.height, img.rgb.data())) {
-        return "ERROR: no se pudo guardar el PNG";
+        return "ERROR: " + lt("the PNG could not be saved", "no se pudo guardar el PNG");
     }
     LOGI("Image written: %s (%dx%d, NPU)", out_png_path.c_str(), img.width, img.height);
     return "OK";
