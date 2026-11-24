@@ -33,7 +33,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:layout_marginBottom="20dp"
-            android:text="Tu IA privada en Telegram, 100 % en el móvil"
+            android:text="@string/tagline"
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -59,7 +59,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Modo de conexión"
+                        android:text="@string/connection_mode"
                         android:textAppearance="?attr/textAppearanceLabelLarge" />
 
                     <TextView
@@ -92,7 +92,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Apagado"
+                            android:text="@string/status_off"
                             android:textAppearance="?attr/textAppearanceTitleSmall" />
                     </LinearLayout>
 
@@ -101,7 +101,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Elige un modelo y pulsa ▶."
+                        android:text="@string/status_choose_model"
                         android:textAppearance="?attr/textAppearanceBodySmall" />
 
                     <com.google.android.material.progressindicator.LinearProgressIndicator
@@ -121,7 +121,7 @@
                         android:background="?attr/selectableItemBackground"
                         android:paddingTop="4dp"
                         android:paddingBottom="4dp"
-                        android:text="Datos de conexión ▸"
+                        android:text="@string/connection_details"
                         android:textAppearance="?attr/textAppearanceLabelLarge"
                         android:textColor="?attr/colorPrimary" />
 
@@ -137,7 +137,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginBottom="10dp"
-                            android:text="Token de @BotFather y tu Chat ID de @userinfobot"
+                            android:text="@string/connection_help"
                             android:textAppearance="?attr/textAppearanceBodySmall" />
 
                         <com.google.android.material.textfield.TextInputLayout
@@ -164,7 +164,7 @@
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="Chat ID autorizado"
+                            android:hint="@string/hint_chat_id"
                             app:boxCornerRadiusBottomEnd="16dp"
                             app:boxCornerRadiusBottomStart="16dp"
                             app:boxCornerRadiusTopEnd="16dp"
@@ -188,7 +188,7 @@
                 android:layout_height="76dp"
                 android:layout_marginStart="12dp"
                 android:layout_marginBottom="12dp"
-                android:contentDescription="Iniciar servidor"
+                android:contentDescription="@string/cd_start_server"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:padding="0dp"
@@ -215,7 +215,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="14dp"
-                    android:text="Modelo de texto"
+                    android:text="@string/text_model"
                     app:drawableStartCompat="@drawable/ic_chip" />
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -223,7 +223,7 @@
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Modelo"
+                    android:hint="@string/hint_model"
                     app:boxCornerRadiusBottomEnd="16dp"
                     app:boxCornerRadiusBottomStart="16dp"
                     app:boxCornerRadiusTopEnd="16dp"
@@ -269,7 +269,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Descargar"
+                        android:text="@string/download"
                         app:icon="@drawable/ic_download" />
 
                     <com.google.android.material.button.MaterialButton
@@ -278,7 +278,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Eliminar"
+                        android:text="@string/delete"
                         app:icon="@drawable/ic_delete" />
 
                     <com.google.android.material.button.MaterialButton
@@ -287,7 +287,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
-                        android:contentDescription="Ver en Hugging Face"
+                        android:contentDescription="@string/cd_view_hf"
                         app:icon="@drawable/ic_open" />
                 </LinearLayout>
 
@@ -297,7 +297,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:hint="Proyector de visión (mmproj)"
+                    android:hint="@string/hint_mmproj"
                     android:visibility="gone"
                     app:boxCornerRadiusBottomEnd="16dp"
                     app:boxCornerRadiusBottomStart="16dp"
@@ -325,7 +325,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="GPU (texto)"
+                android:text="@string/check_gpu_text"
                 android:textAppearance="?attr/textAppearanceBodyLarge" />
 
             <com.google.android.material.checkbox.MaterialCheckBox
@@ -333,7 +333,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Visión"
+                android:text="@string/check_vision"
                 android:textAppearance="?attr/textAppearanceBodyLarge"
                 android:checked="true" />
 
@@ -359,7 +359,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Imágenes"
+                android:text="@string/check_images"
                 android:textAppearance="?attr/textAppearanceBodyLarge" />
 
         </LinearLayout>
@@ -380,7 +380,7 @@
                     style="@style/Latas.SectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Modelo de imagen" />
+                    android:text="@string/image_model" />
 
                 <!-- Chips instead of a single row of buttons: with seven options the labels did not fit. -->
                 <com.google.android.material.chip.ChipGroup
@@ -415,7 +415,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checkable="true"
-                        android:text="RealVis (personas)" />
+                        android:text="@string/chip_realvis" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/btnImgZ"
@@ -472,7 +472,7 @@
                     android:id="@+id/checkImageGpu"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Dibujar en la GPU (DreamShaper XL). Z-Image ya la usa siempre"
+                    android:text="@string/check_image_gpu"
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
 
                 <TextView
@@ -504,7 +504,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Descargar" />
+                        android:text="@string/download" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnImageDelete"
@@ -512,7 +512,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Eliminar"
+                        android:text="@string/delete"
                         android:visibility="gone" />
                 </LinearLayout>
             </LinearLayout>
@@ -524,7 +524,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:text="Empezar sin memoria en cada inicio"
+            android:text="@string/check_fresh_start"
             android:textAppearance="?attr/textAppearanceBodyLarge" />
 
         <com.google.android.material.checkbox.MaterialCheckBox
@@ -533,7 +533,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:checked="true"
-            android:text="Buscar en internet cuando haga falta"
+            android:text="@string/check_auto_web"
             android:textAppearance="?attr/textAppearanceBodyLarge" />
 
         <com.google.android.material.button.MaterialButton
@@ -542,7 +542,7 @@
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginTop="12dp"
-            android:text="Ayuda: qué hace el bot y sus comandos"
+            android:text="@string/help_button"
             app:cornerRadius="18dp" />
 
         <!-- ============ Advanced (collapsed) ============ -->
@@ -553,7 +553,7 @@
             android:layout_marginTop="16dp"
             android:background="?attr/selectableItemBackground"
             android:padding="8dp"
-            android:text="Avanzado ▸"
+            android:text="@string/advanced"
             android:textAppearance="?attr/textAppearanceTitleMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -578,7 +578,7 @@
                         style="@style/Latas.SectionTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Memoria de conversación" />
+                        android:text="@string/memory_title" />
 
                     <TextView
                         android:id="@+id/tvMemoryStatus"
@@ -595,7 +595,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:checked="true"
-                        android:text="Mostrar velocidad en cada respuesta"
+                        android:text="@string/check_show_speed"
                         android:textAppearance="?attr/textAppearanceBodyLarge" />
 
                     <com.google.android.material.button.MaterialButton
@@ -604,7 +604,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Borrar toda la memoria ahora"
+                        android:text="@string/wipe_memory"
                         app:icon="@drawable/ic_delete" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -631,7 +631,7 @@
                             style="@style/Latas.SectionTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Notas de voz"
+                            android:text="@string/voice_notes"
                             app:drawableStartCompat="@drawable/ic_mic" />
 
                         <TextView
@@ -673,14 +673,14 @@
                         style="@style/Latas.SectionTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Aceleración" />
+                        android:text="@string/acceleration" />
 
                     <TextView
                         android:id="@+id/tvGpuHint"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="GPU: usa la GPU Adreno (OpenCL) para el modelo de texto. Con GPU activada, la lista muestra las versiones Q4_0; otras cuantizaciones van en la CPU. Se aplica al iniciar el servidor. Mide la velocidad con /bench."
+                        android:text="@string/accel_gpu_note"
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -689,7 +689,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="NPU: usa el NPU Hexagon (llama.cpp) para el modelo de texto. Excluye la GPU. Si el modelo no cabe entero, solo sus últimas capas van al NPU y el resto a la CPU (si caben pocas, o si falla, todo va a la CPU)."
+                        android:text="@string/accel_npu_note"
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textColor="?attr/colorOnSurfaceVariant" />
                 </LinearLayout>
@@ -700,7 +700,7 @@
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Importar un .gguf propio"
+                android:text="@string/import_gguf"
                 app:icon="@drawable/ic_upload" />
 
             <com.google.android.material.button.MaterialButton
@@ -708,21 +708,21 @@
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Ver archivos de modelos" />
+                android:text="@string/view_model_files" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnShowLicences"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Licencias y avisos" />
+                android:text="@string/licences" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnShowLog"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Ver / compartir log" />
+                android:text="@string/view_log" />
         </LinearLayout>
 
     </LinearLayout>

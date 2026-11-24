@@ -3,6 +3,7 @@
 
 package com.localai.latas.memory
 
+import com.localai.latas.tr
 import androidx.room.withTransaction
 import com.localai.latas.db.AppDatabase
 import com.localai.latas.db.MessageEntity
@@ -41,8 +42,8 @@ class AdvancedMemoryManager(
 
         val payload = JSONArray()
         val systemPrompt = buildString {
-            append("Eres LATAS, un asistente de IA local preciso y útil.")
-            if (summary.isNotBlank()) append("\nResumen de contexto previo: $summary")
+            append(tr("You are LATAS, a precise and helpful local AI assistant.", "Eres LATAS, un asistente de IA local preciso y útil."))
+            if (summary.isNotBlank()) append(tr("\nSummary of the earlier context: $summary", "\nResumen de contexto previo: $summary"))
         }
         payload.put(JSONObject().put("role", "system").put("content", systemPrompt))
         for (msg in recent) {
@@ -115,12 +116,12 @@ class AdvancedMemoryManager(
         val existingSummary = chatDao.getSession(sessionId)?.summary.orEmpty()
         val summaryReq = JSONArray()
             .put(JSONObject().put("role", "system").put("content",
-                "Resume brevemente los hechos clave de esta conversación en español: " +
-                    "datos del usuario, preferencias, decisiones y temas pendientes."))
+                tr("Briefly summarise the key facts of this conversation in English: ", "Resume brevemente los hechos clave de esta conversación en español: ") +
+                    tr("the user's details, preferences, decisions and pending topics.", "datos del usuario, preferencias, decisiones y temas pendientes.")))
             .put(JSONObject().put("role", "user").put("content",
                 // Messages are clipped: the summary needs the gist, and every prompt token
                 // costs time on the phone (1335 tokens took 94 s to read).
-                "Resumen previo: ${existingSummary.take(MAX_SUMMARY_CHARS)}\nNuevos mensajes:\n" +
+                tr("Previous summary: ${existingSummary.take(MAX_SUMMARY_CHARS)}\nNew messages:\n", "Resumen previo: ${existingSummary.take(MAX_SUMMARY_CHARS)}\nNuevos mensajes:\n") +
                     old.joinToString("\n") { "${it.role}: ${clip(it.content, MAX_SUMMARY_MESSAGE_CHARS)}" }))
         val summary = llamaClient.generateChatCompletion(summaryReq, maxTokens = 160, temperature = 0.2f).trim()
         return summary.takeIf { isStorableReply(it) }
@@ -130,7 +131,7 @@ class AdvancedMemoryManager(
     suspend fun describe(sessionId: String): String {
         val count = chatDao.getMessages(sessionId).size
         val summary = chatDao.getSession(sessionId)?.summary.orEmpty()
-        return "$count mensajes recientes" + if (summary.isNotBlank()) " + resumen (${summary.length} caracteres)" else ", sin resumen"
+        return tr("$count recent messages", "$count mensajes recientes") + if (summary.isNotBlank()) tr(" + summary (${summary.length} characters)", " + resumen (${summary.length} caracteres)") else tr(", no summary", ", sin resumen")
     }
 
     /** /clear: forget the recent messages, keep the summary. */

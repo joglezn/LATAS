@@ -226,7 +226,7 @@ class MainActivity : AppCompatActivity() {
                 imageManager.cancel(v)
             } else {
                 imageManager.start(v).onFailure {
-                    Toast.makeText(this, it.message ?: "No se pudo iniciar la descarga.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, it.message ?: tr("The download could not be started.", "No se pudo iniciar la descarga."), Toast.LENGTH_LONG).show()
                 }
             }
             lastImageState = null
@@ -235,7 +235,7 @@ class MainActivity : AppCompatActivity() {
         btnImageDelete.setOnClickListener {
             val v = imageManager.selectedVariant() ?: return@setOnClickListener
             if (TelegramLlamaService.isRunning) {
-                Toast.makeText(this, "Detén el servidor antes de eliminar el modelo de imágenes.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, tr("Stop the server before deleting the image model.", "Detén el servidor antes de eliminar el modelo de imágenes."), Toast.LENGTH_SHORT).show()
             } else {
                 imageManager.delete(v)
                 lastImageState = null
@@ -262,14 +262,14 @@ class MainActivity : AppCompatActivity() {
         if (npuTextReason != null) {
             findViewById<TextView>(R.id.tvNpuTextHint).text = "⚠️ $npuTextReason"
         } else if (npuNote != null) {
-            findViewById<TextView>(R.id.tvNpuTextHint).text = "⚠️ $npuNote Puedes volver a activarlo."
+            findViewById<TextView>(R.id.tvNpuTextHint).text = tr("⚠️ $npuNote You can turn it on again.", "⚠️ $npuNote Puedes volver a activarlo.")
         }
         switchNpuText.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(TelegramLlamaService.PREF_NPU_TEXT, checked)
                 .remove(TelegramLlamaService.PREF_NPU_NOTE).apply()
             if (checked && switchGpu.isChecked) switchGpu.isChecked = false  // one accelerator at a time
             if (TelegramLlamaService.isRunning) {
-                Toast.makeText(this, "Se aplicará al reiniciar el servidor.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, tr("It will apply when the server restarts.", "Se aplicará al reiniciar el servidor."), Toast.LENGTH_SHORT).show()
             }
         }
         switchGpu.setOnCheckedChangeListener { _, checked ->
@@ -278,7 +278,7 @@ class MainActivity : AppCompatActivity() {
             // The model list switches between the GPU (Q4_0) builds and the regular ones.
             reloadOptions(selected?.key)
             if (TelegramLlamaService.isRunning) {
-                Toast.makeText(this, "Se aplicará al reiniciar el servidor.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, tr("It will apply when the server restarts.", "Se aplicará al reiniciar el servidor."), Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -364,22 +364,22 @@ class MainActivity : AppCompatActivity() {
         val messages = dao.countMessages()
         val summaries = dao.countSummaries()
         tvMemoryStatus.text = if (messages == 0 && summaries == 0) {
-            "Vacía: el bot no recuerda ninguna conversación."
+            tr("Empty: the bot remembers no conversation.", "Vacía: el bot no recuerda ninguna conversación.")
         } else {
-            "$messages mensajes recientes" + if (summaries > 0) " y un resumen de lo anterior." else "."
+            tr("$messages recent messages", "$messages mensajes recientes") + if (summaries > 0) tr(" and a summary of what came before.", " y un resumen de lo anterior.") else "."
         }
     }
 
     private fun confirmWipeMemory() {
         MaterialAlertDialogBuilder(this)
-            .setTitle("¿Borrar toda la memoria?")
-            .setMessage("Se eliminan todas las conversaciones y resúmenes guardados. El bot empezará de cero. No se puede deshacer.")
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Borrar") { _, _ ->
+            .setTitle(tr("Delete all the memory?", "¿Borrar toda la memoria?"))
+            .setMessage(tr("All saved conversations and summaries are deleted. The bot will start from zero. This cannot be undone.", "Se eliminan todas las conversaciones y resúmenes guardados. El bot empezará de cero. No se puede deshacer."))
+            .setNegativeButton(tr("Cancel", "Cancelar"), null)
+            .setPositiveButton(tr("Delete", "Borrar")) { _, _ ->
                 lifecycleScope.launch {
                     AdvancedMemoryManager.wipeAll(AppDatabase.getDatabase(this@MainActivity))
                     renderMemory()
-                    Toast.makeText(this@MainActivity, "Memoria borrada.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, tr("Memory deleted.", "Memoria borrada."), Toast.LENGTH_SHORT).show()
                 }
             }
             .show()
@@ -487,18 +487,18 @@ class MainActivity : AppCompatActivity() {
         if (variant == null) {
             if (lastImageState == NO_IMAGE_STATE) return
             lastImageState = NO_IMAGE_STATE
-            tvImageStatus.text = "🚫 Desactivada: el bot no dibuja y no se usa memoria para imágenes.\n" +
-                "RealVis: RealVisXL Lightning, ≈ ${ImageVariant.RVXL.approxGb} GB, fotorrealista, el mejor para personas y caras entre los de CPU/GPU, 768 px, 5 pasos. " +
-                "DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, buena anatomía y caras, 768 px con guía 2 (cuenta el prompt negativo). " +
-                "Z: Z-Image Turbo, ≈ ${ImageVariant.ZIMG.approxGb} GB en 3 archivos, la mejor anatomía, el más lento (experimental)." +
-                (if (NpuSupport.modelUrl() != null) "\nNPU 1.5: Stable Diffusion 1.5 en el NPU, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen. " +
-                    "NPU 2.1: Stable Diffusion 2.1 en el NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, algo más lento y normalmente más limpio. " +
-                    "NPU DS: DreamShaper 8 en el NPU, ≈ ${ImageVariant.NPUDS.approxGb} GB (solo la versión para el procesador de este teléfono), " +
-                    "mejores caras, manos y anatomía que 1.5, mismo tiempo. " +
-                    "NPU Cyber: CyberRealistic v9 en el NPU, ≈ ${ImageVariant.NPUCY.approxGb} GB (solo la versión para el procesador de este teléfono), " +
-                    "fotorrealista, el que mejor dibuja personas de los de 512 px; mismo tiempo que NPU DS (sin probar todavía en un móvil). " +
-                    "NPU XL: DreamShaper XL Turbo en el NPU, ≈ ${ImageVariant.NPUXL.approxGb} GB (solo la versión para el procesador de este teléfono), " +
-                    "768 px en 4 pasos con guía 2, la mayor calidad de las opciones NPU y más lento que NPU DS." else "")
+            tvImageStatus.text = tr("🚫 Off: the bot does not draw and no memory is used for images.\n", "🚫 Desactivada: el bot no dibuja y no se usa memoria para imágenes.\n") +
+                tr("RealVis: RealVisXL Lightning, ≈ ${ImageVariant.RVXL.approxGb} GB, photorealistic, the best of the CPU/GPU ones for people and faces, 768 px, 5 steps. ", "RealVis: RealVisXL Lightning, ≈ ${ImageVariant.RVXL.approxGb} GB, fotorrealista, el mejor para personas y caras entre los de CPU/GPU, 768 px, 5 pasos. ") +
+                tr("DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, good anatomy and faces, 768 px with guidance 2 (the negative prompt counts). ", "DS: DreamShaper XL Turbo, ≈ ${ImageVariant.DSXL.approxGb} GB, buena anatomía y caras, 768 px con guía 2 (cuenta el prompt negativo). ") +
+                tr("Z: Z-Image Turbo, ≈ ${ImageVariant.ZIMG.approxGb} GB in 3 files, the best anatomy, the slowest (experimental).", "Z: Z-Image Turbo, ≈ ${ImageVariant.ZIMG.approxGb} GB en 3 archivos, la mejor anatomía, el más lento (experimental).") +
+                (if (NpuSupport.modelUrl() != null) tr("\nNPU 1.5: Stable Diffusion 1.5 on the NPU, ≈ ${ImageVariant.NPU.approxGb} GB, a few seconds per picture. ", "\nNPU 1.5: Stable Diffusion 1.5 en el NPU, ≈ ${ImageVariant.NPU.approxGb} GB, unos segundos por imagen. ") +
+                    tr("NPU 2.1: Stable Diffusion 2.1 on the NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, a bit slower and usually cleaner. ", "NPU 2.1: Stable Diffusion 2.1 en el NPU, ≈ ${ImageVariant.NPU21.approxGb} GB, algo más lento y normalmente más limpio. ") +
+                    tr("NPU DS: DreamShaper 8 on the NPU, ≈ ${ImageVariant.NPUDS.approxGb} GB (only the version for this phone\'s processor), ", "NPU DS: DreamShaper 8 en el NPU, ≈ ${ImageVariant.NPUDS.approxGb} GB (solo la versión para el procesador de este teléfono), ") +
+                    tr("better faces, hands and anatomy than 1.5, same time. ", "mejores caras, manos y anatomía que 1.5, mismo tiempo. ") +
+                    tr("NPU Cyber: CyberRealistic v9 on the NPU, ≈ ${ImageVariant.NPUCY.approxGb} GB (only the version for this phone\'s processor), ", "NPU Cyber: CyberRealistic v9 en el NPU, ≈ ${ImageVariant.NPUCY.approxGb} GB (solo la versión para el procesador de este teléfono), ") +
+                    tr("photorealistic, the best at drawing people of the 512 px ones; same time as NPU DS (not tested on a phone yet). ", "fotorrealista, el que mejor dibuja personas de los de 512 px; mismo tiempo que NPU DS (sin probar todavía en un móvil). ") +
+                    tr("NPU XL: DreamShaper XL Turbo on the NPU, ≈ ${ImageVariant.NPUXL.approxGb} GB (only the version for this phone\'s processor), ", "NPU XL: DreamShaper XL Turbo en el NPU, ≈ ${ImageVariant.NPUXL.approxGb} GB (solo la versión para el procesador de este teléfono), ") +
+                    tr("768 px in 4 steps with guidance 2, the highest quality of the NPU options and slower than NPU DS.", "768 px en 4 pasos con guía 2, la mayor calidad de las opciones NPU y más lento que NPU DS.") else "")
             progressImage.isVisible = false
             btnImageDownload.isVisible = false
             btnImageDelete.isVisible = false
@@ -509,7 +509,7 @@ class MainActivity : AppCompatActivity() {
             if (reason != null) {
                 if (lastImageState == reason) return
                 lastImageState = reason
-                tvImageStatus.text = "⚠️ $reason\nElige RealVis, DS (DreamShaper XL) o Z para generar en la CPU."
+                tvImageStatus.text = tr("⚠️ $reason\nPick RealVis, DS (DreamShaper XL) or Z to generate on the CPU.", "⚠️ $reason\nElige RealVis, DS (DreamShaper XL) o Z para generar en la CPU.")
                 progressImage.isVisible = false
                 btnImageDownload.isVisible = false
                 btnImageDelete.isVisible = imageManager.isDownloaded(variant)
@@ -528,19 +528,19 @@ class MainActivity : AppCompatActivity() {
         )
         tvImageStatus.text = when (state) {
             is DownloadState.Downloaded ->
-                "✅ ${variant.label} listo · $size\nPide una imagen por Telegram: \"dibuja un gato astronauta\" o /imagen …"
+                tr("✅ ${variant.label} ready · $size\nAsk for a picture on Telegram: \"draw an astronaut cat\" or /imagen …", "✅ ${variant.label} listo · $size\nPide una imagen por Telegram: \"dibuja un gato astronauta\" o /imagen …")
             is DownloadState.Downloading -> if (imageManager.isExtracting(variant)) {
-                "📦 Descomprimiendo el modelo NPU (≈ ${if (variant.sdVersion == 3) "3,7" else "1,1"} GB)…"
+                tr("📦 Unpacking the NPU model (≈ ${if (variant.sdVersion == 3) "3.7" else "1.1"} GB)…", "📦 Descomprimiendo el modelo NPU (≈ ${if (variant.sdVersion == 3) "3,7" else "1,1"} GB)…")
             } else {
                 val pct = if (state.percent >= 0) "${state.percent} %" else "…"
-                "⏳ Descargando $pct · ${ModelManager.formatSize(state.downloadedBytes)}" +
-                    (if (state.totalBytes > 0) " de ${ModelManager.formatSize(state.totalBytes)}" else "")
+                tr("⏳ Downloading $pct · ${ModelManager.formatSize(state.downloadedBytes)}", "⏳ Descargando $pct · ${ModelManager.formatSize(state.downloadedBytes)}") +
+                    (if (state.totalBytes > 0) tr(" of ${ModelManager.formatSize(state.totalBytes)}", " de ${ModelManager.formatSize(state.totalBytes)}") else "")
             }
             is DownloadState.Failed -> "⚠️ ${state.reason}"
-            else -> "⬇️ ${variant.label} no descargado · ≈ ${variant.approxGb} GB. Necesario para que el bot dibuje (se genera en el teléfono)." +
-                (if (variant.npuUrl.isNotEmpty()) "\nSe descarga solo la versión para el procesador de este teléfono (${NpuSupport.soc()})." else "") +
-                (if (variant.licence.isNotEmpty()) "\nLicencia ${variant.licence}: al descargarlo aceptas sus restricciones de uso " +
-                    "(no usarlo para dañar, engañar, acosar, ni para contenido ilegal; texto completo en la página del modelo)." else "")
+            else -> tr("⬇️ ${variant.label} not downloaded · ≈ ${variant.approxGb} GB. Needed for the bot to draw (it is generated on the phone).", "⬇️ ${variant.label} no descargado · ≈ ${variant.approxGb} GB. Necesario para que el bot dibuje (se genera en el teléfono).") +
+                (if (variant.npuUrl.isNotEmpty()) tr("\nOnly the version for this phone\'s processor is downloaded (${NpuSupport.soc()}).", "\nSe descarga solo la versión para el procesador de este teléfono (${NpuSupport.soc()}).") else "") +
+                (if (variant.licence.isNotEmpty()) tr("\nLicence ${variant.licence}: by downloading it you accept its use restrictions ", "\nLicencia ${variant.licence}: al descargarlo aceptas sus restricciones de uso ") +
+                    tr("(do not use it to harm, deceive or harass, nor for illegal content; full text on the model page).", "(no usarlo para dañar, engañar, acosar, ni para contenido ilegal; texto completo en la página del modelo).") else "")
         }
         progressImage.isVisible = state is DownloadState.Downloading
         if (state is DownloadState.Downloading) {
@@ -549,9 +549,9 @@ class MainActivity : AppCompatActivity() {
         }
         btnImageDownload.isVisible = state !is DownloadState.Downloaded
         btnImageDownload.text = when (state) {
-            is DownloadState.Downloading -> "Cancelar"
-            is DownloadState.Failed -> "Reintentar"
-            else -> "Descargar ≈ ${variant.approxGb} GB"
+            is DownloadState.Downloading -> tr("Cancel", "Cancelar")
+            is DownloadState.Failed -> tr("Retry", "Reintentar")
+            else -> tr("Download ≈ ${variant.approxGb} GB", "Descargar ≈ ${variant.approxGb} GB")
         }
         btnImageDelete.isVisible = state is DownloadState.Downloaded
     }
@@ -598,14 +598,14 @@ class MainActivity : AppCompatActivity() {
 
                 val statusLine = when (state) {
                     is DownloadState.Downloaded ->
-                        "✅ Descargado · ${ModelManager.formatSize(downloader.downloadedSizeBytes(m))}"
+                        tr("✅ Downloaded · ${ModelManager.formatSize(downloader.downloadedSizeBytes(m))}", "✅ Descargado · ${ModelManager.formatSize(downloader.downloadedSizeBytes(m))}")
                     is DownloadState.Downloading -> {
                         val pct = if (state.percent >= 0) "${state.percent} %" else "…"
-                        "⏳ Descargando $pct · ${ModelManager.formatSize(state.downloadedBytes)}" +
-                            (if (state.totalBytes > 0) " de ${ModelManager.formatSize(state.totalBytes)}" else "") +
-                            (if (startWhenDownloaded) "\nSe iniciará al terminar." else "")
+                        tr("⏳ Downloading $pct · ${ModelManager.formatSize(state.downloadedBytes)}", "⏳ Descargando $pct · ${ModelManager.formatSize(state.downloadedBytes)}") +
+                            (if (state.totalBytes > 0) tr(" of ${ModelManager.formatSize(state.totalBytes)}", " de ${ModelManager.formatSize(state.totalBytes)}") else "") +
+                            (if (startWhenDownloaded) tr("\nIt will start when it finishes.", "\nSe iniciará al terminar.") else "")
                     }
-                    else -> failures[m.id]?.let { "⚠️ $it" } ?: "⬇️ No descargado · ≈ ${m.approxSizeGb} GB"
+                    else -> failures[m.id]?.let { "⚠️ $it" } ?: tr("⬇️ Not downloaded · ≈ ${m.approxSizeGb} GB", "⬇️ No descargado · ≈ ${m.approxSizeGb} GB")
                 }
                 tvModelInfo.text = "${m.description}\n$statusLine"
 
@@ -622,13 +622,13 @@ class MainActivity : AppCompatActivity() {
                     }
                     is DownloadState.Downloading -> {
                         btnDownload.isVisible = true
-                        btnDownload.text = "Cancelar"
+                        btnDownload.text = tr("Cancel", "Cancelar")
                         btnDownload.setIconResource(R.drawable.ic_close)
                         btnDelete.isVisible = false
                     }
                     else -> {
                         btnDownload.isVisible = true
-                        btnDownload.text = if (failures.containsKey(m.id)) "Reintentar" else "Descargar ≈ ${m.approxSizeGb} GB"
+                        btnDownload.text = if (failures.containsKey(m.id)) tr("Retry", "Reintentar") else tr("Download ≈ ${m.approxSizeGb} GB", "Descargar ≈ ${m.approxSizeGb} GB")
                         btnDownload.setIconResource(R.drawable.ic_download)
                         btnDelete.isVisible = false
                     }
@@ -636,7 +636,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             is ModelOption.Local -> {
-                tvModelInfo.text = "📁 Modelo importado · ${ModelManager.formatSize(option.file.length())}"
+                tvModelInfo.text = tr("📁 Imported model · ${ModelManager.formatSize(option.file.length())}", "📁 Modelo importado · ${ModelManager.formatSize(option.file.length())}")
                 progressDownload.isVisible = false
                 btnDownload.isVisible = false
                 btnDelete.isVisible = true
@@ -685,19 +685,19 @@ class MainActivity : AppCompatActivity() {
         tvStatus.setTextColor(onContainerColor)
         viewStatusDot.backgroundTintList = ColorStateList.valueOf(dotColor)
         tvStatus.text = when {
-            message == "Estado: Apagado" -> "Elige un modelo y pulsa ▶."
+            message == tr("Status: Off", "Estado: Apagado") -> tr("Choose a model and tap ▶.", "Elige un modelo y pulsa ▶.")
             else -> message.removePrefix("✅ ").removePrefix("⏳ ")
         }
         progressServer.isVisible = loading
 
         // Round icon-only button next to the connection card.
         if (running) {
-            btnToggleServer.contentDescription = "Detener servidor"
+            btnToggleServer.contentDescription = tr("Stop server", "Detener servidor")
             btnToggleServer.setIconResource(R.drawable.ic_stop)
         } else {
-            btnToggleServer.contentDescription = "Iniciar servidor"
+            btnToggleServer.contentDescription = tr("Start server", "Iniciar servidor")
             btnToggleServer.setIconResource(R.drawable.ic_play)
-            if (startWhenDownloaded) tvStatus.text = "Descargando el modelo… se iniciará solo."
+            if (startWhenDownloaded) tvStatus.text = tr("Downloading the model… it will start by itself.", "Descargando el modelo… se iniciará solo.")
         }
     }
 
@@ -709,18 +709,18 @@ class MainActivity : AppCompatActivity() {
     private fun askForUnrestrictedBattery(): Boolean {
         val pm = getSystemService(android.os.PowerManager::class.java) ?: return false
         if (pm.isPowerSaveMode) {
-            Toast.makeText(this, "El ahorro de energía está activado: Android limitará LATAS a los núcleos lentos.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, tr("Battery saver is on: Android will limit LATAS to the slow cores.", "El ahorro de energía está activado: Android limitará LATAS a los núcleos lentos."), Toast.LENGTH_LONG).show()
         }
         if (pm.isIgnoringBatteryOptimizations(packageName) || prefs.getBoolean(PREF_BATTERY_ASKED, false)) return false
         prefs.edit().putBoolean(PREF_BATTERY_ASKED, true).apply()
         MaterialAlertDialogBuilder(this)
-            .setTitle("Batería sin restricciones")
+            .setTitle(tr("Unrestricted battery", "Batería sin restricciones"))
             .setMessage(
-                "Con la optimización de batería, Android puede dejar a LATAS solo los núcleos lentos cuando la " +
-                    "pantalla está apagada, y el bot va muchísimo más lento. ¿Permitir que LATAS funcione sin restricciones de batería?"
+                tr("With battery optimisation, Android can leave LATAS only the slow cores when the ", "Con la optimización de batería, Android puede dejar a LATAS solo los núcleos lentos cuando la ") +
+                    tr("screen is off, and the bot gets far slower. Allow LATAS to run without battery restrictions?", "pantalla está apagada, y el bot va muchísimo más lento. ¿Permitir que LATAS funcione sin restricciones de batería?")
             )
-            .setNegativeButton("Ahora no") { _, _ -> onToggleServer() }
-            .setPositiveButton("Permitir") { _, _ ->
+            .setNegativeButton(tr("Not now", "Ahora no")) { _, _ -> onToggleServer() }
+            .setPositiveButton(tr("Allow", "Permitir")) { _, _ ->
                 try {
                     startActivity(
                         Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
@@ -747,19 +747,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * "Modo de conexión": the mode name opens a selector (only Telegram exists for now) and
+     * tr("Connection mode", "Modo de conexión"): the mode name opens a selector (only Telegram exists for now) and
      * "Datos de conexión" shows or hides that mode's settings (bot token and chat ID).
      */
     private fun setupConnectionCard() {
         tvConnMode.text = "Telegram ▾"
         tvConnMode.setOnClickListener {
             MaterialAlertDialogBuilder(this)
-                .setTitle("Modo de conexión")
+                .setTitle(tr("Connection mode", "Modo de conexión"))
                 .setSingleChoiceItems(arrayOf("Telegram"), 0) { dialog, _ ->
                     prefs.edit().putString(PREF_CONN_MODE, "telegram").apply()
                     dialog.dismiss()
                 }
-                .setNegativeButton("Cerrar", null)
+                .setNegativeButton(tr("Close", "Cerrar"), null)
                 .show()
         }
         tvConnConfigToggle.setOnClickListener { showConnConfig(!llConnConfig.isVisible) }
@@ -769,7 +769,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showConnConfig(show: Boolean) {
         llConnConfig.isVisible = show
-        tvConnConfigToggle.text = if (show) "Datos de conexión ▾" else "Datos de conexión ▸"
+        tvConnConfigToggle.text = if (show) tr("Connection details ▾", "Datos de conexión ▾") else tr("Connection details ▸", "Datos de conexión ▸")
     }
 
     private fun setupHelpAndAdvanced() {
@@ -778,7 +778,7 @@ class MainActivity : AppCompatActivity() {
         val body = findViewById<View>(R.id.llAdvanced)
         fun apply(open: Boolean) {
             body.isVisible = open
-            header.text = if (open) "Avanzado ▾" else "Avanzado ▸"
+            header.text = if (open) tr("Advanced ▾", "Avanzado ▾") else tr("Advanced ▸", "Avanzado ▸")
         }
         apply(prefs.getBoolean(PREF_ADVANCED_OPEN, false))
         header.setOnClickListener {
@@ -790,13 +790,13 @@ class MainActivity : AppCompatActivity() {
 
     /** What the bot does and every command, from the same text as Telegram's /help. */
     private fun showHelp() {
-        val intro = "<b>Qué puedes enviar al bot</b><br>" +
-            "📝 Texto: responde recordando la conversación.<br>" +
-            "🎤 Nota de voz: se transcribe con Whisper y se responde.<br>" +
-            "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta. Con /img, /imagen o /video en el pie, la foto es el punto de partida de una imagen o de un vídeo.<br>" +
-            "🎨 Dibujar: «dibuja un gato astronauta», /imagen o /img (casilla «Imágenes» y un modelo descargado).<br>" +
-            "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto.<br><br>" +
-            "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>"
+        val intro = tr("<b>What you can send the bot</b><br>", "<b>Qué puedes enviar al bot</b><br>") +
+            tr("📝 Text: it answers, remembering the conversation.<br>", "📝 Texto: responde recordando la conversación.<br>") +
+            tr("🎤 Voice note: it is transcribed with Whisper and answered.<br>", "🎤 Nota de voz: se transcribe con Whisper y se responde.<br>") +
+            tr("🖼️ Photo: it is analysed with vision (\"Vision\" check box); the caption is your question. With /img, /imagen or /video in the caption, the photo is the starting point of a picture or a video.<br>", "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta. Con /img, /imagen o /video en el pie, la foto es el punto de partida de una imagen o de un vídeo.<br>") +
+            tr("🎨 Draw: \"draw an astronaut cat\", /imagen or /img (\"Images\" check box and a downloaded model).<br>", "🎨 Dibujar: «dibuja un gato astronauta», /imagen o /img (casilla «Imágenes» y un modelo descargado).<br>") +
+            tr("🎬 Video: /video with a topic, with your slides already written, or with a photo.<br><br>", "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto.<br><br>") +
+            tr("Everything runs on the phone, without sending data to AI servers.<br><br>", "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>")
         // Android's Html has no <code> (<tt> is monospace) and ignores line breaks; Telegram's expandable blocks show open.
         val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")
         val text = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_COMPACT)
@@ -809,13 +809,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderWhisper(preparing: Boolean) {
         val bundled = whisperInstaller.bundledModelName != null
-        tvWhisperStatus.text = if (bundled) "${whisperInstaller.displayName} · incluido en la app"
-        else "Esta compilación no incluye Whisper"
+        tvWhisperStatus.text = if (bundled) tr("${whisperInstaller.displayName} · included in the app", "${whisperInstaller.displayName} · incluido en la app")
+        else tr("This build does not include Whisper", "Esta compilación no incluye Whisper")
         val (text, attrBg, attrFg) = when {
-            !bundled -> Triple("No disponible", com.google.android.material.R.attr.colorErrorContainer, com.google.android.material.R.attr.colorOnErrorContainer)
+            !bundled -> Triple(tr("Not available", "No disponible"), com.google.android.material.R.attr.colorErrorContainer, com.google.android.material.R.attr.colorOnErrorContainer)
             preparing && whisperInstaller.findInstalledModel() == null ->
-                Triple("Preparando", com.google.android.material.R.attr.colorSecondaryContainer, com.google.android.material.R.attr.colorOnSecondaryContainer)
-            else -> Triple("✓ Listo", com.google.android.material.R.attr.colorPrimaryContainer, com.google.android.material.R.attr.colorOnPrimaryContainer)
+                Triple(tr("Preparing", "Preparando"), com.google.android.material.R.attr.colorSecondaryContainer, com.google.android.material.R.attr.colorOnSecondaryContainer)
+            else -> Triple(tr("✓ Ready", "✓ Listo"), com.google.android.material.R.attr.colorPrimaryContainer, com.google.android.material.R.attr.colorOnPrimaryContainer)
         }
         tvWhisperBadge.text = text
         tvWhisperBadge.backgroundTintList = ColorStateList.valueOf(MaterialColors.getColor(tvWhisperBadge, attrBg))
@@ -827,7 +827,7 @@ class MainActivity : AppCompatActivity() {
     private fun onToggleServer() {
         if (TelegramLlamaService.isRunning) {
             stopService(Intent(this, TelegramLlamaService::class.java))
-            renderServerState(false, "Estado: Apagado")
+            renderServerState(false, tr("Status: Off", "Estado: Apagado"))
             return
         }
         if (askForUnrestrictedBattery()) return
@@ -836,7 +836,7 @@ class MainActivity : AppCompatActivity() {
         val chatId = etChatId.text.toString().trim().toLongOrNull() ?: 0L
         if (token.isEmpty() || chatId == 0L) {
             showConnConfig(true)
-            renderServerState(false, "⚠️ Introduce tu Bot Token y tu Chat ID numérico.")
+            renderServerState(false, tr("⚠️ Enter your Bot Token and your numeric Chat ID.", "⚠️ Introduce tu Bot Token y tu Chat ID numérico."))
             return
         }
         prefs.edit().putString("BOT_TOKEN", token).putLong("CHAT_ID", chatId).apply()
@@ -875,7 +875,7 @@ class MainActivity : AppCompatActivity() {
             putExtra("MODEL_PATH", modelFile.absolutePath)
             if (mmprojFile != null) putExtra("MMPROJ_PATH", mmprojFile.absolutePath)
         }
-        renderServerState(true, "⏳ Cargando ${option.title} en memoria…")
+        renderServerState(true, tr("⏳ Loading ${option.title} into memory…", "⏳ Cargando ${option.title} en memoria…"))
         startForegroundService(serviceIntent)
     }
 
@@ -898,24 +898,24 @@ class MainActivity : AppCompatActivity() {
         val dir = downloader.modelsDir
         val neededBytes = (m.approxSizeGb * 1.05 * 1024 * 1024 * 1024).toLong() - downloader.downloadedSizeBytes(m)
         if (dir == null) {
-            failures[m.id] = "Almacenamiento no disponible."
+            failures[m.id] = tr("Storage not available.", "Almacenamiento no disponible.")
             renderSelection()
             return
         }
         if (dir.usableSpace < neededBytes) {
-            failures[m.id] = "Espacio insuficiente: necesitas ≈ ${ModelManager.formatSize(neededBytes)} libres."
+            failures[m.id] = tr("Not enough space: you need ≈ ${ModelManager.formatSize(neededBytes)} free.", "Espacio insuficiente: necesitas ≈ ${ModelManager.formatSize(neededBytes)} libres.")
             startWhenDownloaded = false
             renderSelection()
             return
         }
 
         btnDownload.isEnabled = false
-        tvModelInfo.text = "${m.description}\n🔎 Buscando archivos en Hugging Face…"
+        tvModelInfo.text = tr("${m.description}\n🔎 Looking for files on Hugging Face…", "${m.description}\n🔎 Buscando archivos en Hugging Face…")
         lifecycleScope.launch {
             val result = downloader.start(m)
             btnDownload.isEnabled = true
             result.onFailure { err ->
-                failures[m.id] = err.message ?: "No se pudo iniciar la descarga."
+                failures[m.id] = err.message ?: tr("The download could not be started.", "No se pudo iniciar la descarga.")
                 startWhenDownloaded = false
                 renderServerState(TelegramLlamaService.isRunning, TelegramLlamaService.lastStatusMessage)
             }
@@ -927,14 +927,14 @@ class MainActivity : AppCompatActivity() {
     private fun onDeleteButton() {
         val option = selected ?: return
         if (TelegramLlamaService.isRunning) {
-            Toast.makeText(this, "Detén el servidor antes de eliminar un modelo.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("Stop the server before deleting a model.", "Detén el servidor antes de eliminar un modelo."), Toast.LENGTH_SHORT).show()
             return
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle("¿Eliminar ${option.title}?")
-            .setMessage("Se liberará el espacio. Podrás volver a descargarlo cuando quieras.")
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Eliminar") { _, _ ->
+            .setTitle(tr("Delete ${option.title}?", "¿Eliminar ${option.title}?"))
+            .setMessage(tr("The space will be freed. You can download it again whenever you want.", "Se liberará el espacio. Podrás volver a descargarlo cuando quieras."))
+            .setNegativeButton(tr("Cancel", "Cancelar"), null)
+            .setPositiveButton(tr("Delete", "Eliminar")) { _, _ ->
                 when (option) {
                     is ModelOption.Catalog -> downloader.delete(option.model)
                     is ModelOption.Local -> option.file.delete()
@@ -946,10 +946,10 @@ class MainActivity : AppCompatActivity() {
 
     /** Files of models that were taken out of the app (licence): they stay on the phone until deleted, so they are marked in the list. */
     private val retiredModelFiles = mapOf(
-        "image-sd-turbo.gguf" to "SD-Turbo (retirado)",
-        "image-taesd.safetensors" to "decodificador de SD-Turbo (retirado)",
-        "image-sdxl-turbo.gguf" to "SDXL-Turbo (retirado)",
-        "lfm2.5-8b-a1b.gguf" to "LFM2.5 8B-A1B (retirado)"
+        "image-sd-turbo.gguf" to tr("SD-Turbo (retired)", "SD-Turbo (retirado)"),
+        "image-taesd.safetensors" to tr("SD-Turbo decoder (retired)", "decodificador de SD-Turbo (retirado)"),
+        "image-sdxl-turbo.gguf" to tr("SDXL-Turbo (retired)", "SDXL-Turbo (retirado)"),
+        "lfm2.5-8b-a1b.gguf" to tr("LFM2.5 8B-A1B (retired)", "LFM2.5 8B-A1B (retirado)")
     )
 
     private fun sizeOf(f: File): Long = if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { it.length() } else f.length()
@@ -961,35 +961,35 @@ class MainActivity : AppCompatActivity() {
             .sortedWith(compareByDescending<File> { it.name in retiredModelFiles }.thenBy { it.name.lowercase() })
         if (files.isEmpty()) {
             MaterialAlertDialogBuilder(this)
-                .setTitle("Archivos de modelos")
-                .setMessage("No hay archivos.\n\n" + dirs.joinToString("\n") { it.absolutePath })
-                .setPositiveButton("Cerrar", null)
+                .setTitle(tr("Model files", "Archivos de modelos"))
+                .setMessage(tr("No files.\n\n", "No hay archivos.\n\n") + dirs.joinToString("\n") { it.absolutePath })
+                .setPositiveButton(tr("Close", "Cerrar"), null)
                 .show()
             return
         }
         val labels = files.map { f ->
-            val retired = retiredModelFiles[f.name]?.let { "🗑 Modelo retirado de la app: $it\n" }.orEmpty()
+            val retired = retiredModelFiles[f.name]?.let { tr("🗑 Model retired from the app: $it\n", "🗑 Modelo retirado de la app: $it\n") }.orEmpty()
             "$retired${f.name}${if (f.isDirectory) "/" else ""}\n${ModelManager.formatSize(sizeOf(f))} · ${f.parentFile?.absolutePath}"
         }.toTypedArray()
         MaterialAlertDialogBuilder(this)
-            .setTitle("Archivos de modelos (toca uno para eliminarlo)")
+            .setTitle(tr("Model files (tap one to delete it)", "Archivos de modelos (toca uno para eliminarlo)"))
             .setItems(labels) { _, index ->
                 val file = files[index]
                 if (TelegramLlamaService.isRunning) {
-                    Toast.makeText(this, "Detén el servidor antes de eliminar archivos.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, tr("Stop the server before deleting files.", "Detén el servidor antes de eliminar archivos."), Toast.LENGTH_SHORT).show()
                     return@setItems
                 }
                 MaterialAlertDialogBuilder(this)
-                    .setTitle("¿Eliminar ${file.name}?")
-                    .setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Eliminar") { _, _ ->
+                    .setTitle(tr("Delete ${file.name}?", "¿Eliminar ${file.name}?"))
+                    .setNegativeButton(tr("Cancel", "Cancelar"), null)
+                    .setPositiveButton(tr("Delete", "Eliminar")) { _, _ ->
                         file.deleteRecursively()
                         reloadOptions(selected?.key)
                         showModelFiles()   // show the list again, without it
                     }
                     .show()
             }
-            .setPositiveButton("Cerrar", null)
+            .setPositiveButton(tr("Close", "Cerrar"), null)
             .show()
     }
 
@@ -1025,10 +1025,10 @@ class MainActivity : AppCompatActivity() {
         }
         android.text.util.Linkify.addLinks(tv, android.text.util.Linkify.WEB_URLS)
         MaterialAlertDialogBuilder(this)
-            .setTitle("Licencias y avisos")
+            .setTitle(tr("Licences and notices", "Licencias y avisos"))
             .setView(android.widget.ScrollView(this).apply { addView(tv) })
-            .setPositiveButton("Cerrar", null)
-            .setNeutralButton("Aviso completo de Qualcomm") { _, _ -> showQualcommNotice() }
+            .setPositiveButton(tr("Close", "Cerrar"), null)
+            .setNeutralButton(tr("Full Qualcomm notice", "Aviso completo de Qualcomm")) { _, _ -> showQualcommNotice() }
             .show()
     }
 
@@ -1036,7 +1036,7 @@ class MainActivity : AppCompatActivity() {
         val notice = try {
             assets.open("licenses/qnn/NOTICE.txt").bufferedReader().use { it.readText() }
         } catch (_: Exception) {
-            "El archivo de avisos de Qualcomm (licenses/qnn/NOTICE.txt) no está en esta compilación: no se incluyó el runtime de Qualcomm."
+            tr("The Qualcomm notices file (licenses/qnn/NOTICE.txt) is not in this build: the Qualcomm runtime was not included.", "El archivo de avisos de Qualcomm (licenses/qnn/NOTICE.txt) no está en esta compilación: no se incluyó el runtime de Qualcomm.")
         }
         val tv = TextView(this).apply {
             text = notice
@@ -1048,7 +1048,7 @@ class MainActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Qualcomm: NOTICE.txt")
             .setView(android.widget.ScrollView(this).apply { addView(tv) })
-            .setPositiveButton("Cerrar", null)
+            .setPositiveButton(tr("Close", "Cerrar"), null)
             .show()
     }
 
@@ -1066,15 +1066,15 @@ class MainActivity : AppCompatActivity() {
             post { fullScroll(View.FOCUS_DOWN) }
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle("Log de la app")
+            .setTitle(tr("App log", "Log de la app"))
             .setView(scroll)
-            .setPositiveButton("Compartir archivo") { _, _ -> shareLog() }
-            .setNeutralButton("Copiar") { _, _ ->
+            .setPositiveButton(tr("Share file", "Compartir archivo")) { _, _ -> shareLog() }
+            .setNeutralButton(tr("Copy", "Copiar")) { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("LATAS log", text))
-                Toast.makeText(this, "Log copiado", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, tr("Log copied", "Log copiado"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Cerrar", null)
+            .setNegativeButton(tr("Close", "Cerrar"), null)
             .show()
     }
 
@@ -1087,9 +1087,9 @@ class MainActivity : AppCompatActivity() {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(intent, "Compartir log"))
+            startActivity(Intent.createChooser(intent, tr("Share log", "Compartir log")))
         } catch (e: Exception) {
-            Toast.makeText(this, "No se pudo compartir: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, tr("Could not share: ${e.message}", "No se pudo compartir: ${e.message}"), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1097,19 +1097,19 @@ class MainActivity : AppCompatActivity() {
         if (importing) return
         importing = true
         btnImportModel.isEnabled = false
-        btnImportModel.text = "Copiando archivo…"
+        btnImportModel.text = tr("Copying file…", "Copiando archivo…")
         lifecycleScope.launch {
             val result = modelManager.importModelFromUri(this@MainActivity, uri)
             importing = false
             btnImportModel.isEnabled = true
-            btnImportModel.text = "Importar un .gguf propio"
+            btnImportModel.text = tr("Import your own .gguf", "Importar un .gguf propio")
             result.onSuccess { file ->
                 val isMmproj = file.name.contains("mmproj", true)
                 if (isMmproj) prefs.edit().putString(PREF_LOCAL_MMPROJ, file.name).apply()
                 reloadOptions(if (isMmproj) selected?.key else "local:${file.name}")
-                Toast.makeText(this@MainActivity, "Importado: ${file.name}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, tr("Imported: ${file.name}", "Importado: ${file.name}"), Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
-                Toast.makeText(this@MainActivity, "Error importando: ${err.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, tr("Import error: ${err.message}", "Error importando: ${err.message}"), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -1125,13 +1125,13 @@ class MainActivity : AppCompatActivity() {
             val m = option.model
             when (val state = downloadStates[m.id]) {
                 is DownloadState.Downloaded ->
-                    "✅" to "Descargado · ${ModelManager.formatSize(downloader.downloadedSizeBytes(m))}"
+                    "✅" to tr("Downloaded · ${ModelManager.formatSize(downloader.downloadedSizeBytes(m))}", "Descargado · ${ModelManager.formatSize(downloader.downloadedSizeBytes(m))}")
                 is DownloadState.Downloading ->
-                    "⏳" to "Descargando${if (state.percent >= 0) " ${state.percent} %" else "…"}"
-                else -> "⬇️" to "≈ ${m.approxSizeGb} GB · ${m.description}"
+                    "⏳" to tr("Downloading", "Descargando") + (if (state.percent >= 0) " ${state.percent} %" else "…")
+                else -> "⬇️" to tr("≈ ${m.approxSizeGb} GB · ${m.description}", "≈ ${m.approxSizeGb} GB · ${m.description}")
             }
         }
-        is ModelOption.Local -> "📁" to "Importado · ${ModelManager.formatSize(option.file.length())}"
+        is ModelOption.Local -> "📁" to tr("Imported · ${ModelManager.formatSize(option.file.length())}", "Importado · ${ModelManager.formatSize(option.file.length())}")
     }
 
     private inner class ModelOptionAdapter :

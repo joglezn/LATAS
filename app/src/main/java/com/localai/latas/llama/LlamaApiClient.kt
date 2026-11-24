@@ -3,6 +3,7 @@
 
 package com.localai.latas.llama
 
+import com.localai.latas.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -102,7 +103,7 @@ class LlamaApiClient {
     ): String = withContext(Dispatchers.IO) {
         inferenceMutex.withLock {
             if (!isModelLoadedNative()) {
-                return@withLock "⚠️ El modelo no está cargado en memoria. Inicia el servidor en la app LATAS."
+                return@withLock tr("⚠️ The model is not loaded in memory. Start the server in the LATAS app.", "⚠️ El modelo no está cargado en memoria. Inicia el servidor en la app LATAS.")
             }
             val formattedPrompt = applyNativeChatTemplate(messages)
             generateNative(formattedPrompt, maxTokens, temperature).trim()
@@ -117,7 +118,7 @@ class LlamaApiClient {
     ): String = withContext(Dispatchers.IO) {
         inferenceMutex.withLock {
             if (!isModelLoadedNative()) {
-                return@withLock "⚠️ El modelo no está cargado en memoria."
+                return@withLock tr("⚠️ The model is not loaded in memory.", "⚠️ El modelo no está cargado en memoria.")
             }
             val formattedPrompt = applyNativeChatTemplate(messages)
             generateWithImageNative(formattedPrompt, imagePath, maxTokens, temperature).trim()
@@ -139,7 +140,7 @@ class LlamaApiClient {
             }
             val avail = (kb["MemAvailable"] ?: 0L) / 1048576.0
             val swap = ((kb["SwapTotal"] ?: 0L) - (kb["SwapFree"] ?: 0L)) / 1048576.0
-            String.format(java.util.Locale.US, "RAM libre %.1f GB, swap %.1f GB", avail, swap)
+            String.format(java.util.Locale.US, tr("Free RAM %.1f GB, swap %.1f GB", "RAM libre %.1f GB, swap %.1f GB"), avail, swap)
         } catch (_: Exception) {
             ""
         }
@@ -156,7 +157,7 @@ class LlamaApiClient {
         if (genTokens <= 0 || genSecs <= 0.0) return ""
         val device = backendInfo().substringBefore(" (").ifBlank { "?" }
         val line = String.format(
-            java.util.Locale.US, "⏱ %d tokens · %.1f tok/s · prompt %d tokens en %.1f s · %s",
+            java.util.Locale.US, tr("⏱ %d tokens · %.1f tok/s · prompt %d tokens in %.1f s · %s", "⏱ %d tokens · %.1f tok/s · prompt %d tokens en %.1f s · %s"),
             genTokens, genTokens / genSecs, promptTokens, promptSecs, device
         )
         val extra = listOf(loadedModelName.take(40), memoryNote()).filter { it.isNotBlank() }.joinToString(" · ")
@@ -201,7 +202,7 @@ class LlamaApiClient {
             if (missing.isNotEmpty()) {
                 throw UnsupportedOperationException(
                     "CPU no compatible: faltan instrucciones ${missing.joinToString()} " +
-                        "(se requiere un procesador ARMv8.6+/ARMv9, p. ej. Snapdragon 8 Gen 2 o superior)."
+                        tr("(an ARMv8.6+/ARMv9 processor is required, e.g. Snapdragon 8 Gen 2 or newer).", "(se requiere un procesador ARMv8.6+/ARMv9, p. ej. Snapdragon 8 Gen 2 o superior).")
                 )
             }
             System.loadLibrary("latas_llama")

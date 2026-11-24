@@ -3,6 +3,7 @@
 
 package com.localai.latas.voice
 
+import com.localai.latas.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -21,7 +22,7 @@ class VoiceManager(
     suspend fun processTelegramVoice(fileId: String): Result<String> = withContext(Dispatchers.IO) {
         if (!whisperEngine.isLoaded()) {
             return@withContext Result.failure(
-                IllegalStateException("El modelo de voz todavía se está preparando. Inténtalo de nuevo en unos segundos.")
+                IllegalStateException(tr("The voice model is still being prepared. Try again in a few seconds.", "El modelo de voz todavía se está preparando. Inténtalo de nuevo en unos segundos."))
             )
         }
 
@@ -42,12 +43,12 @@ class VoiceManager(
 
             val pcm16k = AudioDecoder.decodeTo16kMonoFloat(oggFile)
             if (pcm16k.isEmpty()) {
-                return@withContext Result.failure(IllegalStateException("No se pudo decodificar el audio de voz."))
+                return@withContext Result.failure(IllegalStateException(tr("The voice audio could not be decoded.", "No se pudo decodificar el audio de voz.")))
             }
 
             val transcript = whisperEngine.transcribePcm(pcm16k)
             if (transcript.isBlank()) {
-                return@withContext Result.failure(IllegalStateException("No se detectó voz clara en el audio."))
+                return@withContext Result.failure(IllegalStateException(tr("No clear speech was detected in the audio.", "No se detectó voz clara en el audio.")))
             }
 
             Result.success(transcript)

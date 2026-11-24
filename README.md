@@ -4,6 +4,10 @@
 on the phone (CPU, GPU, and the NPU of recent Snapdragons); Telegram is only the chat window. Free software under the AGPL-3.0.
 
 *Resumen en español:* un asistente de IA que funciona en tu móvil Android y se maneja desde Telegram: conversa con memoria, entiende notas de voz y
+
+**Languages:** English by default; Spanish when the phone's language is Spanish (screens, bot replies, help, prompts). Commands and `/videop` script keys work in both.
+
+**Languages:** English by default; Spanish when the phone's language is Spanish (screens, bot replies, help, prompts). Commands and `/videop` script keys work in both.
 fotos, busca en internet, dibuja imágenes y hace vídeos, con modelos que corren en el propio teléfono. **Es una beta**: mucho de lo nuevo aún no se ha
 probado en un móvil (tabla de abajo).
 

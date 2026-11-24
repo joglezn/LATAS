@@ -3,6 +3,7 @@
 
 package com.localai.latas.image
 
+import com.localai.latas.tr
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
@@ -444,7 +445,7 @@ class ImageModelManager(context: Context) {
         try {
             decoderPart(v).delete()
             val request = DownloadManager.Request(Uri.parse(v.decoderUrl))
-                .setTitle("LATAS · decodificador rápido")
+                .setTitle(tr("LATAS · fast decoder", "LATAS · decodificador rápido"))
                 .setDescription(v.decoderFileName)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
                 .setDestinationInExternalFilesDir(appContext, null, "models/${v.decoderFileName}.part")
@@ -493,18 +494,19 @@ class ImageModelManager(context: Context) {
 
     fun start(v: ImageVariant): Result<Unit> {
         return try {
-            if (modelsDir == null) return Result.failure(IllegalStateException("Almacenamiento no disponible."))
+            if (modelsDir == null) return Result.failure(IllegalStateException(tr("Storage not available.", "Almacenamiento no disponible.")))
             if (activeId(v) != null) return Result.success(Unit)
             val url = downloadUrl(v)
-                ?: return Result.failure(IllegalStateException(NpuSupport.unsupportedReason(appContext) ?: "Modelo no disponible para este teléfono."))
+                ?: return Result.failure(IllegalStateException(NpuSupport.unsupportedReason(appContext) ?: tr("Model not available for this phone.", "Modelo no disponible para este teléfono.")))
             // NPU models come as a zip that is then unpacked: both copies exist at once (NPU XL: ~3.7 GB + ~3.7 GB), and a
             // phone short of space would only fail halfway through unpacking.
             if (v.npu) {
                 val needed = (v.approxGb * 2.1 * 1_000_000_000).toLong()
                 if ((modelsDir?.usableSpace ?: Long.MAX_VALUE) < needed) {
                     return Result.failure(IllegalStateException(
-                        "Espacio insuficiente: necesitas ≈ ${"%.1f".format(java.util.Locale.US, needed / 1e9)} GB libres " +
-                            "(el zip y el modelo descomprimido)."))
+                        tr("Not enough space: you need ≈ ${"%.1f".format(java.util.Locale.US, needed / 1e9)} GB free " +
+                            "(the zip and the unpacked model).", "Espacio insuficiente: necesitas ≈ ${"%.1f".format(java.util.Locale.US, needed / 1e9)} GB libres " +
+                            "(el zip y el modelo descomprimido).")))
                 }
             }
             partFile(v).delete()
@@ -545,7 +547,7 @@ class ImageModelManager(context: Context) {
                     DownloadManager.STATUS_SUCCESSFUL ->
                         if (v.npu) return finalizeNpu(v, total) else finalizePart(v)
                     DownloadManager.STATUS_FAILED ->
-                        failure = "Error de descarga (código ${c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))})"
+                        failure = tr("Download error (code ${c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))})", "Error de descarga (código ${c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))})")
                     else -> running = true
                 }
             }
@@ -624,7 +626,7 @@ class ImageModelManager(context: Context) {
                     part.delete()
                 } catch (e: Exception) {
                     android.util.Log.e("ImageModelManager", "No se pudo descomprimir el modelo NPU", e)
-                    extractErrors[v.key] = "No se pudo descomprimir: ${e.message}"
+                    extractErrors[v.key] = tr("Could not unpack: ${e.message}", "No se pudo descomprimir: ${e.message}")
                 } finally {
                     extracting.remove(v.key)
                 }
@@ -648,10 +650,10 @@ class ImageModelManager(context: Context) {
         val missing = v.modelFiles.filterNot { File(tmp, it).length() > 1_000_000 }
         if (missing.isNotEmpty()) {
             tmp.deleteRecursively()
-            throw IllegalStateException("faltan ${missing.joinToString()} en el zip")
+            throw IllegalStateException(tr("${missing.joinToString()} missing in the zip", "faltan ${missing.joinToString()} en el zip"))
         }
         target.deleteRecursively()
-        if (!tmp.renameTo(target)) throw IllegalStateException("no se pudo mover ${tmp.name}")
+        if (!tmp.renameTo(target)) throw IllegalStateException(tr("could not move ${tmp.name}", "no se pudo mover ${tmp.name}"))
     }
 
     private fun key(v: ImageVariant) = "image_dl_${v.key}"

@@ -3,6 +3,7 @@
 
 package com.localai.latas.llama
 
+import com.localai.latas.tr
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -51,11 +52,11 @@ class ModelManager(
                 FileOutputStream(tmpFile).use { output ->
                     input.copyTo(output, bufferSize = 1024 * 1024)
                 }
-            } ?: return@withContext Result.failure(IllegalStateException("No se pudo abrir el archivo seleccionado."))
+            } ?: return@withContext Result.failure(IllegalStateException(tr("The selected file could not be opened.", "No se pudo abrir el archivo seleccionado.")))
             destFile.delete()
             if (!tmpFile.renameTo(destFile)) {
                 tmpFile.delete()
-                return@withContext Result.failure(IllegalStateException("No se pudo guardar el archivo."))
+                return@withContext Result.failure(IllegalStateException(tr("The file could not be saved.", "No se pudo guardar el archivo.")))
             }
             Result.success(destFile)
         } catch (e: Exception) {
@@ -76,34 +77,34 @@ class ModelManager(
     fun getModelsReport(): String {
         val models = getAvailableModels()
         if (models.isEmpty()) {
-            return "📂 No hay modelos descargados. Elige uno en la app LATAS y pulsa Descargar."
+            return tr("📂 No models downloaded. Pick one in the LATAS app and tap Download.", "📂 No hay modelos descargados. Elige uno en la app LATAS y pulsa Descargar.")
         }
         return buildString {
-            append("📂 Modelos en LATAS:\n")
+            append(tr("📂 Models in LATAS:\n", "📂 Modelos en LATAS:\n"))
             models.forEachIndexed { index, file ->
                 append("${index + 1}. ${file.name} (${formatSize(file.length())})\n")
             }
-            append("\nPara borrar uno: /rm_model <nombre_exacto>")
+            append(tr("\nTo delete one: /rm_model <exact_name>", "\nPara borrar uno: /rm_model <nombre_exacto>"))
         }
     }
 
     fun deleteModel(fileName: String): String {
         val file = allDirs().map { File(it, fileName) }.firstOrNull { it.exists() }
         return if (file != null && file.delete()) {
-            "🗑️ Modelo eliminado: $fileName"
+            tr("🗑️ Model deleted: $fileName", "🗑️ Modelo eliminado: $fileName")
         } else {
-            "⚠️ No se encontró: $fileName"
+            tr("⚠️ Not found: $fileName", "⚠️ No se encontró: $fileName")
         }
     }
 
     fun getRecommendations(): String = buildString {
-        append("🌟 Modelos disponibles en LATAS 🌟\n")
-        append("Elígelos en el desplegable de la app; se descargan solos.\n\n")
+        append(tr("🌟 Models available in LATAS 🌟\n", "🌟 Modelos disponibles en LATAS 🌟\n"))
+        append(tr("Pick them in the app's drop-down; they download by themselves.\n\n", "Elígelos en el desplegable de la app; se descargan solos.\n\n"))
         ModelCatalog.models.forEach { m ->
             append("• ${m.displayName} (≈${m.approxSizeGb} GB) — ${m.description}\n  ${m.repoUrl}\n")
         }
-        append("\n⚡ Las versiones «· GPU» (Q4_0) aparecen en la app al activar la aceleración por GPU.")
-        append("\n🎙️ La voz (Whisper) ya viene incluida en la app.")
+        append(tr("\n⚡ The \"· GPU\" versions (Q4_0) appear in the app when GPU acceleration is on.", "\n⚡ Las versiones «· GPU» (Q4_0) aparecen en la app al activar la aceleración por GPU."))
+        append(tr("\n🎙️ Voice (Whisper) already comes with the app.", "\n🎙️ La voz (Whisper) ya viene incluida en la app."))
     }
 
     companion object {

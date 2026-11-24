@@ -3,6 +3,7 @@
 
 package com.localai.latas.llama
 
+import com.localai.latas.tr
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
@@ -58,7 +59,7 @@ class ModelDownloader(context: Context) {
     /** Resolves the files on Hugging Face and enqueues whatever is missing. */
     suspend fun start(m: CatalogModel): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val dir = modelsDir ?: throw IOException("Almacenamiento no disponible.")
+            val dir = modelsDir ?: throw IOException(tr("Storage not available.", "Almacenamiento no disponible."))
             if (activeIds(m).isNotEmpty()) return@withContext Result.success(Unit)
 
             val files = listRepoGgufFiles(m.repo)
@@ -67,10 +68,10 @@ class ModelDownloader(context: Context) {
                 files.filterNot { it.contains("mmproj", true) || it.substringAfterLast('/').startsWith("mtp-", true) },
                 m.quantPreference, strict = m.gpuOptimized
             )
-                ?: throw IOException("No se encontró un .gguf ${m.quantPreference.joinToString("/")} en ${m.repo}")
+                ?: throw IOException(tr("No ${m.quantPreference.joinToString("/")} .gguf found in ${m.repo}", "No se encontró un .gguf ${m.quantPreference.joinToString("/")} en ${m.repo}"))
             val mmprojPath = if (m.hasVision) {
                 pickFile(files.filter { it.contains("mmproj", true) }, m.mmprojPreference)
-                    ?: throw IOException("No se encontró el mmproj en ${m.repo}")
+                    ?: throw IOException(tr("The mmproj was not found in ${m.repo}", "No se encontró el mmproj en ${m.repo}"))
             } else null
 
             val ids = mutableListOf<Long>()
@@ -108,7 +109,7 @@ class ModelDownloader(context: Context) {
                 done += d.coerceAtLeast(0)
                 when (c.getInt(statusCol)) {
                     DownloadManager.STATUS_SUCCESSFUL -> finalize(id)
-                    DownloadManager.STATUS_FAILED -> failure = "Error de descarga (código ${c.getInt(reasonCol)})"
+                    DownloadManager.STATUS_FAILED -> failure = tr("Download error (code ${c.getInt(reasonCol)})", "Error de descarga (código ${c.getInt(reasonCol)})")
                     else -> running = true
                 }
             }
@@ -122,7 +123,7 @@ class ModelDownloader(context: Context) {
             running -> DownloadState.Downloading(done, total)
             else -> {
                 clear(m)
-                if (isDownloaded(m)) DownloadState.Downloaded else DownloadState.Failed("Descarga incompleta")
+                if (isDownloaded(m)) DownloadState.Downloaded else DownloadState.Failed(tr("Incomplete download", "Descarga incompleta"))
             }
         }
     }
@@ -184,9 +185,9 @@ class ModelDownloader(context: Context) {
         val req = Request.Builder().url("https://huggingface.co/api/models/$repo/tree/main").build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw IOException("El repositorio $repo requiere aceptar la licencia en Hugging Face.")
+                throw IOException(tr("The repository $repo requires accepting its licence on Hugging Face.", "El repositorio $repo requiere aceptar la licencia en Hugging Face."))
             }
-            if (!resp.isSuccessful) throw IOException("Hugging Face respondió ${resp.code} para $repo")
+            if (!resp.isSuccessful) throw IOException(tr("Hugging Face answered ${resp.code} for $repo", "Hugging Face respondió ${resp.code} para $repo"))
             val arr = JSONArray(resp.body?.string() ?: "[]")
             return (0 until arr.length())
                 .map { arr.getJSONObject(it) }

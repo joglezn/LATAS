@@ -3,6 +3,7 @@
 
 package com.localai.latas.image
 
+import com.localai.latas.tr
 import android.content.Context
 import android.os.Build
 import java.io.File
@@ -110,8 +111,8 @@ object NpuSupport {
 
     /** Null when the NPU can be used, otherwise why not (shown in the app). */
     fun unsupportedReason(context: Context): String? = when {
-        modelUrl() == null -> "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible."
-        !runtimeInstalled(context) -> "Esta compilación de LATAS no incluye el motor NPU (se compila con el SDK QAIRT de Qualcomm)."
+        modelUrl() == null -> tr("This phone (${soc() ?: "unknown SoC"}) has no compatible Snapdragon NPU.", "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible.")
+        !runtimeInstalled(context) -> tr("This build of LATAS does not include the NPU engine (it is built with Qualcomm's QAIRT SDK).", "Esta compilación de LATAS no incluye el motor NPU (se compila con el SDK QAIRT de Qualcomm).")
         else -> null
     }
 
@@ -130,9 +131,9 @@ object NpuSupport {
 
     /** Null when the text model can use the NPU, otherwise why not (shown in the app). */
     fun textUnsupportedReason(context: Context): String? = when {
-        !textChipSupported() -> "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible."
+        !textChipSupported() -> tr("This phone (${soc() ?: "unknown SoC"}) has no compatible Snapdragon NPU.", "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible.")
         !textKernelsPackaged(context) ->
-            "Esta compilación no incluye los kernels del NPU para texto (se compilan con el Hexagon SDK; ver README)."
+            tr("This build does not include the NPU kernels for text (they are built with the Hexagon SDK; see the README).", "Esta compilación no incluye los kernels del NPU para texto (se compilan con el Hexagon SDK; ver README).")
         else -> null
     }
 }

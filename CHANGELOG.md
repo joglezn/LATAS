@@ -4,6 +4,7 @@
 
 First version meant to be published. Beta: a lot of it has not been run on a phone yet (see "Status" in the README).
 
+- **Languages.** The whole app (screens, dialogs, bot replies, `/help`, command menu, model descriptions and the prompts sent to the text model) is in English by default and in Spanish when the phone's language is Spanish; it follows the phone's language, including the per-app language of Android 13+. `/videop` scripts accept English (`SLIDE`, `TITLE`, `TEXT`, `IMAGE`, `GENERAL_TITLE`, `VISUAL_STYLE`) and Spanish keys. Input recognition ("draw me…", "search the web for…") understands both languages. The English web-search decision prompt has not been tuned with a real model yet.
 - **Image models.** DreamShaper XL Turbo and Z-Image Turbo on the CPU/GPU, RealVisXL V5.0 Lightning (photorealistic people), and on the NPU:
   Stable Diffusion 1.5 and 2.1 (Qualcomm AI Hub), DreamShaper 8, CyberRealistic v9 and DreamShaper XL (our own conversions, hosted on
   Hugging Face). Removed for licence reasons: SD-Turbo, SDXL-Turbo (Stability AI Community License) and LFM2.5 (revenue-capped licence);
