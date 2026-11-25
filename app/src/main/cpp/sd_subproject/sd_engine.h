@@ -34,7 +34,13 @@ std::string generate(
         // the model may depart from it (0 = keep it, 1 = ignore it).
         const std::string & init_rgb_path,
         float strength,
-        const std::string & out_png_path);
+        const std::string & out_png_path,
+        // count > 1: that many pictures from ONE load of the model and ONE encoding of the prompt (seeds seed, seed+1, ...),
+        // written as <name>_0.<ext>, <name>_1.<ext>, ... (see batch_path); 1 = the single file out_png_path.
+        int count = 1);
+
+// The file of picture [index] of a batch of [count] pictures: "<name>_<index>.<ext>" (the path itself when count <= 1).
+std::string batch_path(const std::string & path, int index, int count);
 
 // Stable Diffusion 1.5 on the Snapdragon NPU (see npu_engine.h); writes a PNG.
 // Returns "OK" or a message starting with "ERROR:".

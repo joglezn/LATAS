@@ -549,9 +549,14 @@ class TelegramBotEngine(
         }
         try {
             var sent = 0
+            // The CPU/GPU models draw the pictures of one /img (--n) in ONE call: one load of the model and one encoding of the prompt
+            // (seeds seed, seed+1, …). The pictures arrive together at the end. The NPU models keep their networks and embeddings instead.
+            val batch = !sel.variant.npu && count > 1 && photo == null
+            val batchFiles = mutableListOf<File>()
+            val baseSeed = direct?.seed ?: (System.currentTimeMillis() and 0x7fffffff)
             for (k in 0 until count) {
                 val picLabel = if (count > 1) tr("Picture ${k + 1} of $count · ", "Imagen ${k + 1} de $count · ") else ""
-                val seed = direct?.seed?.plus(k) ?: ((System.currentTimeMillis() and 0x7fffffff) + k)
+                val seed = baseSeed + k
                 // Pictures (NPU and CPU models) are upscaled by Real-ESRGAN on the NPU when this chip has a build (1024 px, or 2048 with --x4).
                 // Steps: the model's default, or --steps (Turbo models 1-6, NPU SD models 8-50, NPU XL 2-16).
                 val steps = direct?.steps?.let {
@@ -569,7 +574,10 @@ class TelegramBotEngine(
                 }
                 val out = File(cacheDir, "gen_${System.currentTimeMillis()}_$k.${if (upscaleTo >= 2048) "jpg" else "png"}")
                 try {
-                    val result = withProgress(chatId, statusId, header, picLabel, phases.takeIf { k == 0 }) { if (sel.variant.npu) {
+                    val result = if (batch && k > 0) {
+                        batchFiles.getOrNull(k)?.let { Result.success(it) }
+                            ?: Result.failure(IllegalStateException(tr("the picture is missing", "falta la imagen")))
+                    } else withProgress(chatId, statusId, header, picLabel, phases.takeIf { k == 0 }, batchTotal = if (batch) count else 0) { if (sel.variant.npu) {
                         // The text model's prompt is already short, clean and has its quality tags (ImagePrompt.kt);
                         // a direct (/img) one is used as typed (the CLIP encoder cuts anything past 77 tokens).
                         imageGenerator.generateNpu(
@@ -595,10 +603,11 @@ class TelegramBotEngine(
                             textEncoder = sel.textEncoder, vae = if (decoderFile != null) null else sel.vae,
                             gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
                             stepCache = direct?.stepCache ?: sel.variant.stepCache,
-                            keepLoaded = keepSession || k < count - 1,
+                            keepLoaded = keepSession || (!batch && k < count - 1),
                             seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
-                            initImage = photo, strength = photoStrength
+                            initImage = photo, strength = photoStrength,
+                            count = if (batch) count else 1, batchOut = if (batch) batchFiles else null
                         )
                     } }
                     var failed = false
@@ -618,8 +627,10 @@ class TelegramBotEngine(
                     if (failed) break
                 } finally {
                     if (out.exists()) out.delete()
+                    if (batch) batchFiles.getOrNull(k)?.delete()
                 }
             }
+            if (batch) batchFiles.forEach { it.delete() }
             if (keepSession && sent == count) {
                 // Image session: nothing is freed or reloaded; the next /img starts straight away.
                 if (imageGenerator.coresRestricted()) {
@@ -1157,6 +1168,8 @@ class TelegramBotEngine(
         header: String,
         picLabel: String,
         phases: MutableList<String>?,
+        /** More than 1: the engine draws that many pictures in one call and the label follows the picture it is on. */
+        batchTotal: Int = 0,
         block: suspend () -> T
     ): T = kotlinx.coroutines.coroutineScope {
         val start = System.currentTimeMillis()
@@ -1196,7 +1209,8 @@ class TelegramBotEngine(
                 val first = lastEdit == 0L && where.isNotBlank()
                 if (line.isNotEmpty() && line != lastText && (first || now - lastEdit >= 30_000)) {
                     val device = if (where.isNotBlank()) "\n🖥️ $where" else ""
-                    editOrSend(chatId, statusId, "$header$device\n$picLabel$line")
+                    val label = if (batchTotal > 1 && p != null) tr("Picture ${p.batchIndex + 1} of $batchTotal · ", "Imagen ${p.batchIndex + 1} de $batchTotal · ") else picLabel
+                    editOrSend(chatId, statusId, "$header$device\n$label$line")
                     lastText = line
                     lastEdit = now
                 }

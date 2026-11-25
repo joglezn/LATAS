@@ -39,9 +39,18 @@ static std::atomic<int> g_sample_steps{0};
 // loading of a model, the sampling steps and the decoding tiles apart: a model with as many tensors
 // as steps looked like the end of sampling).
 static std::atomic<int> g_phase{0};  // 0 loading/encoding, 1 sampling, 2 decoding
+static std::atomic<int> g_batch_index{0};  // picture being sampled (0-based) and how many the call makes
+static std::atomic<int> g_batch_total{1};
 
 static void note_phase(const char * text) {
     using namespace latas_progress;
+    int bi = 0, bn = 0;
+    if (const char * g = strstr(text, "generating image:")) {
+        if (sscanf(g, "generating image: %d/%d", &bi, &bn) == 2 && bn > 0) {
+            g_batch_index = bi - 1;
+            g_batch_total = bn;
+        }
+    }
     if (strstr(text, "sampling using")) {
         g_phase = 1;
         set(SAMPLING, 0, g_sample_steps.load(), 0.0f);
@@ -185,8 +194,12 @@ std::string generate(
         int upscale_to,
         const std::string & init_rgb_path,
         float strength,
-        const std::string & out_png_path) {
+        const std::string & out_png_path,
+        int count) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    if (count < 1) count = 1;
+    g_batch_index = 0;
+    g_batch_total = count;
     FastCores fast_cores;
     g_cores_restricted = fast_cores.restricted;
     if (gpu) {
@@ -209,7 +222,8 @@ std::string generate(
     g_sample_steps = steps;
     g_phase = 0;
     latas_progress::set(latas_progress::LOADING);
-    std::vector<uint8_t> pixels;
+    // The pictures of the call: raw RGB each, all the same size.
+    std::vector<std::vector<uint8_t>> pictures;
     int pw = 0, ph = 0;
 
     // Start picture for image-to-image: raw RGB, exactly width x height.
@@ -316,6 +330,8 @@ std::string generate(
                    sd_opt_set_int(img_opt, "width", width) != SD_STATUS_OK ||
                    sd_opt_set_int(img_opt, "height", height) != SD_STATUS_OK ||
                    sd_opt_set_int(img_opt, "seed", seed) != SD_STATUS_OK ||
+                   // One load of the model and one encoding of the prompt for all the pictures (seeds seed, seed+1, ...).
+                   (count > 1 && sd_opt_set_int(img_opt, "batch_count", count) != SD_STATUS_OK) ||
                    sd_opt_set_int(img_opt, "sample.steps", steps) != SD_STATUS_OK ||
                    sd_opt_set_string(img_opt, "sample.method", sampler.empty() ? "euler_a" : sampler.c_str()) != SD_STATUS_OK ||
                    // "Trailing" timesteps (999, 499 for 2 steps), as the Turbo models are run in diffusers.
@@ -343,17 +359,20 @@ std::string generate(
         } else if (sd_result_get_image_count(result) < 1) {
             out = "ERROR: " + lt("the model returned no picture", "el modelo no devolvió ninguna imagen");
         } else {
-            const sd_tensor_t * img = sd_result_get_image(result, 0);
-            const int channels = (int) sd_tensor_dim(img, 0);
-            const int w = (int) sd_tensor_dim(img, 1);
-            const int h = (int) sd_tensor_dim(img, 2);
-            const void * data = sd_tensor_data(img);
-            if (!data || channels != 3) {
-                out = "ERROR: " + lt("the generated picture does not have the expected format", "la imagen generada no tiene el formato esperado");
-            } else {
-                pixels.assign((const uint8_t *) data, (const uint8_t *) data + (size_t) w * h * 3);
-                pw = w;
-                ph = h;
+            const int n_images = std::min<int>(count, (int) sd_result_get_image_count(result));
+            for (int i = 0; i < n_images && out == "OK"; ++i) {
+                const sd_tensor_t * img = sd_result_get_image(result, i);
+                const int channels = (int) sd_tensor_dim(img, 0);
+                const int w = (int) sd_tensor_dim(img, 1);
+                const int h = (int) sd_tensor_dim(img, 2);
+                const void * data = sd_tensor_data(img);
+                if (!data || channels != 3) {
+                    out = "ERROR: " + lt("the generated picture does not have the expected format", "la imagen generada no tiene el formato esperado");
+                } else {
+                    pictures.emplace_back((const uint8_t *) data, (const uint8_t *) data + (size_t) w * h * 3);
+                    pw = w;
+                    ph = h;
+                }
             }
         }
     }
@@ -372,20 +391,33 @@ std::string generate(
     sd_opt_free(img_opt);
 
     if (out == "OK") {
-        // Same Real-ESRGAN upscaler as the NPU models, when this phone has it (only logged if it fails).
-        if (!upscaler_model.empty() && upscale_to > pw) {
-            latas_progress::set(latas_progress::UPSCALING);
-            const std::string err = latas_npu::upscale_image(lib_dir, upscaler_model, pixels, pw, ph, upscale_to);
-            if (!err.empty()) LOGE("upscale skipped: %s", err.c_str());
-        }
-        if (!write_image(out_png_path, pw, ph, pixels.data())) {
-            out = "ERROR: " + lt("the picture could not be saved", "no se pudo guardar la imagen");
-        } else {
-            LOGI("Image written: %s (%dx%d)", out_png_path.c_str(), pw, ph);
+        for (size_t i = 0; i < pictures.size() && out == "OK"; ++i) {
+            std::vector<uint8_t> & pixels = pictures[i];
+            int w = pw, h = ph;
+            // Same Real-ESRGAN upscaler as the NPU models, when this phone has it (only logged if it fails).
+            if (!upscaler_model.empty() && upscale_to > w) {
+                latas_progress::set(latas_progress::UPSCALING);
+                const std::string err = latas_npu::upscale_image(lib_dir, upscaler_model, pixels, w, h, upscale_to);
+                if (!err.empty()) LOGE("upscale skipped: %s", err.c_str());
+            }
+            const std::string path = batch_path(out_png_path, (int) i, count);
+            if (!write_image(path, w, h, pixels.data())) {
+                out = "ERROR: " + lt("the picture could not be saved", "no se pudo guardar la imagen");
+            } else {
+                LOGI("Image written: %s (%dx%d)", path.c_str(), w, h);
+            }
         }
     }
     latas_progress::set(latas_progress::IDLE);
     return out;
+}
+
+std::string batch_path(const std::string & path, int index, int count) {
+    if (count <= 1) return path;
+    const size_t dot = path.find_last_of('.');
+    const size_t slash = path.find_last_of('/');
+    const std::string tag = "_" + std::to_string(index);
+    return (dot == std::string::npos || (slash != std::string::npos && dot < slash)) ? path + tag : path.substr(0, dot) + tag + path.substr(dot);
 }
 
 std::string generate_npu(
@@ -419,6 +451,8 @@ std::string generate_npu(
     LOGI("NPU generation: %s, %d steps, guidance %.1f, model %s", sd_version == 3 ? "SDXL" : sd_version == 2 ? "SD 2.1" : "SD 1.5", steps, guidance,
          model_dir.c_str());
     set_info("NPU");
+    g_batch_index = 0;
+    g_batch_total = 1;
     latas_progress::set(latas_progress::LOADING);
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
                                                (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps, refine_passes,
@@ -451,7 +485,7 @@ std::string progress() {
         info = g_info;
     }
     return std::to_string(stage.load()) + "|" + std::to_string(step.load()) + "|" + std::to_string(steps.load()) + "|" +
-           std::to_string(sec_per_step.load()) + "|" + info;
+           std::to_string(sec_per_step.load()) + "|" + std::to_string(g_batch_index.load()) + "|" + std::to_string(g_batch_total.load()) + "|" + info;
 }
 
 bool npu_compiled_in() {
