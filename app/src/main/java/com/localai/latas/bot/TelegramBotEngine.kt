@@ -64,6 +64,8 @@ class TelegramBotEngine(
         const val KEEP_LLM_MIN_FREE_MIB = 3600L
         /** How long the image model stays loaded after a direct /img waiting for the next one. */
         const val IMAGE_SESSION_IDLE_MS = 5 * 60 * 1000L
+        /** Same for an NPU image model: the NPU keeps its burst-mode power vote while the networks are loaded, so it is freed sooner. */
+        const val NPU_SESSION_IDLE_MS = 90 * 1000L
     }
 
     /**
@@ -74,10 +76,15 @@ class TelegramBotEngine(
      */
     private var imageSession = false
 
+    /** The text model stayed loaded during the session (NPU image models with free RAM): ending it only frees the image model. */
+    private var imageSessionLlmKept = false
+    private var imageSessionIdleMs = IMAGE_SESSION_IDLE_MS
+
     private suspend fun endImageSession() {
         if (!imageSession) return
         imageSession = false
         imageGenerator.release()
+        if (imageSessionLlmKept) return
         reloadLlm().onFailure { err ->
             sendTelegramMessage(allowedChatId, "⚠️ No pude volver a cargar el modelo de texto: ${err.message}\nReinicia el servidor desde la app.")
         }
@@ -106,7 +113,7 @@ class TelegramBotEngine(
             while (true) {
                 // With an image session open, wait at most IMAGE_SESSION_IDLE_MS for the next message.
                 val update = if (imageSession) {
-                    val r = kotlinx.coroutines.withTimeoutOrNull(IMAGE_SESSION_IDLE_MS) { queue.receiveCatching() }
+                    val r = kotlinx.coroutines.withTimeoutOrNull(imageSessionIdleMs) { queue.receiveCatching() }
                     if (r == null) { // idle: free the image model, load the text model again
                         try { endImageSession() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (t: Throwable) { Log.e(TAG, "Error cerrando la sesión de imagen", t) }
                         continue
@@ -515,11 +522,13 @@ class TelegramBotEngine(
         // NPU XL is the biggest one (~3.7 GB of binaries, not measured on a phone): the text model is always unloaded for it.
         // A text model running on the NPU holds NPU memory the image networks need ("the NPU rejected text_encoder.bin"): unloaded too.
         val keepLlm = sel.variant.npu && sel.variant.sdVersion != 3 && !agentOrchestrator.llmOnNpu() && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
-        // A direct /img with a CPU/GPU model opens (or continues) an image session: the image model stays loaded and the
-        // text model stays unloaded for the next /img. Anything else needing the text model closes a session first.
-        val keepSession = direct != null && !sel.variant.npu
+        // A direct /img opens (or continues) an image session: the image model stays loaded for the next /img (and the text
+        // model stays unloaded, or loaded if it was kept above). Anything else needing the text model closes a session first.
+        // With an NPU model a photo start is left out: it loads the VAE encoder next to the networks and keeps nothing.
+        val keepSession = direct != null && (!sel.variant.npu || photo == null)
         if (imageSession && !keepSession) endImageSession()
-        val resumed = imageSession   // text model already unloaded, image model possibly loaded
+        val resumed = imageSession && !imageSessionLlmKept   // text model already unloaded, image model possibly loaded
+        val llmUnloaded = !keepLlm || resumed
         if (!keepLlm && !resumed) editOrSend(chatId, statusId, "$header\n" + tr("📤 Freeing the text model's RAM…", "📤 Liberando la RAM del modelo de texto…"))
 
         // The tiny decoder (≈ 10 MB) must be there: without it the full VAE takes ≈ 30 minutes on the CPU.
@@ -533,7 +542,11 @@ class TelegramBotEngine(
         // The text model and the image model do not fit in RAM together (a 6 GB LLM plus
         // Android leaves too little for Stable Diffusion), so the LLM is unloaded while drawing.
         if (!keepLlm && !resumed) unloadLlm()
-        if (keepSession) imageSession = true   // from here on, a failure must close it (the catch below does)
+        if (keepSession) {
+            imageSession = true   // from here on, a failure must close it (the catch below does)
+            imageSessionLlmKept = !llmUnloaded
+            imageSessionIdleMs = if (sel.variant.npu) NPU_SESSION_IDLE_MS else IMAGE_SESSION_IDLE_MS
+        }
         try {
             var sent = 0
             for (k in 0 until count) {
@@ -566,7 +579,7 @@ class TelegramBotEngine(
                             refineSteps = if ((direct?.refine ?: 0) > 0) 10 else 0, refinePasses = direct?.refine ?: 1,
                             guarded = guarded, realistic = realistic,
                             initImage = photo, encoder = npuEncoder, strength = photoStrength,
-                            keepLoaded = k < count - 1
+                            keepLoaded = keepSession || k < count - 1
                         )
                     } else {
                         // Turbo models ignore the negative prompt (no guidance), so the default rules go in the prompt.
@@ -613,8 +626,12 @@ class TelegramBotEngine(
                     phases += tr("⚠️ Android only allowed the slow cores (turn off battery saver and set the LATAS battery to \"Unrestricted\")", "⚠️ Android solo dejó usar los núcleos lentos (quita el ahorro de energía y pon la batería de LATAS «Sin restricciones»)")
                 }
                 val done = if (count > 1) tr("✅ $count pictures ready.", "✅ $count imágenes listas.") else tr("✅ Picture ready.", "✅ Imagen lista.")
+                val idle = if (imageSessionIdleMs >= 5 * 60 * 1000L) "5 min" else "${imageSessionIdleMs / 1000} s"
                 editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}\n" +
-                    tr("🖼 Image model loaded: the next /img starts without reloading. With any other message (or after 5 min) I free it and reload the text model.", "🖼 Modelo de imagen cargado: la siguiente /img sale sin recargar. Con otro mensaje (o a los 5 min) lo libero y vuelvo a cargar el modelo de texto."))
+                    if (imageSessionLlmKept) tr("🖼 Image model loaded: the next /img starts without reloading it. With any other message (or after $idle) I free it.",
+                        "🖼 Modelo de imagen cargado: la siguiente /img sale sin recargarlo. Con otro mensaje (o a los $idle) lo libero.")
+                    else tr("🖼 Image model loaded: the next /img starts without reloading. With any other message (or after $idle) I free it and reload the text model.",
+                        "🖼 Modelo de imagen cargado: la siguiente /img sale sin recargar. Con otro mensaje (o a los $idle) lo libero y vuelvo a cargar el modelo de texto."))
                 return
             }
             if (keepSession) imageSession = false   // a picture failed: close the session below (release + reload)
@@ -624,9 +641,9 @@ class TelegramBotEngine(
             }
             if (sent == count) {
                 val done = if (count > 1) tr("✅ $count pictures ready.", "✅ $count imágenes listas.") else tr("✅ Picture ready.", "✅ Imagen lista.")
-                editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}" + if (keepLlm) "" else tr("\n📥 Reloading the text model…", "\n📥 Recargando el modelo de texto…"))
+                editOrSend(chatId, statusId, "$done\n⏱ ${phases.joinToString(" · ")}" + if (!llmUnloaded) "" else tr("\n📥 Reloading the text model…", "\n📥 Recargando el modelo de texto…"))
             }
-            if (keepLlm) {
+            if (!llmUnloaded) {
                 phases += tr("text model kept loaded", "modelo de texto sin descargar")
                 if (sent == count) editOrSend(chatId, statusId, "${if (count > 1) tr("✅ $count pictures ready.", "✅ $count imágenes listas.") else tr("✅ Picture ready.", "✅ Imagen lista.")}\n⏱ ${phases.joinToString(" · ")}")
                 return
@@ -649,7 +666,7 @@ class TelegramBotEngine(
                 try { endImageSession() } catch (_: Throwable) {}
             } else {
                 imageGenerator.release()
-                if (!keepLlm && !resumed) reloadLlm()
+                if (llmUnloaded) reloadLlm()
             }
             throw t
         }
