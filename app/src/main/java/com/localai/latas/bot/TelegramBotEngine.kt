@@ -512,7 +512,8 @@ class TelegramBotEngine(
         // NPU models are small (≈ 1.1 GB): with enough free RAM the text model can stay loaded, which saves
         // unloading it and reading it again for every picture (and keeps its prompt cache).
         // NPU XL is the biggest one (~3.7 GB of binaries, not measured on a phone): the text model is always unloaded for it.
-        val keepLlm = sel.variant.npu && sel.variant.sdVersion != 3 && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
+        // A text model running on the NPU holds NPU memory the image networks need ("the NPU rejected text_encoder.bin"): unloaded too.
+        val keepLlm = sel.variant.npu && sel.variant.sdVersion != 3 && !agentOrchestrator.llmOnNpu() && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
         // A direct /img with a CPU/GPU model opens (or continues) an image session: the image model stays loaded and the
         // text model stays unloaded for the next /img. Anything else needing the text model closes a session first.
         val keepSession = direct != null && !sel.variant.npu
@@ -769,7 +770,7 @@ class TelegramBotEngine(
         val totalSec = durations.sum()
         val header = tr("🎬 «${plan.title}» · $n slides, ${totalSec} s, with ${sel.variant.label} (may take $eta)", "🎬 «${plan.title}» · $n diapositivas, ${totalSec} s, con ${sel.variant.label} (puede tardar $eta)")
         // NPU XL is the biggest one (~3.7 GB of binaries, not measured on a phone): the text model is always unloaded for it.
-        val keepLlm = sel.variant.npu && sel.variant.sdVersion != 3 && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
+        val keepLlm = sel.variant.npu && sel.variant.sdVersion != 3 && !agentOrchestrator.llmOnNpu() && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
         if (!keepLlm) editOrSend(chatId, statusId, "$header\n" + tr("📤 Freeing the text model's RAM…", "📤 Liberando la RAM del modelo de texto…"))
 
         var decoderFile = sel.decoder
@@ -953,7 +954,7 @@ class TelegramBotEngine(
         }
         val header = tr("🎞️ Video of $n pictures at ${req.fps} per second with ${sel.variant.label} (may take $eta)", "🎞️ Vídeo de $n imágenes a ${req.fps} por segundo con ${sel.variant.label} (puede tardar $eta)")
         // NPU XL is the biggest one (~3.7 GB of binaries, not measured on a phone): the text model is always unloaded for it.
-        val keepLlm = sel.variant.npu && sel.variant.sdVersion != 3 && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
+        val keepLlm = sel.variant.npu && sel.variant.sdVersion != 3 && !agentOrchestrator.llmOnNpu() && freeRamMib() >= KEEP_LLM_MIN_FREE_MIB
         if (!keepLlm) editOrSend(chatId, statusId, "$header\n" + tr("📤 Freeing the text model's RAM…", "📤 Liberando la RAM del modelo de texto…"))
         var decoderFile = sel.decoder
         if (!sel.variant.npu && decoderFile == null && sel.variant.decoderFileName.isNotEmpty()) {
