@@ -1003,6 +1003,7 @@ Image generate(const std::string & model_dir,
     Graph & te = S.te;
     Graph & unet = S.unet;
     Graph & vae = S.vae;
+    if (S.loaded) latas_progress::set(latas_progress::ENCODING);   // kept from the previous picture: nothing to load
     if (!S.loaded) {
         if ((err = rt.load(model_dir + "/text_encoder.bin", te)).empty() &&
             (err = rt.load(model_dir + "/unet.bin", unet)).empty()) {

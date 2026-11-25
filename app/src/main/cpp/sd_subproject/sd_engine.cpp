@@ -291,6 +291,7 @@ std::string generate(
         if (g_kept_ctx != nullptr && g_kept_key == key) {
             ctx = g_kept_ctx;
             created = true;
+            latas_progress::set(latas_progress::ENCODING);   // nothing to load: only the prompt is encoded again
             LOGI("Reusing the image model already loaded");
         } else {
             release_kept_ctx();

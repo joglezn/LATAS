@@ -357,5 +357,7 @@ data class ImageProgress(
         const val SAMPLING = 2
         const val DECODING = 3
         const val UPSCALING = 4
+        /** The image model is already loaded (kept from the previous picture): only the prompt is encoded. */
+        const val ENCODING = 5
     }
 }

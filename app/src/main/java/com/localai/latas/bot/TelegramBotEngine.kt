@@ -1168,6 +1168,7 @@ class TelegramBotEngine(
                         val running = if (p.secPerStep <= 0f && stageStart[p.stage] > 0L) tr(" · ${(now - stageStart[p.stage]) / 1000} s in this step", " · ${(now - stageStart[p.stage]) / 1000} s en este paso") else ""
                         tr("🎨 Step ${p.step}/${p.steps}$sps$left$running", "🎨 Paso ${p.step}/${p.steps}$sps$left$running")
                     }
+                    com.localai.latas.image.ImageProgress.ENCODING -> tr("✍️ Encoding the prompt (the image model is already loaded)…", "✍️ Codificando el prompt (el modelo de imagen ya está cargado)…")
                     com.localai.latas.image.ImageProgress.DECODING -> tr("🖼️ Decoding the picture…", "🖼️ Decodificando la imagen…")
                     com.localai.latas.image.ImageProgress.UPSCALING -> tr("🔍 Upscaling with Real-ESRGAN (NPU)…", "🔍 Ampliando con Real-ESRGAN (NPU)…")
                     else -> ""
