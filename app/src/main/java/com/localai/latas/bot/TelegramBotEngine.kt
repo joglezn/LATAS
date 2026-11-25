@@ -1269,20 +1269,12 @@ class TelegramBotEngine(
 
     private fun deliverReply(chatId: Long, placeholderMsgId: Int?, fullText: String) {
         val cleanText = fullText.ifBlank { tr("(No answer)", "(Sin respuesta)") }
-        if (cleanText.length <= 4000 && placeholderMsgId != null) {
-            if (!editTelegramMessage(chatId, placeholderMsgId, cleanText)) {
-                sendTelegramMessage(chatId, cleanText)
-            }
-        } else {
-            val chunks = cleanText.chunked(4000)
-            chunks.forEachIndexed { idx, chunk ->
-                if (idx == 0 && placeholderMsgId != null) {
-                    if (!editTelegramMessage(chatId, placeholderMsgId, chunk)) {
-                        sendTelegramMessage(chatId, chunk)
-                    }
-                } else {
-                    sendTelegramMessage(chatId, chunk)
-                }
+        // A long answer goes in several messages (Telegram allows ~4096 characters each), cut at paragraph or sentence ends.
+        splitForTelegram(cleanText).forEachIndexed { idx, chunk ->
+            if (idx == 0 && placeholderMsgId != null) {
+                if (!editTelegramMessage(chatId, placeholderMsgId, chunk)) sendOneMessage(chatId, chunk)
+            } else {
+                sendOneMessage(chatId, chunk)
             }
         }
     }
@@ -1354,7 +1346,42 @@ class TelegramBotEngine(
         }
     }
 
+    /**
+     * Cuts [text] into parts of at most [max] characters for Telegram (its limit is 4096 per message), preferably at a blank line,
+     * then at a line end, a sentence end or a space in the last quarter of the part, never in the middle of an emoji.
+     */
+    private fun splitForTelegram(text: String, max: Int = 4000): List<String> {
+        if (text.length <= max) return listOf(text)
+        val parts = mutableListOf<String>()
+        var rest = text
+        while (rest.length > max) {
+            val window = rest.substring(0, max)
+            val from = max * 3 / 4
+            var cut = -1
+            for (sep in listOf("\n\n", "\n", ". ", "? ", "! ", " ")) {
+                val k = window.lastIndexOf(sep)
+                if (k >= from) { cut = k + sep.length; break }
+            }
+            if (cut <= 0) cut = max
+            if (cut < rest.length && Character.isHighSurrogate(rest[cut - 1])) cut -= 1
+            parts += rest.substring(0, cut).trimEnd()
+            rest = rest.substring(cut).trimStart()
+        }
+        if (rest.isNotEmpty()) parts += rest
+        return parts
+    }
+
+    /** Sends [text] (split into several messages when it is longer than Telegram allows); returns the id of the first one. */
     private fun sendTelegramMessage(chatId: Long, text: String): Int? {
+        var first: Int? = null
+        splitForTelegram(text).forEachIndexed { i, part ->
+            val id = sendOneMessage(chatId, part)
+            if (i == 0) first = id
+        }
+        return first
+    }
+
+    private fun sendOneMessage(chatId: Long, text: String): Int? {
         return try {
             val payload = JSONObject().apply {
                 put("chat_id", chatId)
