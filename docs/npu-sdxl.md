@@ -232,7 +232,7 @@ different encodings, so each costs a float round trip on the CPU), freed; the VA
 `/img --steps`, prompt style as DreamShaper. The download URL points to
 `https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/main/dreamshaper-xl-npu-{soc}.zip`
 (hosted since 2026-11-22, see "Hosting" below). To test without the download, copy the six files into
-`Android/data/com.localai.latas/files/models/image-dreamshaper-xl-npu/`.
+`Android/data/com.localai.latas/files/models/image-dreamshaper-xl-npu-v4/`.
 
 What was checked on the build machine (no phone, no Android build, no Kotlin compiler):
 - `npu_engine.cpp` compiles on the host against the real QNN headers (`g++ -std=c++17 -fsyntax-only -Wall
