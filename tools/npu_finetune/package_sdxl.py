@@ -20,11 +20,13 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--add", action="append", required=True, help="name.bin=path")
     ap.add_argument("--chips", required=True, help="markdown table that replaces @@CHIPS@@ in the card")
+    ap.add_argument("--card", default=os.path.join(HERE, "hf_model_card_xl.md"), help="model card template (default: the base model's)")
+    ap.add_argument("--extra-licence", action="append", default=[], help="NAME=path of an extra licence file stored in the zip (e.g. a LoRA's)")
     a = ap.parse_args()
     files = dict(x.split("=", 1) for x in a.add)
     if sorted(files) != sorted(NEED):
         sys.exit(f"need exactly {NEED}, got {sorted(files)}")
-    card = open(os.path.join(HERE, "hf_model_card_xl.md")).read().replace("@@CHIPS@@", open(a.chips).read().strip())
+    card = open(a.card).read().replace("@@CHIPS@@", open(a.chips).read().strip())
     lic = os.path.join(HERE, "licences")
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with zipfile.ZipFile(a.out, "w", zipfile.ZIP_STORED, allowZip64=True) as z:
@@ -33,6 +35,9 @@ def main():
         z.write(os.path.join(lic, "LICENSE-OpenRAIL++-M.txt"), "LICENSE.txt")
         z.write(os.path.join(lic, "LICENSE-CLIP.txt"), "LICENSE-CLIP.txt")
         z.write(os.path.join(lic, "LICENSE-OPENCLIP.txt"), "LICENSE-OPENCLIP.txt")
+        for x in a.extra_licence:
+            name, path = x.split("=", 1)
+            z.write(path, name)
         z.writestr("README.md", card)
     h = hashlib.sha256()
     with open(a.out, "rb") as f:
