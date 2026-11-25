@@ -216,6 +216,28 @@ enum class ImageVariant(
         npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/f49173a882c86a2a5b4f592675e8cc471ac57223/dreamshaper-xl-npu-{soc}.zip",
         licence = "CreativeML Open RAIL++-M",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
+    ),
+    // The same model with the "nice hands" slider LoRA (ntc-ai, MIT) merged into the UNet at strength 2.0 (fixed, cannot be
+    // switched off). On the fp32 model it reduced tangled arms/extra hands in some hug pictures and made no consistent
+    // difference elsewhere (docs/modelos.md, docs/npu-sdxl.md); text encoders and VAE are the plain model's. Own repository.
+    NPUXLH(
+        key = "npuxlh",
+        label = "DreamShaper XL + hands LoRA · NPU",
+        fileName = "image-dreamshaper-xl-hands-npu",
+        url = "",
+        approxGb = 3.7,
+        steps = 6,
+        decoderFileName = "",
+        decoderUrl = "",
+        npu = true,
+        guidance = 2.0f,
+        sdVersion = 3,
+        size = 768,
+        stepRange = 2..16,
+        // Pinned to the Hugging Face commit that holds these zips (2026-11-25).
+        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-hands-npu/resolve/8c72b7e9955af16d3419720ff9d7347caded2ea2/dreamshaper-xl-hands-npu-{soc}.zip",
+        licence = "CreativeML Open RAIL++-M (the nice-hands LoRA: MIT)",
+        modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )
 }
 
@@ -270,6 +292,7 @@ class ImageModelManager(context: Context) {
         "npuds" -> ImageVariant.NPUDS
         "npucy" -> ImageVariant.NPUCY
         "npuxl" -> ImageVariant.NPUXL
+        "npuxlh" -> ImageVariant.NPUXLH
         else -> ImageVariant.DSXL   // also the old "lite" / "xl" choices (see README: Removed models)
     }
 
