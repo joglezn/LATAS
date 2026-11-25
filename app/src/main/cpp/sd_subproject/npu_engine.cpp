@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 #include "npu_engine.h"
+#include "../latas_lang.h"
 
 #include <android/log.h>
 
@@ -15,15 +16,16 @@
 namespace latas_npu {
 bool compiled_in() { return false; }
 std::string upscale_image(const std::string &, const std::string &, std::vector<uint8_t> &, int &, int &, int) {
-    return "esta compilación no incluye el soporte de NPU";
+    return lt("this build does not include NPU support", "esta compilación no incluye el soporte de NPU");
 }
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
                int, float, uint64_t, int, const std::string &, int, int, int, const std::string &,
-               const std::vector<uint8_t> &, float) {
+               const std::vector<uint8_t> &, float, bool) {
     Image img;
-    img.error = "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)";
+    img.error = lt("this build does not include NPU support (the QAIRT SDK was missing when it was built)", "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)");
     return img;
 }
+void release_session() {}
 }  // namespace latas_npu
 
 #else  // LATAS_HAS_QNN
@@ -176,17 +178,17 @@ public:
 
         htp_lib_ = dlopen((lib_dir + "/libQnnHtp.so").c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!htp_lib_) htp_lib_ = dlopen("libQnnHtp.so", RTLD_NOW | RTLD_LOCAL);
-        if (!htp_lib_) return std::string("no se pudo cargar libQnnHtp.so: ") + dlerror();
+        if (!htp_lib_) return lt("could not load libQnnHtp.so: ", "no se pudo cargar libQnnHtp.so: ") + dlerror();
         sys_lib_ = dlopen((lib_dir + "/libQnnSystem.so").c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!sys_lib_) sys_lib_ = dlopen("libQnnSystem.so", RTLD_NOW | RTLD_LOCAL);
-        if (!sys_lib_) return std::string("no se pudo cargar libQnnSystem.so: ") + dlerror();
+        if (!sys_lib_) return lt("could not load libQnnSystem.so: ", "no se pudo cargar libQnnSystem.so: ") + dlerror();
 
         using GetProviders = Qnn_ErrorHandle_t (*)(const QnnInterface_t ***, uint32_t *);
         auto get_providers = (GetProviders) dlsym(htp_lib_, "QnnInterface_getProviders");
         const QnnInterface_t ** providers = nullptr;
         uint32_t n = 0;
         if (!get_providers || get_providers(&providers, &n) != QNN_SUCCESS || n == 0) {
-            return "libQnnHtp.so no expone ningún proveedor QNN";
+            return lt("libQnnHtp.so exposes no QNN provider", "libQnnHtp.so no expone ningún proveedor QNN");
         }
         for (uint32_t i = 0; i < n; ++i) {
             if (providers[i]->apiVersion.coreApiVersion.major == QNN_API_VERSION_MAJOR) {
@@ -195,14 +197,14 @@ public:
                 break;
             }
         }
-        if (!have_qnn_) return "versión de la API QNN incompatible";
+        if (!have_qnn_) return lt("incompatible QNN API version", "versión de la API QNN incompatible");
 
         using GetSysProviders = Qnn_ErrorHandle_t (*)(const QnnSystemInterface_t ***, uint32_t *);
         auto get_sys = (GetSysProviders) dlsym(sys_lib_, "QnnSystemInterface_getProviders");
         const QnnSystemInterface_t ** sys_providers = nullptr;
         n = 0;
         if (!get_sys || get_sys(&sys_providers, &n) != QNN_SUCCESS || n == 0) {
-            return "libQnnSystem.so no expone ningún proveedor";
+            return lt("libQnnSystem.so exposes no provider", "libQnnSystem.so no expone ningún proveedor");
         }
         for (uint32_t i = 0; i < n; ++i) {
             if (sys_providers[i]->systemApiVersion.major == QNN_SYSTEM_API_VERSION_MAJOR) {
@@ -211,11 +213,11 @@ public:
                 break;
             }
         }
-        if (!have_sys_) return "versión de la API QNN System incompatible";
+        if (!have_sys_) return lt("incompatible QNN System API version", "versión de la API QNN System incompatible");
 
         if (qnn_.logCreate) qnn_.logCreate(qnn_log, QNN_LOG_LEVEL_WARN, &log_);
         if (qnn_.backendCreate(log_, nullptr, &backend_) != QNN_SUCCESS) {
-            return "no se pudo crear el backend HTP (¿NPU no compatible?)";
+            return lt("the HTP backend could not be created (unsupported NPU?)", "no se pudo crear el backend HTP (¿NPU no compatible?)");
         }
         if (qnn_.deviceCreate && qnn_.deviceCreate(log_, nullptr, &device_) != QNN_SUCCESS) {
             LOGW("deviceCreate failed; continuing without a device handle");
@@ -235,17 +237,17 @@ public:
         // Private writable mapping: the parser takes a non-const pointer.
         void * buf = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
         close(fd);
-        if (buf == MAP_FAILED) return "no se pudo leer " + path;
+        if (buf == MAP_FAILED) return lt("could not read ", "no se pudo leer ") + path;
 
         std::string err = read_info(buf, size, g);
         if (err.empty() &&
             qnn_.contextCreateFromBinary(backend_, device_, nullptr, buf, size, &g.context, nullptr) != QNN_SUCCESS) {
-            err = "el NPU rechazó " + path + " (¿modelo para otro chip o versión de QNN?)";
+            err = lt("the NPU rejected ", "el NPU rechazó ") + path + lt(" (model for another chip or QNN version?)", " (¿modelo para otro chip o versión de QNN?)");
         }
         munmap(buf, size);
         if (!err.empty()) return err;
         if (qnn_.graphRetrieve(g.context, g.graph_name.c_str(), &g.handle) != QNN_SUCCESS) {
-            return "no se encontró el grafo " + g.graph_name + " en " + path;
+            return lt("graph not found: ", "no se encontró el grafo ") + g.graph_name + lt(" in ", " en ") + path;
         }
         return "";
     }
@@ -264,7 +266,7 @@ public:
         }
         const Qnn_ErrorHandle_t rc = qnn_.graphExecute(g.handle, ins.data(), (uint32_t) ins.size(),
                                                        outs.data(), (uint32_t) outs.size(), nullptr, nullptr);
-        if (rc != QNN_SUCCESS) return "fallo al ejecutar " + g.graph_name + " (código " + std::to_string((unsigned long) rc) + ")";
+        if (rc != QNN_SUCCESS) return lt("failed to run ", "fallo al ejecutar ") + g.graph_name + lt(" (code ", " (código ") + std::to_string((unsigned long) rc) + ")";
         return "";
     }
 
@@ -290,7 +292,7 @@ private:
 
     std::string read_info(void * buf, size_t size, Graph & g) {
         QnnSystemContext_Handle_t sys_ctx = nullptr;
-        if (sys_.systemContextCreate(&sys_ctx) != QNN_SUCCESS) return "systemContextCreate falló";
+        if (sys_.systemContextCreate(&sys_ctx) != QNN_SUCCESS) return lt("systemContextCreate failed", "systemContextCreate falló");
         const QnnSystemContext_BinaryInfo_t * info = nullptr;
         Qnn_ContextBinarySize_t info_size = 0;
         std::string err;
@@ -309,7 +311,7 @@ private:
                 default: break;
             }
             if (n_graphs < 1 || !graphs) {
-                err = "el archivo no contiene ningún grafo: " + g.file;
+                err = lt("the file contains no graph: ", "el archivo no contiene ningún grafo: ") + g.file;
             } else {
                 const char * name = nullptr;
                 const Qnn_Tensor_t * in = nullptr; uint32_t n_in = 0;
@@ -325,7 +327,7 @@ private:
                 }
 #undef LATAS_GRAPH_FIELDS
                 if (!name) {
-                    err = "versión de grafo desconocida en " + g.file;
+                    err = lt("unknown graph version in ", "versión de grafo desconocida en ") + g.file;
                 } else {
                     g.graph_name = name;
                     for (uint32_t i = 0; i < n_in; ++i) {
@@ -506,9 +508,9 @@ std::string upscale4x(Runtime & rt, Graph & g, std::vector<uint8_t> & rgb, int &
         g.inputs[0]->elements != (size_t) T * T * 3 || g.outputs[0]->elements != (size_t) T * S * T * S * 3 ||
         base(g.inputs[0]->desc).dataType != QNN_DATATYPE_FLOAT_32 ||
         base(g.outputs[0]->desc).dataType != QNN_DATATYPE_FLOAT_32) {
-        return "el modelo del ampliador no tiene la forma esperada (128x128 float32 -> x4)";
+        return lt("the upscaler model does not have the expected shape (128x128 float32 -> x4)", "el modelo del ampliador no tiene la forma esperada (128x128 float32 -> x4)");
     }
-    if (w < T || h < T) return "imagen demasiado pequeña para ampliar";
+    if (w < T || h < T) return lt("image too small to upscale", "imagen demasiado pequeña para ampliar");
     const int W = w * S, H = h * S;
     std::vector<uint8_t> out((size_t) W * H * 3);
     std::vector<float> in(T * T * 3), res((size_t) T * S * T * S * 3);
@@ -628,9 +630,9 @@ std::string run_named(Runtime & rt, Graph & g, Tensors & t) {
     std::vector<void *> in;
     for (const auto & s : g.inputs) {
         auto it = t.find(s->name);
-        if (it == t.end()) return "falta el tensor '" + s->name + "' para " + g.file;
+        if (it == t.end()) return lt("missing tensor '", "falta el tensor '") + s->name + lt("' for ", "' para ") + g.file;
         const QTensor & src = it->second;
-        if (src.q->size() != s->elements) return "tamaño inesperado del tensor '" + s->name + "' para " + g.file;
+        if (src.q->size() != s->elements) return lt("unexpected size of tensor '", "tamaño inesperado del tensor '") + s->name + lt("' for ", "' para ") + g.file;
         if (src.spec == s.get() || (src.spec->scale == s->scale && src.spec->offset == s->offset)) {
             in.push_back((void *) src.q->data());
         } else {
@@ -661,8 +663,49 @@ std::shared_ptr<std::vector<uint16_t>> quantized(const TensorSpec * s, const std
 
 }  // namespace xl
 
+// Kept between the pictures of one request (keep_loaded): for SD 1.x / 2.x the runtime, the three networks and the prompt's
+// embeddings; for SDXL only the embeddings (its six networks do not fit together). Never freed by a destructor at exit
+// (allocated once and left), only by reset() / release_session().
+struct SdSession {
+    std::unique_ptr<Runtime> rt;
+    Graph te, unet, vae;
+    std::string key;                 // model_dir | lib_dir | sd_version
+    bool loaded = false;             // te / unet / vae are loaded
+    std::string prompt, negative;    // the text the embeddings below were made from
+    std::vector<uint16_t> emb_q[2];
+    bool has_emb = false;
+
+    /** Frees the networks and the embeddings but keeps the runtime (the upscaler still needs it). */
+    void reset_graphs() {
+        if (rt) { rt->free_graph(te); rt->free_graph(unet); rt->free_graph(vae); }
+        loaded = false;
+        has_emb = false;
+        prompt.clear();
+        negative.clear();
+        emb_q[0].clear();
+        emb_q[1].clear();
+    }
+    void reset() {
+        reset_graphs();
+        rt.reset();
+        key.clear();
+    }
+};
+struct XlCache {
+    std::string key, prompt, negative;
+    bool cfg = false, has = false;
+    std::vector<float> text_f[2], pooled_f[2];
+};
+static SdSession & g_sd_session = *new SdSession;
+static XlCache & g_xl_cache = *new XlCache;
+
+void release_session() {
+    g_sd_session.reset();
+    g_xl_cache = XlCache();
+}
+
 Image generate_xl(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
-                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed) {
+                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded) {
     using namespace xl;
     Image img;
     const double t_start = now_ms();
@@ -677,7 +720,14 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
     // text_emb = concat(hidden_states[-2] of CLIP-L, of bigG) per token [77, 2048]; text_embeds = bigG's pooled
     // output at the first EOS token [1280]. The tokenizers pad differently: CLIP-L with 49407, bigG with 0.
     std::vector<float> text_f[2], pooled_f[2];
-    {
+    const std::string xl_key = model_dir + "|" + lib_dir;
+    const bool xl_cached = g_xl_cache.has && g_xl_cache.key == xl_key && g_xl_cache.prompt == prompt &&
+                           g_xl_cache.negative == negative_prompt && g_xl_cache.cfg == cfg;
+    if (xl_cached) {
+        for (int k = 0; k < 2; ++k) { text_f[k] = g_xl_cache.text_f[k]; pooled_f[k] = g_xl_cache.pooled_f[k]; }
+        LOGI("SDXL: the prompt's embeddings are kept from the previous picture (text encoders not loaded)");
+    }
+    if (!xl_cached) {
         Graph te1, te2;
         err = rt.load(model_dir + "/text_encoder.bin", te1);
         if (err.empty()) err = rt.load(model_dir + "/text_encoder_2.bin", te2);
@@ -722,7 +772,14 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         rt.free_graph(te1);
         rt.free_graph(te2);
     }
-    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return img; }
+    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); g_xl_cache = XlCache(); return img; }
+    if (keep_loaded && !xl_cached) {
+        g_xl_cache.key = xl_key; g_xl_cache.prompt = prompt; g_xl_cache.negative = negative_prompt; g_xl_cache.cfg = cfg;
+        for (int k = 0; k < 2; ++k) { g_xl_cache.text_f[k] = text_f[k]; g_xl_cache.pooled_f[k] = pooled_f[k]; }
+        g_xl_cache.has = true;
+    } else if (!keep_loaded) {
+        g_xl_cache = XlCache();
+    }
     const double t_text = now_ms();
     LOGI("SDXL: models for text loaded and run in %.1fs", (t_text - t_start) / 1000.0);
 
@@ -867,17 +924,18 @@ Image generate(const std::string & model_dir,
                int refine_passes,
                const std::string & init_encoder_model,
                const std::vector<uint8_t> & init_rgb,
-               float strength) {
+               float strength,
+               bool keep_loaded) {
     Image img;
     if (sd_version == 3) {  // SDXL (DreamShaper XL Turbo, 768 px): six binaries, see generate_xl
         // No image-to-image yet: the VAE encoder binary is the 512 px SD 1.x one. Say so instead of drawing from noise.
         if (!init_encoder_model.empty() || !init_rgb.empty()) {
-            img.error = "NPU XL todavía no admite empezar desde una foto (imagen a imagen): usa NPU 1.5, 2.1 o DS";
+            img.error = lt("NPU XL cannot start from a photo (image to image) yet: use NPU DS or Cyber", "NPU XL todavía no admite empezar desde una foto (imagen a imagen): usa NPU DS o Cyber");
             LOGE("%s", img.error.c_str());
             return img;
         }
         if (refine_steps > 0) LOGW("SDXL: refine passes are not implemented, ignored");
-        img = generate_xl(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed);
+        img = generate_xl(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded && init_rgb.empty());
         if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
             latas_progress::set(latas_progress::UPSCALING);
             // 768 px x4 = 3072; one halving gives 1536 (the 1024 / 2048 targets of the 512 px models do not fit).
@@ -890,9 +948,24 @@ Image generate(const std::string & model_dir,
     const double t_start = now_ms();
     steps = std::max(1, std::min(steps, 50));
 
-    Runtime rt;
-    std::string err = rt.init(lib_dir);
-    if (!err.empty()) { img.error = err; return img; }
+    // The runtime, the networks and the embeddings stay loaded between the pictures of a request (keep_loaded). Starting from a
+    // photo loads the VAE encoder next to the networks, so it uses a private, throw-away session instead (and frees the kept one).
+    const bool use_session = init_encoder_model.empty();
+    SdSession local_session;
+    if (!use_session) g_sd_session.reset();
+    SdSession & S = use_session ? g_sd_session : local_session;
+    const std::string session_key = model_dir + "|" + lib_dir + "|" + std::to_string(sd_version);
+    if (S.loaded && S.key != session_key) S.reset();
+    bool keep = false;   // set at the end of a good picture when more follow
+    struct Finish { SdSession & s; bool & keep; ~Finish() { if (!keep) s.reset(); } } finish{S, keep};
+
+    std::string err;
+    if (!S.rt) {
+        S.rt = std::make_unique<Runtime>();
+        err = S.rt->init(lib_dir);
+        if (!err.empty()) { img.error = err; return img; }
+    }
+    Runtime & rt = *S.rt;
 
     // Image-to-image: encode the photo first with the separate VAE encoder (loaded only now, freed right away so it
     // does not share the NPU's memory with the other three networks).
@@ -923,18 +996,23 @@ Image generate(const std::string & model_dir,
         LOGI("photo encoded in %.2fs", (now_ms() - t_start) / 1000.0);
     }
 
-    Graph te, unet, vae;
-    if ((err = rt.load(model_dir + "/text_encoder.bin", te)).empty() &&
-        (err = rt.load(model_dir + "/unet.bin", unet)).empty()) {
-        err = rt.load(model_dir + "/vae.bin", vae);
-    }
-    if (!err.empty()) {
-        img.error = err;
-        rt.free_graph(te); rt.free_graph(unet); rt.free_graph(vae);
-        return img;
+    Graph & te = S.te;
+    Graph & unet = S.unet;
+    Graph & vae = S.vae;
+    if (!S.loaded) {
+        if ((err = rt.load(model_dir + "/text_encoder.bin", te)).empty() &&
+            (err = rt.load(model_dir + "/unet.bin", unet)).empty()) {
+            err = rt.load(model_dir + "/vae.bin", vae);
+        }
+        if (!err.empty()) {
+            img.error = err;
+            return img;   // `finish` frees whatever was loaded
+        }
+        S.loaded = true;
+        S.key = session_key;
     }
     const double t_loaded = now_ms();
-    LOGI("models loaded in %.1fs", (t_loaded - t_start) / 1000.0);
+    LOGI("models %s in %.1fs", S.has_emb ? "kept from the previous picture" : "loaded", (t_loaded - t_start) / 1000.0);
 
     // Check the shapes this pipeline relies on.
     const TensorSpec * te_out = te.outputs.size() == 1 ? te.outputs[0].get() : nullptr;
@@ -963,11 +1041,13 @@ Image generate(const std::string & model_dir,
     if (img.error.empty()) {
         // 1. Text: conditional and unconditional embeddings, requantized for the UNet input.
         CLIPTokenizer tok;
-        std::vector<uint16_t> emb_q[2];
+        std::vector<uint16_t> (&emb_q)[2] = S.emb_q;
+        // The same prompt and negative prompt as the previous picture (--n): its embeddings are already there.
+        const bool emb_cached = S.has_emb && S.prompt == prompt && S.negative == negative_prompt;
         const std::string texts[2] = {prompt, negative_prompt};
         std::vector<uint16_t> te_buf(77 * dim);
         std::vector<float> emb_f(77 * dim);
-        for (int k = 0; k < 2 && img.error.empty(); ++k) {
+        for (int k = 0; k < 2 && !emb_cached && img.error.empty(); ++k) {
             std::vector<int32_t> ids = clip_tokens(tok, texts[k], v2 ? 0 : 49407);
             img.error = rt.execute(te, {ids.data()}, {te_buf.data()});
             if (!img.error.empty()) break;
@@ -975,6 +1055,7 @@ Image generate(const std::string & model_dir,
             emb_q[k].resize(77 * dim);
             u_emb->quantize(emb_f.data(), emb_q[k].data());
         }
+        if (!emb_cached && img.error.empty()) { S.has_emb = true; S.prompt = prompt; S.negative = negative_prompt; }
         const double t_text = now_ms();
 
         // 2. Denoising loop (latents NHWC, as the UNet expects).
@@ -1076,9 +1157,10 @@ Image generate(const std::string & model_dir,
              (t_unet - t_text) / 1000.0 / run_steps, (t_end - t_unet) / 1000.0, (t_end - t_start) / 1000.0);
     }
 
-    rt.free_graph(te);
-    rt.free_graph(unet);
-    rt.free_graph(vae);
+    // More pictures follow and this one went well: keep the networks (and the runtime) for them; otherwise free the
+    // networks now (the upscaler below needs the NPU memory) and the runtime when this function returns (`finish`).
+    keep = keep_loaded && use_session && img.error.empty();
+    if (!keep) S.reset_graphs();
 
     // 4. Optional Real-ESRGAN upscale on the NPU: x4 (2048 px), or x2 (1024 px) averaged down from it.
     // A failure here keeps the original picture; it is only logged.

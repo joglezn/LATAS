@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "llama_subproject/llama_engine.h"
+#include "latas_lang.h"
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_localai_latas_llama_LlamaApiClient_loadModelNative(
@@ -153,4 +154,14 @@ Java_com_localai_latas_llama_LlamaApiClient_benchNative(
         jint nPrompt,
         jint nGen) {
     return env->NewStringUTF(latas::bench(nPrompt, nGen).c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_setLanguageNative(JNIEnv *, jobject, jboolean spanish) {
+    latas_es_flag().store(spanish == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_contextSizeNative(JNIEnv *, jobject) {
+    return (jint) latas::context_size();
 }

@@ -1,25 +1,69 @@
 # LATAS (Local AI Telegram Android Server)
 
-Self-hosted, offline multimodal AI server for Android powered by `llama.cpp` (`mtmd` vision) and `whisper.cpp` (voice) via NDK/JNI, controlled privately through your personal Telegram bot.
+**An AI assistant that runs on your Android phone and that you talk to from Telegram.** The language model, the voice model and the image models run
+on the phone (CPU, GPU, and the NPU of recent Snapdragons); Telegram is only the chat window. Free software under the AGPL-3.0.
 
-## What Was Fixed in v6 (Server Startup)
-1. **llama.cpp upgraded `b5650` → `v1.0.0`:** the old snapshot could not load Qwen3-VL or Gemma 4 GGUFs ("unknown model architecture"), so the server never started. Vision (`mtmd`) is now actually compiled and linked (it was silently disabled before).
-2. **Gemma 4 prompt format:** Gemma 4's `<|turn>` chat format is built natively (the non-jinja template engine does not support it) and its thinking channel is stripped from replies.
-3. **LLM loads first:** the Whisper download no longer blocks model loading; voice loads in the background.
-4. **Optimized for modern phones:** native code is compiled for `armv8.2-a+dotprod+fp16+i8mm` (Snapdragon 8 Gen 2+, Dimensity 9200+, Tensor G3+, Exynos 2400) and inference runs only on the performance cores. Older CPUs get a clear "CPU no compatible" error instead of a crash.
-5. **Visible errors:** load failures stay on screen (no longer overwritten by "Apagado"), are sent to your Telegram chat, and llama.cpp logs go to logcat (tag `LATAS_LLAMA`).
+*Resumen en español:* un asistente de IA que funciona en tu móvil Android y se maneja desde Telegram: conversa con memoria, entiende notas de voz y
 
-## What Was Fixed in v5 (Final Out-of-the-Box Audit)
-1. **Isolated CMake Subprojects (`ExternalProject_Add` + Archive Bundling):**
-   - Separated `llama.cpp` (now `v1.0.0`) and `whisper.cpp` (`v1.7.4`) into isolated CMake subprojects (`llama_subproject` and `whisper_subproject`) so their internal `ggml` CMake targets never collide during Android Studio Gradle sync.
-   - Top-level `latas_llama` and `latas_whisper` remain native `SHARED` targets recognized directly by Android Gradle Plugin's CMake File API (`codemodel-v2`).
-2. **Android Opus/Ogg `MediaFormat` Safety (`AudioDecoder.kt`):**
-   - Handles containers where `KEY_SAMPLE_RATE` / `KEY_CHANNEL_COUNT` are emitted dynamically on `INFO_OUTPUT_FORMAT_CHANGED`, preventing `NullPointerException` on Telegram voice notes.
-3. **Resilient `START_STICKY` Service Recovery (`TelegramLlamaService.kt`):**
-   - Automatically restores `BOT_TOKEN`, `CHAT_ID`, and model paths from `SharedPreferences` if Android restarts the foreground service with a `null` intent, and uses explicit `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` on Android 14+.
-4. **Clean Multimodal History (`AgentOrchestrator.kt`):**
-   - `/img <prompt>` draws exactly what you type (no LLM rewriting, no automatic quality tags). Options: `| negative prompt`, `--n 1-4` variants, `--seed S` to reproduce an image; the caption shows the seed used.
-   - Stores `[Imagen enviada]` in Room history instead of raw `<__media__>` tokens so follow-up text-only turns remain clean.
+**Languages:** English by default; Spanish when the phone's language is Spanish (screens, bot replies, help, prompts). Commands and `/videop` script keys work in both.
+
+**Languages:** English by default; Spanish when the phone's language is Spanish (screens, bot replies, help, prompts). Commands and `/videop` script keys work in both.
+fotos, busca en internet, dibuja imágenes y hace vídeos, con modelos que corren en el propio teléfono. **Es una beta**: mucho de lo nuevo aún no se ha
+probado en un móvil (tabla de abajo).
+
+## What it does
+
+- **Chat** with a local model (Qwen3.5, Qwen3-VL, Gemma 4, imported GGUFs), with memory and automatic summaries; **vision** (photos with a question) and
+  **voice notes** (Whisper).
+- **Web search** on request or automatically, answering with the sources.
+- **Images:** `/imagen` (the model writes the prompt) and `/img` (your prompt as typed), with several image models, including ones converted for the
+  Snapdragon NPU; image to image from a photo; up to 10 variants; refinement passes.
+- **Video:** `/video` (a short low-frame-rate clip) and `/videop` (a slide presentation planned by the model or written by you).
+- **Private by design:** nothing goes to the author, no analytics. Telegram sees the chat, though: see [PRIVACY.md](PRIVACY.md).
+
+Every command is explained by `/help` in the chat and by the **Ayuda** button of the app.
+
+## Status: beta
+
+Reported working on the author's phone (Galaxy Z Fold 5, Snapdragon 8 Gen 2, 12 GB): text chat on the CPU and, with an NPU build, partly on the NPU (about 5 × faster prompt
+and 2 × faster generation than the CPU with Qwen3.5 4B, see "Text model on the NPU"), images with Z-Image, DreamShaper XL and the NPU model DreamShaper 8.
+
+**Not yet run on a phone** (written and compiled, checked on the PC or on Qualcomm's simulator): NPU Cyber and NPU XL, RealVisXL, photo input on the NPU
+(an open problem: at strength 0.3 the picture changed completely), `/video` and `/videop`, `--refine`, Qwen3.5 9B, the 10-variant batches. The list to run before a release is in [docs/release-checklist.md](docs/release-checklist.md). **Do not rely on any of
+it yet.**
+
+## Requirements
+
+- Android 9 or newer, **arm64**, a recent chip (the native code needs `armv8.2-a` with dot-product and fp16; older CPUs get a clear error).
+- RAM decides the models: 8 GB for 2-4B models, **12 GB recommended** for 8B and the larger image models. The NPU options need a Snapdragon 8 Gen 2, 8 Gen 3,
+  8 Elite or 8 Elite Gen 5.
+- Storage: 2-7 GB per text model, 1-4 GB per image model, downloaded from Hugging Face (not included in the app).
+- A Telegram bot (`@BotFather`) and your numeric chat id (`@userinfobot`).
+
+## Quick start
+
+1. Install the APK (or build it: [BUILDING.md](BUILDING.md)). Release APKs are signed with the author's private key; never install a *debug* build
+   from a source you do not trust.
+2. Open LATAS, enter the **bot token** and **chat id**, pick a model, tap **Iniciar servidor** (missing files are downloaded), and write to your bot.
+3. Try `/help`.
+
+## Responsible use
+
+The text and image models can produce any kind of content: **neither they nor the app filter it.** The licences of the image models
+(CreativeML Open RAIL-M and Open RAIL++-M) forbid, among other things, harming or exploiting minors, harassment, defamation, deceptive content and
+passing off generated media as real, and they pass these restrictions on to whoever uses the model. Do not use LATAS to make or spread such content, and do
+not draw or edit photos of real people without their consent. You are responsible for what you generate and for following Telegram's terms.
+
+## Documentation
+
+[BUILDING.md](BUILDING.md) · [PRIVACY.md](PRIVACY.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) ·
+[docs/modelos.md](docs/modelos.md) (models, licences and what we recommend) · [docs/npu-finetune.md](docs/npu-finetune.md),
+[docs/npu-sdxl.md](docs/npu-sdxl.md), [docs/npu-cyberrealistic.md](docs/npu-cyberrealistic.md) (how the NPU models were made) ·
+[COMMERCIAL.md](COMMERCIAL.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [NOTICE](NOTICE)
+
+---
+
+# Technical notes
 
 ## Fotos como punto de partida
 
@@ -40,7 +84,7 @@ Una **foto enviada al bot con un pie** que empiece por un comando se usa como en
 
 `--n` de `/img` admite ahora hasta 10 variantes.
 
-**Fotos y personas sin estilo anime.** Los modelos NPU (y DreamShaper) dibujan ilustración o anime si el prompt no pide foto y el negativo no lo prohíbe: en una prueba en el PC (fp32, mismas semillas), DreamShaper 8 con `anime, cartoon, illustration, 3d render, painting, …` en el negativo salía fotográfico. Por eso, cuando la petición es una foto o habla de personas y no es estilizada (`RealismGuard.isPhotographic`), se añade al negativo `RealismGuard.NEGATIVE_PHOTO` (`anime, cartoon, illustration, 3d render, painting, drawing, sketch, cgi, semi-realistic`) sumado al que escribas (en los modelos NPU va delante, porque el motor solo lee los primeros 75 tokens del negativo: `NegativePrompt.kt`), y en los prompts que escribe el modelo para los NPU (`PromptCleaner`) se quitan las etiquetas de ilustración y se asegura `photo`. **`/img` sin texto** (o elegido desde el menú de Telegram, que solo envía `/img`) contesta con una plantilla para copiar con un negativo sugerido (`RealismGuard.SUGGESTED_NEGATIVE`). Sin medir en el móvil cuánto mejora.
+**Negativos por defecto.** Solo cubren malas anatomías (manos, dedos, extremidades, caras mal hechas, calidad) y objetos que no pediste (`ImageGenerator.NPU_NEGATIVE_PROMPT`, `RealismGuard.NEGATIVE_ALWAYS`, `NEGATIVE_REALISTIC` en peticiones normales). **No se añade nada de estilo**: ni anti-anime ni etiqueta `photo`; anime, cartoon, dibujo o foto salen según lo que escribas. (Se probó un negativo anti-anime para fotos y personas y se quitó: ese estilo lo decide el usuario.) `/img` sin texto, o elegido desde el menú de Telegram (que solo envía `/img`), contesta con una plantilla para copiar con un negativo de ese tipo (`RealismGuard.SUGGESTED_NEGATIVE`).
 
 **RealVisXL V5.0 Lightning** ("RealVis (personas)", `off-grid-ai/realvisxl-v5.0-lightning-GGUF` Q8_0, ≈ 4,2 GB, openrail++): SDXL fotorrealista, el que mejor dibuja personas y caras entre los modelos de CPU/GPU (DreamShaper y los NPU tiran a ilustración/anime). Ajustes: 5 pasos, CFG 1-2 (1,5 por defecto para que cuente el negativo; `--cfg 1` va al doble de rápido), 768 px; `dpm++2m_sde` con calendario `sgm_uniform` (con Karras a 5 pasos salían flecos de color y caras sobreafiladas; `docs/modelos.md` §6). Versión NPU: no hay todavía, pero ya existe el camino de SDXL en el NPU («NPU XL», `docs/npu-sdxl.md`) y RealVisXL se podría convertir con él; falta comprobar en el móvil que NPU XL carga (`docs/npu-cyberrealistic.md`, «RealVisXL as the alternative»). Sin probar en el móvil.
 
@@ -169,7 +213,7 @@ From top to bottom:
 - **Connection mode** card (today only Telegram; tapping the mode name opens the selector, "Datos de conexión" shows the bot token and chat ID, opened by itself while they are missing) with the server status, and a round **▶ / ■** button next to it to start or stop the server.
 - **Text model** card: model list, download / delete, and the vision projector for imported models.
 - Four check boxes: **GPU (texto)**, **Visión**, **NPU** (Snapdragons with an NPU only) and **Imágenes**.
-- **Image model** card, shown while "Imágenes" is on: chips that wrap over several lines (DreamShaper XL, Z-Image, NPU 1.5, NPU 2.1, NPU DS, NPU Cyber, NPU XL); turning "Imágenes" off stops drawing and turning it on brings back the last model. Inside it, **Dibujar en la GPU** draws the CPU image models (DreamShaper XL, Z-Image) on the GPU; it is separate from the text model's GPU box, so it does not change the text model list. `/img … --gpu` or `--cpu` overrides it for one request.
+- **Image model** card, shown while "Imágenes" is on: chips that wrap over several lines (DreamShaper XL, Z-Image, NPU DS, NPU Cyber, NPU XL; NPU 1.5 and 2.1 were removed later); turning "Imágenes" off stops drawing and turning it on brings back the last model. Inside it, **Dibujar en la GPU** draws the CPU image models (DreamShaper XL, Z-Image) on the GPU; it is separate from the text model's GPU box, so it does not change the text model list. `/img … --gpu` or `--cpu` overrides it for one request.
 - **Empezar sin memoria en cada inicio** check box.
 - **Ayuda** button: what the bot does and every command (the same text as `/help` in Telegram).
 - **Avanzado** (collapsed): memory status, speed line, wiping the memory, voice notes, GPU/NPU notes, importing a `.gguf`, model files and the log.
@@ -196,7 +240,7 @@ Image generation (stable-diffusion.cpp) runs on the CPU by default. The OpenCL G
 - Qualcomm's published timing for the UNet on the QCS8550 is about 0.11 s per pass, so 20 steps should take a few seconds instead of minutes.
 - The QNN runtime is loaded at run time: an APK built without the SDK still works, and the NPU option then explains why it is unavailable.
 
-**Models for the NPU images** (the app shows both buttons, "NPU 1.5" and "NPU 2.1", to compare them):
+**Models for the NPU images.** NPU 1.5 and NPU 2.1 (below) were removed from the app: see "NPU SD 1.5 and SD 2.1" under "Removed models". Their notes stay here because the engine still supports them:
 - **SD 1.5** (`stable_diffusion_v1_5`, ≈ 710 MB download): DPM++ 2M Karras sampler on the epsilon prediction, 40 steps with guidance 7.5. The base model is not distilled, so more steps and quality tags in the prompt help.
 - **SD 2.1** (`stable_diffusion_v2_1`, ≈ 873 MB download, 1.38 GB unpacked): Qualcomm's export of the 768 v-prediction model compiled at 512×512, 32 steps. It differs from 1.5 in the text encoder (OpenCLIP, 1024-d embeddings, padding with token 0 instead of end-of-text) and in the sampler (v-prediction instead of epsilon; the same DPM++ 2M Karras solver works on both). The UNet takes ~50 % longer per pass (162 ms vs 108 ms on the QCS8550 / Snapdragon 8 Gen 2, Qualcomm's figures). Licence: CreativeML Open RAIL++-M (`creativeml-openrail-m` on the card), plus Qualcomm's licence for the compiled files.
 - **DreamShaper 8** ("NPU DS", ≈ 0.92 GB download, 1.12 GB unpacked): Lykon's fine-tune of SD 1.5 (better faces, hands and anatomy), converted by LATAS for the NPU (its own text encoder, UNet and VAE, w8a16; how and how well: `docs/npu-finetune.md`). Hosted at https://huggingface.co/jaygensi/dreamshaper-8-npu with one zip per chip (8 Gen 2, 8 Gen 3, 8 Elite, 8 Elite Gen 5); the app downloads only the one for the phone's processor. 30 steps, CFG 7, same engine and speed as SD 1.5. Licence: CreativeML OpenRAIL-M (shown before the download). Not tested on a phone yet.
@@ -208,7 +252,7 @@ Image generation (stable-diffusion.cpp) runs on the CPU by default. The OpenCL G
 - **Prompts for the NPU models** (`ImagePrompt.kt`): `/imagen` asks the text model for a SHORT tag list in the style each model likes, instead of a long description that carries contradictions the small models then mix. NPU 1.5: 8-12 tags; NPU 2.1 (OpenCLIP): one short descriptive phrase plus 3-4 tags and only "highly detailed"; NPU DS (DreamShaper): tags with "masterpiece, best quality, highly detailed" and photo or illustration vocabulary; NPU Cyber (`ImagePromptStyle.PHOTO`): the same tag list, photographic by default, suffix "best quality, highly detailed" (no medium word, so a drawing request is not contradicted). The reply is then checked in code (`PromptCleaner`): repeats, sentences and quality words are dropped (the style's own are added once, last); negations ("no people": the model would draw people) go to the negative prompt; only one side of a contradiction stays (photo OR illustration, night OR day OR sunset OR sunrise, close-up OR wide shot, black and white OR colourful), the one the request names (in English or Spanish) or else the first written; a time of day or medium the request names is added when the text model left it out; and the whole thing stays within CLIP's 77 tokens. A sentence where a tag was asked for is split into its noun phrases, so the subject is kept. `/img` is untouched. Checked with sample replies in Kotlin on the PC; not yet with a real model's output.
 - **Default look** (`RealismGuard` in `ImageIntent.kt`): two layers. Always (except `/img --free`): nothing the user did not ask for, no floating objects, and proportions/anatomy that are consistent *for the requested style and subject* (anime proportions in an anime, a dragon's anatomy for a dragon, a believable muscular build for a very muscular character); for `/imagen` the text model is told this too, and the NPU models add "consistent proportions, coherent anatomy" to the prompt. Realistic *human* proportions ("realistic proportions, natural" and the matching negatives) only for photographic requests; a request that is stylised or fantastical (anime, cartoon, dragon, painting, muscular, surreal…) skips that layer so it does not fight the style. Your own `| negative` goes **first**, with the photo layer, followed by a short default list and these layers (`NegativePrompt.kt`): the NPU engine reads only the first 75 tokens of the negative prompt, and the old order (defaults first) pushed the user's negative and everything after the 75th token out of the model's sight; whole tags are kept in priority order. Details and numbers: `docs/npu-cyberrealistic.md`, section "NPU negative prompt". Not tested on a phone.
 - **Refine pass** (`--refine`, NPU models): after sampling, noise is put back into the finished latent up to sigma 1.2 (timestep ≈ 400) and 10 more DPM++ steps denoise it again ("restart" sampling, Xu et al. 2023). It works on the latent we already hold, so it needs no VAE encoder (a real img2img over the decoded picture would). Cost ≈ +25 %. Expect cleaner fine detail and fewer leftover artifacts, not fixed anatomy. To judge it, repeat a prompt with the same `--seed` with and without `--refine`. Not checked on a phone.
-- **Upscaler** (NPU 1.5 / 2.1): the finished 512×512 picture goes through **Real-ESRGAN-General-x4v3** on the NPU (Qualcomm AI Hub export, 128×128 tiles → ×4, float, ≈ 2 ms per tile on a Snapdragon 8 Gen 2 according to Qualcomm; 25 tiles per picture) and is returned at 1024×1024 (averaged down from the 2048 ×4 result, which is cleaner than a plain ×2). `--x4` keeps 2048×2048 (sent as a file), `--noup` skips it. It adds texture and sharpness; it does not fix anatomy (hands, faces).
+- **Upscaler** (NPU models): the finished 512×512 picture goes through **Real-ESRGAN-General-x4v3** on the NPU (Qualcomm AI Hub export, 128×128 tiles → ×4, float, ≈ 2 ms per tile on a Snapdragon 8 Gen 2 according to Qualcomm; 25 tiles per picture) and is returned at 1024×1024 (averaged down from the 2048 ×4 result, which is cleaner than a plain ×2). `--x4` keeps 2048×2048 (sent as a file), `--noup` skips it. It adds texture and sharpness; it does not fix anatomy (hands, faces).
   - The model is bundled in the APK (`app/src/main/assets/upscaler/esrgan_v73|v75|v79|v81.bin`, ≈ 2.7 MB each, one per Hexagon generation) so there is nothing to download. Licence: the card says BSD-3-Clause (original Real-ESRGAN, xinntao), so redistribution is allowed with the licence notice.
   - How the `.bin` files were made (the AI Hub release only ships DLC/ONNX/TFLite): download `real_esrgan_general_x4v3-qnn_dlc-float.zip` from the model card, then with the QAIRT 2.51 x86 tools: `qnn-context-binary-generator --backend libQnnHtp.so --model libQnnModelDlc.so --dlc_path real_esrgan_general_x4v3.dlc --binary_file esrgan --config_file be.json`, where `be.json` points to `libQnnHtpNetRunExtensions.so` and an HTP config with `"devices":[{"soc_id":43,"dsp_arch":"v73"}]` (SoC ids 43 / 57 / 69 / 87 for v73 / v75 / v79 / v81). The tiling (8 px margin discarded per tile side) is checked on the PC against a fake model: every output pixel is written exactly once and matches. Not checked on a phone: the real output quality and speed, and the v75/v79/v81 builds.
 - Checked against the references: the tokenizer padding matches the SD 2.1 tokenizer. Not checked on a phone: image quality and speed.
@@ -226,9 +270,18 @@ Never commit the SDK or its files to this repository: its license allows distrib
 
 ## Text model on the NPU (experimental)
 
-Separate from image generation: the text model (any GGUF) can run on the Hexagon NPU through **llama.cpp's own Hexagon backend** (`ggml-hexagon`, already in the vendored llama.cpp, MIT). It is not tested on a phone, and the NPU kernels have not been compiled here (see "Not verified" below).
+Separate from image generation: the text model (any GGUF) can run on the Hexagon NPU through **llama.cpp's own Hexagon backend** (`ggml-hexagon`, already in the vendored llama.cpp, MIT). It has been run on the author's phone (Snapdragon 8 Gen 2): results below. The NPU kernels were not compiled in the cloud session that wrote this code (see "Not verified" below).
 
 - **Formats:** the backend has NPU kernels for Q4_0, Q8_0 and K-quants (Q4_K, Q5_K, …), so the regular Q4_K_M models are candidates too. Use `/bench` to compare it with the CPU.
+- **Measured on a phone** (`/bench`: 512 prompt tokens + 64 generated; Galaxy Z Fold 5, Snapdragon 8 Gen 2, Qwen3.5 4B with vision, phone cold, temperature "normal" before and after; one run each, so treat it as an order of magnitude):
+
+  | where it ran | prompt (512 tok) | generation (64 tok) |
+  |---|---|---|
+  | **NPU, partial**: the last 30 of 33 layers on the Hexagon NPU, the rest on the CPU | **196.0 tok/s** (2.6 s) | **11.45 tok/s** (5.6 s) |
+  | CPU only (performance cores) | 36.7 tok/s (14.0 s) | 5.60 tok/s (11.4 s) |
+  | NPU vs CPU | ≈ 5.3 × faster | ≈ 2.0 × faster |
+
+  Not measured: the GPU on the same model, other models, quality differences between the two paths, battery use and a longer run (heat). Re-run `/bench` on your phone; the NPU needs an APK built with the Hexagon SDK (see "License" below).
 - **In the app:** "Texto en el NPU (experimental)", next to the GPU switch (CPU = both off). Only one accelerator can be on at a time.
   - It is shown on every supported Snapdragon (8 Gen 2/3, 8 Elite, 8 Elite Gen 5).
   - It stays off and says why when the APK was built without the NPU kernels (`libggml-htp-v*.so`).
@@ -274,7 +327,7 @@ Separate from image generation: the text model (any GGUF) can run on the Hexagon
 - **Models:**
   - Local Dream's converted models (`xororz/sd-qnn`, e.g. `AbsoluteReality_qnn2.28_8gen2.zip`) contain `unet.bin` and `vae_decoder.bin` (NPU), and `clip_v2.mnn`, `token_emb.bin`, `pos_emb.bin` and `tokenizer.json` (CPU).
   - The `xororz/sd-qnn` repository declares no license. Its models are community SD 1.5 checkpoints, so at least CreativeML OpenRAIL-M use restrictions apply. LATAS does not use them.
-  - **Used by LATAS:** Qualcomm AI Hub's Stable Diffusion 1.5 (`qualcomm/Stable-Diffusion-v1.5`, license `creativeml-openrail-m`; the compiled files are covered by the Qualcomm license above). CreativeML OpenRAIL-M allows commercial use but passes its use restrictions on to users.
+  - **Used by LATAS (until it was removed from the app, see "Removed models"):** Qualcomm AI Hub's Stable Diffusion 1.5 (`qualcomm/Stable-Diffusion-v1.5`, license `creativeml-openrail-m`; the compiled files are covered by the Qualcomm license above). CreativeML OpenRAIL-M allows commercial use but passes its use restrictions on to users.
   - **Also used by LATAS (our own conversions, hosted on Hugging Face):** DreamShaper 8 (`jaygensi/dreamshaper-8-npu`, CreativeML OpenRAIL-M) and DreamShaper XL v2 Turbo (`jaygensi/dreamshaper-xl-v2-turbo-npu`, CreativeML Open RAIL++-M, the licence of SDXL and of Lykon's model). Their binaries are Derivatives of those models. What the licence asks of whoever distributes them, and what each zip therefore carries: the licence text (`LICENSE.txt`); a prominent notice that the files were changed (exported, quantized, compiled: listed in the card); the use-based restrictions (paragraph 5, Attachment A) passed on to users, which the app also shows before the download; and the attribution and third-party notices (Stability AI for SDXL, Lykon for DreamShaper, OpenAI's CLIP ViT-L/14 and LAION's OpenCLIP ViT-bigG/14, both MIT, with their copyright notices in `LICENSE-CLIP.txt` and `LICENSE-OPENCLIP.txt`). The licence texts are kept in `tools/npu_finetune/licences/`. Commercial use is allowed within those terms and the licensors claim no rights in the pictures. No Qualcomm file is in the zips (they are outputs of the SDK's tools, see the next point).
 
 ### Options compared (B was chosen)
@@ -356,3 +409,74 @@ CatalogModel(
     quantPreference = listOf("Q4_0", "Q4_K_M"), hasVision = false
 ),
 ```
+
+### NPU SD 1.5 and SD 2.1 (Qualcomm AI Hub)
+
+**"NPU 1.5" and "NPU 2.1" were removed** from the image options: LATAS's own builds (NPU DS, NPU Cyber, NPU XL) draw better and the base
+models only cost a download, a licence notice and a chip each in the screen. They were Qualcomm AI Hub's exports of Stable Diffusion 1.5 and 2.1
+(`stable_diffusion_v1_5`, `stable_diffusion_v2_1`, w8a16, CreativeML OpenRAIL-M). The native engine (`npu_engine.cpp`) still runs them (`sdVersion` 1 and 2),
+so adding them back is only app code. Phones that had one selected now use NPU DS; the unpacked files (`image-sd15-npu`, `image-sd21-npu`) stay on the
+phone, marked "retirado", under "Ver archivos de modelos", where tapping one deletes it.
+
+**To add them back:**
+
+1. `image/ImageModelManager.kt`: paste the entries into the `ImageVariant` enum, before `NPUDS`, and in `selectedVariant()` map `"npu"` and `"npu21"`
+   (replace the line that sends them to NPU DS):
+
+```kotlin
+// Qualcomm AI Hub's Stable Diffusion 1.5 (w8a16), every network on the NPU: about
+// 0.1 s per UNet pass on a Snapdragon 8 Gen 2 class NPU (Qualcomm's figures), so 20
+// steps with guidance take a few seconds. Fixed 512x512.
+NPU(
+    key = "npu",
+    label = "SD 1.5 · NPU",
+    fileName = "image-sd15-npu",
+    url = "",
+    approxGb = 0.7,
+    // 40 steps (DPM++ 2M Karras, which converges faster than the old Euler; lower the count to trade quality for speed): the base SD 1.5 is not distilled, so more steps still help; each step is
+    // ~0.2 s on the NPU, so the cost is a couple of seconds.
+    steps = 40,
+    decoderFileName = "",
+    decoderUrl = "",
+    npu = true,
+    guidance = 7.5f,
+    licence = "CreativeML OpenRAIL-M"
+),
+// Qualcomm AI Hub's Stable Diffusion 2.1 (the 768 v-prediction model, w8a16, compiled at
+// 512x512): OpenCLIP text encoder (1024-d), DDIM sampler. About 50% slower per UNet pass
+// than 1.5 (162 ms vs 108 ms on this chip, Qualcomm's figures), usually cleaner images.
+NPU21(
+    key = "npu21",
+    label = "SD 2.1 · NPU",
+    fileName = "image-sd21-npu",
+    url = "",
+    approxGb = 0.9,
+    steps = 32,
+    decoderFileName = "",
+    decoderUrl = "",
+    npu = true,
+    guidance = 7.5f,
+    sdVersion = 2,
+    licence = "CreativeML OpenRAIL-M"
+),
+```
+
+2. `image/NpuSupport.kt`: the Qualcomm builds are named after the chipset in `CHIPSETS`; re-add the constant and make `modelUrl` fall back to it when there is no template.
+   Give `modelUrl` back its `sdVersion` parameter and pass `v.sdVersion` from `ImageModelManager.downloadUrl`:
+
+```kotlin
+private const val MODELS_BASE = "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/"
+
+fun modelUrl(template: String, sdVersion: Int = 1): String? {
+    val chipset = soc()?.let { CHIPSETS[it] } ?: return null
+    if (template.isNotEmpty()) return SOC_FAMILY[chipset]?.let { template.replace("{soc}", it) }
+    val model = if (sdVersion == 2) "stable_diffusion_v2_1" else "stable_diffusion_v1_5"
+    return "$MODELS_BASE$model/releases/v0.66.0/$model-qnn_context_binary-w8a16-qualcomm_$chipset.zip"
+}
+```
+
+3. `res/layout/activity_main.xml`: two `Chip`s with ids `btnImgNpu` ("NPU 1.5") and `btnImgNpu21` ("NPU 2.1"), copied from `btnImgNpuDs`.
+4. `MainActivity.kt`: show them like the other NPU chips (`isVisible`), map them in the chip listener and in `chipFor`, and describe them in `renderImageModel()`.
+5. `TelegramBotEngine.kt`: `ImageVariant.NPU21 -> ImagePromptStyle.SD21` in the three `when (sel.variant)` that choose the prompt style (SD 1.5 uses the default, `SD15`).
+6. These downloads (from `qaihub-public-assets.s3...`) have no published SHA-256, so the app cannot verify them (`Integrity.kt`). Keep Qualcomm's model licence with the notices.
+

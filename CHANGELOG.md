@@ -1,0 +1,46 @@
+# Changelog
+
+## 6.0.0-beta.1 (unreleased)
+
+First version meant to be published. Beta: a lot of it has not been run on a phone yet (see "Status" in the README).
+
+- **Adaptive context.** On the CPU the text model now asks for a window of up to 8192 tokens and takes the largest of 8192 / 4096 / 2048 / 1024 that fits the free RAM (same 2 GB headroom as before; the KV cache was already 8-bit). The GPU and the NPU keep 4096 at most. With the larger window the memory manager keeps more recent history (10 messages instead of 6, summary after 22 instead of 14, up to 14 000 characters instead of 6 000). `/stats` shows the real size. Not measured on a phone.
+- **Messages from the native code** (RAM notes, load errors, NPU and image errors, the "running on" line) are in English by default and Spanish on a Spanish phone, like the rest of the app.
+- **Text on the NPU, measured** on a Snapdragon 8 Gen 2 (Qwen3.5 4B, `/bench`): partly on the NPU 196 tok/s prompt and 11.45 tok/s generation, against 36.7 and 5.60 on the CPU (≈ 5 × and 2 ×). Details and limits in the README.
+- **NPU SD 1.5 and SD 2.1 removed** (Qualcomm AI Hub exports): LATAS's own NPU DS, Cyber and XL builds replace them. The README says how to add them back; their files stay on the phone, marked as retired.
+- **Verified downloads.** After a model download finishes, its SHA-256 is compared with the one Hugging Face publishes for that file (`X-Linked-Etag`); a corrupt file is deleted and the app reports it. Files that are not on Hugging Face (the Qualcomm AI Hub zips) or have no published hash are accepted as before. This detects corruption and tampering in transit, not a malicious change in the repository itself (that would need hashes pinned in the app).
+- **Bot token encrypted** with a key in the Android Keystore (`TokenStore.kt`); an old plain-text token is migrated.
+- **Languages.** The whole app (screens, dialogs, bot replies, `/help`, command menu, model descriptions and the prompts sent to the text model) is in English by default and in Spanish when the phone's language is Spanish; it follows the phone's language, including the per-app language of Android 13+. `/videop` scripts accept English (`SLIDE`, `TITLE`, `TEXT`, `IMAGE`, `GENERAL_TITLE`, `VISUAL_STYLE`) and Spanish keys. Input recognition ("draw me…", "search the web for…") understands both languages. The English web-search decision prompt has not been tuned with a real model yet.
+- **Image models.** DreamShaper XL Turbo and Z-Image Turbo on the CPU/GPU, RealVisXL V5.0 Lightning (photorealistic people), and on the NPU:
+  Stable Diffusion 1.5 and 2.1 (Qualcomm AI Hub), DreamShaper 8, CyberRealistic v9 and DreamShaper XL (our own conversions, hosted on
+  Hugging Face). Removed for licence reasons: SD-Turbo, SDXL-Turbo (Stability AI Community License) and LFM2.5 (revenue-capped licence);
+  see "Removed models" in the README.
+- **Photos as input.** A photo with `/img`, `/imagen`, `/video` or `/videop` in the caption: image to image on the CPU/GPU models and, with a
+  separate VAE encoder, on the NPU models; a photo with no command is still analysed by the vision model.
+- **Video.** `/video` makes a short low-frame-rate clip by chaining image-to-image pictures; `/videop` makes a slide presentation (text planned
+  by the model or written by you).
+- **`/img` options.** `--n` up to 10, `--refine N` up to 20 passes, `--strength`, `--vary`, a template when sent without text.
+- **Text.** Qwen3.5 9B in the catalogue; part of a model that does not fit the NPU can run there.
+- **Licensing and publication.** AGPL-3.0 with attribution terms, a commercial licence on request, SPDX headers, `NOTICE` with the third-party
+  code and Qualcomm notices (also in the app, "Licencias y avisos"), release signing from an external key, backups disabled, Telegram tokens
+  removed from the log, `PRIVACY.md`, `SECURITY.md`, `BUILDING.md`.
+
+## 6.0 (earlier notes)
+
+1. **llama.cpp upgraded `b5650` to `v1.0.0`:** the old snapshot could not load Qwen3-VL or Gemma 4 GGUFs ("unknown model architecture"), so the
+   server never started. Vision (`mtmd`) is now compiled and linked (it was silently disabled before).
+2. **Gemma 4 prompt format:** Gemma 4's `<|turn>` chat format is built natively and its thinking channel is stripped from replies.
+3. **LLM loads first:** the Whisper download no longer blocks model loading; voice loads in the background.
+4. **Optimised for modern phones:** native code is compiled for `armv8.2-a+dotprod+fp16+i8mm` (Snapdragon 8 Gen 2+, Dimensity 9200+,
+   Tensor G3+, Exynos 2400) and inference runs only on the performance cores. Older CPUs get a clear error instead of a crash.
+5. **Visible errors:** load failures stay on screen, are sent to the Telegram chat, and llama.cpp logs go to logcat (tag `LATAS_LLAMA`).
+
+## 5.0 (earlier notes)
+
+1. **Isolated CMake subprojects** (`ExternalProject_Add` and archive bundling) for `llama.cpp` and `whisper.cpp` (`v1.7.4`), so their `ggml`
+   targets never collide during Gradle sync.
+2. **Opus/Ogg `MediaFormat` safety** (`AudioDecoder.kt`): containers that emit the sample rate and channel count dynamically no longer crash on
+   Telegram voice notes.
+3. **`START_STICKY` service recovery** (`TelegramLlamaService.kt`): the token, chat id and model paths are restored from preferences if Android
+   restarts the service with a null intent; explicit `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` on Android 14+.
+4. **Clean multimodal history:** `[Imagen enviada]` is stored in the Room history instead of raw media tokens.

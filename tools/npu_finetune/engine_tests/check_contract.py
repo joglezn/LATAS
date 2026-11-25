@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 """Checks the six SDXL context binaries against what the engine's generate_xl() requires (shapes, names, 16-bit
 quantized types, name-based wiring between the three UNet parts). Needs the JSON dumps of
 qnn-context-binary-utility --context_binary X.bin --json_file X.json for text_encoder, text_encoder_2, part1..3 (the

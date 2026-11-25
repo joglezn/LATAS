@@ -3,6 +3,8 @@
 
 package com.localai.latas.llama
 
+import com.localai.latas.Integrity
+import com.localai.latas.tr
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
@@ -58,7 +60,7 @@ class ModelDownloader(context: Context) {
     /** Resolves the files on Hugging Face and enqueues whatever is missing. */
     suspend fun start(m: CatalogModel): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val dir = modelsDir ?: throw IOException("Almacenamiento no disponible.")
+            val dir = modelsDir ?: throw IOException(tr("Storage not available.", "Almacenamiento no disponible."))
             if (activeIds(m).isNotEmpty()) return@withContext Result.success(Unit)
 
             val files = listRepoGgufFiles(m.repo)
@@ -67,10 +69,10 @@ class ModelDownloader(context: Context) {
                 files.filterNot { it.contains("mmproj", true) || it.substringAfterLast('/').startsWith("mtp-", true) },
                 m.quantPreference, strict = m.gpuOptimized
             )
-                ?: throw IOException("No se encontró un .gguf ${m.quantPreference.joinToString("/")} en ${m.repo}")
+                ?: throw IOException(tr("No ${m.quantPreference.joinToString("/")} .gguf found in ${m.repo}", "No se encontró un .gguf ${m.quantPreference.joinToString("/")} en ${m.repo}"))
             val mmprojPath = if (m.hasVision) {
                 pickFile(files.filter { it.contains("mmproj", true) }, m.mmprojPreference)
-                    ?: throw IOException("No se encontró el mmproj en ${m.repo}")
+                    ?: throw IOException(tr("The mmproj was not found in ${m.repo}", "No se encontró el mmproj en ${m.repo}"))
             } else null
 
             val ids = mutableListOf<Long>()
@@ -107,8 +109,12 @@ class ModelDownloader(context: Context) {
                 if (t > 0) total += t
                 done += d.coerceAtLeast(0)
                 when (c.getInt(statusCol)) {
-                    DownloadManager.STATUS_SUCCESSFUL -> finalize(id)
-                    DownloadManager.STATUS_FAILED -> failure = "Error de descarga (código ${c.getInt(reasonCol)})"
+                    DownloadManager.STATUS_SUCCESSFUL -> {
+                        val r = finalize(id)
+                        if (r.verifying) running = true
+                        r.error?.let { failure = it }
+                    }
+                    DownloadManager.STATUS_FAILED -> failure = tr("Download error (code ${c.getInt(reasonCol)})", "Error de descarga (código ${c.getInt(reasonCol)})")
                     else -> running = true
                 }
             }
@@ -122,7 +128,7 @@ class ModelDownloader(context: Context) {
             running -> DownloadState.Downloading(done, total)
             else -> {
                 clear(m)
-                if (isDownloaded(m)) DownloadState.Downloaded else DownloadState.Failed("Descarga incompleta")
+                if (isDownloaded(m)) DownloadState.Downloaded else DownloadState.Failed(tr("Incomplete download", "Descarga incompleta"))
             }
         }
     }
@@ -154,21 +160,27 @@ class ModelDownloader(context: Context) {
             .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
         val id = dm.enqueue(request)
-        prefs.edit().putString("target_$id", target.absolutePath).apply()
+        prefs.edit().putString("target_$id", target.absolutePath).putString("url_$id", url).apply()
         return id
     }
 
-    private fun finalize(id: Long) {
-        val targetPath = prefs.getString("target_$id", null) ?: return
+    private class Finalized(val verifying: Boolean = false, val error: String? = null)
+
+    /**
+     * Moves a finished download to its final name after checking its SHA-256 (in the background: [Integrity]).
+     * [Finalized.verifying] is true while that check runs; [Finalized.error] when the file was corrupt (it is deleted).
+     */
+    private fun finalize(id: Long): Finalized {
+        val targetPath = prefs.getString("target_$id", null) ?: return Finalized()
         val target = File(targetPath)
         val part = File("$targetPath.part")
-        if (part.exists() && !target.exists()) {
-            if (!part.renameTo(target)) {
-                part.copyTo(target, overwrite = true)
-                part.delete()
-            }
+        if (Integrity.isVerifying(target)) return Finalized(verifying = true)
+        val error = Integrity.takeFailure(target)
+        if (error == null && part.exists() && !target.exists()) {
+            if (Integrity.finishDownload(part, target, prefs.getString("url_$id", "").orEmpty())) return Finalized(verifying = true)
         }
-        prefs.edit().remove("target_$id").apply()
+        prefs.edit().remove("target_$id").remove("url_$id").apply()
+        return Finalized(error = error)
     }
 
     private fun activeIds(m: CatalogModel): List<Long> =
@@ -184,9 +196,9 @@ class ModelDownloader(context: Context) {
         val req = Request.Builder().url("https://huggingface.co/api/models/$repo/tree/main").build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
-                throw IOException("El repositorio $repo requiere aceptar la licencia en Hugging Face.")
+                throw IOException(tr("The repository $repo requires accepting its licence on Hugging Face.", "El repositorio $repo requiere aceptar la licencia en Hugging Face."))
             }
-            if (!resp.isSuccessful) throw IOException("Hugging Face respondió ${resp.code} para $repo")
+            if (!resp.isSuccessful) throw IOException(tr("Hugging Face answered ${resp.code} for $repo", "Hugging Face respondió ${resp.code} para $repo"))
             val arr = JSONArray(resp.body?.string() ?: "[]")
             return (0 until arr.length())
                 .map { arr.getJSONObject(it) }

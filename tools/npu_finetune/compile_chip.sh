@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 # Compiles an already quantized DLC for one chip (the last step of convert_quantize_compile.sh, on its own): the
 # quantized model does not depend on the chip, only this step is repeated per Hexagon generation.
 #   source env.sh ~/qairt ~/qenv

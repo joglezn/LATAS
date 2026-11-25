@@ -43,7 +43,14 @@ Image generate(const std::string & model_dir,
                // noised to `strength` (0 = keep it, 1 = ignore it). "" / empty = draw from noise.
                const std::string & init_encoder_model = "",
                const std::vector<uint8_t> & init_rgb = {},
-               float strength = 0.6f);
+               float strength = 0.6f,
+               // More pictures of the same request follow (same model): keep the runtime, the networks and the prompt's
+               // embeddings loaded for them instead of loading and encoding again (freed by release_session()).
+               // Not used when starting from a photo.
+               bool keep_loaded = false);
+
+// Frees what generate(keep_loaded = true) kept.
+void release_session();
 
 // Real-ESRGAN x4 on the NPU for any RGB picture (e.g. the CPU models' output): replaces rgb/w/h
 // with a picture of upscale_to px per side (x4, or x4 averaged down to x2). Returns "" on success.

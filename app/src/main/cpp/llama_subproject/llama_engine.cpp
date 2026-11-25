@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 #include "llama_engine.h"
+#include "../latas_lang.h"
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -43,7 +44,7 @@ static bool g_backend_initialized = false;
 // instead of waiting for it (which froze the UI thread and crashed the app).
 static std::atomic<bool> g_abort{false};
 // Where the loaded model ended up running (shown by /stats and /bench).
-static std::string g_backend_info = "sin modelo";
+static std::string g_backend_info = lt("no model", "sin modelo");
 
 static bool abort_cb(void * /*data*/) {
     return g_abort.load();
@@ -290,8 +291,9 @@ static void adapt_threads_locked() {
     const int n = g_cpu_busy && g_base_threads > 1 ? g_base_threads - 1 : g_base_threads;
     llama_set_n_threads(g_ctx, n, n);
     if (restricted) {
-        g_cpu_note = "Android solo deja a LATAS usar los núcleos lentos (CPU " + join_cores(allowed) +
-                     "): todo irá muy lento. Quita el ahorro de energía y pon la batería de LATAS en «Sin restricciones».";
+        g_cpu_note = lt("Android only lets LATAS use the slow cores (CPU ", "Android solo deja a LATAS usar los núcleos lentos (CPU ") + join_cores(allowed) +
+                     lt("): everything will be very slow. Turn off battery saver and set LATAS's battery to \"Unrestricted\".",
+                        "): todo irá muy lento. Quita el ahorro de energía y pon la batería de LATAS en «Sin restricciones».");
         LOGW("CPU restricted by Android: allowed CPUs %s, no performance core; %d unpinned threads", join_cores(allowed).c_str(), n);
     } else {
         g_cpu_note.clear();
@@ -581,7 +583,8 @@ static std::string ensure_hexagon(const std::string & model_path, int sessions) 
     g_npu_total_layers = plan.n_layers;
     if (plan.n_layers == 0 && plan.need > have) {
         char buf[200];
-        snprintf(buf, sizeof(buf), "el modelo necesita ≈ %.1f GB en el NPU y este chip admite ≈ %.1f GB; usa un modelo más pequeño (p. ej. 2B)",
+        snprintf(buf, sizeof(buf), lt("the model needs ≈ %.1f GB on the NPU and this chip supports ≈ %.1f GB; use a smaller model (e.g. 2B)",
+                                      "el modelo necesita ≈ %.1f GB en el NPU y este chip admite ≈ %.1f GB; usa un modelo más pequeño (p. ej. 2B)").c_str(),
                  plan.need / 1073741824.0, have / 1073741824.0);
         return buf;
     }
@@ -589,7 +592,8 @@ static std::string ensure_hexagon(const std::string & model_path, int sessions) 
         // Worth it only with a good share of the layers on the NPU (each hand-over costs a little).
         if (plan.on_npu < std::max(8, plan.n_layers / 3)) {
             char buf[240];
-            snprintf(buf, sizeof(buf), "al NPU de este chip solo le caben %d de las %d capas del modelo (≈ %.1f GB por sesión): no compensa; usa un modelo más pequeño (p. ej. 2B)",
+            snprintf(buf, sizeof(buf), lt("this chip's NPU only fits %d of the model's %d layers (≈ %.1f GB per session): not worth it; use a smaller model (e.g. 2B)",
+                                          "al NPU de este chip solo le caben %d de las %d capas del modelo (≈ %.1f GB por sesión): no compensa; usa un modelo más pequeño (p. ej. 2B)").c_str(),
                      plan.on_npu, plan.n_layers, have / 1073741824.0);
             return buf;
         }
@@ -603,7 +607,7 @@ static std::string ensure_hexagon(const std::string & model_path, int sessions) 
         // into the DSP's address space as well.
         setenv("GGML_HEXAGON_HOSTBUF", "0", 1);
         ggml_backend_reg_t reg = ggml_backend_hexagon_reg();
-        if (reg == nullptr) return "no se pudo abrir el NPU (falta libcdsprpc.so o no hay acceso al DSP)";
+        if (reg == nullptr) return lt("the NPU could not be opened (libcdsprpc.so missing or no DSP access)", "no se pudo abrir el NPU (falta libcdsprpc.so o no hay acceso al DSP)");
         ggml_backend_register(reg);
         g_hexagon_registered = true;
         for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
@@ -611,7 +615,7 @@ static std::string ensure_hexagon(const std::string & model_path, int sessions) 
             LOGI("ggml device %zu: %s (%s)", i, ggml_backend_dev_name(dev), ggml_backend_dev_description(dev));
         }
     }
-    return find_devices("HTP").empty() ? "el NPU Hexagon no tiene ninguna sesión (revisa el log LATAS_LLAMA)" : "";
+    return find_devices("HTP").empty() ? lt("the Hexagon NPU has no session (check the LATAS_LLAMA log)", "el NPU Hexagon no tiene ninguna sesión (revisa el log LATAS_LLAMA)") : "";
 }
 #endif
 
@@ -651,16 +655,19 @@ static std::string load_model_locked(
     struct stat st {};
     if (stat(model_path.c_str(), &st) != 0) {
         LOGE("Model file not found: %s", model_path.c_str());
-        return "ERROR: No se encontró el archivo del modelo: " + model_path;
+        return "ERROR: " + lt("Model file not found: ", "No se encontró el archivo del modelo: ") + model_path;
     }
     if (st.st_size < 1024 * 1024) {
-        return "ERROR: El archivo del modelo está incompleto o dañado (" +
-               std::to_string(st.st_size) + " bytes). Vuelve a importarlo.";
+        return "ERROR: " + lt("The model file is incomplete or damaged (", "El archivo del modelo está incompleto o dañado (") +
+               std::to_string(st.st_size) + lt(" bytes). Import it again.", " bytes). Vuelve a importarlo.");
     }
 
     // Effective parameters. On the CPU they are tightened when the phone's free RAM is short,
     // because a model that does not stay in memory runs 10-40x slower (it is paged in from storage).
+    // The context asked for (8192 from the app) is a ceiling: on the CPU it is the largest of 8192 / 4096 / 2048 / 1024 that fits the free
+    // RAM; the GPU and the NPU keep the former 4096 at most (their memory is not measured here).
     int eff_ctx = n_ctx > 0 ? n_ctx : 4096;
+    if (npu || !devs.empty()) eff_ctx = std::min(eff_ctx, 4096);
     int eff_ubatch = npu ? NPU_N_UBATCH : 1024;
     int eff_image_tokens = npu ? NPU_IMAGE_TOKENS : 1024;
     std::string mmproj_use = mmproj_path;
@@ -685,30 +692,37 @@ static std::string load_model_locked(
             const double budget = std::max(mem.avail * 0.60, mem.avail - 2048.0);
             double need = need_mb(eff_ctx, eff_ubatch, mmproj_mb);
             LOGI("CPU memory estimate: %.0f MiB needed, %.0f MiB available (budget %.0f)", need, mem.avail, budget);
+            // A larger context than the old 4096 is only taken when it fits with the same headroom; otherwise step down to 4096.
+            while (need > budget && eff_ctx > 4096) {
+                eff_ctx = std::max(4096, eff_ctx / 2);
+                need = need_mb(eff_ctx, eff_ubatch, mmproj_mb);
+            }
             if (need > budget) {
                 eff_ctx = std::min(eff_ctx, 2048);
                 eff_ubatch = 512;
                 eff_image_tokens = 512;
                 need = need_mb(eff_ctx, eff_ubatch, mmproj_mb);
-                g_ram_note = "RAM justa: contexto 2048, lote 512";
+                g_ram_note = lt("Tight RAM: context 2048, batch 512", "RAM justa: contexto 2048, lote 512");
             }
             if (need > budget && mmproj_mb > 0.0) {
                 mmproj_use.clear();
                 vision_skipped = true;
                 need = need_mb(eff_ctx, eff_ubatch, 0.0);
-                g_ram_note += "; sin visión";
+                g_ram_note += lt("; no vision", "; sin visión");
             }
             if (need > budget) {
                 eff_ctx = 1024;
                 eff_ubatch = 256;
                 need = need_mb(eff_ctx, eff_ubatch, 0.0);
-                g_ram_note += "; contexto 1024, lote 256";
+                g_ram_note += lt("; context 1024, batch 256", "; contexto 1024, lote 256");
             }
             if (need > budget) {
                 g_ram_note += std::string(g_ram_note.empty() ? "" : "; ") +
-                              "RAM insuficiente, puede ir muy lento: usa un modelo más pequeño";
+                              lt("Not enough RAM, it may be very slow: use a smaller model", "RAM insuficiente, puede ir muy lento: usa un modelo más pequeño");
             }
             if (!g_ram_note.empty()) LOGW("%s (need %.0f MiB, available %.0f MiB)", g_ram_note.c_str(), need, mem.avail);
+        } else {
+            eff_ctx = std::min(eff_ctx, 4096);   // free RAM unknown: do not go above the old default
         }
     }
 
@@ -729,7 +743,8 @@ static std::string load_model_locked(
     g_model = llama_model_load_from_file(model_path.c_str(), model_params);
     if (g_model == nullptr) {
         LOGE("Failed to load model from %s", model_path.c_str());
-        return "ERROR: No se pudo cargar el archivo GGUF. Arquitectura no soportada, archivo dañado o RAM insuficiente (revisa logcat, etiqueta LATAS_LLAMA).";
+        return "ERROR: " + lt("The GGUF file could not be loaded. Unsupported architecture, damaged file or not enough RAM (see logcat, tag LATAS_LLAMA).",
+                              "No se pudo cargar el archivo GGUF. Arquitectura no soportada, archivo dañado o RAM insuficiente (revisa logcat, etiqueta LATAS_LLAMA).");
     }
 
     llama_context_params ctx_params = llama_context_default_params();
@@ -866,7 +881,7 @@ std::string load_model(
             LOGI("Quantization: mostly %s, %.0f%% of layer weights in GPU-friendly types (q4_0/q8_0/f16)",
                  q.dominant.c_str(), q.gpu_friendly * 100.0);
             if (q.gpu_friendly < 0.8) {
-                cpu_reason = q.dominant + " no tiene kernels rápidos en GPU; usa una versión Q4_0";
+                cpu_reason = q.dominant + lt(" has no fast GPU kernels; use a Q4_0 version", " no tiene kernels rápidos en GPU; usa una versión Q4_0");
                 LOGI("GPU requested but the model is mostly %s: loading on CPU instead", q.dominant.c_str());
                 devs.clear();
             }
@@ -876,7 +891,7 @@ std::string load_model(
         cpu_reason = ensure_hexagon(model_path, npu_sessions);
         if (cpu_reason.empty()) devs = find_devices("HTP");
 #else
-        cpu_reason = "esta compilación no incluye el backend NPU (falta el Hexagon SDK al compilar)";
+        cpu_reason = lt("this build does not include the NPU backend (the Hexagon SDK was missing when it was built)", "esta compilación no incluye el backend NPU (falta el Hexagon SDK al compilar)");
 #endif
     }
 
@@ -887,17 +902,17 @@ std::string load_model(
     try {
         res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, n_gpu_layers, devs, npu_run);
         if (npu_run && res.rfind("ERROR", 0) != 0 && !run_self_test()) {
-            res = "ERROR: falló la prueba de ejecución en el NPU";
+            res = "ERROR: " + lt("the NPU self-test failed", "falló la prueba de ejecución en el NPU");
         }
     } catch (const std::exception & e) {
         LOGE("Exception while loading with %s: %s", devs.empty() ? "CPU" : ggml_backend_dev_name(devs[0]), e.what());
         res = std::string("ERROR: ") + e.what();
     } catch (...) {
-        res = "ERROR: excepción desconocida";
+        res = "ERROR: " + lt("unknown exception", "excepción desconocida");
     }
     if (!devs.empty() && res.rfind("ERROR", 0) == 0) {
         LOGE("%s load failed (%s), retrying on CPU", ggml_backend_dev_name(devs[0]), res.c_str());
-        cpu_reason = accel == ACCEL_NPU ? "falló la carga en el NPU" : "falló la carga en GPU";
+        cpu_reason = accel == ACCEL_NPU ? lt("loading on the NPU failed", "falló la carga en el NPU") : lt("loading on the GPU failed", "falló la carga en GPU");
         devs.clear();
         try {
             res = load_model_locked(model_path, mmproj_path, n_ctx, n_threads, 0, devs, false);
@@ -907,13 +922,13 @@ std::string load_model(
     }
 
     if (res.rfind("ERROR", 0) == 0) {
-        g_backend_info = "sin modelo";
+        g_backend_info = lt("no model", "sin modelo");
     } else if (!devs.empty()) {
         g_backend_info = accel == ACCEL_NPU
             ? (g_npu_partial_layers > 0
-                   ? "NPU parcial (Hexagon: últimas " + std::to_string(g_npu_partial_layers) + " de " + std::to_string(g_npu_total_layers) +
-                         " capas en el NPU, el resto en la CPU)"
-                   : "NPU (Hexagon, " + std::to_string(devs.size()) + " sesiones)")
+                   ? lt("NPU partial (Hexagon: last ", "NPU parcial (Hexagon: últimas ") + std::to_string(g_npu_partial_layers) + lt(" of ", " de ") + std::to_string(g_npu_total_layers) +
+                         lt(" layers on the NPU, the rest on the CPU)", " capas en el NPU, el resto en la CPU)")
+                   : "NPU (Hexagon, " + std::to_string(devs.size()) + lt(" sessions)", " sesiones)"))
                                             : std::string("GPU (OpenCL)");
     } else {
         std::string why = cpu_reason;
@@ -1000,7 +1015,7 @@ std::string generate_text(
     adapt_threads_locked();
 
     if (g_model == nullptr || g_ctx == nullptr) {
-        return "⚠️ Error: Ningún modelo cargado en memoria.";
+        return lt("⚠️ Error: no model loaded in memory.", "⚠️ Error: Ningún modelo cargado en memoria.");
     }
 
     g_abort = false;
@@ -1013,7 +1028,7 @@ std::string generate_text(
 
     std::vector<llama_token> prompt_tokens(n_prompt);
     if (llama_tokenize(vocab, prompt.c_str(), prompt.size(), prompt_tokens.data(), prompt_tokens.size(), true, true) < 0) {
-        return "⚠️ Error interno de tokenización.";
+        return lt("⚠️ Internal tokenisation error.", "⚠️ Error interno de tokenización.");
     }
 
     const int n_ctx = llama_n_ctx(g_ctx);
@@ -1059,7 +1074,7 @@ std::string generate_text(
     g_last.prompt_s = (now_ms() - t_prompt) / 1000.0;
 
     std::string output = run_token_generation_loop(g_ctx, vocab, n_prompt, max_tokens, temperature, &g_cache_tokens);
-    return output.empty() ? "(El modelo no generó texto)" : output;
+    return output.empty() ? lt("(The model generated no text)", "(El modelo no generó texto)") : output;
 }
 
 std::string generate_with_image(
@@ -1071,12 +1086,12 @@ std::string generate_with_image(
     adapt_threads_locked();
 
     if (g_model == nullptr || g_ctx == nullptr) {
-        return "⚠️ Error: Ningún modelo cargado en memoria.";
+        return lt("⚠️ Error: no model loaded in memory.", "⚠️ Error: Ningún modelo cargado en memoria.");
     }
 
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
     if (g_mtmd_ctx == nullptr) {
-        return "⚠️ No hay proyector visual (mmproj) cargado. Importa y selecciona un archivo mmproj-*.gguf en la app.";
+        return lt("⚠️ No vision projector (mmproj) is loaded. Import and select an mmproj-*.gguf file in the app.", "⚠️ No hay proyector visual (mmproj) cargado. Importa y selecciona un archivo mmproj-*.gguf en la app.");
     }
 
     std::string prompt = prompt_with_marker;
@@ -1089,7 +1104,7 @@ std::string generate_with_image(
             g_mtmd_ctx, image_path.c_str(), false, mtmd_helper_init_opt_default());
     mtmd_bitmap * bmp = wrapped.bitmap;
     if (bmp == nullptr) {
-        return "⚠️ Error al decodificar la imagen enviada.";
+        return lt("⚠️ Error decoding the image that was sent.", "⚠️ Error al decodificar la imagen enviada.");
     }
 
     clear_kv_cache(g_ctx);
@@ -1106,7 +1121,7 @@ std::string generate_with_image(
 
     if (tok_res != 0) {
         mtmd_input_chunks_free(chunks);
-        return "⚠️ Error al procesar tokens visuales de la imagen.";
+        return lt("⚠️ Error processing the image's visual tokens.", "⚠️ Error al procesar tokens visuales de la imagen.");
     }
 
     llama_pos new_n_past = 0;
@@ -1117,14 +1132,14 @@ std::string generate_with_image(
     g_last.prompt_s = (now_ms() - t_eval) / 1000.0;
 
     if (eval_res != 0) {
-        return "⚠️ Error evaluando imagen en el contexto (verifica ventana de contexto).";
+        return lt("⚠️ Error evaluating the image in the context (check the context window).", "⚠️ Error evaluando imagen en el contexto (verifica ventana de contexto).");
     }
 
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
     std::string output = run_token_generation_loop(g_ctx, vocab, new_n_past, max_tokens, temperature);
-    return output.empty() ? "(El modelo no generó descripción de la imagen)" : output;
+    return output.empty() ? lt("(The model generated no description of the image)", "(El modelo no generó descripción de la imagen)") : output;
 #else
-    return "⚠️ Soporte multimodal no compilado en esta versión.";
+    return lt("⚠️ Multimodal support is not compiled into this version.", "⚠️ Soporte multimodal no compilado en esta versión.");
 #endif
 }
 
@@ -1152,9 +1167,15 @@ std::string last_stats() {
     return buf;
 }
 
+/** Context size of the loaded model (0 without one). */
+int context_size() {
+    std::lock_guard<std::mutex> lock(g_llama_mutex);
+    return g_ctx != nullptr ? (int) llama_n_ctx(g_ctx) : 0;
+}
+
 std::string backend_info() {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
-    return g_model != nullptr ? g_backend_info : std::string("sin modelo");
+    return g_model != nullptr ? g_backend_info : lt("no model", "sin modelo");
 }
 
 // Fixed synthetic workload so GPU and CPU runs compare like for like: a warm-up decode,
@@ -1163,7 +1184,7 @@ std::string backend_info() {
 std::string bench(int n_prompt, int n_gen) {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
     adapt_threads_locked();
-    if (g_model == nullptr || g_ctx == nullptr) return "ERROR: ningún modelo cargado";
+    if (g_model == nullptr || g_ctx == nullptr) return "ERROR: " + lt("no model loaded", "ningún modelo cargado");
 
     const int n_ctx = llama_n_ctx(g_ctx);
     n_prompt = std::max(16, std::min(n_prompt, n_ctx / 2));
@@ -1173,7 +1194,7 @@ std::string bench(int n_prompt, int n_gen) {
     const char * filler = " La casa es grande y el perro duerme en el jardín.";
     std::vector<llama_token> unit(64);
     const int n_unit = llama_tokenize(vocab, filler, (int) strlen(filler), unit.data(), (int) unit.size(), false, false);
-    if (n_unit <= 0) return "ERROR: tokenización";
+    if (n_unit <= 0) return "ERROR: " + lt("tokenisation", "tokenización");
     std::vector<llama_token> tokens(n_prompt);
     for (int i = 0; i < n_prompt; ++i) tokens[i] = unit[i % n_unit];
 
@@ -1211,7 +1232,8 @@ std::string bench(int n_prompt, int n_gen) {
     clear_kv_cache(g_ctx);
 
     char buf[192];
-    snprintf(buf, sizeof(buf), "prompt %.1f tok/s (%d tok, %.1f s) · generación %.2f tok/s (%d tok, %.1f s)",
+    snprintf(buf, sizeof(buf), lt("prompt %.1f tok/s (%d tok, %.1f s) · generation %.2f tok/s (%d tok, %.1f s)",
+                                  "prompt %.1f tok/s (%d tok, %.1f s) · generación %.2f tok/s (%d tok, %.1f s)").c_str(),
              pp_s > 0 ? n_prompt / pp_s : 0.0, n_prompt, pp_s,
              tg_s > 0 ? done / tg_s : 0.0, done, tg_s);
     LOGI("bench [%s]: %s", g_backend_info.c_str(), buf);

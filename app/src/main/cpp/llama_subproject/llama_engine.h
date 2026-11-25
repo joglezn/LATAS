@@ -55,6 +55,9 @@ int set_cpu_busy(bool busy);
 /** A warning for the user when Android only lets the app use slow cores, or "". */
 std::string cpu_note();
 
+/** Context size (tokens) of the loaded model, 0 without one. */
+int context_size();
+
 /** Where the loaded model runs, e.g. "GPU (OpenCL)" or "CPU (reason)". */
 std::string backend_info();
 

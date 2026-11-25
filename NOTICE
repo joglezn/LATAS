@@ -18,12 +18,20 @@ additional terms; every other term is the plain AGPL v3.
 
 THIRD-PARTY CODE (not covered by the terms above; each keeps its own licence)
 -----------------------------------------------------------------------------
-Included in the repository, with their licence files:
+Included in the repository, with their licence files or headers:
   - llama.cpp (app/src/main/cpp/llama.cpp-1.0.0)        MIT, Copyright (c) 2023-2026 The ggml authors
   - whisper.cpp (app/src/main/cpp/whisper.cpp-1.7.4)    MIT, Copyright (c) 2023-2024 The ggml authors
   - stable-diffusion.cpp (app/src/main/cpp/sd.cpp-src)  MIT, Copyright (c) 2023 leejet
-  - nlohmann/json (llama.cpp-1.0.0/licenses)            MIT, Copyright (c) 2013-2025 Niels Lohmann
+  - Inside llama.cpp (vendor/): cpp-httplib (MIT, Yuji Hirose), nlohmann/json (MIT, Niels Lohmann), miniaudio (public domain or
+    MIT-0, David Reid), subprocess.h (Unlicense, Neil Henning), stb_image (public domain or MIT, Sean Barrett), xxHash / SHA-1 /
+    SHA-256 / rotate-bits helpers (vendor/hash: BSD-2-Clause or public domain, see each file)
+  - Inside stable-diffusion.cpp (thirdparty/): cpp-httplib and nlohmann/json (MIT), miniz (public domain / Unlicense, Rich Geldreich),
+    zip (kuba--/zip, see zip.h), stb_image, stb_image_write, stb_image_resize (public domain or MIT), oniguruma (BSD-2-Clause,
+    K. Kosako), utf8proc (MIT, Jan Behrens and the Julia developers, with Unicode data under the Unicode licence),
+    darts-clone (BSD-3-Clause, Susumu Yata)
   - OpenCL Headers and ICD Loader (app/src/main/cpp/opencl_deps)   Apache-2.0, Khronos Group
+  - Whisper voice model packaged in the APK (default ggml-base-q5_1.bin from huggingface.co/ggerganov/whisper.cpp): OpenAI Whisper,
+    MIT, converted by the whisper.cpp authors
 Used through Gradle (not in the repository): AndroidX, Material Components, Kotlin coroutines, Room, OkHttp (Apache-2.0).
 
 NOT in the repository, and not licensed by LATAS:
@@ -53,3 +61,88 @@ source project. Qualcomm's own licence (LICENSE.pdf) and third-party notices (NO
 unaltered into every APK built with the SDK, under assets/licenses/qnn/, and are shown in the app (main screen, "Licencias y
 avisos"). They must not be removed. The Hexagon SDK's own licence is not copied by the build: read it before you distribute
 builds made with it.
+
+EXPORT CONTROL AND SANCTIONS
+----------------------------
+LATAS's own source code is published under the AGPL-3.0. A build of LATAS that includes Qualcomm software (the QNN / QAIRT
+runtime, or files built with the Hexagon SDK such as libggml-htp-*.so) also contains material that Qualcomm supplies under its
+own terms, and those terms include export-control and sanctions obligations.
+
+What Qualcomm's terms say (summary of Qualcomm's "Export Control" clause in the QAIRT AI Stack License, LICENSE.pdf, and of the
+"Export Compliance Assurance" shown when the Hexagon SDK is downloaded; the original texts prevail, read them):
+  - Qualcomm hardware, software, technology and certain services ("Items") may be subject to U.S. export control and economic
+    sanctions laws and regulations, among them the Export Administration Regulations (EAR, 15 CFR Parts 730-774) and the Foreign
+    Assets Control Regulations (31 CFR Parts 500-599), and to similar laws of other countries. They may also be subject to
+    encryption regulations of the country of download, transfer or use.
+  - The recipient must comply with those laws, obtain any licence or authorisation they require, and not do anything that would
+    reasonably be expected to make Qualcomm violate them.
+  - The recipient must not export, re-export, transfer or release any Item "whether or not incorporated into another item", or
+    any direct product of it, to a destination, person, entity or end use prohibited or restricted by those laws without prior
+    U.S. government authorisation. That covers countries or territories under comprehensive sanctions or an embargo (at the
+    time of writing: Cuba, Iran, North Korea and the Crimea and other regions of Ukraine controlled by Russia), and extensive
+    controls apply to others (among them Belarus, Russia, Syria and Venezuela); the list changes over time.
+  - Items must not be used for, or exported to, end uses or end users that violate Part 744 of the EAR: for example missile or
+    unmanned aerial vehicle technology, nuclear, chemical or biological weapons activities, certain supercomputer and
+    semiconductor manufacturing uses, and military end uses or end users.
+  - The recipient certifies that it is not located, organised or resident in an embargoed country and is not on a U.S. (or
+    UK, EU or other) restricted-party list, such as the SDN List, the Entity List, the Denied Persons List or the MEU List, nor
+    owned 50 % or more or controlled by parties on such lists.
+  - The recipient indemnifies Qualcomm for damages and claims arising from its violation of these laws, and a breach can end
+    its licence.
+
+What this means for LATAS and for whoever uses it:
+  - The author of LATAS (Jorge González Núñez) provides the LATAS source code, and any build of it, WITHOUT ANY WARRANTY (see the
+    AGPL) and does not assure that it can lawfully be exported, re-exported, transferred or used in any particular country, by
+    any particular person or for any particular purpose.
+  - Whoever builds LATAS with Qualcomm's SDKs accepts Qualcomm's licence and export terms personally. Whoever distributes,
+    exports, re-exports or transfers a build that contains Qualcomm software, or a model or file obtained with it, is responsible
+    for checking and complying with the export-control, sanctions and encryption laws that apply to them and to the recipient,
+    and for obtaining any authorisation those laws require.
+  - Anyone who exports, re-exports, transfers, releases or uses LATAS, or any part of it that contains Qualcomm software, in
+    breach of those laws, or without the authorisation they require, does so on their own responsibility. The author assumes no
+    liability for it and, to the extent the law allows, the person who does it will hold the author harmless from any claim,
+    penalty, loss or expense that arises from it.
+  - Nothing in this project, in the AGPL or in this notice grants any right or authorisation under export-control or sanctions
+    laws, or any licence under Qualcomm's patents.
+  - This section is a notice, not legal advice. It cannot reduce obligations that a person has accepted towards Qualcomm or that the
+    law imposes on them. Ask a lawyer before publishing builds that include Qualcomm software.
+
+RESTRICTED USES (QUALCOMM SOFTWARE AND MODELS)
+----------------------------------------------
+Summary of the use restrictions in Qualcomm's AI Stack License that comes with the QAIRT SDK (LICENSE.pdf, sections 1-2); the
+original text prevails. They apply to the Qualcomm software inside a LATAS build and to derivatives of it, and the person who
+builds, distributes or uses such a build is bound by them:
+  - Licence scope: use and copy the software to develop your own applications, and distribute it ONLY in object code form and as
+    incorporated in your own application, never on its own. The licence is non-exclusive, non-transferable, revocable and limited.
+  - No reverse engineering, decompiling or disassembling of the Qualcomm software delivered in object code or compiled form, nor
+    helping a third party to do so.
+  - Do not remove or alter its copyright, proprietary-information or restricted-rights notices.
+  - You alone answer for what you do with the software and for any content, training data, inputs, prompts or outputs created by or
+    used with it: that it complies with the law, follows ethical principles, causes no harm, does not infringe third-party rights,
+    is fit for the use and has adequate privacy and security. You must also comply with every applicable third-party licence,
+    read-me file, law and regulation.
+  - PROHIBITED USE CASES ("Unacceptable Risk Applications"): the software, or derivatives of it, must not be used for or in
+    connection with: unfair, manipulative or deceptive acts; exploiting vulnerabilities of age, disability or social or economic
+    situation; predictive policing; social scoring; emotion recognition in the workplace and in education; real-time remote
+    biometric identification in publicly accessible spaces for law enforcement; biometric categorisation systems (sensitive
+    characteristics); generating facial-recognition databases by scraping images from the internet or CCTV footage.
+  - HIGH-RISK USE CASES ("High-Risk Applications"), which Qualcomm advises against: biometric identification (not already
+    prohibited); critical infrastructure; education and vocational training; employment; access to and enjoyment of essential
+    private and public services and benefits; law enforcement; migration, asylum and border management; recommender systems of
+    social media platforms; administration of justice and democratic processes; and any other AI system that, when deployed,
+    makes or is a substantial factor in making a consequential decision.
+  - Export-control end uses (missiles, UAVs, weapons of mass destruction, certain supercomputer and semiconductor uses, military
+    end uses): see the previous section.
+  - The Hexagon SDK is downloaded under its own agreement, whose text may differ from the AI Stack License; read it.
+
+AI models used with LATAS keep their own use restrictions, which also pass on to whoever receives the files: for example the
+CreativeML Open RAIL-M and OpenRAIL++-M licences of Stable Diffusion and its derivatives (DreamShaper, CyberRealistic, RealVisXL)
+and the licence of each text model (see docs/modelos.md and the licence shown before each download).
+
+What this means for LATAS and for whoever uses it:
+  - LATAS is a general-purpose local assistant; it is not designed, tested or offered for any of the uses listed above, and the
+    author does not authorise them. Nobody may use LATAS, or a build that includes Qualcomm software or any model, for them.
+  - Whoever uses, builds, distributes or modifies LATAS for a prohibited or restricted use, or otherwise breaks the licences above,
+    does so on their own responsibility. The author assumes no liability for it and, to the extent the law allows, that person
+    will hold the author harmless from any claim, penalty, loss or expense that arises from it.
+  - This section is a summary and not legal advice; it does not replace the licences themselves.

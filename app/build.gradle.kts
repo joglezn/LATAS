@@ -140,6 +140,16 @@ val latasQnnLibs = tasks.register<Copy>("latasQnnLibs") {
         }
     }
 }
+// The repository's NOTICE file travels inside the APK too, so the app shows exactly the text of the repository
+// (export control, restricted uses, third-party code) under "Licencias y avisos".
+val latasNoticeAssetsRoot = File(buildDir, "generated/latas_notice_assets")
+val latasNoticeAsset = tasks.register<Copy>("latasNoticeAsset") {
+    group = "latas"
+    description = "Ship the repository's NOTICE file in the APK"
+    from(File(rootDir, "NOTICE"))
+    rename { "NOTICE.txt" }
+    into(File(latasNoticeAssetsRoot, "licenses"))
+}
 val latasQnnNotices = tasks.register<Copy>("latasQnnNotices") {
     group = "latas"
     description = "Ship Qualcomm's license and notices with the QNN runtime"
@@ -198,8 +208,8 @@ android {
         applicationId = "com.localai.latas"
         minSdk = 28
         targetSdk = 34
-        versionCode = 5
-        versionName = "5.0"
+        versionCode = 6
+        versionName = "6.0.0-beta.1"
 
         ndk {
             abiFilters.add("arm64-v8a")
@@ -216,6 +226,28 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // Release key: PRIVATE, never in the repository. Give it with -Platas.keystore=/path/to/release.jks (or LATAS_KEYSTORE) and
+        // the passwords with -Platas.keystorePassword / -Platas.keyAlias / -Platas.keyPassword (or LATAS_KEYSTORE_PASSWORD,
+        // LATAS_KEY_ALIAS, LATAS_KEY_PASSWORD). Without it `assembleRelease` makes an UNSIGNED apk. See BUILDING.md.
+        create("release") {
+            val ks = (findProperty("latas.keystore") as String?) ?: System.getenv("LATAS_KEYSTORE")
+            if (!ks.isNullOrBlank()) {
+                storeFile = file(ks)
+                storePassword = (findProperty("latas.keystorePassword") as String?) ?: System.getenv("LATAS_KEYSTORE_PASSWORD")
+                keyAlias = (findProperty("latas.keyAlias") as String?) ?: System.getenv("LATAS_KEY_ALIAS")
+                keyPassword = (findProperty("latas.keyPassword") as String?) ?: System.getenv("LATAS_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isDebuggable = false
+            // No shrinking: the native code reaches Kotlin by name (JNI) and Room generates classes.
+            isMinifyEnabled = false
+            val hasKey = !((findProperty("latas.keystore") as String?) ?: System.getenv("LATAS_KEYSTORE")).isNullOrBlank()
+            if (hasKey) signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     sourceSets {
@@ -223,6 +255,7 @@ android {
             jniLibs.srcDir(latasJniLibsRoot)
             assets.srcDir(latasAssetsRoot)
             assets.srcDir(latasQnnAssetsRoot)
+            assets.srcDir(latasNoticeAssetsRoot)
         }
     }
 
@@ -252,7 +285,7 @@ android {
 }
 
 tasks.named("preBuild") {
-    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasHtpKernels, latasDownloadWhisper)
+    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasHtpKernels, latasDownloadWhisper)
 }
 
 dependencies {

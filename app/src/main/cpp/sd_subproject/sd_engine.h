@@ -55,7 +55,9 @@ std::string generate_npu(
         const std::string & init_encoder_model,
         const std::string & init_rgb_path,
         float strength,
-        const std::string & out_png_path);
+        const std::string & out_png_path,
+        // More pictures of the request follow: keep the NPU networks and the prompt's embeddings loaded (freed by release()).
+        bool keep_loaded = false);
 
 // True if this build includes the NPU engine (compiled against the QNN SDK).
 bool npu_compiled_in();

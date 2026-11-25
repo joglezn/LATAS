@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 """Exports SDXL's two text encoders (DreamShaper XL Turbo's own) to ONNX for the NPU, with calibration data.
 
     text_encoder   (CLIP ViT-L/14, 123 M):   tokens int32 [1,77] -> text_embedding [1,77,768]

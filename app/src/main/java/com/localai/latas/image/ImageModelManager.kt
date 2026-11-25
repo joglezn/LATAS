@@ -3,6 +3,8 @@
 
 package com.localai.latas.image
 
+import com.localai.latas.Integrity
+import com.localai.latas.tr
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
@@ -154,41 +156,6 @@ enum class ImageVariant(
         vae = "image-z-flux-ae.safetensors" to
             "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors?download=true"
     ),
-    // Qualcomm AI Hub's Stable Diffusion 1.5 (w8a16), every network on the NPU: about
-    // 0.1 s per UNet pass on a Snapdragon 8 Gen 2 class NPU (Qualcomm's figures), so 20
-    // steps with guidance take a few seconds. Fixed 512x512.
-    NPU(
-        key = "npu",
-        label = "SD 1.5 · NPU",
-        fileName = "image-sd15-npu",
-        url = "",
-        approxGb = 0.7,
-        // 40 steps (DPM++ 2M Karras, which converges faster than the old Euler; lower the count to trade quality for speed): the base SD 1.5 is not distilled, so more steps still help; each step is
-        // ~0.2 s on the NPU, so the cost is a couple of seconds.
-        steps = 40,
-        decoderFileName = "",
-        decoderUrl = "",
-        npu = true,
-        guidance = 7.5f,
-        licence = "CreativeML OpenRAIL-M"
-    ),
-    // Qualcomm AI Hub's Stable Diffusion 2.1 (the 768 v-prediction model, w8a16, compiled at
-    // 512x512): OpenCLIP text encoder (1024-d), DDIM sampler. About 50% slower per UNet pass
-    // than 1.5 (162 ms vs 108 ms on this chip, Qualcomm's figures), usually cleaner images.
-    NPU21(
-        key = "npu21",
-        label = "SD 2.1 · NPU",
-        fileName = "image-sd21-npu",
-        url = "",
-        approxGb = 0.9,
-        steps = 32,
-        decoderFileName = "",
-        decoderUrl = "",
-        npu = true,
-        guidance = 7.5f,
-        sdVersion = 2,
-        licence = "CreativeML OpenRAIL-M"
-    ),
     // DreamShaper 8 (Lykon's fine-tune of SD 1.5: better faces, hands and anatomy) converted by LATAS for the
     // NPU (tools/npu_finetune, docs/npu-finetune.md): its own text encoder, UNet and VAE, w8a16, one zip per
     // NPU generation. Same engine and contract as NPU (SD 1.5). Its model card suggests ~25-30 steps, CFG 7.
@@ -287,7 +254,7 @@ class ImageModelManager(context: Context) {
     private fun partFile(v: ImageVariant) = File(modelFile(v).parentFile, "${v.fileName}.part")
 
     /** URL to download [v] from on this phone; null for an NPU model on an unsupported chip. */
-    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl(v.sdVersion, v.npuUrl) else v.url
+    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl(v.npuUrl) else v.url
 
     /** True while a finished NPU download is being unpacked. */
     fun isExtracting(v: ImageVariant) = v.key in extracting
@@ -298,8 +265,8 @@ class ImageModelManager(context: Context) {
         "dsxl" -> ImageVariant.DSXL
         "rvxl" -> ImageVariant.RVXL
         "z" -> ImageVariant.ZIMG
-        "npu" -> ImageVariant.NPU
-        "npu21" -> ImageVariant.NPU21
+        // The Qualcomm SD 1.5 / 2.1 options were removed (see README: Removed models): their users get DreamShaper 8 on the NPU.
+        "npu", "npu21" -> if (NpuSupport.hasNpuBuilds()) ImageVariant.NPUDS else ImageVariant.DSXL
         "npuds" -> ImageVariant.NPUDS
         "npucy" -> ImageVariant.NPUCY
         "npuxl" -> ImageVariant.NPUXL
@@ -338,7 +305,7 @@ class ImageModelManager(context: Context) {
     suspend fun ensureNpuEncoder(): File? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val f = npuEncoderFile()
         if (f.exists() && f.length() > 1_000_000) return@withContext f
-        val url = NpuSupport.modelUrl(1, NPU_ENCODER_URL) ?: return@withContext null
+        val url = NpuSupport.modelUrl(NPU_ENCODER_URL) ?: return@withContext null
         try {
             val part = File(f.path + ".part")
             part.parentFile?.mkdirs()
@@ -350,7 +317,7 @@ class ImageModelManager(context: Context) {
             if (conn.responseCode != 200) { conn.disconnect(); return@withContext null }
             conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
             conn.disconnect()
-            if (part.length() > 1_000_000 && part.renameTo(f)) f else { part.delete(); null }
+            if (part.length() > 1_000_000 && Integrity.check(part, url) == null && part.renameTo(f)) f else { part.delete(); null }
         } catch (e: Exception) {
             android.util.Log.w("ImageModelManager", "No se pudo descargar el codificador del NPU: ${e.message}")
             null
@@ -405,11 +372,11 @@ class ImageModelManager(context: Context) {
             }
             when (status) {
                 DownloadManager.STATUS_SUCCESSFUL -> {
-                    if (part.exists() && !part.renameTo(auxFile(name))) {
-                        part.copyTo(auxFile(name), overwrite = true)
-                        part.delete()
-                    }
-                    dlPrefs.edit().remove(auxKey(name)).apply()
+                    // Checked against the SHA-256 Hugging Face publishes; a corrupt file is deleted and downloaded again.
+                    Integrity.takeFailure(auxFile(name))?.let { android.util.Log.w("ImageModelManager", "$name: $it") }
+                    val verifying = Integrity.isVerifying(auxFile(name)) ||
+                        (part.exists() && Integrity.finishDownload(part, auxFile(name), url))
+                    if (!verifying) dlPrefs.edit().remove(auxKey(name)).apply()
                 }
                 DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> Unit
                 else -> try {
@@ -449,11 +416,10 @@ class ImageModelManager(context: Context) {
             when (status) {
                 DownloadManager.STATUS_SUCCESSFUL -> {
                     val part = decoderPart(v)
-                    if (part.exists() && !part.renameTo(decoderFile(v))) {
-                        part.copyTo(decoderFile(v), overwrite = true)
-                        part.delete()
-                    }
-                    dlPrefs.edit().remove(decoderKey(v)).apply()
+                    Integrity.takeFailure(decoderFile(v))?.let { android.util.Log.w("ImageModelManager", "${v.decoderFileName}: $it") }
+                    val verifying = Integrity.isVerifying(decoderFile(v)) ||
+                        (part.exists() && Integrity.finishDownload(part, decoderFile(v), v.decoderUrl))
+                    if (!verifying) dlPrefs.edit().remove(decoderKey(v)).apply()
                     return
                 }
                 DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> return
@@ -463,7 +429,7 @@ class ImageModelManager(context: Context) {
         try {
             decoderPart(v).delete()
             val request = DownloadManager.Request(Uri.parse(v.decoderUrl))
-                .setTitle("LATAS · decodificador rápido")
+                .setTitle(tr("LATAS · fast decoder", "LATAS · decodificador rápido"))
                 .setDescription(v.decoderFileName)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
                 .setDestinationInExternalFilesDir(appContext, null, "models/${v.decoderFileName}.part")
@@ -495,7 +461,7 @@ class ImageModelManager(context: Context) {
             conn.instanceFollowRedirects = true
             conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
             conn.disconnect()
-            if (part.length() > 1_000_000 && part.renameTo(decoderFile(v))) true else { part.delete(); false }
+            if (part.length() > 1_000_000 && Integrity.check(part, v.decoderUrl) == null && part.renameTo(decoderFile(v))) true else { part.delete(); false }
         } catch (e: Exception) {
             android.util.Log.w("ImageModelManager", "No se pudo descargar el decodificador: ${e.message}")
             false
@@ -512,18 +478,19 @@ class ImageModelManager(context: Context) {
 
     fun start(v: ImageVariant): Result<Unit> {
         return try {
-            if (modelsDir == null) return Result.failure(IllegalStateException("Almacenamiento no disponible."))
+            if (modelsDir == null) return Result.failure(IllegalStateException(tr("Storage not available.", "Almacenamiento no disponible.")))
             if (activeId(v) != null) return Result.success(Unit)
             val url = downloadUrl(v)
-                ?: return Result.failure(IllegalStateException(NpuSupport.unsupportedReason(appContext) ?: "Modelo no disponible para este teléfono."))
+                ?: return Result.failure(IllegalStateException(NpuSupport.unsupportedReason(appContext) ?: tr("Model not available for this phone.", "Modelo no disponible para este teléfono.")))
             // NPU models come as a zip that is then unpacked: both copies exist at once (NPU XL: ~3.7 GB + ~3.7 GB), and a
             // phone short of space would only fail halfway through unpacking.
             if (v.npu) {
                 val needed = (v.approxGb * 2.1 * 1_000_000_000).toLong()
                 if ((modelsDir?.usableSpace ?: Long.MAX_VALUE) < needed) {
                     return Result.failure(IllegalStateException(
-                        "Espacio insuficiente: necesitas ≈ ${"%.1f".format(java.util.Locale.US, needed / 1e9)} GB libres " +
-                            "(el zip y el modelo descomprimido)."))
+                        tr("Not enough space: you need ≈ ${"%.1f".format(java.util.Locale.US, needed / 1e9)} GB free " +
+                            "(the zip and the unpacked model).", "Espacio insuficiente: necesitas ≈ ${"%.1f".format(java.util.Locale.US, needed / 1e9)} GB libres " +
+                            "(el zip y el modelo descomprimido).")))
                 }
             }
             partFile(v).delete()
@@ -562,9 +529,12 @@ class ImageModelManager(context: Context) {
                 done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).coerceAtLeast(0)
                 when (c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
                     DownloadManager.STATUS_SUCCESSFUL ->
-                        if (v.npu) return finalizeNpu(v, total) else finalizePart(v)
+                        if (v.npu) return finalizeNpu(v, total) else {
+                            val (verifying, error) = finalizePart(v)
+                            if (error != null) failure = error else if (verifying) running = true
+                        }
                     DownloadManager.STATUS_FAILED ->
-                        failure = "Error de descarga (código ${c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))})"
+                        failure = tr("Download error (code ${c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))})", "Error de descarga (código ${c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))})")
                     else -> running = true
                 }
             }
@@ -609,13 +579,14 @@ class ImageModelManager(context: Context) {
         decoderFile(v).delete()
     }
 
-    private fun finalizePart(v: ImageVariant) {
+    /** (still verifying its SHA-256, error): see [Integrity.finishDownload]. */
+    private fun finalizePart(v: ImageVariant): Pair<Boolean, String?> {
         val part = partFile(v)
         val target = modelFile(v)
-        if (part.exists() && !target.exists() && !part.renameTo(target)) {
-            part.copyTo(target, overwrite = true)
-            part.delete()
-        }
+        if (Integrity.isVerifying(target)) return true to null
+        Integrity.takeFailure(target)?.let { return false to it }
+        if (part.exists() && !target.exists()) return Integrity.finishDownload(part, target, v.url) to null
+        return false to null
     }
 
     /**
@@ -640,11 +611,12 @@ class ImageModelManager(context: Context) {
             val target = modelFile(v)
             Thread {
                 try {
+                    downloadUrl(v)?.let { url -> Integrity.check(part, url)?.let { throw IllegalStateException(it) } }
                     unzipModel(part, target, v)
                     part.delete()
                 } catch (e: Exception) {
                     android.util.Log.e("ImageModelManager", "No se pudo descomprimir el modelo NPU", e)
-                    extractErrors[v.key] = "No se pudo descomprimir: ${e.message}"
+                    extractErrors[v.key] = tr("Could not unpack: ${e.message}", "No se pudo descomprimir: ${e.message}")
                 } finally {
                     extracting.remove(v.key)
                 }
@@ -668,10 +640,10 @@ class ImageModelManager(context: Context) {
         val missing = v.modelFiles.filterNot { File(tmp, it).length() > 1_000_000 }
         if (missing.isNotEmpty()) {
             tmp.deleteRecursively()
-            throw IllegalStateException("faltan ${missing.joinToString()} en el zip")
+            throw IllegalStateException(tr("${missing.joinToString()} missing in the zip", "faltan ${missing.joinToString()} en el zip"))
         }
         target.deleteRecursively()
-        if (!tmp.renameTo(target)) throw IllegalStateException("no se pudo mover ${tmp.name}")
+        if (!tmp.renameTo(target)) throw IllegalStateException(tr("could not move ${tmp.name}", "no se pudo mover ${tmp.name}"))
         // The new build is in place: drop the folders of the builds it replaces (≈ 3.7 GB each).
         v.legacyFileNames.forEach { File(target.parentFile, it).deleteRecursively() }
     }

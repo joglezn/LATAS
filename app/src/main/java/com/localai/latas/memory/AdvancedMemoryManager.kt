@@ -3,6 +3,7 @@
 
 package com.localai.latas.memory
 
+import com.localai.latas.tr
 import androidx.room.withTransaction
 import com.localai.latas.db.AppDatabase
 import com.localai.latas.db.MessageEntity
@@ -41,8 +42,8 @@ class AdvancedMemoryManager(
 
         val payload = JSONArray()
         val systemPrompt = buildString {
-            append("Eres LATAS, un asistente de IA local preciso y útil.")
-            if (summary.isNotBlank()) append("\nResumen de contexto previo: $summary")
+            append(tr("You are LATAS, a precise and helpful local AI assistant.", "Eres LATAS, un asistente de IA local preciso y útil."))
+            if (summary.isNotBlank()) append(tr("\nSummary of the earlier context: $summary", "\nResumen de contexto previo: $summary"))
         }
         payload.put(JSONObject().put("role", "system").put("content", systemPrompt))
         for (msg in recent) {
@@ -58,7 +59,7 @@ class AdvancedMemoryManager(
 
     /**
      * Writes a finished turn to memory. With [summarize], and once the history has grown
-     * past [COMPACT_THRESHOLD], the oldest messages are first folded into the summary.
+     * past [compactThreshold], the oldest messages are first folded into the summary.
      * Returns what was done, for the log.
      */
     suspend fun commitTurn(turn: PendingTurn, summarize: Boolean): String {
@@ -66,9 +67,9 @@ class AdvancedMemoryManager(
         if (!isStorableReply(turn.reply)) return "no guardado (respuesta fallida)"
 
         val stored = chatDao.getMessages(turn.sessionId)
-        // Keep KEEP_RECENT messages after adding the 2 of this turn.
+        // Keep keepRecent messages after adding the 2 of this turn.
         val old: List<MessageEntity> =
-            if (summarize && stored.size + 2 > COMPACT_THRESHOLD) stored.dropLast(KEEP_RECENT - 2) else emptyList()
+            if (summarize && stored.size + 2 > compactThreshold) stored.dropLast(keepRecent - 2) else emptyList()
         val newSummary: String? = summarize(turn.sessionId, old)
         val summarized: List<MessageEntity> = if (newSummary != null) old else emptyList()
         if (turn.epoch != wipeEpoch) return "descartado (memoria borrada)"
@@ -90,7 +91,7 @@ class AdvancedMemoryManager(
      * Returns true if it compacted.
      */
     suspend fun compactIfNeeded(sessionId: String): Boolean {
-        if (chatDao.getMessages(sessionId).size <= COMPACT_THRESHOLD) return false
+        if (chatDao.getMessages(sessionId).size <= compactThreshold) return false
         return forceCompactHistory(sessionId)
     }
 
@@ -98,8 +99,8 @@ class AdvancedMemoryManager(
     suspend fun forceCompactHistory(sessionId: String): Boolean {
         val epoch = wipeEpoch
         val messages = chatDao.getMessages(sessionId)
-        if (messages.size <= KEEP_RECENT) return false
-        val old = messages.dropLast(KEEP_RECENT)
+        if (messages.size <= keepRecent) return false
+        val old = messages.dropLast(keepRecent)
         val summary = summarize(sessionId, old) ?: return false
         if (epoch != wipeEpoch) return false
         db.withTransaction {
@@ -115,12 +116,12 @@ class AdvancedMemoryManager(
         val existingSummary = chatDao.getSession(sessionId)?.summary.orEmpty()
         val summaryReq = JSONArray()
             .put(JSONObject().put("role", "system").put("content",
-                "Resume brevemente los hechos clave de esta conversación en español: " +
-                    "datos del usuario, preferencias, decisiones y temas pendientes."))
+                tr("Briefly summarise the key facts of this conversation in English: ", "Resume brevemente los hechos clave de esta conversación en español: ") +
+                    tr("the user's details, preferences, decisions and pending topics.", "datos del usuario, preferencias, decisiones y temas pendientes.")))
             .put(JSONObject().put("role", "user").put("content",
                 // Messages are clipped: the summary needs the gist, and every prompt token
                 // costs time on the phone (1335 tokens took 94 s to read).
-                "Resumen previo: ${existingSummary.take(MAX_SUMMARY_CHARS)}\nNuevos mensajes:\n" +
+                tr("Previous summary: ${existingSummary.take(MAX_SUMMARY_CHARS)}\nNew messages:\n", "Resumen previo: ${existingSummary.take(MAX_SUMMARY_CHARS)}\nNuevos mensajes:\n") +
                     old.joinToString("\n") { "${it.role}: ${clip(it.content, MAX_SUMMARY_MESSAGE_CHARS)}" }))
         val summary = llamaClient.generateChatCompletion(summaryReq, maxTokens = 160, temperature = 0.2f).trim()
         return summary.takeIf { isStorableReply(it) }
@@ -130,7 +131,7 @@ class AdvancedMemoryManager(
     suspend fun describe(sessionId: String): String {
         val count = chatDao.getMessages(sessionId).size
         val summary = chatDao.getSession(sessionId)?.summary.orEmpty()
-        return "$count mensajes recientes" + if (summary.isNotBlank()) " + resumen (${summary.length} caracteres)" else ", sin resumen"
+        return tr("$count recent messages", "$count mensajes recientes") + if (summary.isNotBlank()) tr(" + summary (${summary.length} characters)", " + resumen (${summary.length} caracteres)") else tr(", no summary", ", sin resumen")
     }
 
     /** /clear: forget the recent messages, keep the summary. */
@@ -147,14 +148,14 @@ class AdvancedMemoryManager(
         }
     }
 
-    /** Most recent messages, at most [KEEP_RECENT] and [RECENT_CHAR_BUDGET] characters. */
+    /** Most recent messages, at most [keepRecent] and [recentCharBudget] characters. */
     private fun recentWithinBudget(messages: List<MessageEntity>): List<MessageEntity> {
         val out = ArrayDeque<MessageEntity>()
         var chars = 0
         for (msg in messages.asReversed()) {
-            if (out.size >= KEEP_RECENT) break
+            if (out.size >= keepRecent) break
             val len = minOf(msg.content.length, MAX_PROMPT_MESSAGE_CHARS)
-            if (out.isNotEmpty() && chars + len > RECENT_CHAR_BUDGET) break
+            if (out.isNotEmpty() && chars + len > recentCharBudget) break
             out.addFirst(msg)
             chars += len
         }
@@ -165,19 +166,25 @@ class AdvancedMemoryManager(
 
     private fun isStorableReply(text: String): Boolean {
         val t = text.trim()
-        return t.isNotEmpty() && !t.startsWith("⚠️") && !t.startsWith("(El modelo no generó")
+        return t.isNotEmpty() && !t.startsWith("⚠️") && !t.startsWith("(El modelo no generó") && !t.startsWith("(The model generated no")
     }
 
     private fun clip(text: String, max: Int): String =
         if (text.length <= max) text else text.take(max) + "…"
 
     companion object {
+        /**
+         * Context size (tokens) of the loaded text model, set by the service after loading it. With the old 4096 the
+         * values below are the original ones; a larger window (8192 when the phone's RAM allows it) keeps more history.
+         */
+        @Volatile var contextTokens: Int = 4096
+
         /** Messages sent verbatim with every prompt; older ones live only in the summary. */
-        const val KEEP_RECENT = 6
-        /** Summarise once this many messages are stored (every ~4 exchanges). */
-        const val COMPACT_THRESHOLD = 14
-        /** ~1700 tokens of recent history, so the 4096-token context keeps room to answer. */
-        const val RECENT_CHAR_BUDGET = 6000
+        val keepRecent: Int get() = if (contextTokens >= 8192) 10 else 6
+        /** Summarise once this many messages are stored (every ~4 exchanges; ~6 with the larger window). */
+        val compactThreshold: Int get() = if (contextTokens >= 8192) 22 else 14
+        /** 6000 characters (~1700 tokens) of recent history with 4096 tokens, so the context keeps room to answer; ~2 more characters per extra token. */
+        val recentCharBudget: Int get() = (6000 + (contextTokens - 4096).coerceAtLeast(0) * 2).coerceAtMost(14000)
         const val MAX_PROMPT_MESSAGE_CHARS = 2000
         const val MAX_SUMMARY_MESSAGE_CHARS = 400
         const val MAX_SUMMARY_CHARS = 1200

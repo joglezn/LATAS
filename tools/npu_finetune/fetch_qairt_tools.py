@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 """Downloads only the parts of Qualcomm's QAIRT SDK (the free Community zip, ~3 GB) that the
 conversion needs, by reading single files out of the remote zip with HTTP range requests:
 the converter / quantizer Python packages, the x86-64 libraries and the context-binary tools.

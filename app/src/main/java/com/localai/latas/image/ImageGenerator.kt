@@ -3,6 +3,8 @@
 
 package com.localai.latas.image
 
+import com.localai.latas.L10n
+import com.localai.latas.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -56,7 +58,8 @@ class ImageGenerator {
         initEncoder: String,
         initRgb: String,
         strength: Float,
-        outPath: String
+        outPath: String,
+        keepLoaded: Boolean
     ): String
 
     private external fun npuCompiledInNative(): Boolean
@@ -73,6 +76,9 @@ class ImageGenerator {
     }
 
     /** The last picture ran while Android allowed only the slow cores. */
+    private external fun setLanguageNative(spanish: Boolean)
+    private fun syncLanguage() { try { setLanguageNative(L10n.isSpanish()) } catch (_: Throwable) {} }
+
     fun coresRestricted(): Boolean = libraryLoaded && try { coresRestrictedNative() } catch (_: Throwable) { false }
 
     /** What the picture being made is at (polled while [generate] / [generateNpu] run), or null. */
@@ -115,18 +121,21 @@ class ImageGenerator {
         initImage: File? = null,
         encoder: File? = null,
         /** With [initImage]: 0 keeps the photo, 1 ignores it. */
-        strength: Float = 0.6f
+        strength: Float = 0.6f,
+        /** More pictures of the request follow: the NPU networks and the prompt's embeddings stay loaded for them (freed by [release]). Ignored when starting from a photo. */
+        keepLoaded: Boolean = false
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
-                return@withLock Result.failure(IllegalStateException("La librería de imágenes no está disponible en esta compilación."))
+                return@withLock Result.failure(IllegalStateException(tr("The image library is not available in this build.", "La librería de imágenes no está disponible en esta compilación.")))
             }
             val rawInit = if (initImage != null && encoder != null) File(out.parentFile ?: File("."), "init_${System.nanoTime()}.rgb") else null
             try {
                 out.parentFile?.mkdirs()
                 if (initImage != null && rawInit != null && !prepareInit(initImage, 512, rawInit)) {
-                    return@withLock Result.failure(IllegalStateException("No se pudo leer la foto de partida."))
+                    return@withLock Result.failure(IllegalStateException(tr("The starting photo could not be read.", "No se pudo leer la foto de partida.")))
                 }
+                syncLanguage()
                 val res = generateNpuNative(
                     modelDir = modelDir.absolutePath,
                     libDir = libDir,
@@ -146,7 +155,8 @@ class ImageGenerator {
                     initEncoder = if (rawInit != null) encoder!!.absolutePath else "",
                     initRgb = rawInit?.absolutePath ?: "",
                     strength = strength.coerceIn(0.05f, 1f),
-                    outPath = out.absolutePath
+                    outPath = out.absolutePath,
+                    keepLoaded = keepLoaded
                 )
                 if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)
                 else Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))
@@ -198,14 +208,15 @@ class ImageGenerator {
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
-                return@withLock Result.failure(IllegalStateException("La librería de imágenes no está disponible en esta compilación."))
+                return@withLock Result.failure(IllegalStateException(tr("The image library is not available in this build.", "La librería de imágenes no está disponible en esta compilación.")))
             }
             val rawInit = initImage?.let { File(out.parentFile ?: File("."), "init_${System.nanoTime()}.rgb") }
             try {
                 out.parentFile?.mkdirs()
                 if (initImage != null && rawInit != null && !prepareInit(initImage, size, rawInit)) {
-                    return@withLock Result.failure(IllegalStateException("No se pudo leer la imagen de partida."))
+                    return@withLock Result.failure(IllegalStateException(tr("The starting picture could not be read.", "No se pudo leer la imagen de partida.")))
                 }
+                syncLanguage()
                 val res = generateImageNative(
                     modelPath = modelFile.absolutePath,
                     prompt = prompt,
@@ -337,7 +348,7 @@ data class ImageProgress(
     val step: Int,
     val steps: Int,
     val secPerStep: Float,
-    /** Where it runs, in words: "CPU, 5 núcleos rápidos", "GPU (OpenCL)", "NPU", or a warning. */
+    /** Where it runs, in words: tr("CPU, 5 fast cores", "CPU, 5 núcleos rápidos"), "GPU (OpenCL)", "NPU", or a warning. */
     val info: String = ""
 ) {
     companion object {

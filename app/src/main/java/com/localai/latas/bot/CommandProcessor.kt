@@ -3,6 +3,8 @@
 
 package com.localai.latas.bot
 
+import com.localai.latas.L10n
+import com.localai.latas.tr
 import com.localai.latas.llama.LlamaApiClient
 import com.localai.latas.llama.ModelManager
 import com.localai.latas.memory.AdvancedMemoryManager
@@ -14,7 +16,7 @@ class CommandProcessor(
     private val llamaClient: LlamaApiClient,
     private val whisperEngine: WhisperEngine,
     /** Device temperature state, e.g. "normal" or "moderado"; a hot phone throttles and skews /bench. */
-    private val thermalStatus: () -> String = { "desconocido" },
+    private val thermalStatus: () -> String = { tr("unknown", "desconocido") },
     private val serviceCallback: () -> Unit
 ) {
     suspend fun processCommand(sessionId: String, text: String): String {
@@ -22,34 +24,40 @@ class CommandProcessor(
         return when {
             command.startsWith("/reset") -> {
                 memoryManager.deleteFullSession(sessionId)
-                "🔄 Sesión reseteada por completo."
+                tr("🔄 Session fully reset.", "🔄 Sesión reseteada por completo.")
             }
             command.startsWith("/clear") -> {
                 memoryManager.clearRecentHistory(sessionId)
-                "🧹 Historial reciente limpiado (resumen conservado)."
+                tr("🧹 Recent history cleared (summary kept).", "🧹 Historial reciente limpiado (resumen conservado).")
             }
             command.startsWith("/compact") -> {
                 val ok = memoryManager.forceCompactHistory(sessionId)
-                if (ok) "🗜️ Contexto compactado." else "ℹ️ No hay suficientes mensajes para compactar."
+                if (ok) tr("🗜️ Context compacted.", "🗜️ Contexto compactado.") else tr("ℹ️ Not enough messages to compact.", "ℹ️ No hay suficientes mensajes para compactar.")
             }
             command.startsWith("/stats") -> {
-                val loaded = if (llamaClient.isLoaded()) "Sí (Activo en RAM)" else "No"
-                val vision = if (llamaClient.isVisionLoaded()) "Activa (mmproj cargado)" else "Inactiva"
-                val voice = if (whisperEngine.isLoaded()) "Activo (Whisper cargado)" else "Inactivo"
-                "📊 Estado LATAS:\n- Modelo LLM: $loaded\n- Ejecución: ${llamaClient.backendInfo()}\n- Memoria: ${memoryManager.describe(sessionId)}\n- Visión: $vision\n- Voz: $voice\n- Contexto: 4096 tokens (Reserva 2 GB)"
+                val loaded = if (llamaClient.isLoaded()) tr("Yes (active in RAM)", "Sí (Activo en RAM)") else tr("No", "No")
+                val vision = if (llamaClient.isVisionLoaded()) tr("Active (mmproj loaded)", "Activa (mmproj cargado)") else tr("Inactive", "Inactiva")
+                val voice = if (whisperEngine.isLoaded()) tr("Active (Whisper loaded)", "Activo (Whisper cargado)") else tr("Inactive", "Inactivo")
+                tr("📊 LATAS status:\n- LLM model: $loaded\n- Running on: ${llamaClient.backendInfo()}\n- Memory: ${memoryManager.describe(sessionId)}\n- Vision: $vision\n- Voice: $voice\n- Context: ${llamaClient.contextSize()} tokens (2 GB reserve)",
+                    "📊 Estado LATAS:\n- Modelo LLM: $loaded\n- Ejecución: ${llamaClient.backendInfo()}\n- Memoria: ${memoryManager.describe(sessionId)}\n- Visión: $vision\n- Voz: $voice\n- Contexto: ${llamaClient.contextSize()} tokens (Reserva 2 GB)")
             }
             command.startsWith("/bench") -> {
-                if (!llamaClient.isLoaded()) return "⚠️ No hay ningún modelo cargado."
+                if (!llamaClient.isLoaded()) return tr("⚠️ No model is loaded.", "⚠️ No hay ningún modelo cargado.")
                 val before = thermalStatus()
                 llamaClient.bench().fold(
                     onSuccess = { line ->
-                        "⏱️ Benchmark (512 tokens de prompt + 64 generados)\n" +
+                        tr("⏱️ Benchmark (512 prompt tokens + 64 generated)\n" +
+                            "- Running on: ${llamaClient.backendInfo()}\n" +
+                            "- $line\n" +
+                            "- Phone temperature: $before → ${thermalStatus()}\n" +
+                            "To compare GPU and CPU, repeat it with the phone cold and the GPU switch changed.",
+                            "⏱️ Benchmark (512 tokens de prompt + 64 generados)\n" +
                             "- Ejecución: ${llamaClient.backendInfo()}\n" +
                             "- $line\n" +
                             "- Temperatura del teléfono: $before → ${thermalStatus()}\n" +
-                            "Para comparar GPU y CPU, repítelo con el teléfono frío y el interruptor de GPU cambiado."
+                            "Para comparar GPU y CPU, repítelo con el teléfono frío y el interruptor de GPU cambiado.")
                     },
-                    onFailure = { "⚠️ Benchmark fallido: ${it.message}" }
+                    onFailure = { tr("⚠️ Benchmark failed: ${it.message}", "⚠️ Benchmark fallido: ${it.message}") }
                 )
             }
             command.startsWith("/recommend") || command.startsWith("/modelos") -> {
@@ -64,10 +72,10 @@ class CommandProcessor(
             }
             command.startsWith("/stop") -> {
                 serviceCallback.invoke()
-                "🛑 Apagando servidor LATAS..."
+                tr("🛑 Shutting down the LATAS server...", "🛑 Apagando servidor LATAS...")
             }
             command.startsWith("/help") || command.startsWith("/start") -> HELP_MARKER
-            else -> "⚠️ Comando desconocido. Escribe /help para ver todos."
+            else -> tr("⚠️ Unknown command. Type /help to see them all.", "⚠️ Comando desconocido. Escribe /help para ver todos.")
         }
     }
 
@@ -81,7 +89,120 @@ class CommandProcessor(
          * What every command does, as Telegram HTML: each group is an expandable quote (tap to open),
          * so the list stays short now that there are many commands.
          */
-        val HELP_HTML = """📖 <b>Comandos de LATAS</b>
+        /** The help in the phone's language (English by default). */
+        val HELP_HTML: String get() = if (L10n.isSpanish()) HELP_HTML_ES else HELP_HTML_EN
+
+        private val HELP_HTML_EN = """📖 <b>LATAS commands</b>
+Tap each group to see what each command does.
+
+🎨 <b>Images</b>
+<blockquote expandable><b>/imagen &lt;description&gt;</b>
+The text model turns your idea into a (more detailed) English prompt and draws it.
+E.g.: <code>/imagen an astronaut cat</code>
+
+<b>/img &lt;prompt&gt;</b>
+Draws EXACTLY what you write, without rewriting it. If you pick it from Telegram's menu or send it with no text, the bot answers with a <b>template ready to copy</b> (with a negative already filled in). Options:
+• <code>| negative</code>: what you do not want (added to the default one, which already covers bad anatomy and objects you did not ask for; nothing about style is added: anime, cartoon or photo come out as you write)
+• <code>--n 1-10</code>: variants (each one takes its time)
+• <code>--seed N</code>: repeat a picture
+• <code>--refine</code>: one extra general improvement pass (+25 % time). <code>--refine N</code> or <code>--refine xN</code> (1-20): N passes, each from a slightly lower noise level (the first repaints more, the last ones only polish). Each pass adds another +25 %, so x20 takes about 6 times longer than no refine; NPU models only. More passes is not always better: with many, the picture can get soft
+• <code>--x4</code>: upscale to 2048 px (sent as a file)
+• <code>--noup</code>: no upscaling (512 px)
+• <code>--free</code>: without the default rules
+• <code>--cfg X</code>: (RV/DS/Z) guidance 1-4; with 1.5-2 the negative prompt counts (better anatomy), twice the time
+• <code>--size N</code>: (RV/DS/Z) size 512-1024
+• <code>--gpu</code> / <code>--cpu</code>: draw on the GPU or the CPU this time (RV/DS/Z). By default the app's "Draw on the GPU" check box decides (separate from the text GPU); Z-Image always uses the GPU, except with <code>--cpu</code>
+• <code>--strength 0.1-1</code>: only with a photo, see "Photos"
+• <code>--vary</code>: adds a random angle, light, weather and palette to the prompt, so the same request does not always give the same picture. <code>/imagen</code> with Z-Image already does it by itself (<code>--novary</code> in /img turns it off): Z-Image Turbo is a distilled model that hardly varies with the seed
+• <code>--nocache</code>: (Z) without the step cache, which is on by default
+• <code>--steps N</code>: sampling steps (RV/DS 2-10, default 5/6; Z 2-12, default 5; NPU XL 2-16, default 6; other NPU 8-50). More steps, more detail and more time
+By default: no invented or floating objects, and proportions consistent with the style you ask for (anime anatomy in an anime, a dragon's in a dragon, a believable muscular body…). Realistic human proportions are only required in photographic requests. <code>--free</code> turns everything off.
+Pictures are upscaled to 1024 px with Real-ESRGAN on the NPU.
+E.g.: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></blockquote>
+
+📷 <b>Photos: analyse, vary and video</b>
+<blockquote expandable>Send a <b>photo</b> (as a normal Telegram photo, not as a file) and what you write in the <b>caption</b> decides what happens:
+
+• <b>No command</b> (or a question): the vision model looks at it and answers. A vision model is needed (Qwen3-VL, Qwen3.5, Gemma 4).
+• <b>/img or /imagen</b> + description: draws a variation from your photo (image to image). E.g.: <code>/img same scene at night, rain --strength 0.6</code>
+  – <code>--strength 0.1-1</code> (default 0.6): how far it may move away from your photo. 0.3 = small changes (light, colour, style); 0.6 = keeps the composition but changes a lot; 0.9 = almost a new picture. The higher, the more steps and time.
+  – The photo is cut to a centred square.
+  – <b>It is not an exact edit</b>: you cannot ask "take his hat off". It is a variation guided by your text; it may change more than you want. If you do not like it, try another strength or <code>--seed</code>.
+  – Works with DreamShaper XL and Z-Image (CPU/GPU) and with the NPU models (SD 1.5, SD 2.1, DreamShaper 8). With the NPU ones a small image encoder (≈ 42 MB) is downloaded once and only loaded when you send a photo.
+• <b>/video</b> + what should happen: the photo is the first frame and it is animated (see "Video"). E.g.: <code>/video the boat sails towards the storm</code>
+• <b>/videop</b> (with or without a topic): presentation about the photo: the vision model describes it and the video is about it; with <code>/videop the topic</code> it is about the topic and the photo is the cover. The photo is always slide 1, not drawn. With <code>--base</code> it is also the starting point of the other pictures (keeps colours and composition). Without a topic a vision model is needed.</blockquote>
+
+💡 <b>Without commands</b>
+<blockquote expandable>• Just write and the model chats; it remembers the conversation (with an automatic summary).
+• <b>Voice note</b>: it transcribes it and answers.
+• <b>Draw without a command</b>: "draw an astronaut cat", "make me a picture of…", "dibuja un gato…" are the same as /imagen.
+• <b>Search without a command</b>: "search the web for…" is the same as /web; with automatic search, also when the question is about current events.</blockquote>
+
+🧭 <b>Which image model to pick</b> (in the LATAS app → "Images")
+<blockquote expandable>• <b>NPU SD 2.1 or DreamShaper 8</b>: a few seconds per picture, 512 px (upscaled to 1024). The best option to try things and for videos with many slides. DreamShaper 8 should draw better faces and hands; compare them with the same prompt. SD 1.5 is the fastest and the weakest. Only on Snapdragon phones with a compatible NPU.
+• <b>RealVisXL Lightning</b> ("RealVis (people)"): photorealistic, the best of the CPU/GPU ones for people and faces; 768 px, 5 steps, several minutes per picture. The NPU models and DreamShaper tend towards an illustration/anime look.
+• <b>Z-Image Turbo</b>: the best anatomy and quality, the slowest (with the GPU on, much less than on the CPU).
+• <b>DreamShaper XL Turbo</b>: good quality on the CPU, 768 px, a licence that allows commercial use.
+• The NPU models write better with short English prompts, as tags; the bot already rewrites them that way with /imagen.
+• The fast models draw faces and hands badly up close: videos avoid close-ups of them.</blockquote>
+
+🎬 <b>Video</b>
+<blockquote expandable><b>/video &lt;idea&gt;</b>
+A short, silent video with <b>few frames per second</b>. The text model plans a sequence of pictures of the same scene that change little from one to the next (the subject moves, the camera gets closer, the light changes); the image model draws the first one and each of the following ones starting from the previous one (image to image, same seed), and they are joined with cross-fades so it looks smooth (10 fps playback). It is like stop-motion, not a real video.
+• <code>--sec 2-10</code>: duration (default 4 s)
+• <code>--fps 1-4</code>: pictures drawn per second (default 2). More fps = smoother but more pictures to draw (4 s at 2 fps = 8 pictures)
+• <code>--strength 0.2-0.9</code>: how much each picture changes from the previous one (default 0.55): low = smooth movement but the scene hardly advances; high = more movement but coherence is lost
+With a photo and <code>/video</code> in the caption, the photo is the first frame. With an NPU model it takes a few minutes (it needs the NPU image encoder, one-time download); with the CPU ones, several minutes per picture: better an NPU model. It avoids close-up faces and hands.
+E.g.: <code>/video a boat sailing towards a storm --sec 6 --fps 2</code>
+
+<b>/videop &lt;topic&gt;</b> (presentation)
+Video presentation: the text model plans the slides (title, text and which picture to show) and the image model draws each one. An MP4 without audio is sent, each slide lasting as long as it takes to read it.
+• <code>--slides 2-12</code>: fix the number of slides (without it the model decides from the topic, 4-10)
+• <code>--sec 4-15</code>: fix the seconds per slide (without it each one lasts as long as its text takes to read, 5-15 s)
+E.g.: <code>/videop history of coffee --slides 8 --sec 6</code>
+With the content already prepared, write it yourself after the command (so the text model does not invent it):
+<code>/videop --sec 6
+GENERAL_TITLE: Coffee
+VISUAL_STYLE: flat illustration
+SLIDE 1
+TITLE: Origin
+TEXT: Coffee was born in Ethiopia.
+IMAGE: coffee plant, green hills
+SLIDE 2
+…</code>
+VISUAL_STYLE and IMAGE are optional: if IMAGE is missing the text model writes it. (The Spanish words DIAPOSITIVA, TITULO, TEXTO, IMAGEN, TITULO_GENERAL and ESTILO_VISUAL also work.)
+With an NPU model it takes a few minutes; with the CPU ones, several minutes per slide.</blockquote>
+
+🔎 <b>Internet</b>
+<blockquote expandable><b>/web &lt;query&gt;</b>
+Searches the internet (DuckDuckGo, or Wikipedia if it fails), reads the first pages and the model answers citing the sources. You can also write "search the web for …".
+With "Search the web when needed" on in the app, the bot searches by itself: if the question is about something current (today, price, news, results, the weather…) or, for other questions, if the model decides it needs to.
+Only the query and the pages opened leave the phone; the answer is written by the local model.
+E.g.: <code>/web petrol price today in Spain</code></blockquote>
+
+💬 <b>Conversation and memory</b>
+<blockquote expandable><b>/reset</b>: deletes everything: history and summary.
+<b>/clear</b>: deletes the recent messages but keeps the summary.
+<b>/compact</b>: summarises the conversation now to free up context.</blockquote>
+
+📊 <b>Status and speed</b>
+<blockquote expandable><b>/stats</b>: loaded model, where it runs (CPU/GPU/NPU), memory, vision and voice.
+<b>/bench</b>: measures the model's speed (512 prompt tokens + 64 generated).</blockquote>
+
+📦 <b>Models</b>
+<blockquote expandable><b>/recommend</b> (or /modelos): recommended models for your phone.
+<b>/ls_models</b>: downloaded models and their size.
+<b>/rm_model &lt;name&gt;</b>: deletes a downloaded model.</blockquote>
+
+🛑 <b>Server</b>
+<blockquote expandable><b>/stop</b>: shuts down the LATAS server on the phone (you have to start it again from the app).
+<b>/help</b>: this help.</blockquote>
+
+⚖️ <b>Licences</b>: in the app, "Licences and notices". Each model keeps its own licence; some restrict commercial use.
+📜 LATAS by Jorge González Núñez (joglezn) · AGPL-3.0 · https://github.com/joglezn/LATAS · closed commercial use: contact the author first
+"""
+
+        private val HELP_HTML_ES = """📖 <b>Comandos de LATAS</b>
 Toca cada grupo para ver qué hace cada comando.
 
 🎨 <b>Imágenes</b>
@@ -91,7 +212,7 @@ Ej: <code>/imagen un gato astronauta</code>
 
 <b>/img &lt;prompt&gt;</b>
 Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de Telegram o lo envías sin texto, el bot te contesta con una <b>plantilla lista para copiar</b> (con un negativo ya puesto). Opciones:
-• <code>| negativo</code>: lo que no quieres (se suma al de serie). Para fotos y personas ya se añade solo <code>anime, cartoon, illustration, 3d render, painting, drawing, sketch, cgi, semi-realistic</code> (los modelos NPU tiran a anime); en /imagen, además, el prompt lleva la etiqueta <code>photo</code> y sin etiquetas de ilustración
+• <code>| negativo</code>: lo que no quieres (se suma al de serie, que ya cubre malas anatomías y objetos que no pediste; no se añade nada de estilo: anime, cartoon o foto salen según lo que escribas)
 • <code>--n 1-10</code>: variantes (cada una tarda lo suyo)
 • <code>--seed N</code>: repetir una imagen
 • <code>--refine</code>: una pasada extra de mejora general (+25 % de tiempo). <code>--refine N</code> o <code>--refine xN</code> (1-20): N pasadas, cada una desde un nivel de ruido algo menor (la primera repinta más, las últimas solo pulen). Cada pasada suma otro +25 %, así que x20 tarda unas 6 veces más que sin refine; solo en los modelos NPU. Más pasadas no es siempre mejor: con muchas la imagen puede quedar blanda

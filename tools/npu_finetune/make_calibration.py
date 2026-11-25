@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+
 """Records real UNet inputs for post-training quantization: it runs the fine-tune's own pipeline on a few
 prompts (DPM++ 2M Karras, CFG 7.5, like the app) and saves every UNet call as raw float32 files, plus the
 fp32 output to compare the quantized model with. Writes an input list in the format of qairt-quantizer.
@@ -15,7 +18,7 @@ import torch
 from diffusers import DPMSolverMultistepScheduler, StableDiffusionPipeline
 
 # What the app sends as the negative prompt: ImageGenerator.NPU_NEGATIVE_PROMPT first, then RealismGuard.NEGATIVE_ALWAYS and
-# NEGATIVE_REALISTIC, then the user's own (which carries RealismGuard.NEGATIVE_PHOTO for photo requests). CLIP keeps only the first
+# NEGATIVE_REALISTIC, then the user's own (RealismGuard.NEGATIVE_PHOTO, a photo layer that existed for one day, was removed from the app on 2026-11-22). CLIP keeps only the first
 # 77 tokens, so what the UNet really sees is the start of NPU_NEGATIVE_PROMPT; the photo layer (about token 110 onwards) is cut off.
 # This is the plan's string of docs/npu-cyberrealistic.md (NPU negative + photo layer); its first 77 tokens are the same as the app's.
 # Half of the UNet calls use it, so calibrate with it.

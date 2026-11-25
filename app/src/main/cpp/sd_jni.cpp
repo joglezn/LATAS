@@ -4,6 +4,7 @@
 #include <jni.h>
 #include <string>
 #include "sd_subproject/sd_engine.h"
+#include "latas_lang.h"
 
 static std::string to_str(JNIEnv * env, jstring s) {
     if (s == nullptr) return "";
@@ -66,11 +67,12 @@ Java_com_localai_latas_image_ImageGenerator_generateNpuNative(
         jstring initEncoderJ,
         jstring initRgbJ,
         jfloat strength,
-        jstring outPathJ) {
+        jstring outPathJ,
+        jboolean keepLoaded) {
     std::string res = latas_sd::generate_npu(
             to_str(env, modelDirJ), to_str(env, libDirJ), to_str(env, promptJ), to_str(env, negativeJ),
             steps, guidance, (long long) seed, sdVersion, to_str(env, upscalerJ), upscaleTo, refineSteps, refinePasses,
-            to_str(env, initEncoderJ), to_str(env, initRgbJ), strength, to_str(env, outPathJ));
+            to_str(env, initEncoderJ), to_str(env, initRgbJ), strength, to_str(env, outPathJ), keepLoaded == JNI_TRUE);
     return env->NewStringUTF(res.c_str());
 }
 
@@ -92,4 +94,9 @@ Java_com_localai_latas_image_ImageGenerator_releaseNative(JNIEnv *, jobject) {
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_localai_latas_image_ImageGenerator_coresRestrictedNative(JNIEnv *, jobject) {
     return latas_sd::cores_restricted() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_localai_latas_image_ImageGenerator_setLanguageNative(JNIEnv *, jobject, jboolean spanish) {
+    latas_es_flag().store(spanish == JNI_TRUE);
 }

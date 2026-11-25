@@ -24,6 +24,11 @@ object AppLog {
 
     fun file(context: Context) = File(context.applicationContext.filesDir, "latas.log")
 
+    private val TELEGRAM_TOKEN = Regex("(?:bot)?\\d{6,12}:[A-Za-z0-9_-]{30,}")
+
+    /** The log is shared and pasted around: a Telegram bot token that slipped into a message (a URL in an error) never reaches the file. */
+    internal fun redact(line: String): String = TELEGRAM_TOKEN.replace(line, "<token oculto>")
+
     @Synchronized
     fun start(context: Context) {
         if (started) return
@@ -33,7 +38,7 @@ object AppLog {
         thread(isDaemon = true, name = "latas-applog") {
             try {
                 var writer = BufferedWriter(FileWriter(f, true))
-                writer.write("\n===== Sesión ${Date()} (pid $pid) =====\n")
+                writer.write("\n===== Session ${Date()} (pid $pid) =====\n")
                 val proc = ProcessBuilder("logcat", "-v", "threadtime", "--pid=$pid")
                     .redirectErrorStream(true)
                     .start()
@@ -48,7 +53,7 @@ object AppLog {
                     if (repeats > 0) { writer.write("   (… repetida $repeats veces)"); writer.newLine() }
                     lastBody = b
                     repeats = 0
-                    writer.write(line)
+                    writer.write(redact(line))
                     writer.newLine()
                     // Flush every line: a native abort kills the process, and the lines just
                     // before it are the ones that explain it.
@@ -133,10 +138,10 @@ object AppLog {
         if (android.os.Build.VERSION.SDK_INT < 30) return ""
         return try {
             val am = context.getSystemService(android.app.ActivityManager::class.java)
-            val sb = StringBuilder("--- Salidas anteriores del proceso (más reciente primero) ---\n")
+            val sb = StringBuilder(tr("--- Previous process exits (most recent first) ---\n", "--- Salidas anteriores del proceso (más reciente primero) ---\n"))
             am.getHistoricalProcessExitReasons(context.packageName, 0, 4).forEach { e ->
-                sb.append(Date(e.timestamp)).append(" · motivo=").append(reasonName(e.reason))
-                    .append(" · estado=").append(e.status)
+                sb.append(Date(e.timestamp)).append(tr(" · reason=", " · motivo=")).append(reasonName(e.reason))
+                    .append(tr(" · status=", " · estado=")).append(e.status)
                     .append(" · ").append(e.description ?: "").append('\n')
             }
             sb.toString()
@@ -146,14 +151,14 @@ object AppLog {
     }
 
     private fun reasonName(r: Int) = when (r) {
-        android.app.ApplicationExitInfo.REASON_CRASH -> "CRASH (excepción Java)"
-        android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE (fallo en código C++)"
-        android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY (sin RAM)"
+        android.app.ApplicationExitInfo.REASON_CRASH -> tr("CRASH (Java exception)", "CRASH (excepción Java)")
+        android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> tr("CRASH_NATIVE (C++ code failure)", "CRASH_NATIVE (fallo en código C++)")
+        android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> tr("LOW_MEMORY (out of RAM)", "LOW_MEMORY (sin RAM)")
         android.app.ApplicationExitInfo.REASON_ANR -> "ANR"
         android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
         android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED"
         android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCE_USAGE"
-        else -> "código $r"
+        else -> tr("code $r", "código $r")
     }
 
     private fun trim(f: File) {
@@ -168,7 +173,7 @@ object AppLog {
     /** Last [maxChars] characters of the saved log. */
     fun readTail(context: Context, maxChars: Int): String {
         val f = file(context)
-        if (!f.exists()) return "(El log está vacío todavía.)"
+        if (!f.exists()) return tr("(The log is still empty.)", "(El log está vacío todavía.)")
         val text = f.readText()
         return if (text.length > maxChars) "…\n" + text.takeLast(maxChars) else text
     }
