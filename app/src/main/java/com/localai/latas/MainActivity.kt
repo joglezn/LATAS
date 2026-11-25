@@ -1007,8 +1007,9 @@ class MainActivity : AppCompatActivity() {
             "are used with permission. Other products and brand names may be trademarks of their respective owners. " +
             "The Qualcomm runtime is not covered by the AGPL and is not a contribution to any open source project.\n\n" +
             "AI models are downloaded from their original sources and keep their own licences.\n\n" +
-            "Models published by the author (CreativeML Open RAIL-M, derived from Stable Diffusion 1.5 and DreamShaper 8):\n" +
+            "Models published by the author (CreativeML Open RAIL-M / Open RAIL++-M, derived from Stable Diffusion 1.5, SDXL and DreamShaper):\n" +
             "• DreamShaper 8 for the NPU: https://huggingface.co/jaygensi/dreamshaper-8-npu\n" +
+            "• DreamShaper XL v2 Turbo for the NPU: https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu\n" +
             "• NPU VAE encoder (photos as input): https://huggingface.co/jaygensi/sd-vae-encoder-npu"
         // Links are tappable (and the text can be selected).
         val tv = TextView(this).apply {

@@ -4,6 +4,9 @@
 
 First version meant to be published. Beta: a lot of it has not been run on a phone yet (see "Status" in the README).
 
+- **NPU XL v4** (from the NPU XL branch): the app downloads the build pinned to Hugging Face commit `f49173a` (evenly spaced timesteps), into a new folder (the old one is deleted), default 6 steps (2-16). A v5 build with the "nice hands" LoRA (MIT) is being prepared and is **not published**: its licence notice is in `NOTICE`.
+- **NPU images keep their networks and the prompt between pictures** of one request (`/img --n`, `/video`, `/videop`); a text model running on the NPU is unloaded before drawing with an NPU image model; fix of the shape-check failure on the second request.
+- **Long messages** are sent in several messages instead of being cut.
 - **Adaptive context.** On the CPU the text model now asks for a window of up to 8192 tokens and takes the largest of 8192 / 4096 / 2048 / 1024 that fits the free RAM (same 2 GB headroom as before; the KV cache was already 8-bit). The GPU and the NPU keep 4096 at most. With the larger window the memory manager keeps more recent history (10 messages instead of 6, summary after 22 instead of 14, up to 14 000 characters instead of 6 000). `/stats` shows the real size. Not measured on a phone.
 - **Messages from the native code** (RAM notes, load errors, NPU and image errors, the "running on" line) are in English by default and Spanish on a Spanish phone, like the rest of the app.
 - **Text on the NPU, measured** on a Snapdragon 8 Gen 2 (Qwen3.5 4B, `/bench`): partly on the NPU 196 tok/s prompt and 11.45 tok/s generation, against 36.7 and 5.60 on the CPU (≈ 5 × and 2 ×). Details and limits in the README.
