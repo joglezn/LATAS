@@ -230,7 +230,7 @@ public:
     std::string load(const std::string & path, Graph & g) {
         g.file = path;
         const int fd = open(path.c_str(), O_RDONLY);
-        if (fd < 0) return "no existe " + path;
+        if (fd < 0) return lt("does not exist: ", "no existe ") + path;
         struct stat st {};
         fstat(fd, &st);
         const size_t size = (size_t) st.st_size;
@@ -297,7 +297,7 @@ private:
         Qnn_ContextBinarySize_t info_size = 0;
         std::string err;
         if (sys_.systemContextGetBinaryInfo(sys_ctx, buf, size, &info, &info_size) != QNN_SUCCESS || !info) {
-            err = "no se pudo leer la cabecera de " + g.file;
+            err = lt("could not read the header of ", "no se pudo leer la cabecera de ") + g.file;
         } else {
             uint32_t n_graphs = 0;
             const QnnSystemContext_GraphInfo_t * graphs = nullptr;
@@ -678,6 +678,10 @@ struct SdSession {
     /** Frees the networks and the embeddings but keeps the runtime (the upscaler still needs it). */
     void reset_graphs() {
         if (rt) { rt->free_graph(te); rt->free_graph(unet); rt->free_graph(vae); }
+        // free_graph() keeps a Graph's input/output lists and load() appends to them: start the next load from empty ones.
+        te = Graph();
+        unet = Graph();
+        vae = Graph();
         loaded = false;
         has_emb = false;
         prompt.clear();
@@ -740,7 +744,7 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
                              op->elements == (size_t) TOKENS * EMB_G && sixteen_bit(o1) && sixteen_bit(o2) && sixteen_bit(op) &&
                              base(te1.inputs[0]->desc).dataType == QNN_DATATYPE_INT_32 &&
                              base(te2.inputs[0]->desc).dataType == QNN_DATATYPE_INT_32)) {
-            err = "los modelos de texto NPU no tienen la forma esperada (SDXL: 77x768 y 77x1280); revisa el log LATAS_NPU";
+            err = lt("the NPU text models do not have the expected shape (SDXL: 77x768 and 77x1280); check the LATAS_NPU log", "los modelos de texto NPU no tienen la forma esperada (SDXL: 77x768 y 77x1280); revisa el log LATAS_NPU");
         }
         if (err.empty()) {
             CLIPTokenizer tok;
@@ -800,11 +804,11 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         if (err.empty() && !(lat && ts && te_ && tx && ti && eps && lat->elements == lat_n && ts->elements == 1 &&
                              te_->elements == (size_t) TOKENS * EMB && tx->elements == EMB_G && ti->elements == 6 &&
                              eps->elements == lat_n)) {
-            err = "los modelos UNet NPU no tienen la forma esperada (SDXL 768 px: latent 96x96x4); revisa el log LATAS_NPU";
+            err = lt("the NPU UNet models do not have the expected shape (SDXL 768 px: latent 96x96x4); check the LATAS_NPU log", "los modelos UNet NPU no tienen la forma esperada (SDXL 768 px: latent 96x96x4); revisa el log LATAS_NPU");
         }
         for (int p = 0; p < 3 && err.empty(); ++p) {
-            for (const auto & t : u[p].inputs) if (!sixteen_bit(t.get())) err = "tipos de tensor no soportados en " + u[p].file;
-            for (const auto & t : u[p].outputs) if (!sixteen_bit(t.get())) err = "tipos de tensor no soportados en " + u[p].file;
+            for (const auto & t : u[p].inputs) if (!sixteen_bit(t.get())) err = lt("unsupported tensor types in ", "tipos de tensor no soportados en ") + u[p].file;
+            for (const auto & t : u[p].outputs) if (!sixteen_bit(t.get())) err = lt("unsupported tensor types in ", "tipos de tensor no soportados en ") + u[p].file;
         }
         if (!err.empty()) {
             for (auto & g : u) rt.free_graph(g);
@@ -818,7 +822,7 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         QTensor text_q[3][2];
         for (int p = 0; p < 3; ++p) {
             const TensorSpec * s = by_name(u[p].inputs, "text_emb");
-            if (!s) { err = "falta text_emb en " + u[p].file; break; }
+            if (!s) { err = lt("text_emb is missing in ", "falta text_emb en ") + u[p].file; break; }
             for (int k = 0; k < (cfg ? 2 : 1); ++k) text_q[p][k] = {quantized(s, text_f[k]), s};
         }
         QTensor pooled_q[2];
@@ -881,7 +885,7 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         if (err.empty() && !(v_in && v_out && v_in->elements == (size_t) LAT * LAT * 4 && sixteen_bit(v_in) &&
                              sixteen_bit(v_out) && v_out->dims.size() == 4 && v_out->dims[1] == (uint32_t) RES &&
                              v_out->dims[2] == (uint32_t) RES && v_out->dims[3] == 3)) {
-            err = "el VAE NPU no tiene la forma esperada (SDXL 768 px); revisa el log LATAS_NPU";
+            err = lt("the NPU VAE does not have the expected shape (SDXL 768 px); check the LATAS_NPU log", "el VAE NPU no tiene la forma esperada (SDXL 768 px); revisa el log LATAS_NPU");
         }
         if (err.empty()) {
             std::vector<uint16_t> lat_v(v_in->elements), pix_q(v_out->elements);
@@ -976,7 +980,7 @@ Image generate(const std::string & model_dir,
             const TensorSpec * e_out = enc.outputs.size() == 1 ? enc.outputs[0].get() : nullptr;
             if (!e_in || !e_out || e_in->elements != 512 * 512 * 3 || e_out->elements != 64 * 64 * 4 ||
                 !e_in->quantized || !e_out->quantized || init_rgb.size() != 512 * 512 * 3) {
-                err = "el codificador de imagen del NPU no tiene la forma esperada (512x512 -> 64x64x4)";
+                err = lt("the NPU image encoder does not have the expected shape (512x512 -> 64x64x4)", "el codificador de imagen del NPU no tiene la forma esperada (512x512 -> 64x64x4)");
             } else {
                 std::vector<float> px(init_rgb.size());
                 for (size_t j = 0; j < px.size(); ++j) px[j] = init_rgb[j] / 255.0f;
@@ -1023,17 +1027,17 @@ Image generate(const std::string & model_dir,
     const TensorSpec * v_in = vae.inputs.size() == 1 ? vae.inputs[0].get() : nullptr;
     const TensorSpec * v_out = vae.outputs.size() == 1 ? vae.outputs[0].get() : nullptr;
     if (te_out && dim != (v2 ? 1024u : 768u)) {
-        img.error = v2 ? "el modelo descargado no es SD 2.1 (embeddings de texto de " + std::to_string(dim) + ")"
-                       : "el modelo descargado no es SD 1.5 (embeddings de texto de " + std::to_string(dim) + ")";
+        img.error = v2 ? lt("the downloaded model is not SD 2.1 (text embeddings of ", "el modelo descargado no es SD 2.1 (embeddings de texto de ") + std::to_string(dim) + ")"
+                       : lt("the downloaded model is not SD 1.5 (text embeddings of ", "el modelo descargado no es SD 1.5 (embeddings de texto de ") + std::to_string(dim) + ")";
     } else if (te.inputs.size() != 1 || te.inputs[0]->elements != 77 || !te_out || te_out->elements != 77 * dim ||
         unet.inputs.size() != 3 || !u_lat || !u_t || !u_emb || !u_out || u_out->elements != 64 * 64 * 4 ||
         !v_in || v_in->elements != 64 * 64 * 4 || !v_out || v_out->dims.size() != 4 || v_out->dims[3] != 3) {
-        img.error = "el modelo NPU no tiene la forma esperada (512x512); revisa el log LATAS_NPU";
+        img.error = lt("the NPU model does not have the expected shape (512x512); check the LATAS_NPU log", "el modelo NPU no tiene la forma esperada (512x512); revisa el log LATAS_NPU");
     } else if (base(te.inputs[0]->desc).dataType != QNN_DATATYPE_INT_32 ||
                !te_out->quantized || !u_lat->quantized || !u_t->quantized || !u_emb->quantized ||
                !u_out->quantized || !v_in->quantized || !v_out->quantized ||
                type_size(base(u_lat->desc).dataType) != 2 || type_size(base(v_out->desc).dataType) != 2) {
-        img.error = "tipos de tensor no soportados (se espera w8a16 de Qualcomm AI Hub)";
+        img.error = lt("unsupported tensor types (w8a16 from Qualcomm AI Hub expected)", "tipos de tensor no soportados (se espera w8a16 de Qualcomm AI Hub)");
     }
 
     if (img.error.empty()) {
