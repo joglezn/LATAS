@@ -41,6 +41,7 @@ def main():
     ap.add_argument("--keep16", help="sensitive_layers.json: the first --top layers keep their original weights "
                     "(they get 16 bits through an override, an 8-bit grid value would defeat that)")
     ap.add_argument("--top", type=int, default=0)
+    ap.add_argument("--loras", nargs="*", default=[], help="path.safetensors:scale merged into the UNet before the baked weights are laid over it")
     a = ap.parse_args()
     torch.set_grad_enabled(False)
     if a.tiny:
@@ -51,6 +52,9 @@ def main():
         if not a.fp16:
             u = u.float()
     u.eval()
+    if a.loras:
+        from lora_merge import merge_loras, parse_specs
+        merge_loras(u, parse_specs(a.loras))
     if a.baked:      # GPTQ-baked weights (gptq_sdxl.py): folders of safetensors shards, laid over the model
         import json
         from safetensors.torch import load_file

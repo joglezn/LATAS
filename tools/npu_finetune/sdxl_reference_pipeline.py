@@ -140,6 +140,17 @@ def encode_text(a, texts, work):
     return res
 
 
+def load_vae(model):
+    """The VAE of a repo: the fp16 variant when it has one (RealVisXL ships only that), else the plain file (DreamShaper)."""
+    import torch
+    from diffusers import AutoencoderKL
+    try:
+        v = AutoencoderKL.from_pretrained(model, subfolder="vae", torch_dtype=torch.float16, variant="fp16")
+    except Exception:
+        v = AutoencoderKL.from_pretrained(model, subfolder="vae", torch_dtype=torch.float16)
+    return v.float().eval()
+
+
 # ------------------------------------------------------------------ UNet
 class UnetFp32:
     def __init__(self, a):
@@ -194,7 +205,7 @@ def decode(a, latent, work):
         from diffusers import AutoencoderKL
         from export_sdxl_vae import Wrapper
         torch.set_grad_enabled(False)
-        vae = AutoencoderKL.from_pretrained(a.model, subfolder="vae", torch_dtype=torch.float16, variant="fp16").float().eval()
+        vae = load_vae(a.model)
         img = Wrapper(vae)(torch.from_numpy(latent)).numpy()[0]
     else:
         d = os.path.join(work, "vae")

@@ -44,6 +44,7 @@ def main():
     ap.add_argument("--top", type=int, default=12)
     ap.add_argument("--onnx-dir", help="folder with part1/part1.onnx ... (to split the overrides per part)")
     ap.add_argument("--overrides-prefix")
+    ap.add_argument("--loras", nargs="*", default=[], help="path.safetensors:scale merged into the UNet first (lora_merge.py)")
     a = ap.parse_args()
     torch.set_grad_enabled(False)
     samples = []
@@ -64,6 +65,9 @@ def main():
     # weights in fp16 (what they are) and upcast each layer only while it runs; everything else is fp32.
     unet = UNet2DConditionModel.from_pretrained(a.model, subfolder="unet", variant="fp16",
                                                 torch_dtype=torch.float16).eval()
+    if a.loras:      # merged in fp32 per layer, stored in fp16 like the rest of the checkpoint
+        from lora_merge import merge_loras, parse_specs
+        merge_loras(unet, parse_specs(a.loras))
     for m in unet.modules():
         heavy = isinstance(m, (torch.nn.Conv2d, torch.nn.Linear))
         for k, p_ in list(m.named_parameters(recurse=False)):

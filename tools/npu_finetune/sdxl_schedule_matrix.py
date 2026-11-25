@@ -14,7 +14,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sdxl_reference_pipeline import schedule, sde_step, encode_text  # noqa: E402
+from sdxl_reference_pipeline import schedule, sde_step, encode_text, load_vae  # noqa: E402
 from sdxl_parts import run_parts  # noqa: E402
 from make_calibration import APP_NEGATIVE  # noqa: E402
 
@@ -29,6 +29,7 @@ def main():
     ap.add_argument("--configs", nargs="+", required=True)
     ap.add_argument("--seed", type=int, default=11)
     ap.add_argument("--negative", default=APP_NEGATIVE)
+    ap.add_argument("--loras", nargs="*", default=[], help="path.safetensors:scale, merged into the UNet (lora_merge.py)")
     a = ap.parse_args()
     torch.set_grad_enabled(False)
     os.makedirs(a.out, exist_ok=True)
@@ -44,6 +45,9 @@ def main():
     neg = emb[-1]
     print(f"text done {time.time() - t0:.0f} s", flush=True)
     unet = UNet2DConditionModel.from_pretrained(a.model, subfolder="unet", variant="fp16").float().eval()
+    if a.loras:
+        from lora_merge import merge_loras
+        merge_loras(unet, [(l.rsplit(":", 1)[0], float(l.rsplit(":", 1)[1])) for l in a.loras])
 
     def call(lat, t, e, pooled, res):
         tid = torch.tensor([[res, res, 0, 0, res, res]], dtype=torch.float32)
@@ -74,7 +78,7 @@ def main():
     del unet
     gc.collect()
 
-    vae = AutoencoderKL.from_pretrained(a.model, subfolder="vae", torch_dtype=torch.float16, variant="fp16").float().eval()
+    vae = load_vae(a.model)
     if any(c[4] > 768 for c in cfgs):
         vae.enable_tiling()
     scale = float(vae.config.scaling_factor)

@@ -67,7 +67,13 @@ enum class ImageVariant(
     /** Licence the user has to accept, shown before the download (empty = none shown). */
     val licence: String = "",
     /** NPU models: the context binaries the engine needs in the model folder (SDXL has six, see docs/npu-sdxl.md). */
-    val modelFiles: List<String> = listOf("text_encoder.bin", "unet.bin", "vae.bin")
+    val modelFiles: List<String> = listOf("text_encoder.bin", "unet.bin", "vae.bin"),
+    /**
+     * Folders (under the models directory) of earlier builds of this model, replaced by [fileName] when the files
+     * change (a folder with all [modelFiles] counts as installed, so a new build needs a new folder name to be
+     * downloaded). Deleted once the new build is installed, and with the model.
+     */
+    val legacyFileNames: List<String> = emptyList()
 ) {
     // DreamShaper XL v2 Turbo (Lykon, openrail++: commercial use allowed), GGUF converted with stable-diffusion.cpp. A fine-tune with much
     // better anatomy and faces than base SDXL-Turbo, but trained at 1024 px: below ~768 it
@@ -191,18 +197,23 @@ enum class ImageVariant(
     NPUXL(
         key = "npuxl",
         label = "DreamShaper XL · NPU",
-        fileName = "image-dreamshaper-xl-npu",
+        fileName = "image-dreamshaper-xl-npu-v4",
+        legacyFileNames = listOf("image-dreamshaper-xl-npu"),   // v1-v3 binaries (Karras-calibrated)
         url = "",
         approxGb = 3.7,
-        steps = 4,
+        steps = 6,   // 4 is clean too; 6 gave crisper fingers/faces on the CPU grid (docs/modelos.md section 6). Speed on the NPU not measured.
         decoderFileName = "",
         decoderUrl = "",
         npu = true,
         guidance = 2.0f,
         sdVersion = 3,
         size = 768,
-        stepRange = 2..12,
-        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/main/dreamshaper-xl-npu-{soc}.zip",
+        // v4 binaries: activations calibrated on the evenly spaced schedule at 4, 6 and 8 steps; up to 16 allowed (denser
+        // timesteps inside the calibrated range, not separately checked beyond the held-out timesteps in docs/npu-sdxl.md).
+        stepRange = 2..16,
+        // Pinned to the Hugging Face commit that holds the v4 zips (2026-11-25), so this app version always downloads the
+        // binaries calibrated for the evenly spaced schedule its engine uses, whatever is uploaded to the repository later.
+        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/f49173a882c86a2a5b4f592675e8cc471ac57223/dreamshaper-xl-npu-{soc}.zip",
         licence = "CreativeML Open RAIL++-M",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )
@@ -553,6 +564,7 @@ class ImageModelManager(context: Context) {
     fun delete(v: ImageVariant) {
         cancel(v)
         modelFile(v).deleteRecursively()
+        v.legacyFileNames.forEach { File(modelFile(v).parentFile, it).deleteRecursively() }
         if (v.npu) return  // no separate decoder file
         for ((name, _) in parts(v)) {
             dlPrefs.getLong(auxKey(name), -1L).takeIf { it >= 0 }?.let { dm.remove(it) }
@@ -632,6 +644,8 @@ class ImageModelManager(context: Context) {
         }
         target.deleteRecursively()
         if (!tmp.renameTo(target)) throw IllegalStateException(tr("could not move ${tmp.name}", "no se pudo mover ${tmp.name}"))
+        // The new build is in place: drop the folders of the builds it replaces (≈ 3.7 GB each).
+        v.legacyFileNames.forEach { File(target.parentFile, it).deleteRecursively() }
     }
 
     private fun key(v: ImageVariant) = "image_dl_${v.key}"
