@@ -1116,12 +1116,19 @@ std::string generate_with_image(
 
     mtmd_input_chunks * chunks = mtmd_input_chunks_init();
     const mtmd_bitmap * bitmaps[1] = { bmp };
+    const uint32_t bmp_w = mtmd_bitmap_get_nx(bmp), bmp_h = mtmd_bitmap_get_ny(bmp);
+    int markers = 0;
+    for (size_t pos = prompt.find(marker); pos != std::string::npos; pos = prompt.find(marker, pos + 1)) ++markers;
     int32_t tok_res = mtmd_tokenize(g_mtmd_ctx, chunks, &inp_txt, bitmaps, 1);
     mtmd_bitmap_free(bmp);
 
     if (tok_res != 0) {
         mtmd_input_chunks_free(chunks);
-        return lt("⚠️ Error processing the image's visual tokens.", "⚠️ Error al procesar tokens visuales de la imagen.");
+        // 1 = the number of media markers in the prompt differs from the number of images; 2 = the picture could not be prepared.
+        LOGE("mtmd_tokenize failed: code %d, picture %ux%u, %d media marker(s) in the prompt, prompt %zu characters, n_ctx %d",
+             (int) tok_res, bmp_w, bmp_h, markers, prompt.size(), (int) llama_n_ctx(g_ctx));
+        return lt("⚠️ Error processing the image's visual tokens (code ", "⚠️ Error al procesar tokens visuales de la imagen (código ") +
+               std::to_string(tok_res) + ", " + std::to_string(markers) + lt(" media marker(s) in the prompt).", " marcador(es) de imagen en el prompt).");
     }
 
     llama_pos new_n_past = 0;
