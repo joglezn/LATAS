@@ -181,6 +181,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnImgNpuDs).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUDS
         findViewById<View>(R.id.btnImgNpuCy).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUCY
         findViewById<View>(R.id.btnImgNpuXl).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXL
+        findViewById<View>(R.id.btnImgNpuXlH).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXLH
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
             ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -194,6 +195,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btnImgNpuDs -> ImageVariant.NPUDS
                 R.id.btnImgNpuCy -> ImageVariant.NPUCY
                 R.id.btnImgNpuXl -> ImageVariant.NPUXL
+                R.id.btnImgNpuXlH -> ImageVariant.NPUXLH
                 else -> ImageVariant.DSXL
             }
             imageManager.select(v)
@@ -492,7 +494,8 @@ class MainActivity : AppCompatActivity() {
                     tr("NPU Cyber: CyberRealistic v9 on the NPU, ≈ ${ImageVariant.NPUCY.approxGb} GB (only the version for this phone\'s processor), ", "NPU Cyber: CyberRealistic v9 en el NPU, ≈ ${ImageVariant.NPUCY.approxGb} GB (solo la versión para el procesador de este teléfono), ") +
                     tr("photorealistic, the best at drawing people of the 512 px ones; same time as NPU DS (not tested on a phone yet). ", "fotorrealista, el que mejor dibuja personas de los de 512 px; mismo tiempo que NPU DS (sin probar todavía en un móvil). ") +
                     tr("NPU XL: DreamShaper XL Turbo on the NPU, ≈ ${ImageVariant.NPUXL.approxGb} GB (only the version for this phone\'s processor), ", "NPU XL: DreamShaper XL Turbo en el NPU, ≈ ${ImageVariant.NPUXL.approxGb} GB (solo la versión para el procesador de este teléfono), ") +
-                    tr("768 px in 4 steps with guidance 2, the highest quality of the NPU options and slower than NPU DS.", "768 px en 4 pasos con guía 2, la mayor calidad de las opciones NPU y más lento que NPU DS.") else "")
+                    tr("768 px, 6 steps by default with guidance 2, the highest quality of the NPU options and slower than NPU DS.", "768 px, 6 pasos por defecto con guía 2, la mayor calidad de las opciones NPU y más lento que NPU DS. ") +
+                    tr("NPU XL hands: the same with the \'nice hands\' LoRA merged in (it reduced tangled arms in some hug pictures; hands stay a weak point), ≈ ${ImageVariant.NPUXLH.approxGb} GB.", "NPU XL hands: lo mismo con el LoRA \'nice hands\' fusionado (redujo brazos enredados en algunos abrazos; las manos siguen siendo un punto débil), ≈ ${ImageVariant.NPUXLH.approxGb} GB.") else "")
             progressImage.isVisible = false
             btnImageDownload.isVisible = false
             btnImageDelete.isVisible = false
@@ -735,6 +738,7 @@ class MainActivity : AppCompatActivity() {
         ImageVariant.NPUDS -> R.id.btnImgNpuDs
         ImageVariant.NPUCY -> R.id.btnImgNpuCy
         ImageVariant.NPUXL -> R.id.btnImgNpuXl
+        ImageVariant.NPUXLH -> R.id.btnImgNpuXlH
         else -> R.id.btnImgDs
     }
 

@@ -419,3 +419,46 @@ and download the new build (3.7 GB); the old folder is deleted when the new one 
 schedule, which the old binaries were not calibrated for, and because "all six files present" counts as installed.
 Upload notes: the xet transfer path fails behind this proxy (`cas-server.xethub.hf.co`), `HF_HUB_DISABLE_XET=1` uploads and verifies fine
 (about 3 min per zip).
+
+## LoRA variant: "nice hands" merged into the UNet (2026-11-25)
+
+**What:** the SDXL slider LoRA `ntc-ai/SDXL-LoRA-slider.nice-hands` (MIT per its model card; rank 4, 346 UNet layers, UNet only) merged at
+strength 2.0 (`lora_merge.py`: W += 2.0 * alpha / rank * up @ down, in fp32) before everything else, as an **additional** package next to the
+plain v4 one. Fixed in the weights: it cannot be switched off.
+
+**Why this one:** it was the only candidate of the open-licence set that looked useful (`symmetrical`, a face slider, fixed one tango and
+broke nothing on seed 11 but showed no effect on 3 more seeds, and added stray objects in 2 of 8 prompts; `nice-hands` at 3.0 drifted
+more). Evidence, all fp32 DreamShaper XL, 6 steps uniform, CFG 2, 768 px, judged by eye (no metric): 8 harder prompts (hug, soccer, tennis,
+kiss, handshake, tango, group selfie, mother with baby) on seed 11, then hug and tango on seeds 21-23. In the hug pictures the plain model had
+tangled arms or an extra hand on seeds 11 and 21; `nice-hands` 2.0 did not, but on seed 21 the woman's face got worse; no consistent difference on seeds
+22-23 or on the other prompts. One tango (seed 11) had an extra leg in the plain model and in `nice-hands`, not in `symmetrical`: a one-seed
+failure, absent in 9 of 9 pictures of seeds 21-23. Small sample; **do not expect hands to be fixed**.
+
+**Build** (same recipe as v4, on the merged weights; `--loras` in `make_calibration_sdxl.py`, `gptq_sdxl.py`, `export_sdxl_parts.py`):
+new calibration data (44 + 52 UNet calls, uniform schedule, 4/6/4/8 steps; 8 held-out calls), GPTQ in two stages (stage 1: 590 layers in 57 min; stage 2:
+the other 174, 80 samples, 1 h 54 min; the 30 sensitive convolutions at 16 bits are not baked), quantization of the three parts with the quantizer's
+calibration on the 44 calls, v73 simulator check, then the other chips from the same quantized DLCs. `.bin` (v73): 859 086 848 + 827 281 408 +
+1 011 208 192.
+
+Relative error against the fp32 UNet **with the LoRA merged** (4 held-out calls, simulator, v73):
+
+| timestep | 999 | 749 | 499 | 249 |
+|---|---|---|---|---|
+| v4 plain | 0.10 % | 0.28 % | 0.84 % | 1.05 % |
+| **LoRA variant** | 0.10 % | 0.29 % | 0.82 % | 1.21 % |
+
+Mean cosine 0.99997 (worst 0.99993), mean relative error 0.60 % (v4: 0.57 %): the same quality, a little more error at the last step.
+
+**Hosting:** https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-hands-npu, commit `8c72b7e9955af16d3419720ff9d7347caded2ea2`
+(README with the chip table, licence files incl. `LICENSE-NTC-NICE-HANDS.txt`). Each zip's size and SHA-256 equal what Hugging Face reports.
+
+| zip | chip | Hexagon | soc id | bytes | SHA-256 |
+|---|---|---|---|---|---|
+| `dreamshaper-xl-hands-npu-sm8550.zip` | 8 Gen 2 | v73 | 43 | 3 729 368 930 | `ea733225135aff7c7deb31fe2303e3f2447ae7b585431f229f42043355a7c854` |
+| `dreamshaper-xl-hands-npu-sm8650.zip` | 8 Gen 3 | v75 | 57 | 3 729 622 760 | `51a1d86d645cb30c962ca6f07ec1ff3f7dbffd07e716b1f717c35ccd6612c2d6` |
+| `dreamshaper-xl-hands-npu-sm8750.zip` | 8 Elite | v79 | 69 | 3 719 165 672 | `f0a4e9d16a2a34cda012c0b75f6598a01186548aaf2d46177bf7692339f7f18c` |
+| `dreamshaper-xl-hands-npu-sm8850.zip` | 8 Elite Gen 5 | v81 | 87 | 3 727 402 728 | `dab6877e4311f308001badda9cbc4ae2322cde25937a1ebade6dc0f693d137b6` |
+
+Only the v73 UNet was simulated; no complete picture was made with this build; nothing was run on a phone. Licence: Open RAIL++-M for the
+files, MIT notice of the LoRA in each zip (`LICENSE-NTC-NICE-HANDS.txt`) and in the card's third-party list; the app shows the licence before the
+download (`ImageVariant.NPUXLH`, chip "NPU XL hands").
