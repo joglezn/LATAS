@@ -350,10 +350,10 @@ the chip table. Download URL: `https://huggingface.co/jaygensi/dreamshaper-xl-v2
 
 | zip | chip | Hexagon | soc id | bytes | SHA-256 |
 |---|---|---|---|---|---|
-| `dreamshaper-xl-npu-sm8550.zip` | 8 Gen 2 | v73 | 43 | 3 729 379 703 | `5287c958b1745b17aa942eb58da36e8689383448b3bcdde0936352d5e4139b3f` |
-| `dreamshaper-xl-npu-sm8650.zip` | 8 Gen 3 | v75 | 57 | 3 729 580 535 | `8840257e25e8643dce42b90f3b405282c6a14b675e16d69f0815d395c0590b8f` |
-| `dreamshaper-xl-npu-sm8750.zip` | 8 Elite | v79 | 69 | 3 719 127 543 | `69080cba9cddc4b2ab25735be704758922e4bc858c161fcdfa50bfed7786ab43` |
-| `dreamshaper-xl-npu-sm8850.zip` | 8 Elite Gen 5 | v81 | 87 | 3 727 376 893 | `ee7abf64ed8296ec1bf6e89f6032933fc1b0801167e1bb68ad31e44f1c339347` |
+| `dreamshaper-xl-npu-sm8550.zip` | 8 Gen 2 | v73 | 43 | 3 729 456 214 | `c2d943b08af9837877d103f33d6e0f70427cc9d85bb6d680da70a4d484e76bc4` |
+| `dreamshaper-xl-npu-sm8650.zip` | 8 Gen 3 | v75 | 57 | 3 729 353 771 | `e1c66aea1f7f14f5f6adf5195766dd32d4c8ddedacfcccc43ddc3eb23d2cccf6` |
+| `dreamshaper-xl-npu-sm8750.zip` | 8 Elite | v79 | 69 | 3 719 146 539 | `61a76da3e27c027ee4f576b11d5dd2efe0d63ad4c2c1e1b8a8dfe5bf7ddd612c` |
+| `dreamshaper-xl-npu-sm8850.zip` | 8 Elite Gen 5 | v81 | 87 | 3 727 395 883 | `761289106c0c12908b7d4d1fb47308725a4add42203cd9e03e8891726b0f2fed` |
 
 Checks done: the SHA-256 and size Hugging Face reports for each zip equal the local file's; the SM8550 zip was also
 downloaded in full from the public URL (the exact pattern the app uses; 3 min 17 s) and its hash and archive test pass
@@ -404,3 +404,18 @@ new timesteps, so this does not say v4 is better than v3 there. Simulator time f
 **Steps:** the app now allows 2..16 (default 6). The calibration covers 4, 6 and 8 steps; 12 and 16 steps use timesteps inside the same
 range and were not checked separately. **Not done:** an end-to-end v4 picture (a 4-step picture is ~8 UNet calls, ~5.5 h on the simulator),
 anything on a phone, and the v75 / v79 / v81 builds and zips (disk allows one chip at a time).
+
+## v4 published (2026-11-25)
+
+The four zips of the hosting table above now hold the **v4** binaries (uniform-schedule calibration, section "v4" above; sizes and
+SHA-256 in the table are the new ones, each checked equal to what Hugging Face reports for the uploaded file). v75 / v79 / v81 were compiled
+from the same quantized DLCs as v73 (text encoders and VAE: the DLCs of the previous release); only the v73 UNet was simulated.
+The previous release (v3, Karras-calibrated) stays in the repository's git history.
+
+The app downloads from a link **pinned to the repository commit** that holds these zips
+(`.../resolve/f49173a882c86a2a5b4f592675e8cc471ac57223/dreamshaper-xl-npu-{soc}.zip`), and the model's local folder is now
+`image-dreamshaper-xl-npu-v4`: phones that already have the old binaries (folder `image-dreamshaper-xl-npu`) see the model as not installed
+and download the new build (3.7 GB); the old folder is deleted when the new one is installed. Needed because the engine now uses the uniform
+schedule, which the old binaries were not calibrated for, and because "all six files present" counts as installed.
+Upload notes: the xet transfer path fails behind this proxy (`cas-server.xethub.hf.co`), `HF_HUB_DISABLE_XET=1` uploads and verifies fine
+(about 3 min per zip).
