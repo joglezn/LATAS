@@ -40,6 +40,7 @@ def main():
     ap.add_argument("--max-prompts", type=int, default=6)
     ap.add_argument("--seed", type=int, default=1000)
     ap.add_argument("--negative-prompt", default=APP_NEGATIVE)
+    ap.add_argument("--loras", nargs="*", default=[], help="path.safetensors:scale merged into the UNet first (lora_merge.py)")
     a = ap.parse_args()
     torch.set_grad_enabled(False)
     prompts = [l.strip() for l in open(a.prompts_file) if l.strip()]
@@ -59,6 +60,9 @@ def main():
 
     # 2) the fp32 UNet alone
     unet = UNet2DConditionModel.from_pretrained(a.model, subfolder="unet", variant="fp16").float().eval()
+    if a.loras:
+        from lora_merge import merge_loras, parse_specs
+        merge_loras(unet, parse_specs(a.loras))
     pipe = StableDiffusionXLPipeline.from_pretrained(a.model, unet=unet, vae=None, text_encoder=None,
                                                      text_encoder_2=None, torch_dtype=torch.float32)
     if a.schedule == "karras":

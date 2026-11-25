@@ -10,6 +10,11 @@ import torch
 from safetensors.torch import load_file
 
 
+def parse_specs(specs):
+    """['path.safetensors:2.0', ...] -> [(path, 2.0), ...]"""
+    return [(s.rsplit(':', 1)[0], float(s.rsplit(':', 1)[1])) for s in specs or []]
+
+
 def merge_loras(unet, loras):
     index = {"lora_unet_" + n.replace(".", "_"): m for n, m in unet.named_modules() if hasattr(m, "weight") and m.weight.ndim >= 2}
     for path, scale in loras:
@@ -31,7 +36,8 @@ def merge_loras(unet, loras):
                     torch.nn.functional.conv2d(down.permute(1, 0, 2, 3), up).permute(1, 0, 2, 3)
             else:
                 delta = up @ down
-            mod.weight.data += (scale * alpha / rank) * delta.reshape(mod.weight.shape).to(mod.weight.dtype)
+            w = mod.weight.data
+            mod.weight.data = (w.float() + (scale * alpha / rank) * delta.reshape(w.shape)).to(w.dtype)   # add in fp32, store in the layer's dtype
             done += 1
         print(f"merged {done} layers from {path.split('/')[-1]} at scale {scale}", flush=True)
     return unet
