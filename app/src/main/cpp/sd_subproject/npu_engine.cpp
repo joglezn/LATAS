@@ -839,9 +839,11 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
             return img;
         }
 
-        // Evenly spaced timesteps (999, 749, 499, 249 for 4 steps), not Karras: at few steps Karras ends at sigma ~0.03 and
-        // the picture gets neon halos (see docs/modelos.md section 6). The v4 binaries were calibrated on this schedule.
-        latas_npu::SdeKarras sched(steps, /*uniform=*/true);
+        // Align Your Steps (NVIDIA, SDXL; timesteps 999, 587, 193, 13 for 4 steps, down to t = 13 for any count), not Karras: at few steps
+        // Karras ends at sigma ~0.03 and the picture gets neon halos (docs/modelos.md section 6). Chosen over evenly spaced timesteps in a blind
+        // comparison (AYS first choice in 4 of 5 sets, docs/modelos.md). The binaries were calibrated on evenly spaced timesteps (down to
+        // t ~ 125); the NPU UNet error at t = 116 / 53 / 13 is 0.95 / 1.01 / 1.88 % (docs/npu-sdxl.md), a step's error is multiplied by sigma.
+        latas_npu::SdeKarras sched(steps, /*uniform=*/false, 0.0, /*ays=*/true);
         std::mt19937_64 rng(seed);
         std::normal_distribution<float> normal(0.0f, 1.0f);
         x.resize(lat_n);
