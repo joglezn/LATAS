@@ -357,3 +357,21 @@ simulador es el mismo que antes (0,10 / 0,28 / 0,84 / 1,05 % en t = 999/749/499/
 compilados; v75/v79/v81 y la subida a Hugging Face están pendientes, y hasta entonces los zips publicados son los antiguos (calibrados para Karras).
 
 Límites: pesos fp32 de diffusers y mi muestreador, no el GGUF Q8_0 ni el motor del móvil; una sola semilla; **no probado en el teléfono**.
+
+### Comparación de calendarios y muestreadores en fp32 (2026-11-26)
+
+Tres prompts (mujer pelirroja en un bosque, dos amigas en una cafetería, guitarrista en la calle), misma semilla, DreamShaper XL fp32, 768 px, 6 pasos,
+guía 2. «Nitidez» = varianza del laplaciano (medida tosca: también cuenta el ruido).
+
+| calendario + muestreador | nitidez (mujer / amigas / guitarrista) | aspecto |
+|---|---|---|
+| Karras + DPM++ SDE | 253 / 438 / 494 | muy contrastado, tipo HDR; con 4 pasos (el valor por defecto de `main` para NPU XL) sale pintado, borroso, con halos y ojos raros |
+| **uniforme + DPM++ SDE** | 142 / 200 / 250 | natural, rostros limpios (el elegido) |
+| uniforme + Euler Ancestral | 104 / 218 / 284 | casi igual de limpio; cambia la composición, sin ventaja clara |
+| AYS + Euler Ancestral | 54 / 117 / 121 | el más oscuro y blando, poco detalle |
+| AYS + DPM++ SDE | 64 / 138 / 160 | igual de blando |
+
+AYS (NVIDIA) solo publica sus valores de SDXL para 10 pasos; aquí se interpolaron en log-sigma para 6 (como hace ComfyUI), así que no es su calendario oficial de 6 pasos.
+Conclusión: se mantiene **uniforme + DPM++ 2M SDE**. Límites: tres prompts, una semilla, solo fp32 (no el NPU).
+Sobre el síntoma «humanos pintados / baja resolución» en NPU XL: `main` todavía maneja el NPU con Karras (4 pasos por defecto); la corrección está en la rama (calendario
+uniforme, 6 pasos, binarios v4 calibrados para él). Scripts: `sdxl_schedule_matrix.py` (config `nombre=calendario,pasos,guía,res[,muestreador]`).
