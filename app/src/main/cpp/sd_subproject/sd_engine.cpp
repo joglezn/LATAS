@@ -39,16 +39,13 @@ static std::atomic<int> g_sample_steps{0};
 // loading of a model, the sampling steps and the decoding tiles apart: a model with as many tensors
 // as steps looked like the end of sampling).
 static std::atomic<int> g_phase{0};  // 0 loading/encoding, 1 sampling, 2 decoding
-static std::atomic<int> g_batch_index{0};  // picture being sampled (0-based) and how many the call makes
-static std::atomic<int> g_batch_total{1};
 
 static void note_phase(const char * text) {
     using namespace latas_progress;
     int bi = 0, bn = 0;
     if (const char * g = strstr(text, "generating image:")) {
         if (sscanf(g, "generating image: %d/%d", &bi, &bn) == 2 && bn > 0) {
-            g_batch_index = bi - 1;
-            g_batch_total = bn;
+            latas_progress::set_batch(bi - 1, bn);
         }
     }
     if (strstr(text, "sampling using")) {
@@ -198,8 +195,7 @@ std::string generate(
         int count) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (count < 1) count = 1;
-    g_batch_index = 0;
-    g_batch_total = count;
+    latas_progress::set_batch(0, count);
     FastCores fast_cores;
     g_cores_restricted = fast_cores.restricted;
     if (gpu) {
@@ -437,9 +433,29 @@ std::string generate_npu(
         const std::string & init_rgb_path,
         float strength,
         const std::string & out_png_path,
-        bool keep_loaded) {
+        bool keep_loaded,
+        int count) {
     std::lock_guard<std::mutex> lock(g_mutex);
     std::vector<uint8_t> init_rgb;
+    if (count > 1 && sd_version == 3 && init_encoder_model.empty()) {
+        // NPU XL: several pictures from one load of the networks and one encoding of the prompt.
+        set_info("NPU");
+        latas_progress::set_batch(0, count);
+        latas_progress::set(latas_progress::LOADING);
+        std::vector<latas_npu::Image> imgs = latas_npu::generate_many(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
+                                                                        (uint64_t) seed, upscaler_model, upscale_to, count);
+        latas_progress::set(latas_progress::IDLE);
+        for (const latas_npu::Image & img : imgs) if (!img.error.empty()) return "ERROR: " + img.error;
+        if ((int) imgs.size() < count) return "ERROR: " + lt("the model returned no picture", "el modelo no devolvió ninguna imagen");
+        for (int i = 0; i < count; ++i) {
+            const std::string path = batch_path(out_png_path, i, count);
+            if (!write_image(path, imgs[i].width, imgs[i].height, imgs[i].rgb.data())) {
+                return "ERROR: " + lt("the PNG could not be saved", "no se pudo guardar el PNG");
+            }
+            LOGI("Image written: %s (%dx%d, NPU)", path.c_str(), imgs[i].width, imgs[i].height);
+        }
+        return "OK";
+    }
     if (!init_encoder_model.empty() && !init_rgb_path.empty()) {
         if (FILE * f = fopen(init_rgb_path.c_str(), "rb")) {
             init_rgb.resize(512 * 512 * 3);
@@ -451,8 +467,7 @@ std::string generate_npu(
     LOGI("NPU generation: %s, %d steps, guidance %.1f, model %s", sd_version == 3 ? "SDXL" : sd_version == 2 ? "SD 2.1" : "SD 1.5", steps, guidance,
          model_dir.c_str());
     set_info("NPU");
-    g_batch_index = 0;
-    g_batch_total = 1;
+    latas_progress::set_batch(0, 1);
     latas_progress::set(latas_progress::LOADING);
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
                                                (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps, refine_passes,
@@ -485,7 +500,7 @@ std::string progress() {
         info = g_info;
     }
     return std::to_string(stage.load()) + "|" + std::to_string(step.load()) + "|" + std::to_string(steps.load()) + "|" +
-           std::to_string(sec_per_step.load()) + "|" + std::to_string(g_batch_index.load()) + "|" + std::to_string(g_batch_total.load()) + "|" + info;
+           std::to_string(sec_per_step.load()) + "|" + std::to_string(latas_progress::batch_index.load()) + "|" + std::to_string(latas_progress::batch_total.load()) + "|" + info;
 }
 
 bool npu_compiled_in() {

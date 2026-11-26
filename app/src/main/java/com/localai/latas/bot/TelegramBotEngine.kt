@@ -549,9 +549,10 @@ class TelegramBotEngine(
         }
         try {
             var sent = 0
-            // The CPU/GPU models draw the pictures of one /img (--n) in ONE call: one load of the model and one encoding of the prompt
-            // (seeds seed, seed+1, …). The pictures arrive together at the end. The NPU models keep their networks and embeddings instead.
-            val batch = !sel.variant.npu && count > 1 && photo == null
+            // The CPU/GPU models and NPU XL draw the pictures of one /img (--n) in ONE call: one load of the model and one encoding of the
+            // prompt (seeds seed, seed+1, …). The pictures arrive together at the end. The other NPU models keep their networks and
+            // embeddings between pictures instead (and send each one as soon as it is ready).
+            val batch = count > 1 && photo == null && (!sel.variant.npu || sel.variant.sdVersion == 3)
             val batchFiles = mutableListOf<File>()
             val baseSeed = direct?.seed ?: (System.currentTimeMillis() and 0x7fffffff)
             for (k in 0 until count) {
@@ -587,7 +588,8 @@ class TelegramBotEngine(
                             refineSteps = if ((direct?.refine ?: 0) > 0) 10 else 0, refinePasses = direct?.refine ?: 1,
                             guarded = guarded, realistic = realistic,
                             initImage = photo, encoder = npuEncoder, strength = photoStrength,
-                            keepLoaded = keepSession || k < count - 1
+                            keepLoaded = keepSession || (!batch && k < count - 1),
+                            count = if (batch) count else 1, batchOut = if (batch) batchFiles else null
                         )
                     } else {
                         // Turbo models ignore the negative prompt (no guidance), so the default rules go in the prompt.

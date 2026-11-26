@@ -60,7 +60,8 @@ class ImageGenerator {
         initRgb: String,
         strength: Float,
         outPath: String,
-        keepLoaded: Boolean
+        keepLoaded: Boolean,
+        count: Int
     ): String
 
     private external fun npuCompiledInNative(): Boolean
@@ -125,7 +126,10 @@ class ImageGenerator {
         /** With [initImage]: 0 keeps the photo, 1 ignores it. */
         strength: Float = 0.6f,
         /** More pictures of the request follow: the NPU networks and the prompt's embeddings stay loaded for them (freed by [release]). Ignored when starting from a photo. */
-        keepLoaded: Boolean = false
+        keepLoaded: Boolean = false,
+        /** NPU XL only: that many pictures from one load of the networks and one encoding of the prompt, as [batchPath] files added to [batchOut]. */
+        count: Int = 1,
+        batchOut: MutableList<File>? = null
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -158,10 +162,17 @@ class ImageGenerator {
                     initRgb = rawInit?.absolutePath ?: "",
                     strength = strength.coerceIn(0.05f, 1f),
                     outPath = out.absolutePath,
-                    keepLoaded = keepLoaded
+                    keepLoaded = keepLoaded,
+                    count = count.coerceAtLeast(1)
                 )
-                if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)
-                else Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))
+                val files = (0 until count.coerceAtLeast(1)).map { batchPath(out, it, count) }
+                if (res == "OK" && files.all { it.exists() && it.length() > 0 }) {
+                    batchOut?.addAll(files)
+                    Result.success(files.first())
+                } else {
+                    files.forEach { it.delete() }
+                    Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))
+                }
             } catch (t: Throwable) {
                 Result.failure(IllegalStateException(t.message ?: t.toString()))
             } finally {

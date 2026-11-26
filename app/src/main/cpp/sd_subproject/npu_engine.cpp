@@ -26,6 +26,12 @@ Image generate(const std::string &, const std::string &, const std::string &, co
     return img;
 }
 void release_session() {}
+std::vector<Image> generate_many(const std::string &, const std::string &, const std::string &, const std::string &,
+                                 int, float, uint64_t, const std::string &, int, int) {
+    Image img;
+    img.error = lt("this build does not include NPU support (the QAIRT SDK was missing when it was built)", "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)");
+    return {img};
+}
 }  // namespace latas_npu
 
 #else  // LATAS_HAS_QNN
@@ -708,8 +714,10 @@ void release_session() {
     g_xl_cache = XlCache();
 }
 
-Image generate_xl(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
-                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded) {
+// count pictures (seeds seed, seed+1, ...) from one load of the networks and one encoding of the prompt: the UNet runs for all of them,
+// is freed, and the VAE decodes all of them (the memory sequence of a single picture).
+std::vector<Image> generate_xl_many(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
+                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded, int count) {
     using namespace xl;
     Image img;
     const double t_start = now_ms();
@@ -718,7 +726,7 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
 
     Runtime rt;
     std::string err = rt.init(lib_dir);
-    if (!err.empty()) { img.error = err; return img; }
+    if (!err.empty()) { img.error = err; return {img}; }
 
     // ---- 1. Text (both encoders, prompt and negative prompt), then free them.
     // text_emb = concat(hidden_states[-2] of CLIP-L, of bigG) per token [77, 2048]; text_embeds = bigG's pooled
@@ -776,7 +784,7 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         rt.free_graph(te1);
         rt.free_graph(te2);
     }
-    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); g_xl_cache = XlCache(); return img; }
+    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); g_xl_cache = XlCache(); return {img}; }
     if (keep_loaded && !xl_cached) {
         g_xl_cache.key = xl_key; g_xl_cache.prompt = prompt; g_xl_cache.negative = negative_prompt; g_xl_cache.cfg = cfg;
         for (int k = 0; k < 2; ++k) { g_xl_cache.text_f[k] = text_f[k]; g_xl_cache.pooled_f[k] = pooled_f[k]; }
@@ -788,7 +796,7 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
     LOGI("SDXL: models for text loaded and run in %.1fs", (t_text - t_start) / 1000.0);
 
     // ---- 2. UNet in three graphs, the denoising loop.
-    std::vector<float> x;
+    std::vector<std::vector<float>> xs;
     Graph u[3];
     {
         const char * files[3] = {"/unet_1.bin", "/unet_2.bin", "/unet_3.bin"};
@@ -813,7 +821,7 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         if (!err.empty()) {
             for (auto & g : u) rt.free_graph(g);
             img.error = err; LOGE("%s", err.c_str());
-            return img;
+            return {img};
         }
         const double t_loaded = now_ms();
         LOGI("SDXL: UNet parts loaded in %.1fs", (t_loaded - t_text) / 1000.0);
@@ -832,15 +840,17 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         if (!err.empty()) {
             for (auto & g : u) rt.free_graph(g);
             img.error = err; LOGE("%s", err.c_str());
-            return img;
+            return {img};
         }
 
         // Evenly spaced timesteps (999, 749, 499, 249 for 4 steps), not Karras: at few steps Karras ends at sigma ~0.03 and
         // the picture gets neon halos (see docs/modelos.md section 6). The v4 binaries were calibrated on this schedule.
+        for (int b = 0; b < count && err.empty(); ++b) {
+        latas_progress::set_batch(b, count);
         latas_npu::SdeKarras sched(steps, /*uniform=*/true);
-        std::mt19937_64 rng(seed);
+        std::mt19937_64 rng(seed + (uint64_t) b);
         std::normal_distribution<float> normal(0.0f, 1.0f);
-        x.resize(lat_n);
+        std::vector<float> x(lat_n);
         for (auto & v : x) v = normal(rng) * sched.init_sigma();
         std::vector<float> in_f(lat_n), eps_c(lat_n), eps_u(lat_n), noise(lat_n), tmp(lat_n);
         latas_npu::SdeKarras::State state;
@@ -872,11 +882,14 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
             sched.step(i, eps_c.data(), x.data(), state, noise.data(), lat_n);
         }
         LOGI("SDXL: %d steps in %.1fs", steps, (now_ms() - t_loop) / 1000.0);
+        if (err.empty()) xs.push_back(std::move(x));
+        }
         for (auto & g : u) rt.free_graph(g);
     }
-    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return img; }
+    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return {img}; }
     const double t_unet = now_ms();
 
+    std::vector<Image> imgs;
     // ---- 3. Decode (the graph divides by the 0.13025 scaling factor itself).
     latas_progress::set(latas_progress::DECODING);
     {
@@ -889,31 +902,39 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
                              v_out->dims[2] == (uint32_t) RES && v_out->dims[3] == 3)) {
             err = lt("the NPU VAE does not have the expected shape (SDXL 768 px); check the LATAS_NPU log", "el VAE NPU no tiene la forma esperada (SDXL 768 px); revisa el log LATAS_NPU");
         }
-        if (err.empty()) {
+        for (size_t bi = 0; bi < xs.size() && err.empty(); ++bi) {
             std::vector<uint16_t> lat_v(v_in->elements), pix_q(v_out->elements);
-            v_in->quantize(x.data(), lat_v.data());
+            v_in->quantize(xs[bi].data(), lat_v.data());
             err = rt.execute(vae, {lat_v.data()}, {pix_q.data()});
             if (err.empty()) {
-                img.height = (int) v_out->dims[1];
-                img.width = (int) v_out->dims[2];
-                img.rgb.resize(v_out->elements);
+                Image one;
+                one.height = (int) v_out->dims[1];
+                one.width = (int) v_out->dims[2];
+                one.rgb.resize(v_out->elements);
                 std::vector<float> pix(v_out->elements);
                 v_out->dequantize(pix_q.data(), pix.data());
                 for (size_t j = 0; j < pix.size(); ++j) {
-                    img.rgb[j] = (uint8_t) std::lround(std::min(1.0f, std::max(0.0f, pix[j])) * 255.0f);
+                    one.rgb[j] = (uint8_t) std::lround(std::min(1.0f, std::max(0.0f, pix[j])) * 255.0f);
                 }
+                imgs.push_back(std::move(one));
             }
         }
         rt.free_graph(vae);
     }
-    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return img; }
+    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return {img}; }
     const double t_end = now_ms();
     LOGI("NPU timing (SDXL): text %.1fs, %d steps %.1fs (%.2fs/step), decode %.1fs, total %.1fs",
          (t_text - t_start) / 1000.0, steps, (t_unet - t_text) / 1000.0, (t_unet - t_text) / 1000.0 / steps,
          (t_end - t_unet) / 1000.0, (t_end - t_start) / 1000.0);
-    return img;
+    return imgs;
 }
 
+Image generate_xl(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
+                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded) {
+    std::vector<Image> v = generate_xl_many(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded, 1);
+    if (v.empty()) { Image img; img.error = lt("the NPU returned no picture", "el NPU no devolvió ninguna imagen"); return img; }
+    return std::move(v[0]);
+}
 Image generate(const std::string & model_dir,
                const std::string & lib_dir,
                const std::string & prompt,
@@ -1191,6 +1212,29 @@ Image generate(const std::string & model_dir,
     }
     if (!img.error.empty()) LOGE("%s", img.error.c_str());
     return img;
+}
+
+// SDXL (NPU XL): count pictures in one call (see generate_xl_many); every picture gets the Real-ESRGAN upscale when asked.
+std::vector<Image> generate_many(const std::string & model_dir,
+                                 const std::string & lib_dir,
+                                 const std::string & prompt,
+                                 const std::string & negative_prompt,
+                                 int steps,
+                                 float guidance,
+                                 uint64_t seed,
+                                 const std::string & upscaler_model,
+                                 int upscale_to,
+                                 int count) {
+    steps = std::max(1, std::min(steps, 20));
+    std::vector<Image> out = generate_xl_many(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, false, std::max(1, count));
+    for (Image & img : out) {
+        if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
+            latas_progress::set(latas_progress::UPSCALING);
+            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, 1536);
+            if (!uerr.empty()) LOGW("upscale skipped: %s", uerr.c_str());
+        }
+    }
+    return out;
 }
 
 }  // namespace latas_npu

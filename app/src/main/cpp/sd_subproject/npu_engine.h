@@ -52,6 +52,18 @@ Image generate(const std::string & model_dir,
 // Frees what generate(keep_loaded = true) kept.
 void release_session();
 
+// NPU XL only: `count` pictures (seeds seed, seed+1, ...) from one load of the networks and one encoding of the prompt.
+std::vector<Image> generate_many(const std::string & model_dir,
+                                 const std::string & lib_dir,
+                                 const std::string & prompt,
+                                 const std::string & negative_prompt,
+                                 int steps,
+                                 float guidance,
+                                 uint64_t seed,
+                                 const std::string & upscaler_model,
+                                 int upscale_to,
+                                 int count);
+
 // Real-ESRGAN x4 on the NPU for any RGB picture (e.g. the CPU models' output): replaces rgb/w/h
 // with a picture of upscale_to px per side (x4, or x4 averaged down to x2). Returns "" on success.
 std::string upscale_image(const std::string & lib_dir, const std::string & upscaler_model,

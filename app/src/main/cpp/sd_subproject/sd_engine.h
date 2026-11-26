@@ -63,7 +63,9 @@ std::string generate_npu(
         float strength,
         const std::string & out_png_path,
         // More pictures of the request follow: keep the NPU networks and the prompt's embeddings loaded (freed by release()).
-        bool keep_loaded = false);
+        bool keep_loaded = false,
+        // NPU XL only: that many pictures from one load of the networks, written with batch_path (1 = the single file).
+        int count = 1);
 
 // True if this build includes the NPU engine (compiled against the QNN SDK).
 bool npu_compiled_in();

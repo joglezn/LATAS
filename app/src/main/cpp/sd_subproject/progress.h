@@ -17,6 +17,14 @@ inline std::atomic<int> step{0};
 inline std::atomic<int> steps{0};
 inline std::atomic<float> sec_per_step{0.0f};
 
+// Picture being drawn (0-based) and how many the current call makes (a batch from one load of the model).
+inline std::atomic<int> batch_index{0};
+inline std::atomic<int> batch_total{1};
+inline void set_batch(int index, int total) {
+    batch_index = index;
+    batch_total = total;
+}
+
 inline void set(int st, int s = 0, int n = 0, float sps = 0.0f) {
     step = s;
     steps = n;
