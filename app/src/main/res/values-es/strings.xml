@@ -20,6 +20,7 @@
     <string name="image_model">Modelo de imagen</string>
     <string name="chip_realvis">RealVis (personas)</string>
     <string name="check_image_gpu">Dibujar en la GPU (DreamShaper XL). Z-Image ya la usa siempre</string>
+    <string name="check_image_schedule">NPU XL: calendario Align Your Steps (apagado = pasos espaciados por igual). También /sched en Telegram; se aplica al momento</string>
     <string name="check_fresh_start">Empezar sin memoria en cada inicio</string>
     <string name="check_auto_web">Buscar en internet cuando haga falta</string>
     <string name="help_button">Ayuda: qué hace el bot y sus comandos</string>

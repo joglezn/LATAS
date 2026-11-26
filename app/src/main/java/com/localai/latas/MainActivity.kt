@@ -128,6 +128,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var llConnConfig: View
 
     private lateinit var prefs: SharedPreferences
+    /** Keeps the NPU XL schedule checkbox in step with the preference when the Telegram command changes it. Held here: SharedPreferences keeps listeners weakly. */
+    private var imageScheduleListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
     private lateinit var modelManager: ModelManager
     private lateinit var downloader: ModelDownloader
     private lateinit var whisperInstaller: WhisperModelInstaller
@@ -153,6 +155,11 @@ class MainActivity : AppCompatActivity() {
 
     private val pickModelLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importModel(uri)
+    }
+
+    override fun onDestroy() {
+        if (::prefs.isInitialized) imageScheduleListener?.let { prefs.unregisterOnSharedPreferenceChangeListener(it) }
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -328,6 +335,23 @@ class MainActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean(TelegramLlamaService.PREF_IMAGE_GPU, checked).apply()
             }
+        }
+        // NPU XL schedule: on = AYS (default), off = uniform. The bot reads the preference at every picture and /sched changes the same one, so
+        // the box follows it live while the app is open.
+        findViewById<CompoundButton>(R.id.checkImageSchedule).apply {
+            val key = TelegramLlamaService.PREF_IMAGE_SCHEDULE
+            fun ays() = prefs.getString(key, "ays") != "uniform"
+            isChecked = ays()
+            setOnCheckedChangeListener { _, checked ->
+                val v = if (checked) "ays" else "uniform"
+                if (prefs.getString(key, "ays") != v) prefs.edit().putString(key, v).apply()
+            }
+            val box = this
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changed ->
+                if (changed == key) runOnUiThread { if (box.isChecked != ays()) box.isChecked = ays() }
+            }
+            imageScheduleListener = listener
+            prefs.registerOnSharedPreferenceChangeListener(listener)
         }
         findViewById<CompoundButton>(R.id.checkAutoWeb).apply {
             isChecked = prefs.getBoolean(TelegramLlamaService.PREF_AUTO_WEB, true)
@@ -791,7 +815,8 @@ class MainActivity : AppCompatActivity() {
             tr("🎤 Voice note: it is transcribed with Whisper and answered.<br>", "🎤 Nota de voz: se transcribe con Whisper y se responde.<br>") +
             tr("🖼️ Photo: it is analysed with vision (\"Vision\" check box); the caption is your question. With /img, /imagen or /video in the caption, the photo is the starting point of a picture or a video.<br>", "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta. Con /img, /imagen o /video en el pie, la foto es el punto de partida de una imagen o de un vídeo.<br>") +
             tr("🎨 Draw: \"draw an astronaut cat\", /imagen or /img (\"Images\" check box and a downloaded model).<br>", "🎨 Dibujar: «dibuja un gato astronauta», /imagen o /img (casilla «Imágenes» y un modelo descargado).<br>") +
-            tr("🎬 Video: /video with a topic, with your slides already written, or with a photo.<br><br>", "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto.<br><br>") +
+            tr("🎬 Video: /video with a topic, with your slides already written, or with a photo.<br>", "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto.<br>") +
+            tr("⚙️ Setting by command: /sched ays|uniform changes the NPU XL schedule at once (same switch as in \"Images\").<br><br>", "⚙️ Ajuste por comando: /sched ays|uniform cambia el calendario de NPU XL al momento (el mismo interruptor que en «Imágenes»).<br><br>") +
             tr("Everything runs on the phone, without sending data to AI servers.<br><br>", "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>")
         // Android's Html has no <code> (<tt> is monospace) and ignores line breaks; Telegram's expandable blocks show open.
         val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")

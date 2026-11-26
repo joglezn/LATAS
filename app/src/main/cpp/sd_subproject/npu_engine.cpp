@@ -27,7 +27,7 @@ Image generate(const std::string &, const std::string &, const std::string &, co
 }
 void release_session() {}
 std::vector<Image> generate_many(const std::string &, const std::string &, const std::string &, const std::string &,
-                                 int, float, uint64_t, const std::string &, int, int) {
+                                 int, float, uint64_t, const std::string &, int, int, int, int, int) {
     Image img;
     img.error = lt("this build does not include NPU support (the QAIRT SDK was missing when it was built)", "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)");
     return {img};
@@ -610,7 +610,9 @@ std::string upscale_image(const std::string & lib_dir, const std::string & upsca
 // Memory: the text encoders are freed before the UNet parts are loaded, and those before the VAE.
 namespace xl {
 
-constexpr int RES = 768, LAT = 96, TOKENS = 77, EMB_L = 768, EMB_G = 1280, EMB = EMB_L + EMB_G;
+// The picture size is not fixed here: it is read from the compiled UNet (latent LAT x LAT x 4, picture RES = 8 * LAT): 768 px
+// (96) and 1024 px (128) builds exist.
+constexpr int TOKENS = 77, EMB_L = 768, EMB_G = 1280, EMB = EMB_L + EMB_G;
 
 const TensorSpec * by_name(const std::vector<std::unique_ptr<TensorSpec>> & v, const std::string & name) {
     for (const auto & t : v) if (t->name == name) return t.get();
@@ -717,9 +719,11 @@ void release_session() {
 // count pictures (seeds seed, seed+1, ...) from one load of the networks and one encoding of the prompt: the UNet runs for all of them,
 // is freed, and the VAE decodes all of them (the memory sequence of a single picture).
 std::vector<Image> generate_xl_many(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
-                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded, int count) {
+                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded,
+                  int refine_steps, int refine_passes, int schedule, int count) {
     using namespace xl;
     Image img;
+    int LAT = 96, RES = 768;   // set from the UNet's latent input below
     const double t_start = now_ms();
     steps = std::max(1, std::min(steps, 20));
     const bool cfg = guidance > 1.0f;
@@ -801,9 +805,13 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
     {
         const char * files[3] = {"/unet_1.bin", "/unet_2.bin", "/unet_3.bin"};
         for (int p = 0; p < 3 && err.empty(); ++p) err = rt.load(model_dir + files[p], u[p]);
-        // Shapes and encodings this path relies on.
-        const size_t lat_n = (size_t) LAT * LAT * 4;
+        // Shapes and encodings this path relies on. The size follows the compiled graphs (96x96 latent = 768 px, 128x128 = 1024 px).
         const TensorSpec * lat = by_name(u[0].inputs, "latent");
+        if (lat) {
+            const int side = (int) std::lround(std::sqrt((double) lat->elements / 4.0));
+            if ((size_t) side * side * 4 == lat->elements && (side == 96 || side == 128)) { LAT = side; RES = side * 8; }
+        }
+        const size_t lat_n = (size_t) LAT * LAT * 4;
         const TensorSpec * ts = by_name(u[0].inputs, "timestep");
         const TensorSpec * te_ = by_name(u[0].inputs, "text_emb");
         const TensorSpec * tx = by_name(u[0].inputs, "text_embeds");
@@ -812,7 +820,7 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
         if (err.empty() && !(lat && ts && te_ && tx && ti && eps && lat->elements == lat_n && ts->elements == 1 &&
                              te_->elements == (size_t) TOKENS * EMB && tx->elements == EMB_G && ti->elements == 6 &&
                              eps->elements == lat_n)) {
-            err = lt("the NPU UNet models do not have the expected shape (SDXL 768 px: latent 96x96x4); check the LATAS_NPU log", "los modelos UNet NPU no tienen la forma esperada (SDXL 768 px: latent 96x96x4); revisa el log LATAS_NPU");
+            err = lt("the NPU UNet models do not have the expected shape (SDXL 768 or 1024 px: latent 96x96x4 or 128x128x4); check the LATAS_NPU log", "los modelos UNet NPU no tienen la forma esperada (SDXL 768 o 1024 px: latent 96x96x4 o 128x128x4); revisa el log LATAS_NPU");
         }
         for (int p = 0; p < 3 && err.empty(); ++p) {
             for (const auto & t : u[p].inputs) if (!sixteen_bit(t.get())) err = lt("unsupported tensor types in ", "tipos de tensor no soportados en ") + u[p].file;
@@ -843,24 +851,34 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
             return {img};
         }
 
-        // Evenly spaced timesteps (999, 749, 499, 249 for 4 steps), not Karras: at few steps Karras ends at sigma ~0.03 and
-        // the picture gets neon halos (see docs/modelos.md section 6). The v4 binaries were calibrated on this schedule.
         for (int b = 0; b < count && err.empty(); ++b) {
         latas_progress::set_batch(b, count);
-        latas_npu::SdeKarras sched(steps, /*uniform=*/true);
+        // Align Your Steps (NVIDIA, SDXL; timesteps 999, 587, 193, 13 for 4 steps, down to t = 13 for any count), not Karras: at few steps
+        // Karras ends at sigma ~0.03 and the picture gets neon halos (docs/modelos.md section 6). Chosen over evenly spaced timesteps in a blind
+        // comparison (AYS first choice in 4 of 5 sets, docs/modelos.md). The binaries were calibrated on evenly spaced timesteps (down to
+        // t ~ 125); the NPU UNet error at t = 116 / 53 / 13 is 0.95 / 1.01 / 1.88 % (docs/npu-sdxl.md), a step's error is multiplied by sigma.
+        // schedule: 0 / 1 = AYS (default), 2 = evenly spaced timesteps (what the binaries were calibrated on; the choice of `--sched uniform`).
+        latas_npu::SdeKarras sched(steps, /*uniform=*/schedule == 2, 0.0, /*ays=*/schedule != 2);
         std::mt19937_64 rng(seed + (uint64_t) b);
         std::normal_distribution<float> normal(0.0f, 1.0f);
         std::vector<float> x(lat_n);
         for (auto & v : x) v = normal(rng) * sched.init_sigma();
         std::vector<float> in_f(lat_n), eps_c(lat_n), eps_u(lat_n), noise(lat_n), tmp(lat_n);
-        latas_npu::SdeKarras::State state;
         const double t_loop = now_ms();
-        for (int i = 0; i < steps && err.empty(); ++i) {
-            latas_progress::set(latas_progress::SAMPLING, i, steps, i > 0 ? (float) ((now_ms() - t_loop) / 1000.0 / i) : 0.0f);
-            const float sigma = sched.sigmas[i], c_in = 1.0f / std::sqrt(sigma * sigma + 1.0f);
+        // Refine ("restart") passes after the main loop: noise put back into the finished latent up to sigma 1.0 (then lower for later
+        // passes), denoised again in a few evenly spaced steps: cleans leftovers and sharpens fine detail. Counted in the progress.
+        const int r_steps = refine_steps > 0 ? std::max(1, std::min(refine_steps, 6)) : 0;
+        const int r_passes = refine_steps > 0 ? std::max(1, std::min(refine_passes, 4)) : 0;
+        const int total_steps = steps + r_steps * r_passes;
+        int done_steps = 0;
+        auto denoise = [&](const latas_npu::SdeKarras & sc, int n_steps) {
+        latas_npu::SdeKarras::State state;
+        for (int i = 0; i < n_steps && err.empty(); ++i, ++done_steps) {
+            latas_progress::set(latas_progress::SAMPLING, done_steps, total_steps, done_steps > 0 ? (float) ((now_ms() - t_loop) / 1000.0 / done_steps) : 0.0f);
+            const float sigma = sc.sigmas[i], c_in = 1.0f / std::sqrt(sigma * sigma + 1.0f);
             for (size_t j = 0; j < lat_n; ++j) in_f[j] = x[j] * c_in;
             QTensor lat_t = {quantized(lat, in_f), lat};
-            const float t = sched.timesteps[i];
+            const float t = sc.timesteps[i];
             QTensor ts_t = {quantized(ts, std::vector<float>{t}), ts};
             for (int k = 0; k < (cfg ? 2 : 1) && err.empty(); ++k) {
                 Tensors tn;
@@ -878,10 +896,18 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
             }
             if (!err.empty()) break;
             if (cfg) for (size_t j = 0; j < lat_n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
-            if (i + 1 < steps) for (auto & v : noise) v = normal(rng);
-            sched.step(i, eps_c.data(), x.data(), state, noise.data(), lat_n);
+            if (i + 1 < n_steps) for (auto & v : noise) v = normal(rng);
+            sc.step(i, eps_c.data(), x.data(), state, noise.data(), lat_n);
         }
-        LOGI("SDXL: %d steps in %.1fs", steps, (now_ms() - t_loop) / 1000.0);
+        };
+        denoise(sched, steps);
+        for (int pass = 0; pass < r_passes && err.empty(); ++pass) {
+            const double hi = r_passes <= 1 ? 1.0 : 1.0 - 0.5 * pass / (r_passes - 1);
+            const latas_npu::SdeKarras again(r_steps, /*uniform=*/true, hi);
+            for (auto & v : x) v += normal(rng) * again.init_sigma();
+            denoise(again, r_steps);
+        }
+        LOGI("SDXL: %d steps (+ %d refine) in %.1fs", steps, r_steps * r_passes, (now_ms() - t_loop) / 1000.0);
         if (err.empty()) xs.push_back(std::move(x));
         }
         for (auto & g : u) rt.free_graph(g);
@@ -930,8 +956,10 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
 }
 
 Image generate_xl(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
-                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded) {
-    std::vector<Image> v = generate_xl_many(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded, 1);
+                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded,
+                  int refine_steps, int refine_passes, int schedule) {
+    std::vector<Image> v = generate_xl_many(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded,
+                                            refine_steps, refine_passes, schedule, 1);
     if (v.empty()) { Image img; img.error = lt("the NPU returned no picture", "el NPU no devolvió ninguna imagen"); return img; }
     return std::move(v[0]);
 }
@@ -950,7 +978,8 @@ Image generate(const std::string & model_dir,
                const std::string & init_encoder_model,
                const std::vector<uint8_t> & init_rgb,
                float strength,
-               bool keep_loaded) {
+               bool keep_loaded,
+               int schedule) {
     Image img;
     if (sd_version == 3) {  // SDXL (DreamShaper XL Turbo, 768 px): six binaries, see generate_xl
         // No image-to-image yet: the VAE encoder binary is the 512 px SD 1.x one. Say so instead of drawing from noise.
@@ -959,12 +988,13 @@ Image generate(const std::string & model_dir,
             LOGE("%s", img.error.c_str());
             return img;
         }
-        if (refine_steps > 0) LOGW("SDXL: refine passes are not implemented, ignored");
-        img = generate_xl(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded && init_rgb.empty());
+        img = generate_xl(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded && init_rgb.empty(),
+                          refine_steps, refine_passes, schedule);
         if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
             latas_progress::set(latas_progress::UPSCALING);
-            // 768 px x4 = 3072; one halving gives 1536 (the 1024 / 2048 targets of the 512 px models do not fit).
-            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, 1536);
+            // x4 then one halving = x2 of the picture's own size: 768 -> 1536 px, 1024 -> 2048 px (the 1024 / 2048 targets of the
+            // 512 px models do not fit).
+            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, img.width * 2);
             if (!uerr.empty()) LOGW("upscale skipped: %s", uerr.c_str());
         }
         return img;
@@ -1224,13 +1254,17 @@ std::vector<Image> generate_many(const std::string & model_dir,
                                  uint64_t seed,
                                  const std::string & upscaler_model,
                                  int upscale_to,
-                                 int count) {
+                                 int count,
+                                 int refine_steps,
+                                 int refine_passes,
+                                 int schedule) {
     steps = std::max(1, std::min(steps, 20));
-    std::vector<Image> out = generate_xl_many(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, false, std::max(1, count));
+    std::vector<Image> out = generate_xl_many(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, false,
+                                                refine_steps, refine_passes, schedule, std::max(1, count));
     for (Image & img : out) {
         if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
             latas_progress::set(latas_progress::UPSCALING);
-            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, 1536);
+            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, img.width * 2);
             if (!uerr.empty()) LOGW("upscale skipped: %s", uerr.c_str());
         }
     }

@@ -17,6 +17,9 @@ class CommandProcessor(
     private val whisperEngine: WhisperEngine,
     /** Device temperature state, e.g. "normal" or "moderado"; a hot phone throttles and skews /bench. */
     private val thermalStatus: () -> String = { tr("unknown", "desconocido") },
+    /** NPU XL sampling schedule setting (1 = AYS, 2 = uniform) and its setter, shared with the checkbox in the app. */
+    private val imageSchedule: () -> Int = { 1 },
+    private val setImageSchedule: (Int) -> Unit = {},
     private val serviceCallback: () -> Unit
 ) {
     suspend fun processCommand(sessionId: String, text: String): String {
@@ -33,6 +36,17 @@ class CommandProcessor(
             command.startsWith("/compact") -> {
                 val ok = memoryManager.forceCompactHistory(sessionId)
                 if (ok) tr("🗜️ Context compacted.", "🗜️ Contexto compactado.") else tr("ℹ️ Not enough messages to compact.", "ℹ️ No hay suficientes mensajes para compactar.")
+            }
+            command.startsWith("/sched") -> {
+                val arg = command.removePrefix("/schedule").removePrefix("/sched").trim()
+                when (arg) {
+                    "ays" -> { setImageSchedule(1); tr("✅ NPU XL schedule: AYS (Align Your Steps). Applies from the next picture; /img … --sched uniform overrides it once.", "✅ Calendario de NPU XL: AYS (Align Your Steps). Se aplica desde la próxima imagen; /img … --sched uniform lo cambia solo esa vez.") }
+                    "uniform" -> { setImageSchedule(2); tr("✅ NPU XL schedule: uniform (evenly spaced timesteps). Applies from the next picture; /img … --sched ays overrides it once.", "✅ Calendario de NPU XL: uniforme (pasos espaciados por igual). Se aplica desde la próxima imagen; /img … --sched ays lo cambia solo esa vez.") }
+                    else -> {
+                        val now = if (imageSchedule() == 2) "uniform" else "AYS"
+                        tr("NPU XL schedule now: $now. Change it with /sched ays or /sched uniform (AYS: fine detail and focus on the subject; uniform: a more neutral look). The same switch is in the app.", "Calendario de NPU XL ahora: $now. Cámbialo con /sched ays o /sched uniform (AYS: buen detalle y foco en el sujeto; uniform: aspecto más neutro). El mismo interruptor está en la app.")
+                    }
+                }
             }
             command.startsWith("/stats") -> {
                 val loaded = if (llamaClient.isLoaded()) tr("Yes (active in RAM)", "Sí (Activo en RAM)") else tr("No", "No")
@@ -107,6 +121,7 @@ Draws EXACTLY what you write, without rewriting it. If you pick it from Telegram
 • <code>--seed N</code>: repeat a picture
 • <code>--refine</code>: one extra general improvement pass (+25 % time). <code>--refine N</code> or <code>--refine xN</code> (1-20): N passes, each from a slightly lower noise level (the first repaints more, the last ones only polish). Each pass adds another +25 %, so x20 takes about 6 times longer than no refine; NPU models only. More passes is not always better: with many, the picture can get soft
 • <code>--x4</code>: upscale to 2048 px (sent as a file)
+• <code>--sched ays</code> / <code>--sched uniform</code>: (NPU XL) sampling schedule. AYS (default): Align Your Steps, fine detail and focus on the subject; uniform: evenly spaced timesteps, a more neutral look
 • <code>--noup</code>: no upscaling (512 px)
 • <code>--free</code>: without the default rules
 • <code>--cfg X</code>: (RV/DS/Z) guidance 1-4; with 1.5-2 the negative prompt counts (better anatomy), twice the time
@@ -119,6 +134,9 @@ Draws EXACTLY what you write, without rewriting it. If you pick it from Telegram
 By default: no invented or floating objects, and proportions consistent with the style you ask for (anime anatomy in an anime, a dragon's in a dragon, a believable muscular body…). Realistic human proportions are only required in photographic requests. <code>--free</code> turns everything off.
 Pictures are upscaled to 1024 px with Real-ESRGAN on the NPU.
 E.g.: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></blockquote>
+<blockquote expandable><b>/sched</b> [ays|uniform]
+NPU XL sampling schedule, saved and applied from the next picture (no restart). <b>ays</b> (default): Align Your Steps, fine detail and focus on the subject; <b>uniform</b>: evenly spaced timesteps, a more neutral look. With no argument it shows the current one. The same switch is in the app ("Images" section), and <code>/img … --sched ays|uniform</code> overrides it for a single request.
+E.g.: <code>/sched uniform</code></blockquote>
 
 📷 <b>Photos: analyse, vary and video</b>
 <blockquote expandable>Send a <b>photo</b> (as a normal Telegram photo, not as a file) and what you write in the <b>caption</b> decides what happens:
@@ -143,6 +161,7 @@ E.g.: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></bl
 • <b>RealVisXL Lightning</b> ("RealVis (people)"): photorealistic, the best of the CPU/GPU ones for people and faces; 768 px, 5 steps, several minutes per picture. The NPU models and DreamShaper tend towards an illustration/anime look.
 • <b>Z-Image Turbo</b>: the best anatomy and quality, the slowest (with the GPU on, much less than on the CPU).
 • <b>DreamShaper XL Turbo</b>: good quality on the CPU, 768 px, a licence that allows commercial use.
+• <b>NPU XL</b> (DreamShaper XL on the NPU, 3.7 GB, only on supported Snapdragons): 768 px, 6 steps by default, speed on a phone not measured yet; the schedule can be changed with /sched. <b>NPU XL hands</b>: the same with a "nice hands" LoRA merged in (it reduced tangled arms in some hug pictures; hands stay a weak point).
 • The NPU models write better with short English prompts, as tags; the bot already rewrites them that way with /imagen.
 • The fast models draw faces and hands badly up close: videos avoid close-ups of them.</blockquote>
 
@@ -217,6 +236,7 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de 
 • <code>--seed N</code>: repetir una imagen
 • <code>--refine</code>: una pasada extra de mejora general (+25 % de tiempo). <code>--refine N</code> o <code>--refine xN</code> (1-20): N pasadas, cada una desde un nivel de ruido algo menor (la primera repinta más, las últimas solo pulen). Cada pasada suma otro +25 %, así que x20 tarda unas 6 veces más que sin refine; solo en los modelos NPU. Más pasadas no es siempre mejor: con muchas la imagen puede quedar blanda
 • <code>--x4</code>: ampliar a 2048 px (se envía como archivo)
+• <code>--sched ays</code> / <code>--sched uniform</code>: (NPU XL) calendario de muestreo. AYS (por defecto): Align Your Steps, buen detalle y foco en el sujeto; uniform: pasos espaciados por igual, aspecto más neutro
 • <code>--noup</code>: sin ampliar (512 px)
 • <code>--free</code>: sin las reglas por defecto
 • <code>--cfg X</code>: (RV/DS/Z) guía 1-4; con 1.5-2 cuenta el prompt negativo (mejor anatomía), el doble de tiempo
@@ -229,6 +249,9 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de 
 Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
 Las imágenes se amplían a 1024 px con Real-ESRGAN en el NPU.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></blockquote>
+<blockquote expandable><b>/sched</b> [ays|uniform]
+Calendario de muestreo de NPU XL, guardado y aplicado desde la próxima imagen (sin reiniciar). <b>ays</b> (por defecto): Align Your Steps, buen detalle y foco en el sujeto; <b>uniform</b>: pasos espaciados por igual, aspecto más neutro. Sin argumento muestra el actual. El mismo interruptor está en la app (sección «Imágenes»), y <code>/img … --sched ays|uniform</code> lo cambia solo en esa petición.
+Ej: <code>/sched uniform</code></blockquote>
 
 📷 <b>Fotos: analizar, variar y vídeo</b>
 <blockquote expandable>Envía una <b>foto</b> (como foto normal de Telegram, no como archivo) y lo que escribas en el <b>pie</b> decide qué hace:
@@ -253,6 +276,7 @@ Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></bloc
 • <b>RealVisXL Lightning</b> («RealVis (personas)»): fotorrealista, el mejor de los de CPU/GPU para personas y caras; 768 px, 5 pasos, varios minutos por imagen. Los modelos NPU y DreamShaper tienden al estilo ilustración/anime.
 • <b>Z-Image Turbo</b>: la mejor anatomía y calidad, el más lento (con la GPU activada, mucho menos que en CPU).
 • <b>DreamShaper XL Turbo</b>: buena calidad en CPU, 768 px, licencia que permite uso comercial.
+• <b>NPU XL</b> (DreamShaper XL en el NPU, 3,7 GB, solo en Snapdragon compatibles): 768 px, 6 pasos por defecto, velocidad en el móvil aún sin medir; el calendario se cambia con /sched. <b>NPU XL hands</b>: lo mismo con un LoRA «nice hands» fusionado (redujo brazos enredados en algunos abrazos; las manos siguen siendo un punto débil).
 • Los modelos NPU escriben mejor con prompts cortos en inglés, en forma de etiquetas; el bot ya los reescribe así con /imagen.
 • Los modelos rápidos dibujan mal caras y manos de cerca: los vídeos evitan primeros planos de ellas.</blockquote>
 

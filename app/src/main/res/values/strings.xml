@@ -20,6 +20,7 @@
     <string name="image_model">Image model</string>
     <string name="chip_realvis">RealVis (people)</string>
     <string name="check_image_gpu">Draw on the GPU (DreamShaper XL). Z-Image always uses it</string>
+    <string name="check_image_schedule">NPU XL: Align Your Steps schedule (off = evenly spaced timesteps). Also /sched in Telegram; applies at once</string>
     <string name="check_fresh_start">Start with no memory on every launch</string>
     <string name="check_auto_web">Search the web when needed</string>
     <string name="help_button">Help: what the bot does and its commands</string>

@@ -59,10 +59,13 @@ All inputs and outputs are 16-bit fixed point (uint16 with scale and offset), ex
   second encoder, `eos` = position of the first 49407 token. `time_ids` = `[768, 768, 0, 0, 768, 768]`.
 - `latent` is the sample times 1/sqrt(sigma^2 + 1); `timestep` is the raw model timestep (fractional, 0-999).
 - Recommended: 4 to 8 steps (the app uses 6), CFG 2 (the UNet runs twice per step, prompt and negative prompt),
-  DPM++ 2M SDE over the SD sigma table (scaled-linear betas 0.00085 to 0.012) with **evenly spaced timesteps**
-  (`t = 999 * (steps - i) / steps`: 999, 749, 499, 249 for 4 steps; "trailing" / `sgm_uniform`), **not** Karras: at few
-  steps Karras ends at sigma 0.03 and gives neon halos. The activations were calibrated on this schedule at 4, 6 and 8
-  steps; more steps (up to 16 in the app) stay inside the calibrated range but were not checked separately.
+  DPM++ 2M SDE over the SD sigma table (scaled-linear betas 0.00085 to 0.012) with the **Align Your Steps** (AYS, NVIDIA)
+  schedule for SDXL: its published 10-step timesteps 999, 845, 730, 587, 443, 310, 193, 116, 53, 13, resampled in log-sigma
+  for another step count (6 steps: 999, 754, 502, 260, 100, 13). Chosen in a blind comparison against evenly spaced timesteps
+  (`t = 999 * (steps - i) / steps`: 999, 749, 499, 249 for 4 steps; "trailing" / `sgm_uniform`), which is the fallback and
+  also fine. **Not** Karras: at few steps it ends at sigma 0.03 and gives neon halos. The activations were calibrated on
+  evenly spaced timesteps down to t ~ 125 at 4, 6 and 8 steps; AYS goes down to t = 13, where the UNet's error against fp32 is
+  1.9 % (1.0 % at t = 53 and 116, one latent, simulator). More steps (up to 16 in the app) were not checked separately.
   768 x 768 only.
 
 ## Changes made to the original model (notice required by the licence)

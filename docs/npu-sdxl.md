@@ -462,3 +462,36 @@ Mean cosine 0.99997 (worst 0.99993), mean relative error 0.60 % (v4: 0.57 %): th
 Only the v73 UNet was simulated; no complete picture was made with this build; nothing was run on a phone. Licence: Open RAIL++-M for the
 files, MIT notice of the LoRA in each zip (`LICENSE-NTC-NICE-HANDS.txt`) and in the card's third-party list; the app shows the licence before the
 download (`ImageVariant.NPUXLH`, chip "NPU XL hands").
+
+## AYS schedule in the engine (2026-11-27)
+
+`generate_xl` uses **Align Your Steps** (NVIDIA, SDXL: 999, 845, 730, 587, 443, 310, 193, 116, 53, 13 for 10 steps, resampled in log-sigma for another
+count; 6 steps: 999, 754, 502, 260, 100, 13) with DPM++ 2M SDE, chosen in a blind comparison (`docs/modelos.md`). `npu_sampler.h` implements it
+(`SdeKarras(steps, false, 0.0, true)`) and `engine_tests/test_sampler.cpp` checks it against the Python reference: sigmas and timesteps identical,
+latents within 2e-5 for 4, 6 and 10 steps (Karras and uniform too, 9 of 9). Refine passes keep the evenly spaced restart schedule.
+
+The binaries were calibrated on evenly spaced timesteps down to t ~ 125, AYS goes down to t = 13. Check on the simulator (v4 plain v73 UNet, three
+parts chained, `make_lowt_samples.py`: one clean-latent estimate with noise put back at each timestep, fp32 plain UNet as reference):
+
+| timestep | 116 | 53 | 13 |
+|---|---|---|---|
+| relative error | 0.95 % | 1.01 % | 1.88 % |
+| cosine | 0.99995 | 0.99995 | 0.99982 |
+
+(1.05 % at t = 249, inside the calibrated range.) One latent, three samples, simulator only. The last step's predicted noise is multiplied by sigma (0.11 at t = 13),
+so its error reaches the picture scaled down; no recalibration was done. The published v4 and hands binaries are unchanged. Nothing was run on a phone.
+
+### Both schedules selectable: `/img ... --sched ays|uniform` (2026-11-27)
+
+Default is AYS (the blind-comparison winner); `--sched uniform` gives the evenly spaced timesteps the binaries were calibrated on (the earlier default, a more
+neutral look). The choice goes `DirectImage.schedule` (0 default, 1 AYS, 2 uniform) -> `ImageGenerator.generateNpu(schedule)` -> JNI -> `generate_npu` -> `latas_npu::generate`
+-> `generate_xl` (`SdeKarras(steps, schedule == 2, 0, schedule != 2)`). Only NPU XL (SDXL) reads it; the SD 1.5 / 2.1 NPU models and the CPU models ignore it.
+Syntax-checked (`npu_engine.cpp`, `sd_engine.cpp`); the Kotlin and JNI changes were not compiled here; nothing was run on a phone.
+
+### The schedule as a setting: app switch and `/sched` (2026-11-27)
+
+The default schedule is a saved preference (`IMAGE_SCHEDULE`: `ays`, the default, or `uniform`) that the bot reads **at every picture**, so a change applies from the next
+one without restarting the server. Three ways to change it: the checkbox "NPU XL: Align Your Steps schedule" in the app's image section (on = AYS), the Telegram command
+`/sched ays` / `/sched uniform` (`/sched` alone shows the current one), or, for a single request, `/img ... --sched ays|uniform`, which wins over the setting. The checkbox follows
+the preference while the app is open, so a `/sched` from Telegram is reflected at once (`OnSharedPreferenceChangeListener`, registered in `MainActivity`, removed in `onDestroy`).
+Same pattern as the image GPU switch (`TelegramLlamaService.PREF_IMAGE_GPU` / `imageGpu`). Kotlin not compiled here; nothing run on a phone.

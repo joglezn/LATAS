@@ -467,6 +467,14 @@
                     android:text="@string/check_image_gpu"
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
 
+                <!-- NPU XL sampling schedule: on = Align Your Steps (default), off = evenly spaced timesteps. Also /sched in Telegram; the bot reads it at every picture. -->
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/checkImageSchedule"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/check_image_schedule"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+
                 <TextView
                     android:id="@+id/tvImageStatus"
                     android:layout_width="match_parent"

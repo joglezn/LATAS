@@ -434,6 +434,7 @@ std::string generate_npu(
         float strength,
         const std::string & out_png_path,
         bool keep_loaded,
+        int schedule,
         int count) {
     std::lock_guard<std::mutex> lock(g_mutex);
     std::vector<uint8_t> init_rgb;
@@ -443,7 +444,8 @@ std::string generate_npu(
         latas_progress::set_batch(0, count);
         latas_progress::set(latas_progress::LOADING);
         std::vector<latas_npu::Image> imgs = latas_npu::generate_many(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
-                                                                        (uint64_t) seed, upscaler_model, upscale_to, count);
+                                                                        (uint64_t) seed, upscaler_model, upscale_to, count,
+                                                                        refine_steps, refine_passes, schedule);
         latas_progress::set(latas_progress::IDLE);
         for (const latas_npu::Image & img : imgs) if (!img.error.empty()) return "ERROR: " + img.error;
         if ((int) imgs.size() < count) return "ERROR: " + lt("the model returned no picture", "el modelo no devolvió ninguna imagen");
@@ -471,7 +473,7 @@ std::string generate_npu(
     latas_progress::set(latas_progress::LOADING);
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
                                                (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps, refine_passes,
-                                               init_rgb.empty() ? std::string() : init_encoder_model, init_rgb, strength, keep_loaded);
+                                               init_rgb.empty() ? std::string() : init_encoder_model, init_rgb, strength, keep_loaded, schedule);
     latas_progress::set(latas_progress::IDLE);
     if (!img.error.empty()) return "ERROR: " + img.error;
     // A .jpg path (the big x4 pictures) is written as JPEG: a 2048 px PNG is too heavy for Telegram.

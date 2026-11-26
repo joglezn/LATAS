@@ -61,6 +61,7 @@ class ImageGenerator {
         strength: Float,
         outPath: String,
         keepLoaded: Boolean,
+        schedule: Int,
         count: Int
     ): String
 
@@ -127,6 +128,8 @@ class ImageGenerator {
         strength: Float = 0.6f,
         /** More pictures of the request follow: the NPU networks and the prompt's embeddings stay loaded for them (freed by [release]). Ignored when starting from a photo. */
         keepLoaded: Boolean = false,
+        /** NPU XL only: 0 = the default schedule (Align Your Steps), 1 = AYS, 2 = evenly spaced timesteps (`/img --sched uniform`). */
+        schedule: Int = 0,
         /** NPU XL only: that many pictures from one load of the networks and one encoding of the prompt, as [batchPath] files added to [batchOut]. */
         count: Int = 1,
         batchOut: MutableList<File>? = null
@@ -163,6 +166,7 @@ class ImageGenerator {
                     strength = strength.coerceIn(0.05f, 1f),
                     outPath = out.absolutePath,
                     keepLoaded = keepLoaded,
+                    schedule = schedule,
                     count = count.coerceAtLeast(1)
                 )
                 val files = (0 until count.coerceAtLeast(1)).map { batchPath(out, it, count) }

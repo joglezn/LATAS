@@ -70,11 +70,12 @@ Java_com_localai_latas_image_ImageGenerator_generateNpuNative(
         jfloat strength,
         jstring outPathJ,
         jboolean keepLoaded,
+        jint schedule,
         jint count) {
     std::string res = latas_sd::generate_npu(
             to_str(env, modelDirJ), to_str(env, libDirJ), to_str(env, promptJ), to_str(env, negativeJ),
             steps, guidance, (long long) seed, sdVersion, to_str(env, upscalerJ), upscaleTo, refineSteps, refinePasses,
-            to_str(env, initEncoderJ), to_str(env, initRgbJ), strength, to_str(env, outPathJ), keepLoaded == JNI_TRUE, count);
+            to_str(env, initEncoderJ), to_str(env, initRgbJ), strength, to_str(env, outPathJ), keepLoaded == JNI_TRUE, schedule, count);
     return env->NewStringUTF(res.c_str());
 }
 
