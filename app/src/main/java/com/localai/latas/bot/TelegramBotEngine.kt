@@ -66,6 +66,8 @@ class TelegramBotEngine(
         const val KEEP_LLM_MIN_FREE_MIB = 3600L
         /** How long the image model stays loaded after a direct /img waiting for the next one. */
         const val IMAGE_SESSION_IDLE_MS = 5 * 60 * 1000L
+        /** `/image` (English); `/image` is still accepted. */
+        val IMAGE_COMMAND = Regex("^/(?:image|imagen)(?:@\\w+)?(?:\\s|$)", RegexOption.IGNORE_CASE)
         /** Same for an NPU image model: the NPU keeps its burst-mode power vote while the networks are loaded, so it is freed sooner. */
         const val NPU_SESSION_IDLE_MS = 90 * 1000L
     }
@@ -92,7 +94,7 @@ class TelegramBotEngine(
         }
     }
 
-    /** A text message or photo caption that is a direct `/img` (not `/imagen`): the only thing that can run with the text model unloaded. */
+    /** A text message or photo caption that is a direct `/img` (not `/image`): the only thing that can run with the text model unloaded. */
     private fun isDirectImg(update: JSONObject): Boolean {
         val m = update.optJSONObject("message") ?: return false
         val t = (m.optString("text", "").ifBlank { m.optString("caption", "") }).trim()
@@ -236,8 +238,8 @@ class TelegramBotEngine(
                     return
                 }
 
-                // A photo with /img, /imagen, /video or /videop in its caption is the starting point of a picture or a video.
-                val cmd = Regex("^/(img|imagen|videop|video)(?:@\\w+)?(?:\\s+(.*))?$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                // A photo with /img, /image, /video or /videop in its caption is the starting point of a picture or a video.
+                val cmd = Regex("^/(img|image|imagen|videop|video)(?:@\\w+)?(?:\\s+(.*))?$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
                     .find(caption.trim())
                 if (cmd != null) {
                     try {
@@ -302,15 +304,15 @@ class TelegramBotEngine(
                     } else {
                         handleImageRequest(chatId, direct.prompt, imageSel, direct)
                     }
-                } else if (trimmed.equals("/imagen", ignoreCase = true) || trimmed.startsWith("/imagen ", ignoreCase = true)) {
-                    val subject = trimmed.substring("/imagen".length).trim()
+                } else if (IMAGE_COMMAND.containsMatchIn(trimmed)) {
+                    val subject = trimmed.replaceFirst(IMAGE_COMMAND, "").trim()
                     if (imageSel == null) {
                         sendTelegramMessage(
                             chatId,
                             tr("🎨 Image generation is turned off.\nTurn it on in the LATAS app → \"Images\" (RealVisXL, DreamShaper XL, Z-Image or an NPU model).", "🎨 La generación de imágenes está desactivada.\nActívala en la app LATAS → \"Generación de imágenes\" (RealVisXL, DreamShaper XL, Z-Image o un modelo NPU).")
                         )
                     } else if (subject.isEmpty()) {
-                        sendTelegramMessage(chatId, tr("🎨 Write what to draw, for example:\n/imagen an astronaut cat on the moon", "🎨 Escribe qué dibujar, por ejemplo:\n/imagen un gato astronauta en la luna"))
+                        sendTelegramMessage(chatId, tr("🎨 Write what to draw, for example:\n/image an astronaut cat on the moon", "🎨 Escribe qué dibujar, por ejemplo:\n/image un gato astronauta en la luna"))
                     } else {
                         handleImageRequest(chatId, subject, imageSel)
                     }
@@ -390,7 +392,7 @@ class TelegramBotEngine(
         }
     }
 
-    /** Photo sent with a /img, /imagen, /video or /videop caption. */
+    /** Photo sent with a /img, /image, /video or /videop caption. */
     private suspend fun handlePhotoCommand(chatId: Long, statusId: Int?, command: String, args: String, photo: File) {
         val sel = imageSelection()
         if (sel == null) {
@@ -423,7 +425,7 @@ class TelegramBotEngine(
                 }
             }
             else -> {
-                if (args.isEmpty()) editOrSend(chatId, statusId, tr("🎨 Write what you want in the photo caption, for example:\n/imagen the same scene as a watercolour", "🎨 Escribe qué quieres en el pie de la foto, por ejemplo:\n/imagen la misma escena como una acuarela"))
+                if (args.isEmpty()) editOrSend(chatId, statusId, tr("🎨 Write what you want in the photo caption, for example:\n/image the same scene as a watercolour", "🎨 Escribe qué quieres en el pie de la foto, por ejemplo:\n/image la misma escena como una acuarela"))
                 else {
                     editOrSend(chatId, statusId, tr("🎨 Photo received.", "🎨 Foto recibida."))
                     handleImageRequest(chatId, args, sel, null, photo)
@@ -1358,12 +1360,12 @@ class TelegramBotEngine(
         }
     }
 
-    /** Fills Telegram's "/" menu so /imagen and /img are one tap away. */
+    /** Fills Telegram's "/" menu so /image and /img are one tap away. */
     private fun registerCommandMenu() {
         try {
             val cmds = org.json.JSONArray()
             fun add(c: String, d: String) = cmds.put(JSONObject().put("command", c).put("description", d))
-            add("imagen", tr("Draw: the model improves your description", "Dibujar: el modelo mejora tu descripción"))
+            add("image", tr("Draw: the model improves your description", "Dibujar: el modelo mejora tu descripción"))
             add("video", tr("Short video: pictures that change little, few fps (accepts a photo)", "Vídeo corto: imágenes que cambian poco, pocos fps (admite una foto)"))
             add("videop", tr("Video presentation: slides with text and pictures", "Presentación en vídeo: diapositivas con texto e imágenes"))
             add("web", tr("Search the internet and answer with sources", "Buscar en internet y responder con fuentes"))

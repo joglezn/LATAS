@@ -110,9 +110,9 @@ class CommandProcessor(
 Tap each group to see what each command does.
 
 🎨 <b>Images</b>
-<blockquote expandable><b>/imagen &lt;description&gt;</b>
+<blockquote expandable><b>/image &lt;description&gt;</b>
 The text model turns your idea into a (more detailed) English prompt and draws it.
-E.g.: <code>/imagen an astronaut cat</code>
+E.g.: <code>/image an astronaut cat</code>
 
 <b>/img &lt;prompt&gt;</b>
 Draws EXACTLY what you write, without rewriting it. If you pick it from Telegram's menu or send it with no text, the bot answers with a <b>template ready to copy</b> (with a negative already filled in). Options:
@@ -128,7 +128,7 @@ Draws EXACTLY what you write, without rewriting it. If you pick it from Telegram
 • <code>--size N</code>: (RV/DS/Z) size 512-1024
 • <code>--gpu</code> / <code>--cpu</code>: draw on the GPU or the CPU this time (RV/DS/Z). By default the app's "Draw on the GPU" check box decides (separate from the text GPU); Z-Image always uses the GPU, except with <code>--cpu</code>
 • <code>--strength 0.1-1</code>: only with a photo, see "Photos"
-• <code>--vary</code>: adds a random angle, light, weather and palette to the prompt, so the same request does not always give the same picture. <code>/imagen</code> with Z-Image already does it by itself (<code>--novary</code> in /img turns it off): Z-Image Turbo is a distilled model that hardly varies with the seed
+• <code>--vary</code>: adds a random angle, light, weather and palette to the prompt, so the same request does not always give the same picture. <code>/image</code> with Z-Image already does it by itself (<code>--novary</code> in /img turns it off): Z-Image Turbo is a distilled model that hardly varies with the seed
 • <code>--nocache</code>: (Z) without the step cache, which is on by default
 • <code>--steps N</code>: sampling steps (RV/DS 2-10, default 5/6; Z 2-12, default 5; NPU XL 2-16, default 6; other NPU 8-50). More steps, more detail and more time
 By default: no invented or floating objects, and proportions consistent with the style you ask for (anime anatomy in an anime, a dragon's in a dragon, a believable muscular body…). Realistic human proportions are only required in photographic requests. <code>--free</code> turns everything off.
@@ -142,7 +142,7 @@ E.g.: <code>/sched uniform</code></blockquote>
 <blockquote expandable>Send a <b>photo</b> (as a normal Telegram photo, not as a file) and what you write in the <b>caption</b> decides what happens:
 
 • <b>No command</b> (or a question): the vision model looks at it and answers. A vision model is needed (Qwen3-VL, Qwen3.5, Gemma 4).
-• <b>/img or /imagen</b> + description: draws a variation from your photo (image to image). E.g.: <code>/img same scene at night, rain --strength 0.6</code>
+• <b>/img or /image</b> + description: draws a variation from your photo (image to image). E.g.: <code>/img same scene at night, rain --strength 0.6</code>
   – <code>--strength 0.1-1</code> (default 0.6): how far it may move away from your photo. 0.3 = small changes (light, colour, style); 0.6 = keeps the composition but changes a lot; 0.9 = almost a new picture. The higher, the more steps and time.
   – The photo is cut to a centred square.
   – <b>It is not an exact edit</b>: you cannot ask "take his hat off". It is a variation guided by your text; it may change more than you want. If you do not like it, try another strength or <code>--seed</code>.
@@ -153,7 +153,7 @@ E.g.: <code>/sched uniform</code></blockquote>
 💡 <b>Without commands</b>
 <blockquote expandable>• Just write and the model chats; it remembers the conversation (with an automatic summary).
 • <b>Voice note</b>: it transcribes it and answers.
-• <b>Draw without a command</b>: "draw an astronaut cat", "make me a picture of…", "dibuja un gato…" are the same as /imagen.
+• <b>Draw without a command</b>: "draw an astronaut cat", "make me a picture of…", "dibuja un gato…" are the same as /image.
 • <b>Search without a command</b>: "search the web for…" is the same as /web; with automatic search, also when the question is about current events.</blockquote>
 
 🧭 <b>Which image model to pick</b> (in the LATAS app → "Images")
@@ -162,7 +162,7 @@ E.g.: <code>/sched uniform</code></blockquote>
 • <b>Z-Image Turbo</b>: the best anatomy and quality, the slowest (with the GPU on, much less than on the CPU).
 • <b>DreamShaper XL Turbo</b>: good quality on the CPU, 768 px, a licence that allows commercial use.
 • <b>NPU XL</b> (DreamShaper XL on the NPU, 3.7 GB, only on supported Snapdragons): 768 px, 6 steps by default, speed on a phone not measured yet; the schedule can be changed with /sched. <b>NPU XL hands</b>: the same with a "nice hands" LoRA merged in (it reduced tangled arms in some hug pictures; hands stay a weak point).
-• The NPU models write better with short English prompts, as tags; the bot already rewrites them that way with /imagen.
+• The NPU models write better with short English prompts, as tags; the bot already rewrites them that way with /image.
 • The fast models draw faces and hands badly up close: videos avoid close-ups of them.</blockquote>
 
 🎬 <b>Video</b>
@@ -209,7 +209,7 @@ E.g.: <code>/web petrol price today in Spain</code></blockquote>
 <b>/bench</b>: measures the model's speed (512 prompt tokens + 64 generated).</blockquote>
 
 📦 <b>Models</b>
-<blockquote expandable><b>/recommend</b> (or /modelos): recommended models for your phone.
+<blockquote expandable><b>/recommend</b>: recommended models for your phone.
 <b>/ls_models</b>: downloaded models and their size.
 <b>/rm_model &lt;name&gt;</b>: deletes a downloaded model.</blockquote>
 
@@ -225,9 +225,9 @@ E.g.: <code>/web petrol price today in Spain</code></blockquote>
 Toca cada grupo para ver qué hace cada comando.
 
 🎨 <b>Imágenes</b>
-<blockquote expandable><b>/imagen &lt;descripción&gt;</b>
+<blockquote expandable><b>/image &lt;descripción&gt;</b>
 El modelo de texto convierte tu idea en un prompt en inglés (más detallado) y la dibuja.
-Ej: <code>/imagen un gato astronauta</code>
+Ej: <code>/image un gato astronauta</code>
 
 <b>/img &lt;prompt&gt;</b>
 Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de Telegram o lo envías sin texto, el bot te contesta con una <b>plantilla lista para copiar</b> (con un negativo ya puesto). Opciones:
@@ -243,7 +243,7 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de 
 • <code>--size N</code>: (RV/DS/Z) tamaño 512-1024
 • <code>--gpu</code> / <code>--cpu</code>: dibuja en la GPU o en la CPU esta vez (RV/DS/Z). Por defecto manda la casilla «Dibujar en la GPU» de la app (independiente de la GPU del texto); Z-Image usa la GPU siempre, salvo con <code>--cpu</code>
 • <code>--strength 0.1-1</code>: solo con una foto, ver «Fotos»
-• <code>--vary</code>: añade al azar ángulo, luz, clima y paleta al prompt, para que la misma petición no dé siempre la misma imagen. <code>/imagen</code> con Z-Image ya lo hace solo (<code>--novary</code> en /img lo desactiva): Z-Image Turbo es un modelo destilado que apenas varía con la semilla
+• <code>--vary</code>: añade al azar ángulo, luz, clima y paleta al prompt, para que la misma petición no dé siempre la misma imagen. <code>/image</code> con Z-Image ya lo hace solo (<code>--novary</code> en /img lo desactiva): Z-Image Turbo es un modelo destilado que apenas varía con la semilla
 • <code>--nocache</code>: (Z) sin la caché de pasos, que está activada por defecto
 • <code>--steps N</code>: pasos de muestreo (RV/DS 2-10, por defecto 5/6; Z 2-12, por defecto 5; NPU XL 2-16, por defecto 6; otros NPU 8-50). Más pasos, más detalle y más tiempo
 Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
@@ -257,7 +257,7 @@ Ej: <code>/sched uniform</code></blockquote>
 <blockquote expandable>Envía una <b>foto</b> (como foto normal de Telegram, no como archivo) y lo que escribas en el <b>pie</b> decide qué hace:
 
 • <b>Sin comando</b> (o con una pregunta): el modelo con visión la mira y responde. Hace falta un modelo con visión (Qwen3-VL, Qwen3.5, Gemma 4).
-• <b>/img o /imagen</b> + descripción: dibuja una variación a partir de tu foto (imagen a imagen). Ej: <code>/img misma escena de noche, lluvia --strength 0.6</code>
+• <b>/img o /image</b> + descripción: dibuja una variación a partir de tu foto (imagen a imagen). Ej: <code>/img misma escena de noche, lluvia --strength 0.6</code>
   – <code>--strength 0.1-1</code> (por defecto 0.6): cuánto puede alejarse de tu foto. 0.3 = cambios pequeños (luz, color, estilo); 0.6 = conserva la composición pero cambia mucho; 0.9 = casi una imagen nueva. Cuanto más alto, más pasos y más tiempo.
   – La foto se recorta a un cuadrado centrado.
   – <b>No es una edición exacta</b>: no se puede pedir «quítale el sombrero». Es una variación guiada por tu texto; puede cambiar más de lo que quieres. Si no gusta, prueba otra fuerza o <code>--seed</code>.
@@ -268,7 +268,7 @@ Ej: <code>/sched uniform</code></blockquote>
 💡 <b>Sin comandos</b>
 <blockquote expandable>• Escribe normal y el modelo conversa; recuerda la conversación (con resumen automático).
 • <b>Nota de voz</b>: la transcribe y responde.
-• <b>Dibujar sin comando</b>: «dibuja un gato astronauta», «hazme una imagen de…», «draw a cat…» equivalen a /imagen.
+• <b>Dibujar sin comando</b>: «dibuja un gato astronauta», «hazme una imagen de…», «draw a cat…» equivalen a /image.
 • <b>Buscar sin comando</b>: «busca en internet…» equivale a /web; con la búsqueda automática, también cuando la pregunta es de actualidad.</blockquote>
 
 🧭 <b>Qué modelo de imagen elegir</b> (en la app LATAS → «Generación de imágenes»)
@@ -277,7 +277,7 @@ Ej: <code>/sched uniform</code></blockquote>
 • <b>Z-Image Turbo</b>: la mejor anatomía y calidad, el más lento (con la GPU activada, mucho menos que en CPU).
 • <b>DreamShaper XL Turbo</b>: buena calidad en CPU, 768 px, licencia que permite uso comercial.
 • <b>NPU XL</b> (DreamShaper XL en el NPU, 3,7 GB, solo en Snapdragon compatibles): 768 px, 6 pasos por defecto, velocidad en el móvil aún sin medir; el calendario se cambia con /sched. <b>NPU XL hands</b>: lo mismo con un LoRA «nice hands» fusionado (redujo brazos enredados en algunos abrazos; las manos siguen siendo un punto débil).
-• Los modelos NPU escriben mejor con prompts cortos en inglés, en forma de etiquetas; el bot ya los reescribe así con /imagen.
+• Los modelos NPU escriben mejor con prompts cortos en inglés, en forma de etiquetas; el bot ya los reescribe así con /image.
 • Los modelos rápidos dibujan mal caras y manos de cerca: los vídeos evitan primeros planos de ellas.</blockquote>
 
 🎬 <b>Vídeo</b>
@@ -324,7 +324,7 @@ Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
 <b>/bench</b>: mide la velocidad del modelo (512 tokens de prompt + 64 generados).</blockquote>
 
 📦 <b>Modelos</b>
-<blockquote expandable><b>/recommend</b> (o /modelos): modelos recomendados para tu teléfono.
+<blockquote expandable><b>/recommend</b>: modelos recomendados para tu teléfono.
 <b>/ls_models</b>: modelos descargados y su tamaño.
 <b>/rm_model &lt;nombre&gt;</b>: borra un modelo descargado.</blockquote>
 

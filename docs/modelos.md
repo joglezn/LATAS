@@ -329,7 +329,7 @@ Juzgado a ojo sobre las hojas de contacto (no hay métrica de «naturalidad»; l
 
 **DreamShaper XL Turbo**
 
-| ajustes | píxeles neón | saturación media | s/imagen (este equipo) | aspecto |
+| ajustes | píxeles neón | saturación media | s/image (este equipo) | aspecto |
 |---|---|---|---|---|
 | 4 pasos, Karras, guía 2 (antes) | 0,12 % | 0,282 | 74 | halos, caras emborronadas, aspecto de filtro en los 4 prompts |
 | 4 pasos, sgm_uniform, guía 2 | 0,00 % | 0,288 | 70 | natural; manos aceptables |
@@ -340,7 +340,7 @@ Juzgado a ojo sobre las hojas de contacto (no hay métrica de «naturalidad»; l
 
 **RealVisXL V5.0 Lightning** (5 pasos)
 
-| ajustes | píxeles neón | saturación media | s/imagen | aspecto |
+| ajustes | píxeles neón | saturación media | s/image | aspecto |
 |---|---|---|---|---|
 | Karras, guía 1,5 (antes) | 0,00 % | 0,332 | 93 | flecos de color, cara sobreafilada, barba como de plástico |
 | **sgm_uniform, guía 1,5 (nuevo por defecto)** | 0,00 % | 0,300 | 91 | natural |

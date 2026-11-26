@@ -265,7 +265,7 @@ For whoever owns the app code, once the repository exists (the URL pattern is `h
    with the pattern above, `approxGb ≈ 0.95`, `steps ≈ 28`, `guidance ≈ 6.5`, `licence = "CreativeML OpenRAIL-M"`) and its `selectedVariant()` mapping.
 2. `NpuSupport`: nothing (same `SOC_FAMILY` mapping).
 3. `activity_main.xml` + `MainActivity.kt`: a chip "NPU Cyber" (visible when the chip has a build), the `when` mappings, the status text.
-4. `TelegramBotEngine.kt`: the three `when (sel.variant)` that choose the prompt style (`/imagen`, `/videop`, `/video`): `NPUCY` -> `ImagePromptStyle.DREAMSHAPER`
+4. `TelegramBotEngine.kt`: the three `when (sel.variant)` that choose the prompt style (`/image`, `/videop`, `/video`): `NPUCY` -> `ImagePromptStyle.DREAMSHAPER`
    (or a new photographic style: suffix `photo, soft light, highly detailed`). Check that the photo-request negative and `photo` tag logic applies.
 5. If the VAE-encoder comparison in step 2 says CyberRealistic needs its own: per-variant encoder file and URL.
 6. `/help`, README, `docs/modelos.md`; build, sign, and test on the phone: same prompt and seed as NPU DS, compare speed (`NPU timing` in the log) and people.
@@ -458,7 +458,7 @@ calibration here used the same 77-token prefix the app sends, so the quantizatio
 
 Added, mirroring NPU DS: `ImageVariant.NPUCY` (key `npucy`, "CyberRealistic · NPU", folder `image-cyberrealistic-npu`, ≈ 0.95 GB, 28 steps, CFG 6.5, OpenRAIL-M, `npuUrl` with the
 `{soc}` pattern) and its `selectedVariant()` mapping; the chip "NPU Cyber" (`btnImgNpuCy`) in `activity_main.xml` with its visibility, selection, `chipFor` and status-text entries in
-`MainActivity.kt`; the three prompt-style choices in `TelegramBotEngine.kt` (`/imagen`, `/video`, slides) use a new `ImagePromptStyle.PHOTO` (tag list, photographic by default, suffix "best quality, highly detailed",
+`MainActivity.kt`; the three prompt-style choices in `TelegramBotEngine.kt` (`/image`, `/video`, slides) use a new `ImagePromptStyle.PHOTO` (tag list, photographic by default, suffix "best quality, highly detailed",
 no medium word so a drawing request is not contradicted); README and `docs/modelos.md`. Unchanged on purpose: `NpuSupport` (same `SOC_FAMILY` mapping), the engine, the shared VAE encoder (identical to
 CyberRealistic's), the licence notice before the download (it reads `ImageVariant.licence`).
 

@@ -4,6 +4,7 @@
 
 First version meant to be published. Beta: a lot of it has not been run on a phone yet (see "Status" in the README).
 
+- **All commands are in English.** `/imagen` is now `/image` (help, command menu, messages and docs); `/imagen` and `/modelos` (the old name of `/recommend`) still work but are not listed. The options (`--n`, `--seed`, `--strength`, …), the `/videop` script keys and the other commands were already English; the phrases the bot recognises without a command ("dibuja…", "busca en internet…") still work in Spanish and English.
 - **NPU XL v4** (from the NPU XL branch): the app downloads the build pinned to Hugging Face commit `f49173a` (evenly spaced timesteps), into a new folder (the old one is deleted), default 6 steps (2-16). A separate chip **NPU XL hands** downloads the same model with the "nice hands" LoRA (MIT, ntc-ai) merged in, from `jaygensi/dreamshaper-xl-v2-turbo-hands-npu` (pinned to commit `8c72b7e`); its licence notice is in `NOTICE`.
 - **NPU images keep their networks and the prompt between pictures** of one request (`/img --n`, `/video`, `/videop`); a text model running on the NPU is unloaded before drawing with an NPU image model; fix of the shape-check failure on the second request.
 - **Long messages** are sent in several messages instead of being cut.
@@ -18,7 +19,7 @@ First version meant to be published. Beta: a lot of it has not been run on a pho
   Stable Diffusion 1.5 and 2.1 (Qualcomm AI Hub), DreamShaper 8, CyberRealistic v9 and DreamShaper XL (our own conversions, hosted on
   Hugging Face). Removed for licence reasons: SD-Turbo, SDXL-Turbo (Stability AI Community License) and LFM2.5 (revenue-capped licence);
   see "Removed models" in the README.
-- **Photos as input.** A photo with `/img`, `/imagen`, `/video` or `/videop` in the caption: image to image on the CPU/GPU models and, with a
+- **Photos as input.** A photo with `/img`, `/image`, `/video` or `/videop` in the caption: image to image on the CPU/GPU models and, with a
   separate VAE encoder, on the NPU models; a photo with no command is still analysed by the vision model.
 - **Video.** `/video` makes a short low-frame-rate clip by chaining image-to-image pictures; `/videop` makes a slide presentation (text planned
   by the model or written by you).
