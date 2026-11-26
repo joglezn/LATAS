@@ -28,7 +28,9 @@ struct SdeKarras {
     // `uniform`: evenly spaced timesteps, linspace(999, 0, steps + 1) without the last one (stable-diffusion.cpp's sgm_uniform,
     // the "trailing" spacing few-step distilled models are run with) instead of Karras. With 4 steps Karras reaches sigma 0.03 by the
     // fourth step and the picture comes out with halos (docs/modelos.md, section 6).
-    explicit SdeKarras(int steps, bool uniform = false) {
+    // `sigma_hi` (uniform only, > 0): start from this noise level instead of the top of the table, evenly spaced in timestep down to 0:
+    // the schedule of a refine ("restart") pass that puts some noise back into a finished latent and denoises it again.
+    explicit SdeKarras(int steps, bool uniform = false, double sigma_hi = 0.0) {
         const int train = 1000;
         std::vector<double> full(train);
         const double b0 = std::sqrt(0.00085), b1 = std::sqrt(0.012);
@@ -39,8 +41,15 @@ struct SdeKarras {
             full[i] = std::sqrt((1.0 - prod) / prod);
         }
         if (uniform) {
+            double t_top = 999.0;
+            if (sigma_hi > 0.0) {   // timestep whose sigma is sigma_hi (log-linear inverse of the table)
+                int hi = 0;
+                while (hi < train - 2 && full[hi + 1] < sigma_hi) ++hi;
+                const double l0 = std::log(full[hi]), l1 = std::log(full[hi + 1]);
+                t_top = hi + std::fmin(1.0, std::fmax(0.0, (std::log(sigma_hi) - l0) / (l1 - l0)));
+            }
             for (int i = 0; i < steps; ++i) {
-                const double t = 999.0 * (steps - i) / steps;
+                const double t = t_top * (steps - i) / steps;
                 const int lo = std::min(train - 2, (int) std::floor(t));
                 const double w = t - lo;
                 sigmas.push_back((float) std::exp((1.0 - w) * std::log(full[lo]) + w * std::log(full[lo + 1])));
