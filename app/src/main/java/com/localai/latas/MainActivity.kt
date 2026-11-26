@@ -128,6 +128,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var llConnConfig: View
 
     private lateinit var prefs: SharedPreferences
+    /** Keeps the NPU XL schedule checkbox in step with the preference when the Telegram command changes it. Held here: SharedPreferences keeps listeners weakly. */
+    private var imageScheduleListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
     private lateinit var modelManager: ModelManager
     private lateinit var downloader: ModelDownloader
     private lateinit var whisperInstaller: WhisperModelInstaller
@@ -153,6 +155,11 @@ class MainActivity : AppCompatActivity() {
 
     private val pickModelLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importModel(uri)
+    }
+
+    override fun onDestroy() {
+        if (::prefs.isInitialized) imageScheduleListener?.let { prefs.unregisterOnSharedPreferenceChangeListener(it) }
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -328,6 +335,23 @@ class MainActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean(TelegramLlamaService.PREF_IMAGE_GPU, checked).apply()
             }
+        }
+        // NPU XL schedule: on = AYS (default), off = uniform. The bot reads the preference at every picture and /sched changes the same one, so
+        // the box follows it live while the app is open.
+        findViewById<CompoundButton>(R.id.checkImageSchedule).apply {
+            val key = TelegramLlamaService.PREF_IMAGE_SCHEDULE
+            fun ays() = prefs.getString(key, "ays") != "uniform"
+            isChecked = ays()
+            setOnCheckedChangeListener { _, checked ->
+                val v = if (checked) "ays" else "uniform"
+                if (prefs.getString(key, "ays") != v) prefs.edit().putString(key, v).apply()
+            }
+            val box = this
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changed ->
+                if (changed == key) runOnUiThread { if (box.isChecked != ays()) box.isChecked = ays() }
+            }
+            imageScheduleListener = listener
+            prefs.registerOnSharedPreferenceChangeListener(listener)
         }
         findViewById<CompoundButton>(R.id.checkAutoWeb).apply {
             isChecked = prefs.getBoolean(TelegramLlamaService.PREF_AUTO_WEB, true)

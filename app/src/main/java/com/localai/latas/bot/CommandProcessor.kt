@@ -17,6 +17,9 @@ class CommandProcessor(
     private val whisperEngine: WhisperEngine,
     /** Device temperature state, e.g. "normal" or "moderado"; a hot phone throttles and skews /bench. */
     private val thermalStatus: () -> String = { tr("unknown", "desconocido") },
+    /** NPU XL sampling schedule setting (1 = AYS, 2 = uniform) and its setter, shared with the checkbox in the app. */
+    private val imageSchedule: () -> Int = { 1 },
+    private val setImageSchedule: (Int) -> Unit = {},
     private val serviceCallback: () -> Unit
 ) {
     suspend fun processCommand(sessionId: String, text: String): String {
@@ -33,6 +36,17 @@ class CommandProcessor(
             command.startsWith("/compact") -> {
                 val ok = memoryManager.forceCompactHistory(sessionId)
                 if (ok) tr("🗜️ Context compacted.", "🗜️ Contexto compactado.") else tr("ℹ️ Not enough messages to compact.", "ℹ️ No hay suficientes mensajes para compactar.")
+            }
+            command.startsWith("/sched") -> {
+                val arg = command.removePrefix("/schedule").removePrefix("/sched").trim()
+                when (arg) {
+                    "ays" -> { setImageSchedule(1); tr("✅ NPU XL schedule: AYS (Align Your Steps). Applies from the next picture; /img … --sched uniform overrides it once.", "✅ Calendario de NPU XL: AYS (Align Your Steps). Se aplica desde la próxima imagen; /img … --sched uniform lo cambia solo esa vez.") }
+                    "uniform" -> { setImageSchedule(2); tr("✅ NPU XL schedule: uniform (evenly spaced timesteps). Applies from the next picture; /img … --sched ays overrides it once.", "✅ Calendario de NPU XL: uniforme (pasos espaciados por igual). Se aplica desde la próxima imagen; /img … --sched ays lo cambia solo esa vez.") }
+                    else -> {
+                        val now = if (imageSchedule() == 2) "uniform" else "AYS"
+                        tr("NPU XL schedule now: $now. Change it with /sched ays or /sched uniform (AYS: fine detail and focus on the subject; uniform: a more neutral look). The same switch is in the app.", "Calendario de NPU XL ahora: $now. Cámbialo con /sched ays o /sched uniform (AYS: buen detalle y foco en el sujeto; uniform: aspecto más neutro). El mismo interruptor está en la app.")
+                    }
+                }
             }
             command.startsWith("/stats") -> {
                 val loaded = if (llamaClient.isLoaded()) tr("Yes (active in RAM)", "Sí (Activo en RAM)") else tr("No", "No")
@@ -187,6 +201,7 @@ E.g.: <code>/web petrol price today in Spain</code></blockquote>
 <b>/compact</b>: summarises the conversation now to free up context.</blockquote>
 
 📊 <b>Status and speed</b>
+<blockquote expandable><b>/sched</b> [ays|uniform]: NPU XL sampling schedule, saved and shared with the switch in the app; with no argument it shows the current one. <code>/img … --sched ays|uniform</code> overrides it for one request.</blockquote>
 <blockquote expandable><b>/stats</b>: loaded model, where it runs (CPU/GPU/NPU), memory, vision and voice.
 <b>/bench</b>: measures the model's speed (512 prompt tokens + 64 generated).</blockquote>
 
@@ -298,6 +313,7 @@ Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
 <b>/compact</b>: resume ahora la conversación para liberar contexto.</blockquote>
 
 📊 <b>Estado y velocidad</b>
+<blockquote expandable><b>/sched</b> [ays|uniform]: calendario de muestreo de NPU XL, guardado y compartido con el interruptor de la app; sin argumento muestra el actual. <code>/img … --sched ays|uniform</code> lo cambia solo en esa petición.</blockquote>
 <blockquote expandable><b>/stats</b>: modelo cargado, dónde corre (CPU/GPU/NPU), memoria, visión y voz.
 <b>/bench</b>: mide la velocidad del modelo (512 tokens de prompt + 64 generados).</blockquote>
 

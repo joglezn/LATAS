@@ -43,6 +43,8 @@ class TelegramBotEngine(
     private val ensureNpuEncoder: suspend () -> File? = { null },
     /** "Dibujar en la GPU" in the app (separate from the text model's GPU). */
     private val imageGpu: () -> Boolean = { false },
+    /** NPU XL schedule from the app's setting (1 = AYS, 2 = uniform), read per picture. */
+    private val imageSchedule: () -> Int = { 1 },
     /** True while one of the app's downloads is running (it takes CPU and disk from the text model). */
     private val downloadsActive: () -> Boolean = { false },
     /** Tells the text model how many cores it may use (see LlamaApiClient.setCpuBusy). */
@@ -565,7 +567,7 @@ class TelegramBotEngine(
                             refineSteps = if ((direct?.refine ?: 0) > 0) 10 else 0, refinePasses = direct?.refine ?: 1,
                             guarded = guarded, realistic = realistic,
                             initImage = photo, encoder = npuEncoder, strength = photoStrength,
-                            schedule = direct?.schedule ?: 0,
+                            schedule = direct?.schedule?.takeIf { it != 0 } ?: imageSchedule(),
                             keepLoaded = k < count - 1
                         )
                     } else {
@@ -1338,6 +1340,7 @@ class TelegramBotEngine(
             add("video", tr("Short video: pictures that change little, few fps (accepts a photo)", "Vídeo corto: imágenes que cambian poco, pocos fps (admite una foto)"))
             add("videop", tr("Video presentation: slides with text and pictures", "Presentación en vídeo: diapositivas con texto e imágenes"))
             add("web", tr("Search the internet and answer with sources", "Buscar en internet y responder con fuentes"))
+            add("sched", tr("NPU XL schedule: ays or uniform", "Calendario de NPU XL: ays o uniform"))
             add("img", tr("Draw: your text as is; with no text it gives you the template with a negative", "Dibujar: tu texto tal cual; sin texto te da la plantilla con negativo"))
             add("help", tr("Explanation of all the commands", "Explicación de todos los comandos"))
             add("stats", tr("Model, where it runs (CPU/GPU/NPU) and memory", "Modelo, dónde corre (CPU/GPU/NPU) y memoria"))

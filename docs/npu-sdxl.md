@@ -487,3 +487,11 @@ Default is AYS (the blind-comparison winner); `--sched uniform` gives the evenly
 neutral look). The choice goes `DirectImage.schedule` (0 default, 1 AYS, 2 uniform) -> `ImageGenerator.generateNpu(schedule)` -> JNI -> `generate_npu` -> `latas_npu::generate`
 -> `generate_xl` (`SdeKarras(steps, schedule == 2, 0, schedule != 2)`). Only NPU XL (SDXL) reads it; the SD 1.5 / 2.1 NPU models and the CPU models ignore it.
 Syntax-checked (`npu_engine.cpp`, `sd_engine.cpp`); the Kotlin and JNI changes were not compiled here; nothing was run on a phone.
+
+### The schedule as a setting: app switch and `/sched` (2026-11-27)
+
+The default schedule is a saved preference (`IMAGE_SCHEDULE`: `ays`, the default, or `uniform`) that the bot reads **at every picture**, so a change applies from the next
+one without restarting the server. Three ways to change it: the checkbox "NPU XL: Align Your Steps schedule" in the app's image section (on = AYS), the Telegram command
+`/sched ays` / `/sched uniform` (`/sched` alone shows the current one), or, for a single request, `/img ... --sched ays|uniform`, which wins over the setting. The checkbox follows
+the preference while the app is open, so a `/sched` from Telegram is reflected at once (`OnSharedPreferenceChangeListener`, registered in `MainActivity`, removed in `onDestroy`).
+Same pattern as the image GPU switch (`TelegramLlamaService.PREF_IMAGE_GPU` / `imageGpu`). Kotlin not compiled here; nothing run on a phone.
