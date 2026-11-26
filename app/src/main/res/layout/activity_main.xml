@@ -449,6 +449,14 @@
                         android:checkable="true"
                         android:text="NPU XL" />
 
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/btnImgNpuXlH"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checkable="true"
+                        android:text="NPU XL hands" />
+
                 </com.google.android.material.chip.ChipGroup>
 
                 <!-- Separate from the text model's GPU box: turning this on does not change the text model list. -->
@@ -457,6 +465,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/check_image_gpu"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+                <!-- NPU XL sampling schedule: on = Align Your Steps (default), off = evenly spaced timesteps. Also /sched in Telegram; the bot reads it at every picture. -->
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/checkImageSchedule"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/check_image_schedule"
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
 
                 <TextView

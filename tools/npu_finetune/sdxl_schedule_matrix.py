@@ -14,7 +14,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sdxl_reference_pipeline import schedule, sde_step, encode_text  # noqa: E402
+from sdxl_reference_pipeline import schedule, sde_step, euler_a_step, encode_text, load_vae  # noqa: E402
 from sdxl_parts import run_parts  # noqa: E402
 from make_calibration import APP_NEGATIVE  # noqa: E402
 
@@ -29,6 +29,7 @@ def main():
     ap.add_argument("--configs", nargs="+", required=True)
     ap.add_argument("--seed", type=int, default=11)
     ap.add_argument("--negative", default=APP_NEGATIVE)
+    ap.add_argument("--loras", nargs="*", default=[], help="path.safetensors:scale, merged into the UNet (lora_merge.py)")
     a = ap.parse_args()
     torch.set_grad_enabled(False)
     os.makedirs(a.out, exist_ok=True)
@@ -36,14 +37,17 @@ def main():
     cfgs = []
     for c in a.configs:
         name, spec = c.split("=")
-        sch, steps, cfg, res = spec.split(",")
-        cfgs.append((name, sch, int(steps), float(cfg), int(res)))
+        sch, steps, cfg, res, *rest = spec.split(",")      # optional 5th field: sampler (dpm2m = DPM++ 2M SDE, default, or euler_a)
+        cfgs.append((name, sch, int(steps), float(cfg), int(res), rest[0] if rest else "dpm2m"))
 
     t0 = time.time()
     emb = encode_text(SimpleNamespace(mode="fp32", model=a.model), [p[1] for p in prompts] + [a.negative], a.out)
     neg = emb[-1]
     print(f"text done {time.time() - t0:.0f} s", flush=True)
     unet = UNet2DConditionModel.from_pretrained(a.model, subfolder="unet", variant="fp16").float().eval()
+    if a.loras:
+        from lora_merge import merge_loras
+        merge_loras(unet, [(l.rsplit(":", 1)[0], float(l.rsplit(":", 1)[1])) for l in a.loras])
 
     def call(lat, t, e, pooled, res):
         tid = torch.tensor([[res, res, 0, 0, res, res]], dtype=torch.float32)
@@ -51,8 +55,9 @@ def main():
                          torch.from_numpy(pooled), tid)[0].numpy()
 
     latents, cost = {}, {}
-    for name, sch, steps, cfg, res in cfgs:
+    for name, sch, steps, cfg, res, sampler in cfgs:
         n = res // 8
+        step_fn = euler_a_step if sampler == "euler_a" else sde_step
         sig, ts = schedule(steps, sch)
         t1 = time.time()
         for pi, (pname, _) in enumerate(prompts):
@@ -67,14 +72,14 @@ def main():
                 if cfg != 1.0:
                     eu = call(xs, float(ts[i]), *neg, res)
                     eps = eu + cfg * (ec - eu)
-                x = sde_step(x, (x - sig[i] * eps).astype(np.float32), i, sig, st, rng)
+                x = step_fn(x, (x - sig[i] * eps).astype(np.float32), i, sig, st, rng)
             latents[(name, pname)] = x
         cost[name] = (time.time() - t1) / len(prompts)
-        print(f"{name}: {sch} {steps} steps cfg {cfg} {res}px  {cost[name]:.0f} s per picture (fp32, this machine)", flush=True)
+        print(f"{name}: {sch}/{sampler} {steps} steps cfg {cfg} {res}px  {cost[name]:.0f} s per picture (fp32, this machine)", flush=True)
     del unet
     gc.collect()
 
-    vae = AutoencoderKL.from_pretrained(a.model, subfolder="vae", torch_dtype=torch.float16, variant="fp16").float().eval()
+    vae = load_vae(a.model)
     if any(c[4] > 768 for c in cfgs):
         vae.enable_tiling()
     scale = float(vae.config.scaling_factor)
@@ -98,7 +103,7 @@ def main():
                 d.text((ci * cell + 4, pi * (cell + 18) + 3), f"{pname}  [{c[0]}: {c[1]} {c[2]} steps, cfg {c[3]:g}, {c[4]} px]", fill="black")
     sheet.save(os.path.join(a.out, "sheet.png"))
     print("\nsetting        mean saturation   neon pixels   s/picture")
-    for name, sch, steps, cfg, res in cfgs:
+    for name, sch, steps, cfg, res, sampler in cfgs:
         m = np.mean(metrics[name], axis=0)
         print(f"{name:12s}   {m[0]:.3f}             {100 * m[1]:.2f} %        {cost[name]:.0f}")
     print("wrote", os.path.join(a.out, "sheet.png"))

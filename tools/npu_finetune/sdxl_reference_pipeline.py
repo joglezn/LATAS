@@ -45,6 +45,15 @@ def schedule(steps, kind="karras"):
     """kind: "karras" (what the app uses) or "uniform" (timesteps linspace(999, 0, steps + 1)[:-1], the "sgm_uniform" /
     trailing spacing that few-step distilled models are normally run with)."""
     full = sigma_table()
+    if kind == "ays":
+        # Align Your Steps (NVIDIA), SDXL: published for 10 steps; for another count the 10 sigmas are interpolated in log space along the
+        # step index (what ComfyUI's AlignYourStepsScheduler does).
+        ays10 = np.array([999, 845, 730, 587, 443, 310, 193, 116, 53, 13], dtype=np.float64)
+        ls = np.log(np.exp(np.interp(ays10, np.arange(1000), np.log(full))))
+        pts = np.interp(np.linspace(0, 9, steps), np.arange(10), ls)
+        sig = np.exp(pts)
+        ts = np.interp(np.log(sig), np.log(full), np.arange(1000))
+        return np.array(list(sig) + [0.0]), ts
     if kind == "uniform":
         ts = np.linspace(999, 0, steps + 1)[:-1]
         sig = np.exp(np.interp(ts, np.arange(1000), np.log(full)))
@@ -79,6 +88,19 @@ def sde_step(x, den, i, sig, st, rng):
         x = x + rng.standard_normal(x.shape).astype(np.float32) * s1 * np.sqrt(-np.expm1(-2 * eta_h))
         st[1] = h
     st[0] = den
+    return x.astype(np.float32)
+
+
+def euler_a_step(x, den, i, sig, st, rng):
+    """k-diffusion sample_euler_ancestral, eta = s_noise = 1 (`st` unused, same signature as sde_step)."""
+    s0, s1 = sig[i], sig[i + 1]
+    if s1 == 0.0:
+        return den.astype(np.float32)
+    s_up = min(s1, np.sqrt(s1 ** 2 * (s0 ** 2 - s1 ** 2) / s0 ** 2))
+    s_down = np.sqrt(s1 ** 2 - s_up ** 2)
+    d = (x - den) / s0
+    x = x + d * (s_down - s0)
+    x = x + rng.standard_normal(x.shape).astype(np.float32) * s_up
     return x.astype(np.float32)
 
 
@@ -140,6 +162,17 @@ def encode_text(a, texts, work):
     return res
 
 
+def load_vae(model):
+    """The VAE of a repo: the fp16 variant when it has one (RealVisXL ships only that), else the plain file (DreamShaper)."""
+    import torch
+    from diffusers import AutoencoderKL
+    try:
+        v = AutoencoderKL.from_pretrained(model, subfolder="vae", torch_dtype=torch.float16, variant="fp16")
+    except Exception:
+        v = AutoencoderKL.from_pretrained(model, subfolder="vae", torch_dtype=torch.float16)
+    return v.float().eval()
+
+
 # ------------------------------------------------------------------ UNet
 class UnetFp32:
     def __init__(self, a):
@@ -194,7 +227,7 @@ def decode(a, latent, work):
         from diffusers import AutoencoderKL
         from export_sdxl_vae import Wrapper
         torch.set_grad_enabled(False)
-        vae = AutoencoderKL.from_pretrained(a.model, subfolder="vae", torch_dtype=torch.float16, variant="fp16").float().eval()
+        vae = load_vae(a.model)
         img = Wrapper(vae)(torch.from_numpy(latent)).numpy()[0]
     else:
         d = os.path.join(work, "vae")
@@ -229,7 +262,7 @@ def main():
     ap.add_argument("--steps", type=int, default=4)
     ap.add_argument("--cfg", type=float, default=2.0)
     ap.add_argument("--seed", type=int, default=7)
-    ap.add_argument("--schedule", choices=["karras", "uniform"], default="karras", help="sigma schedule (the app uses karras)")
+    ap.add_argument("--schedule", choices=["karras", "uniform", "ays"], default="karras", help="sigma schedule (the app uses karras)")
     ap.add_argument("--perturb", help="comma-separated relative error per step: adds Gaussian noise of that size (relative "
                     "to the eps' rms) to each eps, to measure how much the sampler amplifies quantization error")
     ap.add_argument("--compare", nargs=2)

@@ -13,7 +13,7 @@ the release notes as "known problem" or the feature is hidden.
 - [ ] "NPU" check box with a model that does not fit (partial layers): `/stats` says `NPU parcial`, the app does not close; `/bench` against the CPU.
 
 ## Images
-- [ ] `/imagen` and `/img` with each of: Z-Image (GPU), DreamShaper XL, RealVisXL ("RealVis (personas)": download 4.2 GB, time per picture).
+- [ ] `/image` and `/img` with each of: Z-Image (GPU), DreamShaper XL, RealVisXL ("RealVis (personas)": download 4.2 GB, time per picture).
 - [ ] NPU: DreamShaper 8 (already used), **NPU Cyber** and **NPU XL**: download, load, time per picture, memory; the log line `NPU timing`.
 - [ ] `/img` sent alone, or chosen from Telegram's "/" menu: the template.
 - [ ] `--n 10`, `--refine x5` (NPU), `--vary` (Z-Image: three requests of the same subject give different pictures).

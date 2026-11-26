@@ -44,6 +44,13 @@ NOT in the repository, and not licensed by LATAS:
     separate work that merely accompanies LATAS in the APK; the AGPL does not cover them and they are not relicensed.
   - Models: the app downloads each one from its original source and each keeps its own licence (see docs/modelos.md).
     The DreamShaper 8 NPU build published at huggingface.co/jaygensi/dreamshaper-8-npu is CreativeML Open RAIL-M.
+    The DreamShaper XL v2 Turbo NPU build (v4) published at huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu is CreativeML
+    Open RAIL++-M, the licence of SDXL and of the original model; its use restrictions pass on to whoever receives the files.
+  - "Nice hands" slider LoRA (ntc-ai, https://huggingface.co/ntc-ai/SDXL-LoRA-slider.nice-hands, MIT, Copyright (c) ntc-ai
+    (ntcai.xyz)): it is merged, at a fixed strength, into the UNet of the "NPU XL hands" build published at
+    huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-hands-npu (the plain "NPU XL" build, v4, has no LoRA). The MIT licence text
+    travels inside that build's zip and repository (LICENSE-NTC-NICE-HANDS.txt, source: tools/npu_finetune/licences/) and must be
+    kept with any copy. The base model's licence (CreativeML Open RAIL++-M) still applies to the merged file.
 
 QUALCOMM NOTICES
 ----------------

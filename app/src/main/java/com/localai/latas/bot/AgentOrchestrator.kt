@@ -94,6 +94,9 @@ class AgentOrchestrator(
     /** Speed of the last reply (see LlamaApiClient.speedLine). */
     fun speedLine(): String = llamaClient.speedLine()
 
+    /** The text model runs (partly) on the Hexagon NPU: it holds NPU memory the image networks need, so it must be unloaded before drawing with an NPU image model. */
+    fun llmOnNpu(): Boolean = llamaClient.isLoaded() && llamaClient.backendInfo().startsWith("NPU")
+
     suspend fun afterReply(sessionId: String, idle: Boolean) {
         val t0 = System.currentTimeMillis()
         val turn = pendingTurn

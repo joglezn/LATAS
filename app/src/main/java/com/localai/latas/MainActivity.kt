@@ -128,6 +128,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var llConnConfig: View
 
     private lateinit var prefs: SharedPreferences
+    /** Keeps the NPU XL schedule checkbox in step with the preference when the Telegram command changes it. Held here: SharedPreferences keeps listeners weakly. */
+    private var imageScheduleListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
     private lateinit var modelManager: ModelManager
     private lateinit var downloader: ModelDownloader
     private lateinit var whisperInstaller: WhisperModelInstaller
@@ -153,6 +155,11 @@ class MainActivity : AppCompatActivity() {
 
     private val pickModelLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importModel(uri)
+    }
+
+    override fun onDestroy() {
+        if (::prefs.isInitialized) imageScheduleListener?.let { prefs.unregisterOnSharedPreferenceChangeListener(it) }
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -181,6 +188,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnImgNpuDs).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUDS
         findViewById<View>(R.id.btnImgNpuCy).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUCY
         findViewById<View>(R.id.btnImgNpuXl).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXL
+        findViewById<View>(R.id.btnImgNpuXlH).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXLH
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
             ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -194,6 +202,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btnImgNpuDs -> ImageVariant.NPUDS
                 R.id.btnImgNpuCy -> ImageVariant.NPUCY
                 R.id.btnImgNpuXl -> ImageVariant.NPUXL
+                R.id.btnImgNpuXlH -> ImageVariant.NPUXLH
                 else -> ImageVariant.DSXL
             }
             imageManager.select(v)
@@ -326,6 +335,23 @@ class MainActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean(TelegramLlamaService.PREF_IMAGE_GPU, checked).apply()
             }
+        }
+        // NPU XL schedule: on = AYS (default), off = uniform. The bot reads the preference at every picture and /sched changes the same one, so
+        // the box follows it live while the app is open.
+        findViewById<CompoundButton>(R.id.checkImageSchedule).apply {
+            val key = TelegramLlamaService.PREF_IMAGE_SCHEDULE
+            fun ays() = prefs.getString(key, "ays") != "uniform"
+            isChecked = ays()
+            setOnCheckedChangeListener { _, checked ->
+                val v = if (checked) "ays" else "uniform"
+                if (prefs.getString(key, "ays") != v) prefs.edit().putString(key, v).apply()
+            }
+            val box = this
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changed ->
+                if (changed == key) runOnUiThread { if (box.isChecked != ays()) box.isChecked = ays() }
+            }
+            imageScheduleListener = listener
+            prefs.registerOnSharedPreferenceChangeListener(listener)
         }
         findViewById<CompoundButton>(R.id.checkAutoWeb).apply {
             isChecked = prefs.getBoolean(TelegramLlamaService.PREF_AUTO_WEB, true)
@@ -492,7 +518,8 @@ class MainActivity : AppCompatActivity() {
                     tr("NPU Cyber: CyberRealistic v9 on the NPU, ≈ ${ImageVariant.NPUCY.approxGb} GB (only the version for this phone\'s processor), ", "NPU Cyber: CyberRealistic v9 en el NPU, ≈ ${ImageVariant.NPUCY.approxGb} GB (solo la versión para el procesador de este teléfono), ") +
                     tr("photorealistic, the best at drawing people of the 512 px ones; same time as NPU DS (not tested on a phone yet). ", "fotorrealista, el que mejor dibuja personas de los de 512 px; mismo tiempo que NPU DS (sin probar todavía en un móvil). ") +
                     tr("NPU XL: DreamShaper XL Turbo on the NPU, ≈ ${ImageVariant.NPUXL.approxGb} GB (only the version for this phone\'s processor), ", "NPU XL: DreamShaper XL Turbo en el NPU, ≈ ${ImageVariant.NPUXL.approxGb} GB (solo la versión para el procesador de este teléfono), ") +
-                    tr("768 px in 4 steps with guidance 2, the highest quality of the NPU options and slower than NPU DS.", "768 px en 4 pasos con guía 2, la mayor calidad de las opciones NPU y más lento que NPU DS.") else "")
+                    tr("768 px, 6 steps by default with guidance 2, the highest quality of the NPU options and slower than NPU DS.", "768 px, 6 pasos por defecto con guía 2, la mayor calidad de las opciones NPU y más lento que NPU DS. ") +
+                    tr("NPU XL hands: the same with the \'nice hands\' LoRA merged in (it reduced tangled arms in some hug pictures; hands stay a weak point), ≈ ${ImageVariant.NPUXLH.approxGb} GB.", "NPU XL hands: lo mismo con el LoRA \'nice hands\' fusionado (redujo brazos enredados en algunos abrazos; las manos siguen siendo un punto débil), ≈ ${ImageVariant.NPUXLH.approxGb} GB.") else "")
             progressImage.isVisible = false
             btnImageDownload.isVisible = false
             btnImageDelete.isVisible = false
@@ -522,7 +549,7 @@ class MainActivity : AppCompatActivity() {
         )
         tvImageStatus.text = when (state) {
             is DownloadState.Downloaded ->
-                tr("✅ ${variant.label} ready · $size\nAsk for a picture on Telegram: \"draw an astronaut cat\" or /imagen …", "✅ ${variant.label} listo · $size\nPide una imagen por Telegram: \"dibuja un gato astronauta\" o /imagen …")
+                tr("✅ ${variant.label} ready · $size\nAsk for a picture on Telegram: \"draw an astronaut cat\" or /image …", "✅ ${variant.label} listo · $size\nPide una imagen por Telegram: \"dibuja un gato astronauta\" o /image …")
             is DownloadState.Downloading -> if (imageManager.isExtracting(variant)) {
                 tr("📦 Unpacking the NPU model (≈ ${if (variant.sdVersion == 3) "3.7" else "1.1"} GB)…", "📦 Descomprimiendo el modelo NPU (≈ ${if (variant.sdVersion == 3) "3,7" else "1,1"} GB)…")
             } else {
@@ -735,6 +762,7 @@ class MainActivity : AppCompatActivity() {
         ImageVariant.NPUDS -> R.id.btnImgNpuDs
         ImageVariant.NPUCY -> R.id.btnImgNpuCy
         ImageVariant.NPUXL -> R.id.btnImgNpuXl
+        ImageVariant.NPUXLH -> R.id.btnImgNpuXlH
         else -> R.id.btnImgDs
     }
 
@@ -785,9 +813,10 @@ class MainActivity : AppCompatActivity() {
         val intro = tr("<b>What you can send the bot</b><br>", "<b>Qué puedes enviar al bot</b><br>") +
             tr("📝 Text: it answers, remembering the conversation.<br>", "📝 Texto: responde recordando la conversación.<br>") +
             tr("🎤 Voice note: it is transcribed with Whisper and answered.<br>", "🎤 Nota de voz: se transcribe con Whisper y se responde.<br>") +
-            tr("🖼️ Photo: it is analysed with vision (\"Vision\" check box); the caption is your question. With /img, /imagen or /video in the caption, the photo is the starting point of a picture or a video.<br>", "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta. Con /img, /imagen o /video en el pie, la foto es el punto de partida de una imagen o de un vídeo.<br>") +
-            tr("🎨 Draw: \"draw an astronaut cat\", /imagen or /img (\"Images\" check box and a downloaded model).<br>", "🎨 Dibujar: «dibuja un gato astronauta», /imagen o /img (casilla «Imágenes» y un modelo descargado).<br>") +
-            tr("🎬 Video: /video with a topic, with your slides already written, or with a photo.<br><br>", "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto.<br><br>") +
+            tr("🖼️ Photo: it is analysed with vision (\"Vision\" check box); the caption is your question. With /img, /image or /video in the caption, the photo is the starting point of a picture or a video.<br>", "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta. Con /img, /image o /video en el pie, la foto es el punto de partida de una imagen o de un vídeo.<br>") +
+            tr("🎨 Draw: \"draw an astronaut cat\", /image or /img (\"Images\" check box and a downloaded model).<br>", "🎨 Dibujar: «dibuja un gato astronauta», /image o /img (casilla «Imágenes» y un modelo descargado).<br>") +
+            tr("🎬 Video: /video with a topic, with your slides already written, or with a photo.<br>", "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto.<br>") +
+            tr("⚙️ Setting by command: /sched ays|uniform changes the NPU XL schedule at once (same switch as in \"Images\").<br><br>", "⚙️ Ajuste por comando: /sched ays|uniform cambia el calendario de NPU XL al momento (el mismo interruptor que en «Imágenes»).<br><br>") +
             tr("Everything runs on the phone, without sending data to AI servers.<br><br>", "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>")
         // Android's Html has no <code> (<tt> is monospace) and ignores line breaks; Telegram's expandable blocks show open.
         val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")
@@ -1007,8 +1036,10 @@ class MainActivity : AppCompatActivity() {
             "are used with permission. Other products and brand names may be trademarks of their respective owners. " +
             "The Qualcomm runtime is not covered by the AGPL and is not a contribution to any open source project.\n\n" +
             "AI models are downloaded from their original sources and keep their own licences.\n\n" +
-            "Models published by the author (CreativeML Open RAIL-M, derived from Stable Diffusion 1.5 and DreamShaper 8):\n" +
+            "Models published by the author (CreativeML Open RAIL-M / Open RAIL++-M, derived from Stable Diffusion 1.5, SDXL and DreamShaper):\n" +
             "• DreamShaper 8 for the NPU: https://huggingface.co/jaygensi/dreamshaper-8-npu\n" +
+            "• DreamShaper XL v2 Turbo for the NPU: https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu\n" +
+            "• DreamShaper XL + \"nice hands\" LoRA (MIT, ntc-ai) for the NPU: https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-hands-npu\n" +
             "• NPU VAE encoder (photos as input): https://huggingface.co/jaygensi/sd-vae-encoder-npu"
         // Links are tappable (and the text can be selected).
         val tv = TextView(this).apply {

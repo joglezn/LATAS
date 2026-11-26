@@ -47,10 +47,27 @@ Image generate(const std::string & model_dir,
                // More pictures of the same request follow (same model): keep the runtime, the networks and the prompt's
                // embeddings loaded for them instead of loading and encoding again (freed by release_session()).
                // Not used when starting from a photo.
-               bool keep_loaded = false);
+               bool keep_loaded = false,
+               // SDXL only: sampling schedule. 0 = the engine's default (Align Your Steps), 1 = AYS, 2 = evenly spaced timesteps.
+               int schedule = 0);
 
 // Frees what generate(keep_loaded = true) kept.
 void release_session();
+
+// NPU XL only: `count` pictures (seeds seed, seed+1, ...) from one load of the networks and one encoding of the prompt.
+std::vector<Image> generate_many(const std::string & model_dir,
+                                 const std::string & lib_dir,
+                                 const std::string & prompt,
+                                 const std::string & negative_prompt,
+                                 int steps,
+                                 float guidance,
+                                 uint64_t seed,
+                                 const std::string & upscaler_model,
+                                 int upscale_to,
+                                 int count,
+                                 int refine_steps,
+                                 int refine_passes,
+                                 int schedule);
 
 // Real-ESRGAN x4 on the NPU for any RGB picture (e.g. the CPU models' output): replaces rgb/w/h
 // with a picture of upscale_to px per side (x4, or x4 averaged down to x2). Returns "" on success.

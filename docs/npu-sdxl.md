@@ -232,7 +232,7 @@ different encodings, so each costs a float round trip on the CPU), freed; the VA
 `/img --steps`, prompt style as DreamShaper. The download URL points to
 `https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/main/dreamshaper-xl-npu-{soc}.zip`
 (hosted since 2026-11-22, see "Hosting" below). To test without the download, copy the six files into
-`Android/data/com.localai.latas/files/models/image-dreamshaper-xl-npu/`.
+`Android/data/com.localai.latas/files/models/image-dreamshaper-xl-npu-v4/`.
 
 What was checked on the build machine (no phone, no Android build, no Kotlin compiler):
 - `npu_engine.cpp` compiles on the host against the real QNN headers (`g++ -std=c++17 -fsyntax-only -Wall
@@ -350,10 +350,10 @@ the chip table. Download URL: `https://huggingface.co/jaygensi/dreamshaper-xl-v2
 
 | zip | chip | Hexagon | soc id | bytes | SHA-256 |
 |---|---|---|---|---|---|
-| `dreamshaper-xl-npu-sm8550.zip` | 8 Gen 2 | v73 | 43 | 3 729 379 703 | `5287c958b1745b17aa942eb58da36e8689383448b3bcdde0936352d5e4139b3f` |
-| `dreamshaper-xl-npu-sm8650.zip` | 8 Gen 3 | v75 | 57 | 3 729 580 535 | `8840257e25e8643dce42b90f3b405282c6a14b675e16d69f0815d395c0590b8f` |
-| `dreamshaper-xl-npu-sm8750.zip` | 8 Elite | v79 | 69 | 3 719 127 543 | `69080cba9cddc4b2ab25735be704758922e4bc858c161fcdfa50bfed7786ab43` |
-| `dreamshaper-xl-npu-sm8850.zip` | 8 Elite Gen 5 | v81 | 87 | 3 727 376 893 | `ee7abf64ed8296ec1bf6e89f6032933fc1b0801167e1bb68ad31e44f1c339347` |
+| `dreamshaper-xl-npu-sm8550.zip` | 8 Gen 2 | v73 | 43 | 3 729 456 214 | `c2d943b08af9837877d103f33d6e0f70427cc9d85bb6d680da70a4d484e76bc4` |
+| `dreamshaper-xl-npu-sm8650.zip` | 8 Gen 3 | v75 | 57 | 3 729 353 771 | `e1c66aea1f7f14f5f6adf5195766dd32d4c8ddedacfcccc43ddc3eb23d2cccf6` |
+| `dreamshaper-xl-npu-sm8750.zip` | 8 Elite | v79 | 69 | 3 719 146 539 | `61a76da3e27c027ee4f576b11d5dd2efe0d63ad4c2c1e1b8a8dfe5bf7ddd612c` |
+| `dreamshaper-xl-npu-sm8850.zip` | 8 Elite Gen 5 | v81 | 87 | 3 727 395 883 | `761289106c0c12908b7d4d1fb47308725a4add42203cd9e03e8891726b0f2fed` |
 
 Checks done: the SHA-256 and size Hugging Face reports for each zip equal the local file's; the SM8550 zip was also
 downloaded in full from the public URL (the exact pattern the app uses; 3 min 17 s) and its hash and archive test pass
@@ -377,3 +377,121 @@ How: `tools/npu_finetune/compile_chip.sh` (compiles a quantized DLC for a chip; 
 and `package_sdxl.py` (the zip with licences and card; the card is `hf_model_card_xl.md`), upload with `huggingface_hub`.
 **Keep the six quantized DLCs next time** (about 3.7 GB; the three UNet quantizations take 14 / 9 / 19 min, the GPTQ shards
 4.8 GB took hours): rebuilding them from the shards took about 1.2 h.
+
+## v4: evenly spaced timesteps, calibrated for them (2026-11-24, v73 simulator; other chips pending)
+
+**Why:** the v1-v3 binaries were calibrated on the Karras schedule (timesteps 999 / 687 / 146 / 0 at 4 steps), and the engine
+used it. Karras at 4 steps ends at sigma 0.03 and gives neon halos and a filtered look (`docs/modelos.md` section 6), the
+same fault the CPU DreamShaper XL had. The engine now uses evenly spaced timesteps (`SdeKarras(steps, uniform = true)`: 999 / 749 /
+499 / 249 for 4 steps), so the activation ranges of the quantizer had to be calibrated on those timesteps.
+
+**What changed:** only the quantizer's calibration. The GPTQ-baked weights (`work/sdxl/gptq`, `gptq2`) and the 30 16-bit
+convolutions (`keep30_part*.json`) are those of v3. New calibration data: `make_calibration_sdxl.py --schedule uniform --steps 4,6,4,8
+--max-prompts 4 --seed 3000` (44 UNet calls, prompts from `prompts_app.txt`), held-out `--max-prompts 1 --seed 5000 --steps 4`
+(8 calls). Export `export_sdxl_parts.py --baked gptq,gptq2 --keep16 sensitive_layers.json --top 30`, then per part
+`convert_quantize_compile.sh` as in v2/v3. `.bin` (v73): 859 078 656 + 827 285 504 + 1 011 208 192 = 2.70 GB.
+
+Relative error against the fp32 UNet on 4 held-out calls (conditional rows of the 4-step uniform schedule), simulator:
+
+| timestep | 999 | 749 | 499 | 249 |
+|---|---|---|---|---|
+| v4 | 0.10 % | 0.28 % | 0.84 % | 1.05 % |
+
+Mean cosine 0.99998 (worst 0.99994), mean relative error 0.57 %. For reference v3 on its own Karras timesteps (999 / 687 / 146 / 0)
+was 0.11 / 0.29 / 0.70 / 1.07 %: **the quality at the new timesteps is the same as v3's was at its own**. v3 was not measured at the
+new timesteps, so this does not say v4 is better than v3 there. Simulator time for 4 samples: 56 + 37 + 93 min.
+
+**Steps:** the app now allows 2..16 (default 6). The calibration covers 4, 6 and 8 steps; 12 and 16 steps use timesteps inside the same
+range and were not checked separately. **Not done:** an end-to-end v4 picture (a 4-step picture is ~8 UNet calls, ~5.5 h on the simulator),
+anything on a phone, and the v75 / v79 / v81 builds and zips (disk allows one chip at a time).
+
+## v4 published (2026-11-25)
+
+The four zips of the hosting table above now hold the **v4** binaries (uniform-schedule calibration, section "v4" above; sizes and
+SHA-256 in the table are the new ones, each checked equal to what Hugging Face reports for the uploaded file). v75 / v79 / v81 were compiled
+from the same quantized DLCs as v73 (text encoders and VAE: the DLCs of the previous release); only the v73 UNet was simulated.
+The previous release (v3, Karras-calibrated) stays in the repository's git history.
+
+The app downloads from a link **pinned to the repository commit** that holds these zips
+(`.../resolve/f49173a882c86a2a5b4f592675e8cc471ac57223/dreamshaper-xl-npu-{soc}.zip`), and the model's local folder is now
+`image-dreamshaper-xl-npu-v4`: phones that already have the old binaries (folder `image-dreamshaper-xl-npu`) see the model as not installed
+and download the new build (3.7 GB); the old folder is deleted when the new one is installed. Needed because the engine now uses the uniform
+schedule, which the old binaries were not calibrated for, and because "all six files present" counts as installed.
+Upload notes: the xet transfer path fails behind this proxy (`cas-server.xethub.hf.co`), `HF_HUB_DISABLE_XET=1` uploads and verifies fine
+(about 3 min per zip).
+
+## LoRA variant: "nice hands" merged into the UNet (2026-11-25)
+
+**What:** the SDXL slider LoRA `ntc-ai/SDXL-LoRA-slider.nice-hands` (MIT per its model card; rank 4, 346 UNet layers, UNet only) merged at
+strength 2.0 (`lora_merge.py`: W += 2.0 * alpha / rank * up @ down, in fp32) before everything else, as an **additional** package next to the
+plain v4 one. Fixed in the weights: it cannot be switched off.
+
+**Why this one:** it was the only candidate of the open-licence set that looked useful (`symmetrical`, a face slider, fixed one tango and
+broke nothing on seed 11 but showed no effect on 3 more seeds, and added stray objects in 2 of 8 prompts; `nice-hands` at 3.0 drifted
+more). Evidence, all fp32 DreamShaper XL, 6 steps uniform, CFG 2, 768 px, judged by eye (no metric): 8 harder prompts (hug, soccer, tennis,
+kiss, handshake, tango, group selfie, mother with baby) on seed 11, then hug and tango on seeds 21-23. In the hug pictures the plain model had
+tangled arms or an extra hand on seeds 11 and 21; `nice-hands` 2.0 did not, but on seed 21 the woman's face got worse; no consistent difference on seeds
+22-23 or on the other prompts. One tango (seed 11) had an extra leg in the plain model and in `nice-hands`, not in `symmetrical`: a one-seed
+failure, absent in 9 of 9 pictures of seeds 21-23. Small sample; **do not expect hands to be fixed**.
+
+**Build** (same recipe as v4, on the merged weights; `--loras` in `make_calibration_sdxl.py`, `gptq_sdxl.py`, `export_sdxl_parts.py`):
+new calibration data (44 + 52 UNet calls, uniform schedule, 4/6/4/8 steps; 8 held-out calls), GPTQ in two stages (stage 1: 590 layers in 57 min; stage 2:
+the other 174, 80 samples, 1 h 54 min; the 30 sensitive convolutions at 16 bits are not baked), quantization of the three parts with the quantizer's
+calibration on the 44 calls, v73 simulator check, then the other chips from the same quantized DLCs. `.bin` (v73): 859 086 848 + 827 281 408 +
+1 011 208 192.
+
+Relative error against the fp32 UNet **with the LoRA merged** (4 held-out calls, simulator, v73):
+
+| timestep | 999 | 749 | 499 | 249 |
+|---|---|---|---|---|
+| v4 plain | 0.10 % | 0.28 % | 0.84 % | 1.05 % |
+| **LoRA variant** | 0.10 % | 0.29 % | 0.82 % | 1.21 % |
+
+Mean cosine 0.99997 (worst 0.99993), mean relative error 0.60 % (v4: 0.57 %): the same quality, a little more error at the last step.
+
+**Hosting:** https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-hands-npu, commit `8c72b7e9955af16d3419720ff9d7347caded2ea2`
+(README with the chip table, licence files incl. `LICENSE-NTC-NICE-HANDS.txt`). Each zip's size and SHA-256 equal what Hugging Face reports.
+
+| zip | chip | Hexagon | soc id | bytes | SHA-256 |
+|---|---|---|---|---|---|
+| `dreamshaper-xl-hands-npu-sm8550.zip` | 8 Gen 2 | v73 | 43 | 3 729 368 930 | `ea733225135aff7c7deb31fe2303e3f2447ae7b585431f229f42043355a7c854` |
+| `dreamshaper-xl-hands-npu-sm8650.zip` | 8 Gen 3 | v75 | 57 | 3 729 622 760 | `51a1d86d645cb30c962ca6f07ec1ff3f7dbffd07e716b1f717c35ccd6612c2d6` |
+| `dreamshaper-xl-hands-npu-sm8750.zip` | 8 Elite | v79 | 69 | 3 719 165 672 | `f0a4e9d16a2a34cda012c0b75f6598a01186548aaf2d46177bf7692339f7f18c` |
+| `dreamshaper-xl-hands-npu-sm8850.zip` | 8 Elite Gen 5 | v81 | 87 | 3 727 402 728 | `dab6877e4311f308001badda9cbc4ae2322cde25937a1ebade6dc0f693d137b6` |
+
+Only the v73 UNet was simulated; no complete picture was made with this build; nothing was run on a phone. Licence: Open RAIL++-M for the
+files, MIT notice of the LoRA in each zip (`LICENSE-NTC-NICE-HANDS.txt`) and in the card's third-party list; the app shows the licence before the
+download (`ImageVariant.NPUXLH`, chip "NPU XL hands").
+
+## AYS schedule in the engine (2026-11-27)
+
+`generate_xl` uses **Align Your Steps** (NVIDIA, SDXL: 999, 845, 730, 587, 443, 310, 193, 116, 53, 13 for 10 steps, resampled in log-sigma for another
+count; 6 steps: 999, 754, 502, 260, 100, 13) with DPM++ 2M SDE, chosen in a blind comparison (`docs/modelos.md`). `npu_sampler.h` implements it
+(`SdeKarras(steps, false, 0.0, true)`) and `engine_tests/test_sampler.cpp` checks it against the Python reference: sigmas and timesteps identical,
+latents within 2e-5 for 4, 6 and 10 steps (Karras and uniform too, 9 of 9). Refine passes keep the evenly spaced restart schedule.
+
+The binaries were calibrated on evenly spaced timesteps down to t ~ 125, AYS goes down to t = 13. Check on the simulator (v4 plain v73 UNet, three
+parts chained, `make_lowt_samples.py`: one clean-latent estimate with noise put back at each timestep, fp32 plain UNet as reference):
+
+| timestep | 116 | 53 | 13 |
+|---|---|---|---|
+| relative error | 0.95 % | 1.01 % | 1.88 % |
+| cosine | 0.99995 | 0.99995 | 0.99982 |
+
+(1.05 % at t = 249, inside the calibrated range.) One latent, three samples, simulator only. The last step's predicted noise is multiplied by sigma (0.11 at t = 13),
+so its error reaches the picture scaled down; no recalibration was done. The published v4 and hands binaries are unchanged. Nothing was run on a phone.
+
+### Both schedules selectable: `/img ... --sched ays|uniform` (2026-11-27)
+
+Default is AYS (the blind-comparison winner); `--sched uniform` gives the evenly spaced timesteps the binaries were calibrated on (the earlier default, a more
+neutral look). The choice goes `DirectImage.schedule` (0 default, 1 AYS, 2 uniform) -> `ImageGenerator.generateNpu(schedule)` -> JNI -> `generate_npu` -> `latas_npu::generate`
+-> `generate_xl` (`SdeKarras(steps, schedule == 2, 0, schedule != 2)`). Only NPU XL (SDXL) reads it; the SD 1.5 / 2.1 NPU models and the CPU models ignore it.
+Syntax-checked (`npu_engine.cpp`, `sd_engine.cpp`); the Kotlin and JNI changes were not compiled here; nothing was run on a phone.
+
+### The schedule as a setting: app switch and `/sched` (2026-11-27)
+
+The default schedule is a saved preference (`IMAGE_SCHEDULE`: `ays`, the default, or `uniform`) that the bot reads **at every picture**, so a change applies from the next
+one without restarting the server. Three ways to change it: the checkbox "NPU XL: Align Your Steps schedule" in the app's image section (on = AYS), the Telegram command
+`/sched ays` / `/sched uniform` (`/sched` alone shows the current one), or, for a single request, `/img ... --sched ays|uniform`, which wins over the setting. The checkbox follows
+the preference while the app is open, so a `/sched` from Telegram is reflected at once (`OnSharedPreferenceChangeListener`, registered in `MainActivity`, removed in `onDestroy`).
+Same pattern as the image GPU switch (`TelegramLlamaService.PREF_IMAGE_GPU` / `imageGpu`). Kotlin not compiled here; nothing run on a phone.

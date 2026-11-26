@@ -173,7 +173,9 @@ class TelegramLlamaService : Service() {
                 modelManager = modelManager,
                 llamaClient = llamaClient,
                 whisperEngine = whisperEngine,
-                thermalStatus = { thermalStatusLabel() }
+                thermalStatus = { thermalStatusLabel() },
+                imageSchedule = { imageScheduleOf(prefs) },
+                setImageSchedule = { v -> prefs.edit().putString(PREF_IMAGE_SCHEDULE, if (v == 2) "uniform" else "ays").apply() }
             ) {
                 stopSelf()
             }
@@ -197,6 +199,7 @@ class TelegramLlamaService : Service() {
                 },
                 ensureNpuEncoder = { com.localai.latas.image.ImageModelManager(this@TelegramLlamaService).ensureNpuEncoder() },
                 imageGpu = { prefs.getBoolean(PREF_IMAGE_GPU, false) },
+                imageSchedule = { imageScheduleOf(prefs) },
                 downloadsActive = { downloadsRunning() },
                 setCpuBusy = { busy -> llamaClient.setCpuBusy(busy) },
                 unloadLlm = { llamaClient.unload() },
@@ -365,6 +368,10 @@ class TelegramLlamaService : Service() {
         const val PREF_AUTO_WEB = "AUTO_WEB_SEARCH"
         /** Draw with the GPU (OpenCL) on the CPU image models; separate from the text model's GPU setting. */
         const val PREF_IMAGE_GPU = "IMAGE_GPU"
+        /** NPU XL sampling schedule: "ays" (default, Align Your Steps) or "uniform" (evenly spaced timesteps). Read at every picture, so a change applies at once. */
+        const val PREF_IMAGE_SCHEDULE = "IMAGE_SCHEDULE"
+        /** The setting as the engine takes it: 1 = AYS, 2 = uniform. */
+        fun imageScheduleOf(p: android.content.SharedPreferences): Int = if (p.getString(PREF_IMAGE_SCHEDULE, "ays") == "uniform") 2 else 1
         /** True while an NPU model load is running; still true at the next start = the app died there. */
         const val PREF_NPU_PENDING = "NPU_TEXT_PENDING"
         /** Why the NPU was switched off automatically (shown in the app). */

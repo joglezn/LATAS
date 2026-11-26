@@ -26,6 +26,12 @@ Image generate(const std::string &, const std::string &, const std::string &, co
     return img;
 }
 void release_session() {}
+std::vector<Image> generate_many(const std::string &, const std::string &, const std::string &, const std::string &,
+                                 int, float, uint64_t, const std::string &, int, int, int, int, int) {
+    Image img;
+    img.error = lt("this build does not include NPU support (the QAIRT SDK was missing when it was built)", "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)");
+    return {img};
+}
 }  // namespace latas_npu
 
 #else  // LATAS_HAS_QNN
@@ -230,7 +236,7 @@ public:
     std::string load(const std::string & path, Graph & g) {
         g.file = path;
         const int fd = open(path.c_str(), O_RDONLY);
-        if (fd < 0) return "no existe " + path;
+        if (fd < 0) return lt("does not exist: ", "no existe ") + path;
         struct stat st {};
         fstat(fd, &st);
         const size_t size = (size_t) st.st_size;
@@ -297,7 +303,7 @@ private:
         Qnn_ContextBinarySize_t info_size = 0;
         std::string err;
         if (sys_.systemContextGetBinaryInfo(sys_ctx, buf, size, &info, &info_size) != QNN_SUCCESS || !info) {
-            err = "no se pudo leer la cabecera de " + g.file;
+            err = lt("could not read the header of ", "no se pudo leer la cabecera de ") + g.file;
         } else {
             uint32_t n_graphs = 0;
             const QnnSystemContext_GraphInfo_t * graphs = nullptr;
@@ -604,7 +610,9 @@ std::string upscale_image(const std::string & lib_dir, const std::string & upsca
 // Memory: the text encoders are freed before the UNet parts are loaded, and those before the VAE.
 namespace xl {
 
-constexpr int RES = 768, LAT = 96, TOKENS = 77, EMB_L = 768, EMB_G = 1280, EMB = EMB_L + EMB_G;
+// The picture size is not fixed here: it is read from the compiled UNet (latent LAT x LAT x 4, picture RES = 8 * LAT): 768 px
+// (96) and 1024 px (128) builds exist.
+constexpr int TOKENS = 77, EMB_L = 768, EMB_G = 1280, EMB = EMB_L + EMB_G;
 
 const TensorSpec * by_name(const std::vector<std::unique_ptr<TensorSpec>> & v, const std::string & name) {
     for (const auto & t : v) if (t->name == name) return t.get();
@@ -678,6 +686,10 @@ struct SdSession {
     /** Frees the networks and the embeddings but keeps the runtime (the upscaler still needs it). */
     void reset_graphs() {
         if (rt) { rt->free_graph(te); rt->free_graph(unet); rt->free_graph(vae); }
+        // free_graph() keeps a Graph's input/output lists and load() appends to them: start the next load from empty ones.
+        te = Graph();
+        unet = Graph();
+        vae = Graph();
         loaded = false;
         has_emb = false;
         prompt.clear();
@@ -704,17 +716,21 @@ void release_session() {
     g_xl_cache = XlCache();
 }
 
-Image generate_xl(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
-                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded) {
+// count pictures (seeds seed, seed+1, ...) from one load of the networks and one encoding of the prompt: the UNet runs for all of them,
+// is freed, and the VAE decodes all of them (the memory sequence of a single picture).
+std::vector<Image> generate_xl_many(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
+                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded,
+                  int refine_steps, int refine_passes, int schedule, int count) {
     using namespace xl;
     Image img;
+    int LAT = 96, RES = 768;   // set from the UNet's latent input below
     const double t_start = now_ms();
     steps = std::max(1, std::min(steps, 20));
     const bool cfg = guidance > 1.0f;
 
     Runtime rt;
     std::string err = rt.init(lib_dir);
-    if (!err.empty()) { img.error = err; return img; }
+    if (!err.empty()) { img.error = err; return {img}; }
 
     // ---- 1. Text (both encoders, prompt and negative prompt), then free them.
     // text_emb = concat(hidden_states[-2] of CLIP-L, of bigG) per token [77, 2048]; text_embeds = bigG's pooled
@@ -740,7 +756,7 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
                              op->elements == (size_t) TOKENS * EMB_G && sixteen_bit(o1) && sixteen_bit(o2) && sixteen_bit(op) &&
                              base(te1.inputs[0]->desc).dataType == QNN_DATATYPE_INT_32 &&
                              base(te2.inputs[0]->desc).dataType == QNN_DATATYPE_INT_32)) {
-            err = "los modelos de texto NPU no tienen la forma esperada (SDXL: 77x768 y 77x1280); revisa el log LATAS_NPU";
+            err = lt("the NPU text models do not have the expected shape (SDXL: 77x768 and 77x1280); check the LATAS_NPU log", "los modelos de texto NPU no tienen la forma esperada (SDXL: 77x768 y 77x1280); revisa el log LATAS_NPU");
         }
         if (err.empty()) {
             CLIPTokenizer tok;
@@ -772,7 +788,7 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         rt.free_graph(te1);
         rt.free_graph(te2);
     }
-    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); g_xl_cache = XlCache(); return img; }
+    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); g_xl_cache = XlCache(); return {img}; }
     if (keep_loaded && !xl_cached) {
         g_xl_cache.key = xl_key; g_xl_cache.prompt = prompt; g_xl_cache.negative = negative_prompt; g_xl_cache.cfg = cfg;
         for (int k = 0; k < 2; ++k) { g_xl_cache.text_f[k] = text_f[k]; g_xl_cache.pooled_f[k] = pooled_f[k]; }
@@ -784,14 +800,18 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
     LOGI("SDXL: models for text loaded and run in %.1fs", (t_text - t_start) / 1000.0);
 
     // ---- 2. UNet in three graphs, the denoising loop.
-    std::vector<float> x;
+    std::vector<std::vector<float>> xs;
     Graph u[3];
     {
         const char * files[3] = {"/unet_1.bin", "/unet_2.bin", "/unet_3.bin"};
         for (int p = 0; p < 3 && err.empty(); ++p) err = rt.load(model_dir + files[p], u[p]);
-        // Shapes and encodings this path relies on.
-        const size_t lat_n = (size_t) LAT * LAT * 4;
+        // Shapes and encodings this path relies on. The size follows the compiled graphs (96x96 latent = 768 px, 128x128 = 1024 px).
         const TensorSpec * lat = by_name(u[0].inputs, "latent");
+        if (lat) {
+            const int side = (int) std::lround(std::sqrt((double) lat->elements / 4.0));
+            if ((size_t) side * side * 4 == lat->elements && (side == 96 || side == 128)) { LAT = side; RES = side * 8; }
+        }
+        const size_t lat_n = (size_t) LAT * LAT * 4;
         const TensorSpec * ts = by_name(u[0].inputs, "timestep");
         const TensorSpec * te_ = by_name(u[0].inputs, "text_emb");
         const TensorSpec * tx = by_name(u[0].inputs, "text_embeds");
@@ -800,16 +820,16 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         if (err.empty() && !(lat && ts && te_ && tx && ti && eps && lat->elements == lat_n && ts->elements == 1 &&
                              te_->elements == (size_t) TOKENS * EMB && tx->elements == EMB_G && ti->elements == 6 &&
                              eps->elements == lat_n)) {
-            err = "los modelos UNet NPU no tienen la forma esperada (SDXL 768 px: latent 96x96x4); revisa el log LATAS_NPU";
+            err = lt("the NPU UNet models do not have the expected shape (SDXL 768 or 1024 px: latent 96x96x4 or 128x128x4); check the LATAS_NPU log", "los modelos UNet NPU no tienen la forma esperada (SDXL 768 o 1024 px: latent 96x96x4 o 128x128x4); revisa el log LATAS_NPU");
         }
         for (int p = 0; p < 3 && err.empty(); ++p) {
-            for (const auto & t : u[p].inputs) if (!sixteen_bit(t.get())) err = "tipos de tensor no soportados en " + u[p].file;
-            for (const auto & t : u[p].outputs) if (!sixteen_bit(t.get())) err = "tipos de tensor no soportados en " + u[p].file;
+            for (const auto & t : u[p].inputs) if (!sixteen_bit(t.get())) err = lt("unsupported tensor types in ", "tipos de tensor no soportados en ") + u[p].file;
+            for (const auto & t : u[p].outputs) if (!sixteen_bit(t.get())) err = lt("unsupported tensor types in ", "tipos de tensor no soportados en ") + u[p].file;
         }
         if (!err.empty()) {
             for (auto & g : u) rt.free_graph(g);
             img.error = err; LOGE("%s", err.c_str());
-            return img;
+            return {img};
         }
         const double t_loaded = now_ms();
         LOGI("SDXL: UNet parts loaded in %.1fs", (t_loaded - t_text) / 1000.0);
@@ -818,7 +838,7 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         QTensor text_q[3][2];
         for (int p = 0; p < 3; ++p) {
             const TensorSpec * s = by_name(u[p].inputs, "text_emb");
-            if (!s) { err = "falta text_emb en " + u[p].file; break; }
+            if (!s) { err = lt("text_emb is missing in ", "falta text_emb en ") + u[p].file; break; }
             for (int k = 0; k < (cfg ? 2 : 1); ++k) text_q[p][k] = {quantized(s, text_f[k]), s};
         }
         QTensor pooled_q[2];
@@ -828,23 +848,37 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         if (!err.empty()) {
             for (auto & g : u) rt.free_graph(g);
             img.error = err; LOGE("%s", err.c_str());
-            return img;
+            return {img};
         }
 
-        latas_npu::SdeKarras sched(steps);
-        std::mt19937_64 rng(seed);
+        for (int b = 0; b < count && err.empty(); ++b) {
+        latas_progress::set_batch(b, count);
+        // Align Your Steps (NVIDIA, SDXL; timesteps 999, 587, 193, 13 for 4 steps, down to t = 13 for any count), not Karras: at few steps
+        // Karras ends at sigma ~0.03 and the picture gets neon halos (docs/modelos.md section 6). Chosen over evenly spaced timesteps in a blind
+        // comparison (AYS first choice in 4 of 5 sets, docs/modelos.md). The binaries were calibrated on evenly spaced timesteps (down to
+        // t ~ 125); the NPU UNet error at t = 116 / 53 / 13 is 0.95 / 1.01 / 1.88 % (docs/npu-sdxl.md), a step's error is multiplied by sigma.
+        // schedule: 0 / 1 = AYS (default), 2 = evenly spaced timesteps (what the binaries were calibrated on; the choice of `--sched uniform`).
+        latas_npu::SdeKarras sched(steps, /*uniform=*/schedule == 2, 0.0, /*ays=*/schedule != 2);
+        std::mt19937_64 rng(seed + (uint64_t) b);
         std::normal_distribution<float> normal(0.0f, 1.0f);
-        x.resize(lat_n);
+        std::vector<float> x(lat_n);
         for (auto & v : x) v = normal(rng) * sched.init_sigma();
         std::vector<float> in_f(lat_n), eps_c(lat_n), eps_u(lat_n), noise(lat_n), tmp(lat_n);
-        latas_npu::SdeKarras::State state;
         const double t_loop = now_ms();
-        for (int i = 0; i < steps && err.empty(); ++i) {
-            latas_progress::set(latas_progress::SAMPLING, i, steps, i > 0 ? (float) ((now_ms() - t_loop) / 1000.0 / i) : 0.0f);
-            const float sigma = sched.sigmas[i], c_in = 1.0f / std::sqrt(sigma * sigma + 1.0f);
+        // Refine ("restart") passes after the main loop: noise put back into the finished latent up to sigma 1.0 (then lower for later
+        // passes), denoised again in a few evenly spaced steps: cleans leftovers and sharpens fine detail. Counted in the progress.
+        const int r_steps = refine_steps > 0 ? std::max(1, std::min(refine_steps, 6)) : 0;
+        const int r_passes = refine_steps > 0 ? std::max(1, std::min(refine_passes, 4)) : 0;
+        const int total_steps = steps + r_steps * r_passes;
+        int done_steps = 0;
+        auto denoise = [&](const latas_npu::SdeKarras & sc, int n_steps) {
+        latas_npu::SdeKarras::State state;
+        for (int i = 0; i < n_steps && err.empty(); ++i, ++done_steps) {
+            latas_progress::set(latas_progress::SAMPLING, done_steps, total_steps, done_steps > 0 ? (float) ((now_ms() - t_loop) / 1000.0 / done_steps) : 0.0f);
+            const float sigma = sc.sigmas[i], c_in = 1.0f / std::sqrt(sigma * sigma + 1.0f);
             for (size_t j = 0; j < lat_n; ++j) in_f[j] = x[j] * c_in;
             QTensor lat_t = {quantized(lat, in_f), lat};
-            const float t = sched.timesteps[i];
+            const float t = sc.timesteps[i];
             QTensor ts_t = {quantized(ts, std::vector<float>{t}), ts};
             for (int k = 0; k < (cfg ? 2 : 1) && err.empty(); ++k) {
                 Tensors tn;
@@ -862,15 +896,26 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
             }
             if (!err.empty()) break;
             if (cfg) for (size_t j = 0; j < lat_n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
-            if (i + 1 < steps) for (auto & v : noise) v = normal(rng);
-            sched.step(i, eps_c.data(), x.data(), state, noise.data(), lat_n);
+            if (i + 1 < n_steps) for (auto & v : noise) v = normal(rng);
+            sc.step(i, eps_c.data(), x.data(), state, noise.data(), lat_n);
         }
-        LOGI("SDXL: %d steps in %.1fs", steps, (now_ms() - t_loop) / 1000.0);
+        };
+        denoise(sched, steps);
+        for (int pass = 0; pass < r_passes && err.empty(); ++pass) {
+            const double hi = r_passes <= 1 ? 1.0 : 1.0 - 0.5 * pass / (r_passes - 1);
+            const latas_npu::SdeKarras again(r_steps, /*uniform=*/true, hi);
+            for (auto & v : x) v += normal(rng) * again.init_sigma();
+            denoise(again, r_steps);
+        }
+        LOGI("SDXL: %d steps (+ %d refine) in %.1fs", steps, r_steps * r_passes, (now_ms() - t_loop) / 1000.0);
+        if (err.empty()) xs.push_back(std::move(x));
+        }
         for (auto & g : u) rt.free_graph(g);
     }
-    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return img; }
+    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return {img}; }
     const double t_unet = now_ms();
 
+    std::vector<Image> imgs;
     // ---- 3. Decode (the graph divides by the 0.13025 scaling factor itself).
     latas_progress::set(latas_progress::DECODING);
     {
@@ -881,33 +926,43 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         if (err.empty() && !(v_in && v_out && v_in->elements == (size_t) LAT * LAT * 4 && sixteen_bit(v_in) &&
                              sixteen_bit(v_out) && v_out->dims.size() == 4 && v_out->dims[1] == (uint32_t) RES &&
                              v_out->dims[2] == (uint32_t) RES && v_out->dims[3] == 3)) {
-            err = "el VAE NPU no tiene la forma esperada (SDXL 768 px); revisa el log LATAS_NPU";
+            err = lt("the NPU VAE does not have the expected shape (SDXL 768 px); check the LATAS_NPU log", "el VAE NPU no tiene la forma esperada (SDXL 768 px); revisa el log LATAS_NPU");
         }
-        if (err.empty()) {
+        for (size_t bi = 0; bi < xs.size() && err.empty(); ++bi) {
             std::vector<uint16_t> lat_v(v_in->elements), pix_q(v_out->elements);
-            v_in->quantize(x.data(), lat_v.data());
+            v_in->quantize(xs[bi].data(), lat_v.data());
             err = rt.execute(vae, {lat_v.data()}, {pix_q.data()});
             if (err.empty()) {
-                img.height = (int) v_out->dims[1];
-                img.width = (int) v_out->dims[2];
-                img.rgb.resize(v_out->elements);
+                Image one;
+                one.height = (int) v_out->dims[1];
+                one.width = (int) v_out->dims[2];
+                one.rgb.resize(v_out->elements);
                 std::vector<float> pix(v_out->elements);
                 v_out->dequantize(pix_q.data(), pix.data());
                 for (size_t j = 0; j < pix.size(); ++j) {
-                    img.rgb[j] = (uint8_t) std::lround(std::min(1.0f, std::max(0.0f, pix[j])) * 255.0f);
+                    one.rgb[j] = (uint8_t) std::lround(std::min(1.0f, std::max(0.0f, pix[j])) * 255.0f);
                 }
+                imgs.push_back(std::move(one));
             }
         }
         rt.free_graph(vae);
     }
-    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return img; }
+    if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return {img}; }
     const double t_end = now_ms();
     LOGI("NPU timing (SDXL): text %.1fs, %d steps %.1fs (%.2fs/step), decode %.1fs, total %.1fs",
          (t_text - t_start) / 1000.0, steps, (t_unet - t_text) / 1000.0, (t_unet - t_text) / 1000.0 / steps,
          (t_end - t_unet) / 1000.0, (t_end - t_start) / 1000.0);
-    return img;
+    return imgs;
 }
 
+Image generate_xl(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
+                  const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded,
+                  int refine_steps, int refine_passes, int schedule) {
+    std::vector<Image> v = generate_xl_many(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded,
+                                            refine_steps, refine_passes, schedule, 1);
+    if (v.empty()) { Image img; img.error = lt("the NPU returned no picture", "el NPU no devolvió ninguna imagen"); return img; }
+    return std::move(v[0]);
+}
 Image generate(const std::string & model_dir,
                const std::string & lib_dir,
                const std::string & prompt,
@@ -923,7 +978,8 @@ Image generate(const std::string & model_dir,
                const std::string & init_encoder_model,
                const std::vector<uint8_t> & init_rgb,
                float strength,
-               bool keep_loaded) {
+               bool keep_loaded,
+               int schedule) {
     Image img;
     if (sd_version == 3) {  // SDXL (DreamShaper XL Turbo, 768 px): six binaries, see generate_xl
         // No image-to-image yet: the VAE encoder binary is the 512 px SD 1.x one. Say so instead of drawing from noise.
@@ -932,12 +988,13 @@ Image generate(const std::string & model_dir,
             LOGE("%s", img.error.c_str());
             return img;
         }
-        if (refine_steps > 0) LOGW("SDXL: refine passes are not implemented, ignored");
-        img = generate_xl(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded && init_rgb.empty());
+        img = generate_xl(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded && init_rgb.empty(),
+                          refine_steps, refine_passes, schedule);
         if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
             latas_progress::set(latas_progress::UPSCALING);
-            // 768 px x4 = 3072; one halving gives 1536 (the 1024 / 2048 targets of the 512 px models do not fit).
-            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, 1536);
+            // x4 then one halving = x2 of the picture's own size: 768 -> 1536 px, 1024 -> 2048 px (the 1024 / 2048 targets of the
+            // 512 px models do not fit).
+            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, img.width * 2);
             if (!uerr.empty()) LOGW("upscale skipped: %s", uerr.c_str());
         }
         return img;
@@ -976,7 +1033,7 @@ Image generate(const std::string & model_dir,
             const TensorSpec * e_out = enc.outputs.size() == 1 ? enc.outputs[0].get() : nullptr;
             if (!e_in || !e_out || e_in->elements != 512 * 512 * 3 || e_out->elements != 64 * 64 * 4 ||
                 !e_in->quantized || !e_out->quantized || init_rgb.size() != 512 * 512 * 3) {
-                err = "el codificador de imagen del NPU no tiene la forma esperada (512x512 -> 64x64x4)";
+                err = lt("the NPU image encoder does not have the expected shape (512x512 -> 64x64x4)", "el codificador de imagen del NPU no tiene la forma esperada (512x512 -> 64x64x4)");
             } else {
                 std::vector<float> px(init_rgb.size());
                 for (size_t j = 0; j < px.size(); ++j) px[j] = init_rgb[j] / 255.0f;
@@ -997,6 +1054,7 @@ Image generate(const std::string & model_dir,
     Graph & te = S.te;
     Graph & unet = S.unet;
     Graph & vae = S.vae;
+    if (S.loaded) latas_progress::set(latas_progress::ENCODING);   // kept from the previous picture: nothing to load
     if (!S.loaded) {
         if ((err = rt.load(model_dir + "/text_encoder.bin", te)).empty() &&
             (err = rt.load(model_dir + "/unet.bin", unet)).empty()) {
@@ -1023,17 +1081,17 @@ Image generate(const std::string & model_dir,
     const TensorSpec * v_in = vae.inputs.size() == 1 ? vae.inputs[0].get() : nullptr;
     const TensorSpec * v_out = vae.outputs.size() == 1 ? vae.outputs[0].get() : nullptr;
     if (te_out && dim != (v2 ? 1024u : 768u)) {
-        img.error = v2 ? "el modelo descargado no es SD 2.1 (embeddings de texto de " + std::to_string(dim) + ")"
-                       : "el modelo descargado no es SD 1.5 (embeddings de texto de " + std::to_string(dim) + ")";
+        img.error = v2 ? lt("the downloaded model is not SD 2.1 (text embeddings of ", "el modelo descargado no es SD 2.1 (embeddings de texto de ") + std::to_string(dim) + ")"
+                       : lt("the downloaded model is not SD 1.5 (text embeddings of ", "el modelo descargado no es SD 1.5 (embeddings de texto de ") + std::to_string(dim) + ")";
     } else if (te.inputs.size() != 1 || te.inputs[0]->elements != 77 || !te_out || te_out->elements != 77 * dim ||
         unet.inputs.size() != 3 || !u_lat || !u_t || !u_emb || !u_out || u_out->elements != 64 * 64 * 4 ||
         !v_in || v_in->elements != 64 * 64 * 4 || !v_out || v_out->dims.size() != 4 || v_out->dims[3] != 3) {
-        img.error = "el modelo NPU no tiene la forma esperada (512x512); revisa el log LATAS_NPU";
+        img.error = lt("the NPU model does not have the expected shape (512x512); check the LATAS_NPU log", "el modelo NPU no tiene la forma esperada (512x512); revisa el log LATAS_NPU");
     } else if (base(te.inputs[0]->desc).dataType != QNN_DATATYPE_INT_32 ||
                !te_out->quantized || !u_lat->quantized || !u_t->quantized || !u_emb->quantized ||
                !u_out->quantized || !v_in->quantized || !v_out->quantized ||
                type_size(base(u_lat->desc).dataType) != 2 || type_size(base(v_out->desc).dataType) != 2) {
-        img.error = "tipos de tensor no soportados (se espera w8a16 de Qualcomm AI Hub)";
+        img.error = lt("unsupported tensor types (w8a16 from Qualcomm AI Hub expected)", "tipos de tensor no soportados (se espera w8a16 de Qualcomm AI Hub)");
     }
 
     if (img.error.empty()) {
@@ -1184,6 +1242,33 @@ Image generate(const std::string & model_dir,
     }
     if (!img.error.empty()) LOGE("%s", img.error.c_str());
     return img;
+}
+
+// SDXL (NPU XL): count pictures in one call (see generate_xl_many); every picture gets the Real-ESRGAN upscale when asked.
+std::vector<Image> generate_many(const std::string & model_dir,
+                                 const std::string & lib_dir,
+                                 const std::string & prompt,
+                                 const std::string & negative_prompt,
+                                 int steps,
+                                 float guidance,
+                                 uint64_t seed,
+                                 const std::string & upscaler_model,
+                                 int upscale_to,
+                                 int count,
+                                 int refine_steps,
+                                 int refine_passes,
+                                 int schedule) {
+    steps = std::max(1, std::min(steps, 20));
+    std::vector<Image> out = generate_xl_many(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, false,
+                                                refine_steps, refine_passes, schedule, std::max(1, count));
+    for (Image & img : out) {
+        if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
+            latas_progress::set(latas_progress::UPSCALING);
+            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, img.width * 2);
+            if (!uerr.empty()) LOGW("upscale skipped: %s", uerr.c_str());
+        }
+    }
+    return out;
 }
 
 }  // namespace latas_npu
