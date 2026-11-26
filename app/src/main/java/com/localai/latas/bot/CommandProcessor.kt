@@ -134,6 +134,9 @@ Draws EXACTLY what you write, without rewriting it. If you pick it from Telegram
 By default: no invented or floating objects, and proportions consistent with the style you ask for (anime anatomy in an anime, a dragon's in a dragon, a believable muscular body…). Realistic human proportions are only required in photographic requests. <code>--free</code> turns everything off.
 Pictures are upscaled to 1024 px with Real-ESRGAN on the NPU.
 E.g.: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></blockquote>
+<blockquote expandable><b>/sched</b> [ays|uniform]
+NPU XL sampling schedule, saved and applied from the next picture (no restart). <b>ays</b> (default): Align Your Steps, fine detail and focus on the subject; <b>uniform</b>: evenly spaced timesteps, a more neutral look. With no argument it shows the current one. The same switch is in the app ("Images" section), and <code>/img … --sched ays|uniform</code> overrides it for a single request.
+E.g.: <code>/sched uniform</code></blockquote>
 
 📷 <b>Photos: analyse, vary and video</b>
 <blockquote expandable>Send a <b>photo</b> (as a normal Telegram photo, not as a file) and what you write in the <b>caption</b> decides what happens:
@@ -158,6 +161,7 @@ E.g.: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></bl
 • <b>RealVisXL Lightning</b> ("RealVis (people)"): photorealistic, the best of the CPU/GPU ones for people and faces; 768 px, 5 steps, several minutes per picture. The NPU models and DreamShaper tend towards an illustration/anime look.
 • <b>Z-Image Turbo</b>: the best anatomy and quality, the slowest (with the GPU on, much less than on the CPU).
 • <b>DreamShaper XL Turbo</b>: good quality on the CPU, 768 px, a licence that allows commercial use.
+• <b>NPU XL</b> (DreamShaper XL on the NPU, 3.7 GB, only on supported Snapdragons): 768 px, 6 steps by default, speed on a phone not measured yet; the schedule can be changed with /sched. <b>NPU XL hands</b>: the same with a "nice hands" LoRA merged in (it reduced tangled arms in some hug pictures; hands stay a weak point).
 • The NPU models write better with short English prompts, as tags; the bot already rewrites them that way with /imagen.
 • The fast models draw faces and hands badly up close: videos avoid close-ups of them.</blockquote>
 
@@ -201,7 +205,6 @@ E.g.: <code>/web petrol price today in Spain</code></blockquote>
 <b>/compact</b>: summarises the conversation now to free up context.</blockquote>
 
 📊 <b>Status and speed</b>
-<blockquote expandable><b>/sched</b> [ays|uniform]: NPU XL sampling schedule, saved and shared with the switch in the app; with no argument it shows the current one. <code>/img … --sched ays|uniform</code> overrides it for one request.</blockquote>
 <blockquote expandable><b>/stats</b>: loaded model, where it runs (CPU/GPU/NPU), memory, vision and voice.
 <b>/bench</b>: measures the model's speed (512 prompt tokens + 64 generated).</blockquote>
 
@@ -246,6 +249,9 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de 
 Por defecto: sin objetos inventados ni flotantes, y proporciones coherentes con el estilo que pidas (anatomía de anime en un anime, de dragón en un dragón, un cuerpo musculoso creíble…). Las proporciones humanas realistas solo se exigen en peticiones fotográficas. <code>--free</code> lo desactiva todo.
 Las imágenes se amplían a 1024 px con Real-ESRGAN en el NPU.
 Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></blockquote>
+<blockquote expandable><b>/sched</b> [ays|uniform]
+Calendario de muestreo de NPU XL, guardado y aplicado desde la próxima imagen (sin reiniciar). <b>ays</b> (por defecto): Align Your Steps, buen detalle y foco en el sujeto; <b>uniform</b>: pasos espaciados por igual, aspecto más neutro. Sin argumento muestra el actual. El mismo interruptor está en la app (sección «Imágenes»), y <code>/img … --sched ays|uniform</code> lo cambia solo en esa petición.
+Ej: <code>/sched uniform</code></blockquote>
 
 📷 <b>Fotos: analizar, variar y vídeo</b>
 <blockquote expandable>Envía una <b>foto</b> (como foto normal de Telegram, no como archivo) y lo que escribas en el <b>pie</b> decide qué hace:
@@ -270,6 +276,7 @@ Ej: <code>/img red fox, snow, 85mm photo | blurry --n 3 --refine x4</code></bloc
 • <b>RealVisXL Lightning</b> («RealVis (personas)»): fotorrealista, el mejor de los de CPU/GPU para personas y caras; 768 px, 5 pasos, varios minutos por imagen. Los modelos NPU y DreamShaper tienden al estilo ilustración/anime.
 • <b>Z-Image Turbo</b>: la mejor anatomía y calidad, el más lento (con la GPU activada, mucho menos que en CPU).
 • <b>DreamShaper XL Turbo</b>: buena calidad en CPU, 768 px, licencia que permite uso comercial.
+• <b>NPU XL</b> (DreamShaper XL en el NPU, 3,7 GB, solo en Snapdragon compatibles): 768 px, 6 pasos por defecto, velocidad en el móvil aún sin medir; el calendario se cambia con /sched. <b>NPU XL hands</b>: lo mismo con un LoRA «nice hands» fusionado (redujo brazos enredados en algunos abrazos; las manos siguen siendo un punto débil).
 • Los modelos NPU escriben mejor con prompts cortos en inglés, en forma de etiquetas; el bot ya los reescribe así con /imagen.
 • Los modelos rápidos dibujan mal caras y manos de cerca: los vídeos evitan primeros planos de ellas.</blockquote>
 
@@ -313,7 +320,6 @@ Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
 <b>/compact</b>: resume ahora la conversación para liberar contexto.</blockquote>
 
 📊 <b>Estado y velocidad</b>
-<blockquote expandable><b>/sched</b> [ays|uniform]: calendario de muestreo de NPU XL, guardado y compartido con el interruptor de la app; sin argumento muestra el actual. <code>/img … --sched ays|uniform</code> lo cambia solo en esa petición.</blockquote>
 <blockquote expandable><b>/stats</b>: modelo cargado, dónde corre (CPU/GPU/NPU), memoria, visión y voz.
 <b>/bench</b>: mide la velocidad del modelo (512 tokens de prompt + 64 generados).</blockquote>
 

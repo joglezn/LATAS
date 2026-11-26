@@ -815,7 +815,8 @@ class MainActivity : AppCompatActivity() {
             tr("🎤 Voice note: it is transcribed with Whisper and answered.<br>", "🎤 Nota de voz: se transcribe con Whisper y se responde.<br>") +
             tr("🖼️ Photo: it is analysed with vision (\"Vision\" check box); the caption is your question. With /img, /imagen or /video in the caption, the photo is the starting point of a picture or a video.<br>", "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta. Con /img, /imagen o /video en el pie, la foto es el punto de partida de una imagen o de un vídeo.<br>") +
             tr("🎨 Draw: \"draw an astronaut cat\", /imagen or /img (\"Images\" check box and a downloaded model).<br>", "🎨 Dibujar: «dibuja un gato astronauta», /imagen o /img (casilla «Imágenes» y un modelo descargado).<br>") +
-            tr("🎬 Video: /video with a topic, with your slides already written, or with a photo.<br><br>", "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto.<br><br>") +
+            tr("🎬 Video: /video with a topic, with your slides already written, or with a photo.<br>", "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto.<br>") +
+            tr("⚙️ Setting by command: /sched ays|uniform changes the NPU XL schedule at once (same switch as in \"Images\").<br><br>", "⚙️ Ajuste por comando: /sched ays|uniform cambia el calendario de NPU XL al momento (el mismo interruptor que en «Imágenes»).<br><br>") +
             tr("Everything runs on the phone, without sending data to AI servers.<br><br>", "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>")
         // Android's Html has no <code> (<tt> is monospace) and ignores line breaks; Telegram's expandable blocks show open.
         val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")
