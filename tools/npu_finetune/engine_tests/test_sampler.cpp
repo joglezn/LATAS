@@ -25,14 +25,14 @@ int main(int argc, char ** argv) {
     ok = ok && fread(x_ref.data(), 4, n, f) == (size_t) n;
     if (!ok) { printf("short file\n"); return 2; }
 
-    latas_npu::SdeKarras s(steps, uniform != 0);
+    latas_npu::SdeKarras s(steps, uniform == 1, 0.0, uniform == 2);
     double d_sig = 0, d_ts = 0, d_x = 0;
     for (int i = 0; i <= steps; ++i) d_sig = std::fmax(d_sig, std::fabs(s.sigmas[i] - sig[i]) / (1e-6 + sig[i]));
     for (int i = 0; i < steps; ++i) d_ts = std::fmax(d_ts, std::fabs(s.timesteps[i] - ts[i]));
     latas_npu::SdeKarras::State st;
     for (int i = 0; i < steps; ++i) s.step(i, eps[i].data(), x.data(), st, noise[i].data(), n);
     for (int j = 0; j < n; ++j) d_x = std::fmax(d_x, std::fabs(x[j] - x_ref[j]));
-    printf("steps %d %s: max rel sigma diff %.2e, max timestep diff %.2e, max |x - x_ref| %.2e\n", steps, uniform ? "uniform" : "karras", d_sig, d_ts, d_x);
+    printf("steps %d %s: max rel sigma diff %.2e, max timestep diff %.2e, max |x - x_ref| %.2e\n", steps, uniform == 2 ? "ays" : uniform ? "uniform" : "karras", d_sig, d_ts, d_x);
     const bool pass = d_sig < 1e-5 && d_ts < 1e-3 && d_x < 1e-4;
     printf(pass ? "PASS\n" : "FAIL\n");
     return pass ? 0 : 1;

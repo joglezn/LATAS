@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 """Writes test vectors for test_sampler.cpp: the Python reference sampler (sdxl_reference_pipeline.py) run with fixed
-epsilons and fixed noise. Format (little endian): int32 steps, int32 n, int32 uniform (0 = Karras, 1 = uniform), float32 sigmas[steps+1], float32 timesteps[steps],
+epsilons and fixed noise. Format (little endian): int32 steps, int32 n, int32 kind (0 = Karras, 1 = uniform, 2 = AYS), float32 sigmas[steps+1], float32 timesteps[steps],
 float32 x0[n], then per step eps[n] and noise[n], then float32 x_final[n]."""
 import os, struct, sys
 import numpy as np
@@ -26,7 +26,7 @@ x0, st, rng = x.copy(), [None, None], FixedNoise(noise)
 for i in range(steps):
     x = sde_step(x, (x - sig[i] * eps[i]).astype(np.float32), i, sig, st, rng)
 with open(sys.argv[1], "wb") as f:
-    f.write(struct.pack("<iii", steps, n, 1 if kind == "uniform" else 0))
+    f.write(struct.pack("<iii", steps, n, {"karras": 0, "uniform": 1, "ays": 2}[kind]))
     for a in (sig.astype(np.float32), ts.astype(np.float32), x0):
         f.write(a.tobytes())
     for i in range(steps):

@@ -30,7 +30,9 @@ struct SdeKarras {
     // fourth step and the picture comes out with halos (docs/modelos.md, section 6).
     // `sigma_hi` (uniform only, > 0): start from this noise level instead of the top of the table, evenly spaced in timestep down to 0:
     // the schedule of a refine ("restart") pass that puts some noise back into a finished latent and denoises it again.
-    explicit SdeKarras(int steps, bool uniform = false, double sigma_hi = 0.0) {
+    // `ays`: Align Your Steps (NVIDIA) for SDXL: its published 10-step timesteps (999, 845, 730, 587, 443, 310, 193, 116, 53, 13), resampled
+    // in log-sigma along the step index for any other step count (what ComfyUI does). Takes precedence over `uniform`.
+    explicit SdeKarras(int steps, bool uniform = false, double sigma_hi = 0.0, bool ays = false) {
         const int train = 1000;
         std::vector<double> full(train);
         const double b0 = std::sqrt(0.00085), b1 = std::sqrt(0.012);
@@ -39,6 +41,27 @@ struct SdeKarras {
             const double b = b0 + (b1 - b0) * i / (train - 1);
             prod *= 1.0 - b * b;
             full[i] = std::sqrt((1.0 - prod) / prod);
+        }
+        if (ays) {
+            static const double t10[10] = {999, 845, 730, 587, 443, 310, 193, 116, 53, 13};
+            double ls[10];
+            for (int k = 0; k < 10; ++k) {
+                const int lo = std::min(train - 2, (int) std::floor(t10[k]));
+                const double w = t10[k] - lo;
+                ls[k] = (1.0 - w) * std::log(full[lo]) + w * std::log(full[lo + 1]);
+            }
+            for (int i = 0; i < steps; ++i) {
+                const double pos = steps == 1 ? 0.0 : 9.0 * i / (steps - 1);
+                const int k0 = std::min(8, (int) std::floor(pos));
+                const double w = pos - k0, l = (1.0 - w) * ls[k0] + w * ls[k0 + 1];
+                sigmas.push_back((float) std::exp(l));
+                int hi = 0;
+                while (hi < train - 2 && full[hi + 1] < std::exp(l)) ++hi;
+                const double l0 = std::log(full[hi]), l1 = std::log(full[hi + 1]);
+                timesteps.push_back((float) (hi + std::fmin(1.0, std::fmax(0.0, (l - l0) / (l1 - l0)))));
+            }
+            sigmas.push_back(0.0f);
+            return;
         }
         if (uniform) {
             double t_top = 999.0;
