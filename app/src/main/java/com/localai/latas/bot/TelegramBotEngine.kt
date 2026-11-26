@@ -565,6 +565,7 @@ class TelegramBotEngine(
                             refineSteps = if ((direct?.refine ?: 0) > 0) 10 else 0, refinePasses = direct?.refine ?: 1,
                             guarded = guarded, realistic = realistic,
                             initImage = photo, encoder = npuEncoder, strength = photoStrength,
+                            schedule = direct?.schedule ?: 0,
                             keepLoaded = k < count - 1
                         )
                     } else {

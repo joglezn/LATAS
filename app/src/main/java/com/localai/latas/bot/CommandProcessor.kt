@@ -107,6 +107,7 @@ Draws EXACTLY what you write, without rewriting it. If you pick it from Telegram
 • <code>--seed N</code>: repeat a picture
 • <code>--refine</code>: one extra general improvement pass (+25 % time). <code>--refine N</code> or <code>--refine xN</code> (1-20): N passes, each from a slightly lower noise level (the first repaints more, the last ones only polish). Each pass adds another +25 %, so x20 takes about 6 times longer than no refine; NPU models only. More passes is not always better: with many, the picture can get soft
 • <code>--x4</code>: upscale to 2048 px (sent as a file)
+• <code>--sched ays</code> / <code>--sched uniform</code>: (NPU XL) sampling schedule. AYS (default): Align Your Steps, fine detail and focus on the subject; uniform: evenly spaced timesteps, a more neutral look
 • <code>--noup</code>: no upscaling (512 px)
 • <code>--free</code>: without the default rules
 • <code>--cfg X</code>: (RV/DS/Z) guidance 1-4; with 1.5-2 the negative prompt counts (better anatomy), twice the time
@@ -217,6 +218,7 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de 
 • <code>--seed N</code>: repetir una imagen
 • <code>--refine</code>: una pasada extra de mejora general (+25 % de tiempo). <code>--refine N</code> o <code>--refine xN</code> (1-20): N pasadas, cada una desde un nivel de ruido algo menor (la primera repinta más, las últimas solo pulen). Cada pasada suma otro +25 %, así que x20 tarda unas 6 veces más que sin refine; solo en los modelos NPU. Más pasadas no es siempre mejor: con muchas la imagen puede quedar blanda
 • <code>--x4</code>: ampliar a 2048 px (se envía como archivo)
+• <code>--sched ays</code> / <code>--sched uniform</code>: (NPU XL) calendario de muestreo. AYS (por defecto): Align Your Steps, buen detalle y foco en el sujeto; uniform: pasos espaciados por igual, aspecto más neutro
 • <code>--noup</code>: sin ampliar (512 px)
 • <code>--free</code>: sin las reglas por defecto
 • <code>--cfg X</code>: (RV/DS/Z) guía 1-4; con 1.5-2 cuenta el prompt negativo (mejor anatomía), el doble de tiempo

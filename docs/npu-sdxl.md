@@ -480,3 +480,10 @@ parts chained, `make_lowt_samples.py`: one clean-latent estimate with noise put 
 
 (1.05 % at t = 249, inside the calibrated range.) One latent, three samples, simulator only. The last step's predicted noise is multiplied by sigma (0.11 at t = 13),
 so its error reaches the picture scaled down; no recalibration was done. The published v4 and hands binaries are unchanged. Nothing was run on a phone.
+
+### Both schedules selectable: `/img ... --sched ays|uniform` (2026-11-27)
+
+Default is AYS (the blind-comparison winner); `--sched uniform` gives the evenly spaced timesteps the binaries were calibrated on (the earlier default, a more
+neutral look). The choice goes `DirectImage.schedule` (0 default, 1 AYS, 2 uniform) -> `ImageGenerator.generateNpu(schedule)` -> JNI -> `generate_npu` -> `latas_npu::generate`
+-> `generate_xl` (`SdeKarras(steps, schedule == 2, 0, schedule != 2)`). Only NPU XL (SDXL) reads it; the SD 1.5 / 2.1 NPU models and the CPU models ignore it.
+Syntax-checked (`npu_engine.cpp`, `sd_engine.cpp`); the Kotlin and JNI changes were not compiled here; nothing was run on a phone.

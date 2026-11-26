@@ -36,7 +36,9 @@ data class DirectImage(
     /** `--strength X` (0.1-1): with a photo, how far the picture may depart from it (0.3 small changes, 0.9 almost new). */
     val strength: Float? = null,
     /** `--vary` adds random composition / light / weather choices to the prompt; `--novary` turns it off for Z-Image (null = Z-Image only, for /imagen). */
-    val vary: Boolean? = null
+    val vary: Boolean? = null,
+    /** `--sched ays` / `--sched uniform` (NPU XL): sampling schedule; 0 = the default (Align Your Steps), 1 = AYS, 2 = evenly spaced timesteps. */
+    val schedule: Int = 0
 ) {
     companion object {
         private val gpuOpt = Regex("--(gpu|cpu)\\b", RegexOption.IGNORE_CASE)
@@ -49,6 +51,7 @@ data class DirectImage(
         private val freeOpt = Regex("--free\\b", RegexOption.IGNORE_CASE)
         private val refineOpt = Regex("--refine(?:[\\s=]+x?(\\d{1,2})\\b)?", RegexOption.IGNORE_CASE)
         private val noUpOpt = Regex("--noup\\b", RegexOption.IGNORE_CASE)
+        private val schedOpt = Regex("--sched(?:ule)?[\\s=]+(ays|uniform)\\b", RegexOption.IGNORE_CASE)
         private val seedOpt = Regex("--seed\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val varyOpt = Regex("--(no)?vary\\b", RegexOption.IGNORE_CASE)
         private val strengthOpt = Regex("--strength\\s+(\\d*[.,]?\\d+)", RegexOption.IGNORE_CASE)
@@ -83,13 +86,15 @@ data class DirectImage(
             val refineMatch = refineOpt.find(rest)
             val refine = refineMatch?.let { (it.groupValues[1].toIntOrNull() ?: 1).coerceIn(1, 20) } ?: 0
             rest = refineOpt.replace(rest, " ")
+            val schedule = when (schedOpt.find(rest)?.groupValues?.get(1)?.lowercase()) { "ays" -> 1; "uniform" -> 2; else -> 0 }
+            rest = schedOpt.replace(rest, " ")
             val free = freeOpt.containsMatchIn(rest)
             rest = freeOpt.replace(rest, " ")
             val parts = rest.split('|', limit = 2)
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength, vary)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength, vary, schedule)
         }
     }
 }

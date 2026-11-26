@@ -47,7 +47,9 @@ Image generate(const std::string & model_dir,
                // More pictures of the same request follow (same model): keep the runtime, the networks and the prompt's
                // embeddings loaded for them instead of loading and encoding again (freed by release_session()).
                // Not used when starting from a photo.
-               bool keep_loaded = false);
+               bool keep_loaded = false,
+               // SDXL only: sampling schedule. 0 = the engine's default (Align Your Steps), 1 = AYS, 2 = evenly spaced timesteps.
+               int schedule = 0);
 
 // Frees what generate(keep_loaded = true) kept.
 void release_session();

@@ -57,7 +57,9 @@ std::string generate_npu(
         float strength,
         const std::string & out_png_path,
         // More pictures of the request follow: keep the NPU networks and the prompt's embeddings loaded (freed by release()).
-        bool keep_loaded = false);
+        bool keep_loaded = false,
+        // SDXL only: 0 = default schedule (Align Your Steps), 1 = AYS, 2 = evenly spaced timesteps.
+        int schedule = 0);
 
 // True if this build includes the NPU engine (compiled against the QNN SDK).
 bool npu_compiled_in();

@@ -708,7 +708,7 @@ void release_session() {
 
 Image generate_xl(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
                   const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded,
-                  int refine_steps, int refine_passes) {
+                  int refine_steps, int refine_passes, int schedule) {
     using namespace xl;
     Image img;
     int LAT = 96, RES = 768;   // set from the UNet's latent input below
@@ -843,7 +843,8 @@ Image generate_xl(const std::string & model_dir, const std::string & lib_dir, co
         // Karras ends at sigma ~0.03 and the picture gets neon halos (docs/modelos.md section 6). Chosen over evenly spaced timesteps in a blind
         // comparison (AYS first choice in 4 of 5 sets, docs/modelos.md). The binaries were calibrated on evenly spaced timesteps (down to
         // t ~ 125); the NPU UNet error at t = 116 / 53 / 13 is 0.95 / 1.01 / 1.88 % (docs/npu-sdxl.md), a step's error is multiplied by sigma.
-        latas_npu::SdeKarras sched(steps, /*uniform=*/false, 0.0, /*ays=*/true);
+        // schedule: 0 / 1 = AYS (default), 2 = evenly spaced timesteps (what the binaries were calibrated on; the choice of `--sched uniform`).
+        latas_npu::SdeKarras sched(steps, /*uniform=*/schedule == 2, 0.0, /*ays=*/schedule != 2);
         std::mt19937_64 rng(seed);
         std::normal_distribution<float> normal(0.0f, 1.0f);
         x.resize(lat_n);
@@ -950,7 +951,8 @@ Image generate(const std::string & model_dir,
                const std::string & init_encoder_model,
                const std::vector<uint8_t> & init_rgb,
                float strength,
-               bool keep_loaded) {
+               bool keep_loaded,
+               int schedule) {
     Image img;
     if (sd_version == 3) {  // SDXL (DreamShaper XL Turbo, 768 px): six binaries, see generate_xl
         // No image-to-image yet: the VAE encoder binary is the 512 px SD 1.x one. Say so instead of drawing from noise.
@@ -960,7 +962,7 @@ Image generate(const std::string & model_dir,
             return img;
         }
         img = generate_xl(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded && init_rgb.empty(),
-                          refine_steps, refine_passes);
+                          refine_steps, refine_passes, schedule);
         if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
             latas_progress::set(latas_progress::UPSCALING);
             // x4 then one halving = x2 of the picture's own size: 768 -> 1536 px, 1024 -> 2048 px (the 1024 / 2048 targets of the
