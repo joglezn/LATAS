@@ -26,7 +26,7 @@ Every command is explained by `/help` in the chat and by the **Ayuda** button of
 ## Status: beta
 
 Reported working on the author's phone (Galaxy Z Fold 5, Snapdragon 8 Gen 2, 12 GB): text chat on the CPU and, with an NPU build, partly on the NPU (about 5 × faster prompt
-and 2 × faster generation than the CPU with Qwen3.5 4B in one run on this phone; other chips may differ, see "Text model on the NPU"), images with Z-Image, DreamShaper XL and the NPU model DreamShaper 8.
+and 1.3-2 × faster generation than the CPU with Qwen3.5 4B in two runs on this phone; other chips may differ, see "Text model on the NPU"), images with Z-Image, DreamShaper XL and the NPU model DreamShaper 8.
 
 **Not yet run on a phone** (written and compiled, checked on the PC or on Qualcomm's simulator): NPU Cyber, NPU XL (v4) and NPU XL hands (the build with the LoRA), RealVisXL, photo input on the NPU
 (an open problem: at strength 0.3 the picture changed completely), `/video` and `/videop`, `--refine`, Qwen3.5 9B, the 10-variant batches. The list to run before a release is in [docs/release-checklist.md](docs/release-checklist.md). **Do not rely on any of
@@ -283,6 +283,11 @@ Separate from image generation: the text model (any GGUF) can run on the Hexagon
   | **NPU, partial**: the last 30 of 33 layers on the Hexagon NPU, the rest on the CPU | **196.0 tok/s** (2.6 s) | **11.45 tok/s** (5.6 s) |
   | CPU only (performance cores) | 36.7 tok/s (14.0 s) | 5.60 tok/s (11.4 s) |
   | NPU vs CPU | ≈ 5.3 × faster | ≈ 2.0 × faster |
+  | **Second run, later** (same phone and model): NPU, partial | **201.4 tok/s** (2.5 s) | **11.93 tok/s** (5.4 s) |
+  | Second run: CPU only | 36.8 tok/s (13.9 s) | 9.17 tok/s (7.0 s) |
+  | Second run: NPU vs CPU | ≈ 5.5 × faster | ≈ 1.3 × faster |
+
+  The prompt figures repeat (≈ 5.3-5.5 ×). The CPU's generation speed did not: 5.60 tok/s in the first run and 9.17 in the second. The log of that phone shows Android sometimes leaving the app only the slow cores (CPUs 0-2, "CPU restricted by Android"), which would explain the slow CPU run, so the generation advantage of the NPU is probably nearer the second figure (≈ 1.3 ×) than the first (≈ 2 ×).
 
   **Do not generalise it.** It is one run, one model and one chip. A study of llama.cpp's Hexagon backend on a Snapdragon 8 Gen 3 (Hexagon V75; arXiv 2605.27435, as summarised in its abstract) found the opposite for the prompt stage (the CPU up to 1.6 × faster than the NPU), only 1.05-1.2 × for generation, and up to 51 % more energy with more NPU offload. Newer chips also have faster CPUs, so the NPU's advantage can shrink. Check it on your phone with `/bench` (NPU switch on and off) before relying on it.
 
