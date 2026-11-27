@@ -111,7 +111,9 @@ class TelegramLlamaService : Service() {
             accel = if (prefs.getBoolean(PREF_GPU_ACCEL, false)) Accel.GPU else Accel.CPU
         }
         val chosenAccel = accel
-        val libDir = applicationInfo.nativeLibraryDir
+        // The NPU text backend is llama.cpp's Hexagon plugin, downloaded to the app's data folder (NpuKernels); the NPU also reads
+        // its kernels from there.
+        val libDir = com.localai.latas.llama.NpuKernels.installedDirOrNull(this)?.absolutePath ?: applicationInfo.nativeLibraryDir
 
         acquireWakeLock()
         updateLiveState(tr("⏳ Loading the model into memory…", "⏳ Cargando el modelo en memoria…"), true)

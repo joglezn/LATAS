@@ -32,18 +32,46 @@ Included in the repository, with their licence files or headers:
   - OpenCL Headers and ICD Loader (app/src/main/cpp/opencl_deps)   Apache-2.0, Khronos Group
   - Whisper voice model packaged in the APK (default ggml-base-q5_1.bin from huggingface.co/ggerganov/whisper.cpp): OpenAI Whisper,
     MIT, converted by the whisper.cpp authors
+Licence texts: the BSD-3-Clause texts of the upscaler are in the licenses/ folder of the repository; the MIT and Apache-2.0 texts are the LICENSE
+files of each vendored tree. For the code that is compiled into the app, all of them are also inside every APK (assets/licenses/third-party/).
 Used through Gradle (not in the repository): AndroidX, Material Components, Kotlin coroutines, Room, OkHttp (Apache-2.0).
 
 NOT in the repository, and not licensed by LATAS:
-  - Qualcomm QNN / QAIRT runtime and Hexagon SDK: proprietary, under Qualcomm's own licence (the "AI Stack License"
-    that comes with the QAIRT SDK as LICENSE.pdf). The build takes them from a copy you download yourself
-    (-Platas.qnnSdk, -Platas.hexagonSdk). If you build LATAS you accept Qualcomm's licence yourself. It lets you ship the
+  - Qualcomm QNN / QAIRT runtime: proprietary, under Qualcomm's own licence (the "AI Stack License"
+    that comes with the QAIRT SDK as LICENSE.pdf). The build takes it from a copy you download yourself
+    (-Platas.qnnSdk). LATAS is no longer built with Qualcomm's Hexagon SDK (see the NPU plugin below). If you build LATAS you accept Qualcomm's licence yourself. It lets you ship the
     runtime only in object code, incorporated in your own application (never on its own), and forbids reverse engineering,
     removing its notices (the build copies them into the APK under licenses/qnn) and certain high-risk uses; it is
     revocable and makes you indemnify Qualcomm for claims arising from your distribution. The runtime libraries are a
     separate work that merely accompanies LATAS in the APK; the AGPL does not cover them and they are not relicensed.
+  - NPU plugin for the text model (libggml-hexagon.so and libggml-htp-v*.so): published by the llama.cpp project
+    (https://github.com/ggml-org/llama.cpp, releases, package "android-arm64-snapdragon"; llama.cpp is MIT). It is NOT in this
+    repository and NOT in the APK: the app downloads it only when you ask for it (button "Download the NPU plugin" in Advanced), checks
+    the download, and keeps it in its own data folder. The NPU-side files are built by that project with Qualcomm's Hexagon SDK. LATAS did
+    not build them, does not redistribute them, and has not found a licence text for the Hexagon SDK that says what may be done with
+    files built with it: whoever downloads the plugin accepts the terms of those files and of their authors, and is responsible for the
+    use made of them, including the export-control and restricted-use rules of the sections below. The app asks you to confirm this
+    before downloading. Delete the plugin at any time with the same button.
+  - Real-ESRGAN-General-x4v3 upscaler (app/src/main/assets/upscaler/esrgan_v*.bin): the weights are Real-ESRGAN's "realesr-general-x4v3"
+    (BSD 3-Clause, Copyright (c) 2021, Xintao Wang, https://github.com/xinntao/Real-ESRGAN), exported by Qualcomm AI Hub
+    (qualcomm/Real-ESRGAN-General-x4v3 on Hugging Face, BSD-3-Clause; the export tooling, qualcomm/ai-hub-models, is BSD-3-Clause,
+    Copyright 2025 Qualcomm Technologies, Inc. and/or its subsidiaries) and turned into one HTP context binary per Hexagon generation
+    with the QAIRT 2.51 tools (README, "Upscaler"). BSD-3-Clause conditions, which apply to these files: redistributions in binary
+    form must reproduce the copyright notice, the list of conditions and the disclaimer; the names of the copyright holders and of
+    their contributors may not be used to endorse or promote products derived from them without written permission; THE SOFTWARE
+    IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+    TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+    HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES ARISING IN
+    ANY WAY OUT OF THE USE OF THE SOFTWARE. The files are not Qualcomm's QAIRT runtime; they are loaded by it.
   - Models: the app downloads each one from its original source and each keeps its own licence (see docs/modelos.md).
     The DreamShaper 8 NPU build published at huggingface.co/jaygensi/dreamshaper-8-npu is CreativeML Open RAIL-M.
+    The DreamShaper XL v2 Turbo NPU build (v4) published at huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu is CreativeML
+    Open RAIL++-M, the licence of SDXL and of the original model; its use restrictions pass on to whoever receives the files.
+  - "Nice hands" slider LoRA (ntc-ai, https://huggingface.co/ntc-ai/SDXL-LoRA-slider.nice-hands, MIT, Copyright (c) ntc-ai
+    (ntcai.xyz)): it is merged, at a fixed strength, into the UNet of the "NPU XL hands" build published at
+    huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-hands-npu (the plain "NPU XL" build, v4, has no LoRA). The MIT licence text
+    travels inside that build's zip and repository (LICENSE-NTC-NICE-HANDS.txt, source: tools/npu_finetune/licences/) and must be
+    kept with any copy. The base model's licence (CreativeML Open RAIL++-M) still applies to the merged file.
 
 QUALCOMM NOTICES
 ----------------
@@ -59,13 +87,13 @@ registered trademarks of their respective owners.
 The Qualcomm software is not covered by the AGPL or by any other term of this project, and is not a contribution to any open
 source project. Qualcomm's own licence (LICENSE.pdf) and third-party notices (NOTICE.txt, QNN_NOTICE.txt) are copied
 unaltered into every APK built with the SDK, under assets/licenses/qnn/, and are shown in the app (main screen, "Licencias y
-avisos"). They must not be removed. The Hexagon SDK's own licence is not copied by the build: read it before you distribute
-builds made with it.
+avisos"). They must not be removed. LATAS is not built with the Hexagon SDK. The NPU plugin that the app can download (see "NOT in the
+repository" above) was built by the llama.cpp project with it; whoever downloads it accepts the terms that apply to those files.
 
 EXPORT CONTROL AND SANCTIONS
 ----------------------------
 LATAS's own source code is published under the AGPL-3.0. A build of LATAS that includes Qualcomm software (the QNN / QAIRT
-runtime, or files built with the Hexagon SDK such as libggml-htp-*.so) also contains material that Qualcomm supplies under its
+runtime), and a phone that has downloaded the NPU plugin (files built with the Hexagon SDK such as libggml-htp-*.so), also contain material that Qualcomm supplies under its
 own terms, and those terms include export-control and sanctions obligations.
 
 What Qualcomm's terms say (summary of Qualcomm's "Export Control" clause in the QAIRT AI Stack License, LICENSE.pdf, and of the
@@ -133,7 +161,7 @@ builds, distributes or uses such a build is bound by them:
     makes or is a substantial factor in making a consequential decision.
   - Export-control end uses (missiles, UAVs, weapons of mass destruction, certain supercomputer and semiconductor uses, military
     end uses): see the previous section.
-  - The Hexagon SDK is downloaded under its own agreement, whose text may differ from the AI Stack License; read it.
+  - The NPU plugin (built with the Hexagon SDK, which has its own agreement whose text may differ from the AI Stack License) is downloaded by the user, not shipped by LATAS: its terms are the user's to read.
 
 AI models used with LATAS keep their own use restrictions, which also pass on to whoever receives the files: for example the
 CreativeML Open RAIL-M and OpenRAIL++-M licences of Stable Diffusion and its derivatives (DreamShaper, CyberRealistic, RealVisXL)

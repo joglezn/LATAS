@@ -40,11 +40,12 @@ Java_com_localai_latas_image_ImageGenerator_generateImageNative(
         jint upscaleTo,
         jstring initPathJ,
         jfloat strength,
-        jstring outPathJ) {
+        jstring outPathJ,
+        jint count) {
     std::string res = latas_sd::generate(
             to_str(env, modelPathJ), to_str(env, promptJ), to_str(env, negativeJ),
             width, height, steps, (long long) seed, nThreads,
-            to_str(env, taesdPathJ), guidance, to_str(env, samplerJ), to_str(env, schedulerJ), to_str(env, llmPathJ), to_str(env, vaePathJ), gpu == JNI_TRUE, stepCache == JNI_TRUE, keepLoaded == JNI_TRUE, to_str(env, libDirJ), to_str(env, upscalerJ), upscaleTo, to_str(env, initPathJ), strength, to_str(env, outPathJ));
+            to_str(env, taesdPathJ), guidance, to_str(env, samplerJ), to_str(env, schedulerJ), to_str(env, llmPathJ), to_str(env, vaePathJ), gpu == JNI_TRUE, stepCache == JNI_TRUE, keepLoaded == JNI_TRUE, to_str(env, libDirJ), to_str(env, upscalerJ), upscaleTo, to_str(env, initPathJ), strength, to_str(env, outPathJ), count);
     return env->NewStringUTF(res.c_str());
 }
 
@@ -69,11 +70,12 @@ Java_com_localai_latas_image_ImageGenerator_generateNpuNative(
         jfloat strength,
         jstring outPathJ,
         jboolean keepLoaded,
-        jint schedule) {
+        jint schedule,
+        jint count) {
     std::string res = latas_sd::generate_npu(
             to_str(env, modelDirJ), to_str(env, libDirJ), to_str(env, promptJ), to_str(env, negativeJ),
             steps, guidance, (long long) seed, sdVersion, to_str(env, upscalerJ), upscaleTo, refineSteps, refinePasses,
-            to_str(env, initEncoderJ), to_str(env, initRgbJ), strength, to_str(env, outPathJ), keepLoaded == JNI_TRUE, schedule);
+            to_str(env, initEncoderJ), to_str(env, initRgbJ), strength, to_str(env, outPathJ), keepLoaded == JNI_TRUE, schedule, count);
     return env->NewStringUTF(res.c_str());
 }
 

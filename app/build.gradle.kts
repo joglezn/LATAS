@@ -1,3 +1,4 @@
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -46,13 +47,6 @@ val latasQnnSdk: File? = ((findProperty("latas.qnnSdk") as String?) ?: System.ge
     ?.takeIf { it.isNotBlank() }
     ?.let { File(it) }
     ?.takeIf { File(it, "include/QNN/QnnInterface.h").exists() }
-// Qualcomm Hexagon SDK (6.4+) for the text model's NPU backend (llama.cpp ggml-hexagon).
-// Optional: latas.hexagonSdk=/path/to/Hexagon_SDK/6.7.0.0 (or -P, or HEXAGON_SDK_ROOT).
-// Its Hexagon compiler builds the NPU kernels and runs on Linux x86-64 (or WSL / a container).
-val latasHexagonSdk: File? = ((findProperty("latas.hexagonSdk") as String?) ?: System.getenv("HEXAGON_SDK_ROOT"))
-    ?.takeIf { it.isNotBlank() }
-    ?.let { File(it) }
-    ?.takeIf { File(it, "hexagon_sdk.json").exists() }
 // Hexagon generations with published SD 1.5 NPU models: 8 Gen 2, 8 Gen 3, 8 Elite, 8 Elite Gen 5.
 val latasHexagonArchs = listOf(73, 75, 79, 81)
 
@@ -97,24 +91,20 @@ fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: 
     }
 }
 
-registerNativeSubproject(
-    "Llama", "llama_subproject", "liblatas_llama.so",
-    listOf("-DHEXAGON_SDK_ROOT=${latasHexagonSdk?.absolutePath ?: ""}")
-)
+registerNativeSubproject("Llama", "llama_subproject", "liblatas_llama.so")
 
-// NPU-side kernels of llama.cpp's Hexagon backend (llama.cpp code, MIT), built for each
-// Hexagon generation; FastRPC loads them from the app's native library directory.
-val latasHtpKernels = tasks.register<Copy>("latasHtpKernels") {
+// libggml-base.so (ggml's core, built from the sources in this repository): shared so the Hexagon plugin that llama.cpp
+// publishes can load against the same ggml. The plugin itself is downloaded by the app, it is not in the APK.
+val latasGgmlBase = tasks.register<Copy>("latasGgmlBase") {
     group = "latas"
-    description = "Copy llama.cpp's Hexagon NPU kernels (libggml-htp-v*.so) into the APK"
+    description = "Copy libggml-base.so into the APK"
     dependsOn("latasLlamaBuild")
+    from(File(buildDir, "latas_native/Llama/$latasAbi/bin")) { include("libggml-base.so") }
     into(File(latasJniLibsRoot, latasAbi))
-    if (latasHexagonSdk != null) {
-        from(File(buildDir, "latas_native/Llama/$latasAbi/llama_local_bin/ggml/src/ggml-hexagon")) {
-            include("libggml-htp-v*.so")
-        }
-    }
+    // Older builds packaged llama.cpp's NPU kernels here; they are downloaded by the app now and must not travel in the APK.
+    doFirst { File(latasJniLibsRoot, latasAbi).listFiles { f -> f.name.startsWith("libggml-htp-") }?.forEach { it.delete() } }
 }
+
 registerNativeSubproject("Whisper", "whisper_subproject", "liblatas_whisper.so")
 registerNativeSubproject(
     "Sd", "sd_subproject", "liblatas_sd.so",
@@ -149,6 +139,20 @@ val latasNoticeAsset = tasks.register<Copy>("latasNoticeAsset") {
     from(File(rootDir, "NOTICE"))
     rename { "NOTICE.txt" }
     into(File(latasNoticeAssetsRoot, "licenses"))
+}
+// Full texts of the third-party licences (MIT, Apache-2.0, BSD-3-Clause) travel inside the APK as well: the licences of the code that
+// is compiled into the app ask for their notice to accompany it. Sources: licenses/ (BSD-3 texts of the upscaler) and each vendored tree.
+val latasThirdPartyLicences = tasks.register<Copy>("latasThirdPartyLicences") {
+    group = "latas"
+    description = "Ship the third-party licence texts in the APK"
+    into(File(latasNoticeAssetsRoot, "licenses/third-party"))
+    from(File(rootDir, "licenses")) { include("*.txt") }
+    val cpp = File(projectDir, "src/main/cpp")
+    from(File(cpp, "llama.cpp-1.0.0/LICENSE")) { rename { "LLAMA-CPP-MIT.txt" } }
+    from(File(cpp, "whisper.cpp-1.7.4/LICENSE")) { rename { "WHISPER-CPP-MIT.txt" } }
+    from(File(cpp, "sd.cpp-src/LICENSE")) { rename { "STABLE-DIFFUSION-CPP-MIT.txt" } }
+    from(File(cpp, "opencl_deps/OpenCL-Headers/LICENSE")) { rename { "OPENCL-HEADERS-APACHE-2.0.txt" } }
+    from(File(cpp, "opencl_deps/OpenCL-ICD-Loader/LICENSE")) { rename { "OPENCL-ICD-LOADER-APACHE-2.0.txt" } }
 }
 val latasQnnNotices = tasks.register<Copy>("latasQnnNotices") {
     group = "latas"
@@ -271,7 +275,7 @@ android {
             // app's native library directory through ADSP_LIBRARY_PATH.
             useLegacyPackaging = true
             // Qualcomm's binaries (the Skel ones are Hexagon code) must not be stripped.
-            keepDebugSymbols += listOf("**/libQnnHtp*.so", "**/libQnnSystem.so", "**/libggml-htp-*.so")
+            keepDebugSymbols += listOf("**/libQnnHtp*.so", "**/libQnnSystem.so")
         }
     }
 
@@ -285,7 +289,7 @@ android {
 }
 
 tasks.named("preBuild") {
-    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasHtpKernels, latasDownloadWhisper)
+    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasThirdPartyLicences, latasGgmlBase, latasDownloadWhisper)
 }
 
 dependencies {
@@ -302,3 +306,27 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
 }
+
+// The NPU text plugin that the app downloads must match the ggml in this repository: assets/hexagon-plugin.json records which
+// llama.cpp builds do (tools/pin_hexagon_plugin.py). Fails the build when ggml changed and the range was not recalculated.
+val latasCheckHexagonPlugin = tasks.register("latasCheckHexagonPlugin") {
+    group = "latas"
+    description = "Check that hexagon-plugin.json still describes the bundled ggml"
+    doLast {
+        val script = File(rootDir, "tools/pin_hexagon_plugin.py")
+        val out = ByteArrayOutputStream()
+        val code = try {
+            exec {
+                commandLine("python3", "-I", script.absolutePath, "--check")
+                standardOutput = out
+                errorOutput = out
+                isIgnoreExitValue = true
+            }.exitValue
+        } catch (e: Exception) {
+            logger.warn("latasCheckHexagonPlugin skipped (python3 not available): ${e.message}")
+            0
+        }
+        if (code != 0) throw GradleException(out.toString().trim())
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(latasCheckHexagonPlugin) }

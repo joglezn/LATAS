@@ -39,7 +39,8 @@ class ImageGenerator {
         upscaleTo: Int,
         initPath: String,
         strength: Float,
-        outPath: String
+        outPath: String,
+        count: Int
     ): String
 
     private external fun generateNpuNative(
@@ -60,7 +61,8 @@ class ImageGenerator {
         strength: Float,
         outPath: String,
         keepLoaded: Boolean,
-        schedule: Int
+        schedule: Int,
+        count: Int
     ): String
 
     private external fun npuCompiledInNative(): Boolean
@@ -84,8 +86,9 @@ class ImageGenerator {
 
     /** What the picture being made is at (polled while [generate] / [generateNpu] run), or null. */
     fun progress(): ImageProgress? = if (!libraryLoaded) null else try {
-        val p = progressNative().split('|', limit = 5)
-        ImageProgress(p[0].toInt(), p[1].toInt(), p[2].toInt(), p[3].toFloat(), p.getOrElse(4) { "" })
+        val p = progressNative().split('|', limit = 7)
+        ImageProgress(p[0].toInt(), p[1].toInt(), p[2].toInt(), p[3].toFloat(), p.getOrElse(6) { "" },
+            batchIndex = p.getOrNull(4)?.toIntOrNull() ?: 0, batchTotal = p.getOrNull(5)?.toIntOrNull() ?: 1)
     } catch (_: Throwable) {
         null
     }
@@ -126,7 +129,10 @@ class ImageGenerator {
         /** More pictures of the request follow: the NPU networks and the prompt's embeddings stay loaded for them (freed by [release]). Ignored when starting from a photo. */
         keepLoaded: Boolean = false,
         /** NPU XL only: 0 = the default schedule (Align Your Steps), 1 = AYS, 2 = evenly spaced timesteps (`/img --sched uniform`). */
-        schedule: Int = 0
+        schedule: Int = 0,
+        /** NPU XL only: that many pictures from one load of the networks and one encoding of the prompt, as [batchPath] files added to [batchOut]. */
+        count: Int = 1,
+        batchOut: MutableList<File>? = null
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -160,10 +166,17 @@ class ImageGenerator {
                     strength = strength.coerceIn(0.05f, 1f),
                     outPath = out.absolutePath,
                     keepLoaded = keepLoaded,
-                    schedule = schedule
+                    schedule = schedule,
+                    count = count.coerceAtLeast(1)
                 )
-                if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)
-                else Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))
+                val files = (0 until count.coerceAtLeast(1)).map { batchPath(out, it, count) }
+                if (res == "OK" && files.all { it.exists() && it.length() > 0 }) {
+                    batchOut?.addAll(files)
+                    Result.success(files.first())
+                } else {
+                    files.forEach { it.delete() }
+                    Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))
+                }
             } catch (t: Throwable) {
                 Result.failure(IllegalStateException(t.message ?: t.toString()))
             } finally {
@@ -208,7 +221,13 @@ class ImageGenerator {
         /** A photo to start from (image-to-image): cut to a square and scaled to [size]. null = draw from nothing. */
         initImage: File? = null,
         /** With [initImage]: 0 keeps the photo, 1 ignores it; around 0.5-0.7 changes it while keeping its composition. */
-        strength: Float = 0.6f
+        strength: Float = 0.6f,
+        /**
+         * More than 1: that many pictures (seeds seed, seed+1, …) from ONE load of the model and ONE encoding of the prompt. They are
+         * written as [batchPath] files and all of them are added to [batchOut]; the result is the first one.
+         */
+        count: Int = 1,
+        batchOut: MutableList<File>? = null
     ): Result<File> = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!libraryLoaded) {
@@ -246,10 +265,17 @@ class ImageGenerator {
                     upscaleTo = if (upscaler != null) upscaleTo else 0,
                     initPath = rawInit?.absolutePath ?: "",
                     strength = strength.coerceIn(0.05f, 1f),
-                    outPath = out.absolutePath
+                    outPath = out.absolutePath,
+                    count = count.coerceAtLeast(1)
                 )
-                if (res == "OK" && out.exists() && out.length() > 0) Result.success(out)
-                else Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))
+                val files = (0 until count.coerceAtLeast(1)).map { batchPath(out, it, count) }
+                if (res == "OK" && files.all { it.exists() && it.length() > 0 }) {
+                    batchOut?.addAll(files)
+                    Result.success(files.first())
+                } else {
+                    files.forEach { it.delete() }
+                    Result.failure(IllegalStateException(res.removePrefix("ERROR: ")))
+                }
             } catch (t: Throwable) {
                 Result.failure(IllegalStateException(t.message ?: t.toString()))
             } finally {
@@ -259,6 +285,15 @@ class ImageGenerator {
     }
 
     companion object {
+        /** File of picture [index] of a batch of [count]: "name_<index>.ext" (the file itself with a single picture); same rule as the native code. */
+        fun batchPath(out: File, index: Int, count: Int): File {
+            if (count <= 1) return out
+            val name = out.name
+            val dot = name.lastIndexOf('.')
+            val tagged = if (dot < 0) "${name}_$index" else "${name.substring(0, dot)}_$index${name.substring(dot)}"
+            return File(out.parentFile, tagged)
+        }
+
         /**
          * Writes [photo] as raw RGB ([size] x [size] x 3 bytes) for the image engine: turned upright by its EXIF
          * orientation, cut to a centred square and scaled. False if it cannot be read.
@@ -353,7 +388,10 @@ data class ImageProgress(
     val steps: Int,
     val secPerStep: Float,
     /** Where it runs, in words: tr("CPU, 5 fast cores", "CPU, 5 núcleos rápidos"), "GPU (OpenCL)", "NPU", or a warning. */
-    val info: String = ""
+    val info: String = "",
+    /** Picture being drawn (0-based) and how many the call makes (a batch from one load of the model and one encoding of the prompt). */
+    val batchIndex: Int = 0,
+    val batchTotal: Int = 1
 ) {
     companion object {
         const val IDLE = 0
@@ -361,5 +399,7 @@ data class ImageProgress(
         const val SAMPLING = 2
         const val DECODING = 3
         const val UPSCALING = 4
+        /** The image model is already loaded (kept from the previous picture): only the prompt is encoded. */
+        const val ENCODING = 5
     }
 }

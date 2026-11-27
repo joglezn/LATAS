@@ -13,7 +13,7 @@ the release notes as "known problem" or the feature is hidden.
 - [ ] "NPU" check box with a model that does not fit (partial layers): `/stats` says `NPU parcial`, the app does not close; `/bench` against the CPU.
 
 ## Images
-- [ ] `/imagen` and `/img` with each of: Z-Image (GPU), DreamShaper XL, RealVisXL ("RealVis (personas)": download 4.2 GB, time per picture).
+- [ ] `/image` and `/img` with each of: Z-Image (GPU), DreamShaper XL, RealVisXL ("RealVis (personas)": download 4.2 GB, time per picture).
 - [ ] NPU: DreamShaper 8 (already used), **NPU Cyber** and **NPU XL**: download, load, time per picture, memory; the log line `NPU timing`.
 - [ ] `/img` sent alone, or chosen from Telegram's "/" menu: the template.
 - [ ] `--n 10`, `--refine x5` (NPU), `--vary` (Z-Image: three requests of the same subject give different pictures).
@@ -37,5 +37,6 @@ the release notes as "known problem" or the feature is hidden.
 - [ ] `versionCode` / `versionName` bumped, `CHANGELOG.md` updated.
 - [ ] Signed with the private release key; `apksigner verify --print-certs` shows it; SHA-256 recorded.
 - [ ] Export control: Qualcomm's export terms (see "EXPORT CONTROL AND SANCTIONS" in `NOTICE`) read by the publisher, and the channel chosen (public download open to every country?) checked against them.
-- [ ] The Hexagon SDK licence read by the publisher (it is not in the trimmed SDK) and found compatible with shipping `libggml-htp-*.so`.
+- [ ] The APK contains no `libggml-htp-*.so` or `libggml-hexagon.so` (`unzip -l app-release.apk | grep libggml` shows only `libggml-base.so`): the NPU plugin is downloaded by the user's app. The licence question for the Hexagon SDK (sent to Qualcomm) is answered or its absence accepted by the publisher.
+- [ ] The "Download the NPU plugin" dialog and `NOTICE` carry the licence note; the downloaded SHA-256 check works (turn the network off mid-download: nothing is kept).
 - [ ] README status table matches what was actually checked.
