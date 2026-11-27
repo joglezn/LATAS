@@ -42,6 +42,14 @@ NOT in the repository, and not licensed by LATAS:
     removing its notices (the build copies them into the APK under licenses/qnn) and certain high-risk uses; it is
     revocable and makes you indemnify Qualcomm for claims arising from your distribution. The runtime libraries are a
     separate work that merely accompanies LATAS in the APK; the AGPL does not cover them and they are not relicensed.
+  - NPU plugin for the text model (libggml-hexagon.so and libggml-htp-v*.so): published by the llama.cpp project
+    (https://github.com/ggml-org/llama.cpp, releases, package "android-arm64-snapdragon"; llama.cpp is MIT). It is NOT in this
+    repository and NOT in the APK: the app downloads it only when you ask for it (button "Download the NPU plugin" in Advanced), checks
+    the download, and keeps it in its own data folder. The NPU-side files are built by that project with Qualcomm's Hexagon SDK. LATAS did
+    not build them, does not redistribute them, and has not found a licence text for the Hexagon SDK that says what may be done with
+    files built with it: whoever downloads the plugin accepts the terms of those files and of their authors, and is responsible for the
+    use made of them, including the export-control and restricted-use rules of the sections below. The app asks you to confirm this
+    before downloading. Delete the plugin at any time with the same button.
   - Models: the app downloads each one from its original source and each keeps its own licence (see docs/modelos.md).
     The DreamShaper 8 NPU build published at huggingface.co/jaygensi/dreamshaper-8-npu is CreativeML Open RAIL-M.
     The DreamShaper XL v2 Turbo NPU build (v4) published at huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu is CreativeML
