@@ -22,7 +22,7 @@ Las APK públicas de lanzamiento se compilan siempre con `none` (sin texto en NP
 - llama.cpp publica en cada versión `llama-<tag>-bin-android-arm64-snapdragon.tar.gz` (≈ 66 MB). Dentro, en `lib/`: `libggml-base.so`, `libggml-cpu.so`,
   `libggml-hexagon.so` (≈ 9 MB) y `libggml-htp-v73/v75/v79/v81/v85.so` (≈ 1 MB cada uno). No todas las versiones tienen el paquete (`b12341` no; `b12342`–`b12345` sí).
 - Ese `libggml-hexagon.so` es un complemento: solo depende de `liblog`, `libdl`, `libc`, `libm` y `libggml-base.so`.
-- El `ggml-hexagon` que lleva LATAS (`app/src/main/cpp/llama.cpp-1.0.0/ggml/src/ggml-hexagon`) es idéntico al de `b12345` en los archivos comprobados.
+- El `ggml-hexagon` que lleva LATAS (`app/src/main/cpp/llama.cpp-1.0.0/ggml/src/ggml-hexagon`) es idéntico (153 archivos, byte a byte) al de `b12347`, `b12359` y `b12360` (rango `12347`–`12360`; `b12352` coincide pero no tiene paquete). Un primer cálculo con 12 archivos dio `b12345`: era erróneo.
   El comentario de `llama_subproject/CMakeLists.txt` dice `b12359`: la herramienta de la fase 1 decide.
 - Hoy LATAS compila ggml estático dentro de `liblatas_llama.so` y el backend Hexagon necesita el SDK al compilar (cabeceras, `qaic`, stub y los `libggml-htp-*.so`).
 - El repositorio y su historial **no contienen** código del SDK (comprobado por rutas de archivo).
@@ -67,7 +67,7 @@ existen en el que compila LATAS.
 ## Cómo hacer la prueba A (fase 0, ya escrita)
 
 1. Instala la APK de prueba (botón "Prueba de kernels del NPU" en la sección Avanzado). Sin usar antes el NPU de imágenes en esa sesión.
-2. Pulsa el botón: descarga el paquete de llama.cpp (≈ 66 MB; busca la versión dentro del rango `b12345`–`b12345`), comprueba el SHA-256 y deja solo
+2. Pulsa el botón: descarga el paquete de llama.cpp (≈ 66 MB; busca la versión dentro del rango `b12347`–`b12360`), comprueba el SHA-256 y deja solo
    `libggml-htp-v<tu chip>.so` en la carpeta de datos de la app (`files/hexagon-test/`), de solo lectura. Al terminar dice qué versión usó.
 3. **Cierra la app del todo**, ábrela, activa "Texto en el NPU", inicia el servidor y manda `/bench`.
 4. Resultado:

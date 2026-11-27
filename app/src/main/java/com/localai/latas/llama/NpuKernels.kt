@@ -31,8 +31,8 @@ object NpuKernels {
     const val PREF_NPU_KERNELS_TEST = "NPU_KERNELS_TEST"
 
     /** llama.cpp builds whose ggml-hexagon (host side and NPU kernels) equal the ones LATAS carries. Only b12345 was compared so far. */
-    const val COMPAT_MIN = 12345
-    const val COMPAT_MAX = 12345
+    const val COMPAT_MIN = 12347
+    const val COMPAT_MAX = 12360
 
     private val http = OkHttpClient.Builder()
         .followRedirects(false)
