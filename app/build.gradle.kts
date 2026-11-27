@@ -50,6 +50,13 @@ val latasQnnSdk: File? = ((findProperty("latas.qnnSdk") as String?) ?: System.ge
 // Hexagon generations with published SD 1.5 NPU models: 8 Gen 2, 8 Gen 3, 8 Elite, 8 Elite Gen 5.
 val latasHexagonArchs = listOf(73, 75, 79, 81)
 
+// Edition: "github" (default: everything, including the NPU text plugin that the app downloads and filters the user can turn off) or "play"
+// (for stores that forbid downloading executable code: no NPU text, content filters always on). Build it with -Platas.edition=play.
+val latasEdition: String = ((findProperty("latas.edition") as String?) ?: "github").lowercase().also {
+    require(it == "github" || it == "play") { "latas.edition must be github or play, not $it" }
+}
+val latasPlay = latasEdition == "play"
+
 fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: String, extraArgs: List<String> = emptyList()) {
     val nativeBuildDir = File(buildDir, "latas_native/$prefix/$latasAbi")
 
@@ -91,7 +98,7 @@ fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: 
     }
 }
 
-registerNativeSubproject("Llama", "llama_subproject", "liblatas_llama.so")
+registerNativeSubproject("Llama", "llama_subproject", "liblatas_llama.so", listOf("-DLATAS_PLAY=${if (latasPlay) "ON" else "OFF"}"))
 
 // libggml-base.so (ggml's core, built from the sources in this repository): shared so the Hexagon plugin that llama.cpp
 // publishes can load against the same ggml. The plugin itself is downloaded by the app, it is not in the APK.
@@ -214,10 +221,15 @@ android {
         targetSdk = 34
         versionCode = 6
         versionName = "6.0.0-beta.1"
+        buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
 
         ndk {
             abiFilters.add("arm64-v8a")
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {

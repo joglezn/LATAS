@@ -440,6 +440,7 @@ class TelegramBotEngine(
      * number of variants.
      */
     private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null, photo: File? = null) {
+        ContentGuard.checkImage(subject)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
         val imageModelFile = sel.file
         // NPU XL has no VAE encoder (the NPU encoder is the 512 px SD 1.x one): it cannot start from a photo yet.
         if (photo != null && sel.variant.npu && sel.variant.sdVersion == 3) {
@@ -719,6 +720,7 @@ class TelegramBotEngine(
      * as an MP4 that is sent to the chat.
      */
     private suspend fun handleVideoRequest(chatId: Long, req: VideoRequest, sel: ImageSelection, photo: File? = null) {
+        ContentGuard.checkImage(req.topic + "\n" + (req.script ?: ""))?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
         if (!sel.ready) {
             sendTelegramMessage(
                 chatId,
@@ -928,6 +930,7 @@ class TelegramBotEngine(
      * are cross-faded into a clip played at 10 frames per second. Few real pictures per second (1-4): it moves like a stop-motion.
      */
     private suspend fun handleClipRequest(chatId: Long, req: ClipRequest, sel: ImageSelection, photo: File? = null) {
+        ContentGuard.checkImage(req.description)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
         if (!sel.ready) {
             sendTelegramMessage(
                 chatId,

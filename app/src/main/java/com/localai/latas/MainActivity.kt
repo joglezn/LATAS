@@ -102,6 +102,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var actvMmproj: MaterialAutoCompleteTextView
     private lateinit var btnImportModel: MaterialButton
     private lateinit var btnShowFiles: MaterialButton
+    private lateinit var switchContentFilters: CompoundButton
+    private lateinit var tvContentFilters: TextView
     private lateinit var btnNpuKernelsTest: MaterialButton
     private lateinit var tvNpuKernelsTest: TextView
     private lateinit var btnShowLicences: MaterialButton
@@ -314,6 +316,7 @@ class MainActivity : AppCompatActivity() {
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
         btnShowFiles.setOnClickListener { showModelFiles() }
         setupNpuKernelsTest()
+        setupContentFilters()
         btnShowLicences.setOnClickListener { showLicences() }
         btnShowLog.setOnClickListener { showLog() }
 
@@ -452,6 +455,8 @@ class MainActivity : AppCompatActivity() {
         actvMmproj = findViewById(R.id.actvMmproj)
         btnImportModel = findViewById(R.id.btnImportModel)
         btnShowFiles = findViewById(R.id.btnShowFiles)
+        switchContentFilters = findViewById(R.id.switchContentFilters)
+        tvContentFilters = findViewById(R.id.tvContentFilters)
         btnNpuKernelsTest = findViewById(R.id.btnNpuKernelsTest)
         tvNpuKernelsTest = findViewById(R.id.tvNpuKernelsTest)
         btnShowLicences = findViewById(R.id.btnShowLicences)
@@ -1206,6 +1211,44 @@ class MainActivity : AppCompatActivity() {
                     "El soporte de NPU del modelo de texto no forma parte de LATAS. Es un complemento que publica el proyecto llama.cpp (github.com/ggml-org/llama.cpp, releases); se descargan unos 66 MB, se comprueban y se guardan en la carpeta de datos de la app. LICENCIA: los archivos del NPU los compiló ese proyecto con el Hexagon SDK de Qualcomm. LATAS no los compiló, no los redistribuye y no ha encontrado un texto de licencia de ese SDK que diga qué se puede hacer con ellos. Al descargarlos aceptas las condiciones de esos archivos y de sus autores y eres responsable del uso que hagas, incluidas las normas de exportación y de usos restringidos de Qualcomm (ver \"Licencias y avisos\"). LATAS y su autor no asumen ninguna responsabilidad por ello."))
                 .setNegativeButton(tr("Cancel", "Cancelar"), null)
                 .setPositiveButton(tr("Download", "Descargar")) { _, _ -> downloadNpuPlugin(::refresh) }
+                .show()
+        }
+    }
+
+    /**
+     * Content filters (see ContentGuard). In the Play edition they are always on and cannot be changed; in the GitHub edition the box is on by default and
+     * turning it off asks first.
+     */
+    private fun setupContentFilters() {
+        com.localai.latas.bot.ContentGuard.configure(prefs)
+        if (!com.localai.latas.bot.ContentGuard.userCanDisable) {
+            switchContentFilters.isChecked = true
+            switchContentFilters.isEnabled = false
+            return
+        }
+        switchContentFilters.isChecked = com.localai.latas.bot.ContentGuard.enabled
+        switchContentFilters.setOnCheckedChangeListener { button, checked ->
+            if (checked) {
+                prefs.edit().putBoolean(com.localai.latas.bot.ContentGuard.PREF_FILTERS, true).apply()
+                com.localai.latas.bot.ContentGuard.configure(prefs)
+                return@setOnCheckedChangeListener
+            }
+            // Undo the tap until it is confirmed.
+            button.setOnCheckedChangeListener(null)
+            button.isChecked = true
+            button.setOnCheckedChangeListener { _, _ -> setupContentFilters() }
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(tr("Turn off the content filters?", "¿Desactivar los filtros de contenido?"))
+                .setMessage(tr(
+                    "Without them LATAS no longer blocks requests for sexual content, graphic violence, hate content or fake pictures of real people, and the models are not told to refuse them. What you make is your responsibility: you must follow the law that applies to you, the licences of the models you use and Telegram's terms. Sexual content involving minors is illegal and must never be requested. Do you want to turn them off?",
+                    "Sin ellos LATAS deja de bloquear peticiones de contenido sexual, violencia gráfica, contenido de odio o imágenes falsas de personas reales, y a los modelos no se les indica que las rechacen. Lo que crees es responsabilidad tuya: debes cumplir la ley que te aplique, las licencias de los modelos que uses y las condiciones de Telegram. El contenido sexual con menores es ilegal y nunca debe pedirse. ¿Quieres desactivarlos?"))
+                .setNegativeButton(tr("Keep them on", "Mantenerlos activados")) { _, _ -> setupContentFilters() }
+                .setPositiveButton(tr("Turn off", "Desactivar")) { _, _ ->
+                    prefs.edit().putBoolean(com.localai.latas.bot.ContentGuard.PREF_FILTERS, false).apply()
+                    com.localai.latas.bot.ContentGuard.configure(prefs)
+                    setupContentFilters()
+                }
+                .setCancelable(false)
                 .show()
         }
     }

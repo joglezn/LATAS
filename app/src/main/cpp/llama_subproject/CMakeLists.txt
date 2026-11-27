@@ -56,6 +56,11 @@ set(GGML_OPENCL_USE_ADRENO_KERNELS ON CACHE BOOL "" FORCE)
 # docs/plan-hexagon-plugin.md). The plugin links against libggml-base.so, so that one library is built shared
 # (exact SONAME); the rest of ggml and llama stays static.
 set(GGML_HEXAGON OFF CACHE BOOL "" FORCE)
+# Play edition (-Platas.edition=play): no code that loads a downloaded plugin at all.
+option(LATAS_PLAY "Google Play edition: no NPU text plugin loader" OFF)
+if(LATAS_PLAY)
+    add_compile_definitions(LATAS_NO_NPU_TEXT_PLUGIN)
+endif()
 set(LATAS_GGML_BASE_SHARED ON CACHE BOOL "" FORCE)
 
 add_subdirectory("${LATAS_LLAMA_DIR}" llama_local_bin)

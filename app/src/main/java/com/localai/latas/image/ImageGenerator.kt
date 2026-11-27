@@ -138,6 +138,9 @@ class ImageGenerator {
             if (!libraryLoaded) {
                 return@withLock Result.failure(IllegalStateException(tr("The image library is not available in this build.", "La librería de imágenes no está disponible en esta compilación.")))
             }
+            com.localai.latas.bot.ContentGuard.checkImage(prompt)?.let {
+                return@withLock Result.failure(IllegalStateException(com.localai.latas.bot.ContentGuard.refusal(it)))
+            }
             val rawInit = if (initImage != null && encoder != null) File(out.parentFile ?: File("."), "init_${System.nanoTime()}.rgb") else null
             try {
                 out.parentFile?.mkdirs()
@@ -152,7 +155,8 @@ class ImageGenerator {
                     negativePrompt = NegativePrompt.build(
                         negativePrompt, NPU_NEGATIVE_PROMPT,
                         com.localai.latas.bot.RealismGuard.NEGATIVE_ALWAYS.takeIf { guarded },
-                        com.localai.latas.bot.RealismGuard.NEGATIVE_REALISTIC.takeIf { guarded && realistic }),
+                        com.localai.latas.bot.RealismGuard.NEGATIVE_REALISTIC.takeIf { guarded && realistic },
+                        com.localai.latas.bot.ContentGuard.NEGATIVE.takeIf { com.localai.latas.bot.ContentGuard.enabled }),
                     steps = steps,
                     guidance = guidance,
                     seed = seed ?: (System.currentTimeMillis() and 0x7fffffff),
@@ -232,6 +236,9 @@ class ImageGenerator {
         mutex.withLock {
             if (!libraryLoaded) {
                 return@withLock Result.failure(IllegalStateException(tr("The image library is not available in this build.", "La librería de imágenes no está disponible en esta compilación.")))
+            }
+            com.localai.latas.bot.ContentGuard.checkImage(prompt)?.let {
+                return@withLock Result.failure(IllegalStateException(com.localai.latas.bot.ContentGuard.refusal(it)))
             }
             val rawInit = initImage?.let { File(out.parentFile ?: File("."), "init_${System.nanoTime()}.rgb") }
             try {
@@ -345,6 +352,7 @@ class ImageGenerator {
         private fun withDefaults(user: String?, default: String, guarded: Boolean, realistic: Boolean) =
             listOfNotNull(
                 default,
+                com.localai.latas.bot.ContentGuard.NEGATIVE.takeIf { com.localai.latas.bot.ContentGuard.enabled },
                 com.localai.latas.bot.RealismGuard.NEGATIVE_ALWAYS.takeIf { guarded },
                 com.localai.latas.bot.RealismGuard.NEGATIVE_REALISTIC.takeIf { guarded && realistic },
                 user?.takeIf { it.isNotBlank() }

@@ -38,4 +38,6 @@
     <string name="npu_kernels_test_note">El texto en el NPU necesita un complemento que publica el proyecto llama.cpp (unos 66 MB). No forma parte de LATAS: la app lo descarga solo cuando lo pides y lo comprueba.</string>
     <string name="licences">Licencias y avisos</string>
     <string name="view_log">Ver / compartir log</string>
+    <string name="content_filters">Filtros de contenido</string>
+    <string name="content_filters_note">Bloquea peticiones de contenido sexual con menores, contenido sexual explícito y desnudos, desnudar o hacer imágenes falsas de personas reales, violencia gráfica, odio y autolesión, añade reglas de seguridad al modelo de texto y negativos fijos al de imágenes. Son filtros de palabras en inglés y español: paran los casos claros, pueden parar alguno inocente y no son una garantía.</string>
 </resources>
