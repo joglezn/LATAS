@@ -507,6 +507,6 @@ The engine reads the picture size from the compiled graphs (`generate_xl`), so n
 `convert_quantize_compile.sh` (v73; the 30 sensitive convolutions at 16 bits as before), the VAE exported at 1024 px with its 16-bit overrides (`export_sdxl_vae.py --res 1024`). Part builds took 29 / 16 / 35 min,
 the VAE 43 min (the quantizer used nearly all 14 GB of RAM). `.bin` sizes: 866 471 936 + 831 348 736 + 1 021 075 456 (UNet), 148 299 776 (VAE; 109 MB at 768 px).
 
-**What was checked:** that the HTP compiler accepts the four graphs for v73 (the 768 px graphs are about the same size on disk: 859 / 827 / 1 011 / 109 MB). **Not checked:** quality (the simulator is
-about 3 times slower at this size: no chain run, no picture), speed and memory on a phone (attention does about 3 times more work per step), the other chips (v75 / v79 / v81), the refine pass.
+**What was checked:** that the HTP compiler accepts the four graphs for v73, and one picture on a Galaxy Z Fold 5 through the app (NPU: load 3 s, 6 steps 15 s = 2.4 s per step with CFG 2, decode 3 s; quality judged by eye on that one picture) (the 768 px graphs are about the same size on disk: 859 / 827 / 1 011 / 109 MB). **Not checked:** quality beyond that picture (the simulator is
+about 3 times slower at this size: never simulated), memory, a 768 px timing for comparison, the other chips (v75 / v79 / v81), the refine pass.
 In the app it is a separate chip "NPU XL 1024 (exp.)", shown only where a zip exists (`ImageVariant.npuSocs`); it uses the same `/sched` schedule setting as the other NPU XL builds.
