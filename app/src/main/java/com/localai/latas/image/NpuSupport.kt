@@ -114,22 +114,20 @@ object NpuSupport {
 
     fun isSupported(context: Context): Boolean = unsupportedReason(context) == null
 
+    /** Hexagon generation of this phone's chip ("v73", "v75", "v79", "v81"), or null. */
+    fun hexagonArch(): String? = CHIPSETS[soc()]?.let { HEXAGON_ARCH[it] }
+
     /** The phone's chip has an NPU generation that llama.cpp's Hexagon backend supports. */
     fun textChipSupported(): Boolean = CHIPSETS.containsKey(soc())
 
-    /**
-     * The build packaged llama.cpp's Hexagon NPU kernels (libggml-htp-v*.so, built with the
-     * Hexagon SDK; see README). Without them the text model cannot use the NPU.
-     */
-    fun textKernelsPackaged(context: Context): Boolean =
-        File(nativeLibDir(context)).listFiles { f -> f.name.startsWith("libggml-htp-v") && f.name.endsWith(".so") }
-            ?.isNotEmpty() == true
+    /** llama.cpp's Hexagon plugin and this chip's NPU kernels were downloaded (see com.localai.latas.llama.NpuKernels). */
+    fun textPluginInstalled(context: Context): Boolean = com.localai.latas.llama.NpuKernels.isInstalled(context)
 
     /** Null when the text model can use the NPU, otherwise why not (shown in the app). */
     fun textUnsupportedReason(context: Context): String? = when {
         !textChipSupported() -> tr("This phone (${soc() ?: "unknown SoC"}) has no compatible Snapdragon NPU.", "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible.")
-        !textKernelsPackaged(context) ->
-            tr("This build does not include the NPU kernels for text (they are built with the Hexagon SDK; see the README).", "Esta compilación no incluye los kernels del NPU para texto (se compilan con el Hexagon SDK; ver README).")
+        !textPluginInstalled(context) ->
+            tr("The NPU plugin for text is not installed. Download it with the button in Advanced (it is published by the llama.cpp project).", "El complemento del NPU para texto no está instalado. Descárgalo con el botón de Avanzado (lo publica el proyecto llama.cpp).")
         else -> null
     }
 }

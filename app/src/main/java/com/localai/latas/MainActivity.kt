@@ -102,6 +102,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var actvMmproj: MaterialAutoCompleteTextView
     private lateinit var btnImportModel: MaterialButton
     private lateinit var btnShowFiles: MaterialButton
+    private lateinit var btnNpuKernelsTest: MaterialButton
+    private lateinit var tvNpuKernelsTest: TextView
     private lateinit var btnShowLicences: MaterialButton
     private lateinit var btnShowLog: MaterialButton
 
@@ -311,6 +313,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
         btnShowFiles.setOnClickListener { showModelFiles() }
+        setupNpuKernelsTest()
         btnShowLicences.setOnClickListener { showLicences() }
         btnShowLog.setOnClickListener { showLog() }
 
@@ -449,6 +452,8 @@ class MainActivity : AppCompatActivity() {
         actvMmproj = findViewById(R.id.actvMmproj)
         btnImportModel = findViewById(R.id.btnImportModel)
         btnShowFiles = findViewById(R.id.btnShowFiles)
+        btnNpuKernelsTest = findViewById(R.id.btnNpuKernelsTest)
+        tvNpuKernelsTest = findViewById(R.id.tvNpuKernelsTest)
         btnShowLicences = findViewById(R.id.btnShowLicences)
         btnShowLog = findViewById(R.id.btnShowLog)
         tvImageStatus = findViewById(R.id.tvImageStatus)
@@ -1028,7 +1033,13 @@ class MainActivity : AppCompatActivity() {
             "The ggml authors / leejet), and inside them cpp-httplib, nlohmann/json, miniz, miniaudio, subprocess.h, stb, xxHash, " +
             "oniguruma (BSD-2-Clause), utf8proc (MIT, Unicode data), darts-clone (BSD-3-Clause), zip; OpenCL Headers and ICD " +
             "Loader (Apache-2.0, Khronos); the Whisper voice model packaged in the app (OpenAI Whisper, MIT); " +
-            "AndroidX, Material Components, Kotlin coroutines, Room and OkHttp (Apache-2.0). Full list in the NOTICE file of the repository.\n\n" +
+            "AndroidX, Material Components, Kotlin coroutines, Room and OkHttp (Apache-2.0). Full list in the NOTICE file of the repository; " +
+            "the licence texts are in the app's assets (licenses/third-party/) and in the licenses/ folder of the repository.\n\n" +
+            "Upscaler model packaged in the app (NPU images): Real-ESRGAN-General-x4v3, BSD 3-Clause, Copyright (c) 2021 Xintao Wang, " +
+            "exported by Qualcomm AI Hub (BSD-3-Clause, Copyright 2025 Qualcomm Technologies, Inc. and/or its subsidiaries). " +
+            "Provided \"AS IS\", without warranties; the names of the copyright holders are not used to endorse this app.\n\n" +
+            "NPU plugin for text (only if you download it): published by the llama.cpp project (MIT), built by that project with Qualcomm's " +
+            "Hexagon SDK; it is not part of LATAS and its terms are those of its authors (see the NOTICE).\n\n" +
             "Qualcomm: this app includes the Qualcomm AI Engine Direct (QNN) runtime, provided by Qualcomm Technologies, Inc. " +
             "under its AI Stack License and incorporated here in object code only. Copyright (c) Qualcomm Technologies, Inc. " +
             "and/or its subsidiaries. All rights reserved. Qualcomm, Snapdragon and Hexagon are trademarks of Qualcomm " +
@@ -1159,6 +1170,55 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this@MainActivity, tr("Imported: ${file.name}", "Importado: ${file.name}"), Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 Toast.makeText(this@MainActivity, tr("Import error: ${err.message}", "Error importando: ${err.message}"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /**
+     * Button in Advanced: downloads (after asking) llama.cpp's Hexagon plugin and this chip's NPU kernels, which the text model needs
+     * for the NPU; pressed when they are installed it deletes them.
+     */
+    private fun setupNpuKernelsTest() {
+        val visible = NpuSupport.textChipSupported()
+        btnNpuKernelsTest.isVisible = visible
+        tvNpuKernelsTest.isVisible = visible
+        if (!visible) return
+        fun refresh() {
+            btnNpuKernelsTest.text = if (com.localai.latas.llama.NpuKernels.isInstalled(this))
+                tr("NPU plugin installed (tap to remove)", "Complemento del NPU instalado (toca para quitarlo)")
+            else getString(R.string.npu_kernels_test)
+        }
+        refresh()
+        btnNpuKernelsTest.setOnClickListener {
+            if (com.localai.latas.llama.NpuKernels.isInstalled(this)) {
+                com.localai.latas.llama.NpuKernels.remove(this)
+                prefs.edit().putBoolean(TelegramLlamaService.PREF_NPU_TEXT, false).apply()
+                recreate()
+                return@setOnClickListener
+            }
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(tr("Download the NPU plugin?", "¿Descargar el complemento del NPU?"))
+                .setMessage(tr(
+                    "The NPU support of the text model is not part of LATAS. It is a plugin that the llama.cpp project publishes (github.com/ggml-org/llama.cpp, releases); about 66 MB are downloaded, checked, and kept in the app's data folder. LICENCE: the NPU files were built by that project with Qualcomm's Hexagon SDK. LATAS did not build them, does not redistribute them and has found no licence text for that SDK that says what may be done with them. By downloading you accept the terms of those files and of their authors, and you are responsible for how you use them, including Qualcomm's export-control and restricted-use rules (see \"Licences and notices\"). LATAS and its author accept no liability for this.",
+                    "El soporte de NPU del modelo de texto no forma parte de LATAS. Es un complemento que publica el proyecto llama.cpp (github.com/ggml-org/llama.cpp, releases); se descargan unos 66 MB, se comprueban y se guardan en la carpeta de datos de la app. LICENCIA: los archivos del NPU los compiló ese proyecto con el Hexagon SDK de Qualcomm. LATAS no los compiló, no los redistribuye y no ha encontrado un texto de licencia de ese SDK que diga qué se puede hacer con ellos. Al descargarlos aceptas las condiciones de esos archivos y de sus autores y eres responsable del uso que hagas, incluidas las normas de exportación y de usos restringidos de Qualcomm (ver \"Licencias y avisos\"). LATAS y su autor no asumen ninguna responsabilidad por ello."))
+                .setNegativeButton(tr("Cancel", "Cancelar"), null)
+                .setPositiveButton(tr("Download", "Descargar")) { _, _ -> downloadNpuPlugin(::refresh) }
+                .show()
+        }
+    }
+
+    private fun downloadNpuPlugin(refresh: () -> Unit) {
+        btnNpuKernelsTest.isEnabled = false
+        lifecycleScope.launch {
+            val result = com.localai.latas.llama.NpuKernels.install(this@MainActivity) { done, total ->
+                runOnUiThread {
+                    tvNpuKernelsTest.text = tr("Downloading… ${done / 1_000_000} of ${if (total > 0) total / 1_000_000 else "?"} MB", "Descargando… ${done / 1_000_000} de ${if (total > 0) total / 1_000_000 else "?"} MB")
+                }
+            }
+            btnNpuKernelsTest.isEnabled = true
+            result.onSuccess { recreate() }.onFailure { e ->
+                tvNpuKernelsTest.text = tr("Failed: ${e.message}", "Falló: ${e.message}")
+                refresh()
             }
         }
     }
