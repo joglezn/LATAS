@@ -50,6 +50,17 @@ NOT in the repository, and not licensed by LATAS:
     files built with it: whoever downloads the plugin accepts the terms of those files and of their authors, and is responsible for the
     use made of them, including the export-control and restricted-use rules of the sections below. The app asks you to confirm this
     before downloading. Delete the plugin at any time with the same button.
+  - Real-ESRGAN-General-x4v3 upscaler (app/src/main/assets/upscaler/esrgan_v*.bin): the weights are Real-ESRGAN's "realesr-general-x4v3"
+    (BSD 3-Clause, Copyright (c) 2021, Xintao Wang, https://github.com/xinntao/Real-ESRGAN), exported by Qualcomm AI Hub
+    (qualcomm/Real-ESRGAN-General-x4v3 on Hugging Face, BSD-3-Clause; the export tooling, qualcomm/ai-hub-models, is BSD-3-Clause,
+    Copyright 2025 Qualcomm Technologies, Inc. and/or its subsidiaries) and turned into one HTP context binary per Hexagon generation
+    with the QAIRT 2.51 tools (README, "Upscaler"). BSD-3-Clause conditions, which apply to these files: redistributions in binary
+    form must reproduce the copyright notice, the list of conditions and the disclaimer; the names of the copyright holders and of
+    their contributors may not be used to endorse or promote products derived from them without written permission; THE SOFTWARE
+    IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+    TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+    HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES ARISING IN
+    ANY WAY OUT OF THE USE OF THE SOFTWARE. The files are not Qualcomm's QAIRT runtime; they are loaded by it.
   - Models: the app downloads each one from its original source and each keeps its own licence (see docs/modelos.md).
     The DreamShaper 8 NPU build published at huggingface.co/jaygensi/dreamshaper-8-npu is CreativeML Open RAIL-M.
     The DreamShaper XL v2 Turbo NPU build (v4) published at huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu is CreativeML
