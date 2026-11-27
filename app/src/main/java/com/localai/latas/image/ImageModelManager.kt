@@ -259,7 +259,7 @@ enum class ImageVariant(
         size = 1024,
         stepRange = 2..16,
         npuSocs = setOf("sm8550"),
-        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-1024-hands-npu/resolve/PINNED_COMMIT/dreamshaper-xl-1024-hands-npu-{soc}.zip",
+        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-1024-hands-npu/resolve/e6323748cd3a247b7609773ba1fddfcc775dcdb4/dreamshaper-xl-1024-hands-npu-{soc}.zip",
         licence = "CreativeML Open RAIL++-M (the nice-hands LoRA: MIT)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )

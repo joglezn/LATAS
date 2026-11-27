@@ -495,3 +495,18 @@ one without restarting the server. Three ways to change it: the checkbox "NPU XL
 `/sched ays` / `/sched uniform` (`/sched` alone shows the current one), or, for a single request, `/img ... --sched ays|uniform`, which wins over the setting. The checkbox follows
 the preference while the app is open, so a `/sched` from Telegram is reflected at once (`OnSharedPreferenceChangeListener`, registered in `MainActivity`, removed in `onDestroy`).
 Same pattern as the image GPU switch (`TelegramLlamaService.PREF_IMAGE_GPU` / `imageGpu`). Kotlin not compiled here; nothing run on a phone.
+
+## 1024 px build, experimental (2026-11-27, Snapdragon 8 Gen 2 only)
+
+**What exists:** the same weights as the nice-hands build (GPTQ shards `gptq5`, `gptq5b`, LoRA merged at 2.0) with the three UNet parts and the VAE exported and compiled for a 128 x 128 latent
+(a 1024 x 1024 picture), packaged as `dreamshaper-xl-1024-hands-npu-sm8550.zip` (3 789 892 514 bytes, SHA-256 `7a476054d460e7742e7fb97ba3c21af38c3dd4241c868ce4ff85ae6105ba241f`, size and hash
+equal to what Hugging Face reports) at https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-1024-hands-npu, commit `e6323748cd3a247b7609773ba1fddfcc775dcdb4`. The text encoders are those of the 768 px builds.
+The engine reads the picture size from the compiled graphs (`generate_xl`), so no engine change is needed per size; `--x4` gives 2048 px (x4 then halved).
+
+**Recipe:** calibration data at 1024 px (`make_calibration_sdxl.py --res 1024 --steps 4,6,6 --max-prompts 3`, 32 UNet calls), `export_sdxl_parts.py --res 1024` with the baked weights and the LoRA, per part
+`convert_quantize_compile.sh` (v73; the 30 sensitive convolutions at 16 bits as before), the VAE exported at 1024 px with its 16-bit overrides (`export_sdxl_vae.py --res 1024`). Part builds took 29 / 16 / 35 min,
+the VAE 43 min (the quantizer used nearly all 14 GB of RAM). `.bin` sizes: 866 471 936 + 831 348 736 + 1 021 075 456 (UNet), 148 299 776 (VAE; 109 MB at 768 px).
+
+**What was checked:** that the HTP compiler accepts the four graphs for v73 (the 768 px graphs are about the same size on disk: 859 / 827 / 1 011 / 109 MB). **Not checked:** quality (the simulator is
+about 3 times slower at this size: no chain run, no picture), speed and memory on a phone (attention does about 3 times more work per step), the other chips (v75 / v79 / v81), the refine pass.
+In the app it is a separate chip "NPU XL 1024 (exp.)", shown only where a zip exists (`ImageVariant.npuSocs`); it uses the same `/sched` schedule setting as the other NPU XL builds.
