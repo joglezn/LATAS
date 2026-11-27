@@ -496,11 +496,11 @@ one without restarting the server. Three ways to change it: the checkbox "NPU XL
 the preference while the app is open, so a `/sched` from Telegram is reflected at once (`OnSharedPreferenceChangeListener`, registered in `MainActivity`, removed in `onDestroy`).
 Same pattern as the image GPU switch (`TelegramLlamaService.PREF_IMAGE_GPU` / `imageGpu`). Kotlin not compiled here; nothing run on a phone.
 
-## 1024 px build, experimental (2026-11-27, Snapdragon 8 Gen 2 only)
+## 1024 px build, experimental (2026-11-27, all four chips; run on a phone only for the Snapdragon 8 Gen 2)
 
 **What exists:** the same weights as the nice-hands build (GPTQ shards `gptq5`, `gptq5b`, LoRA merged at 2.0) with the three UNet parts and the VAE exported and compiled for a 128 x 128 latent
 (a 1024 x 1024 picture), packaged as `dreamshaper-xl-1024-hands-npu-sm8550.zip` (3 789 892 514 bytes, SHA-256 `7a476054d460e7742e7fb97ba3c21af38c3dd4241c868ce4ff85ae6105ba241f`, size and hash
-equal to what Hugging Face reports) at https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-1024-hands-npu, commit `e6323748cd3a247b7609773ba1fddfcc775dcdb4`. The text encoders are those of the 768 px builds.
+equal to what Hugging Face reports) at https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-1024-hands-npu, commit `e6323748cd3a247b7609773ba1fddfcc775dcdb4` (the app now pins `055057992c447878b74c20f70cf1bf02fa9e6bb3`, which adds the zips for SM8650 / v75, SM8750 / v79 and SM8850 / v81, compiled the same way from the same quantized models and not simulated or run on a phone; the table in the repository README lists every size and hash). The text encoders are those of the 768 px builds.
 The engine reads the picture size from the compiled graphs (`generate_xl`), so no engine change is needed per size; `--x4` gives 2048 px (x4 then halved).
 
 **Recipe:** calibration data at 1024 px (`make_calibration_sdxl.py --res 1024 --steps 4,6,6 --max-prompts 3`, 32 UNet calls), `export_sdxl_parts.py --res 1024` with the baked weights and the LoRA, per part

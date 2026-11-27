@@ -191,7 +191,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnImgNpuCy).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUCY
         findViewById<View>(R.id.btnImgNpuXl).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXL
         findViewById<View>(R.id.btnImgNpuXlH).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXLH
-        // The 1024 px build exists for the Snapdragon 8 Gen 2 only: shown where a zip can be downloaded (or if it is the chosen model).
+        // The 1024 px build exists for all four supported chips: shown where a zip can be downloaded (or if it is the chosen model).
         findViewById<View>(R.id.btnImgNpuXl1k).isVisible = imageManager.downloadUrl(ImageVariant.NPUXL1K) != null || imageManager.selectedVariant() == ImageVariant.NPUXL1K
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
             ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL))
