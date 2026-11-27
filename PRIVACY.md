@@ -21,6 +21,7 @@ does.)
 |---|---|---|
 | **Everything you exchange with the bot**: your messages, photos, voice notes, and the answers, pictures and videos the bot sends | **Telegram's servers** (Bot API) | always, in this connection mode. Telegram can read it: bot chats are not end-to-end encrypted. |
 | Model files | Hugging Face (and `softwarecenter`-style hosts only when *you* build the app) | when you download a model; they see your IP address and the file requested |
+| NPU plugin for text (optional) | GitHub (`github.com` releases of llama.cpp, and `api.github.com` for the file's SHA-256) | only when *you* press "Download the NPU plugin"; they see your IP address and the file requested |
 | Web search | DuckDuckGo (or Wikipedia), and the pages it finds | only for `/web` or when automatic search decides a question needs it; the query and the pages opened leave the phone, the answer is still written locally |
 | Telegram files | `api.telegram.org` | to fetch the photo or voice note you sent |
 
