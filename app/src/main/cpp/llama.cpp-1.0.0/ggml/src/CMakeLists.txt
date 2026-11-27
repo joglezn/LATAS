@@ -183,7 +183,13 @@ if (GGML_BACKEND_DL AND NOT BUILD_SHARED_LIBS)
     message(FATAL_ERROR "GGML_BACKEND_DL requires BUILD_SHARED_LIBS")
 endif()
 
-add_library(ggml-base
+# LATAS: with LATAS_GGML_BASE_SHARED only ggml-base is a shared library (libggml-base.so, exact SONAME) so the Hexagon
+# plugin that llama.cpp publishes can be loaded at run time and use the same ggml; everything else stays static.
+set(LATAS_BASE_TYPE "")
+if (LATAS_GGML_BASE_SHARED)
+    set(LATAS_BASE_TYPE SHARED)
+endif()
+add_library(ggml-base ${LATAS_BASE_TYPE}
             ../include/ggml.h
             ../include/ggml-alloc.h
             ../include/ggml-backend.h
@@ -202,10 +208,12 @@ add_library(ggml-base
             ggml-quants.h
             gguf.cpp)
 
-set_target_properties(ggml-base PROPERTIES
-    VERSION ${GGML_VERSION}
-    SOVERSION ${GGML_VERSION_MAJOR}
-)
+if (NOT LATAS_GGML_BASE_SHARED)
+    set_target_properties(ggml-base PROPERTIES
+        VERSION ${GGML_VERSION}
+        SOVERSION ${GGML_VERSION_MAJOR}
+    )
+endif()
 
 configure_file(ggml-version.h.in ${CMAKE_CURRENT_BINARY_DIR}/ggml-version.h @ONLY)
 
@@ -633,6 +641,16 @@ endif()
 
 if(CMAKE_SYSTEM_NAME MATCHES "visionOS")
     target_compile_definitions(ggml-base PUBLIC _DARWIN_C_SOURCE)
+endif()
+
+if (LATAS_GGML_BASE_SHARED AND NOT BUILD_SHARED_LIBS)
+    set_target_properties(ggml-base PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        C_VISIBILITY_PRESET hidden
+        CXX_VISIBILITY_PRESET hidden
+    )
+    target_compile_definitions(ggml-base PRIVATE GGML_BUILD)
+    target_compile_definitions(ggml-base PUBLIC  GGML_SHARED)
 endif()
 
 if (BUILD_SHARED_LIBS)

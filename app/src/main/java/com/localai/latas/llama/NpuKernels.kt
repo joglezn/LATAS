@@ -19,18 +19,18 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 
 /**
- * TEST (phase 0 of docs/plan-hexagon-plugin.md): can the NPU load llama.cpp's `libggml-htp-v<arch>.so` from the app's own data folder?
+ * The Hexagon NPU plugin for the text model (docs/plan-hexagon-plugin.md, path 5). LATAS does not contain it and is not built with the
+ * Hexagon SDK: the llama.cpp project publishes it in its releases and the app downloads it, on request, to its own data folder.
  *
- * Downloads the Snapdragon package that the llama.cpp project publishes in its releases, keeps only the NPU-side kernels of this
- * phone's chip in [dir] and lets the app point the NPU's library path there instead of at the APK's native library folder
- * (`PREF_NPU_KERNELS_TEST`). The version is looked up dynamically inside the range of llama.cpp builds known to match the ggml
- * sources that LATAS carries ([COMPAT_MIN]..[COMPAT_MAX], newest first, the first one that has the package).
+ * From the Snapdragon package it keeps `libggml-hexagon.so` (the host-side backend, loaded with dlopen) and the NPU-side kernels
+ * `libggml-htp-v<arch>.so` of this phone's chip (loaded by the NPU through ADSP_LIBRARY_PATH), in [dir]. The version is looked up dynamically
+ * inside the range of llama.cpp builds whose ggml equals the ggml that LATAS carries ([COMPAT_MIN]..[COMPAT_MAX], from
+ * tools/pin_hexagon_plugin.py; newest first, the first one that has the package).
  */
 object NpuKernels {
     private const val TAG = "NpuKernels"
-    const val PREF_NPU_KERNELS_TEST = "NPU_KERNELS_TEST"
 
-    /** llama.cpp builds whose ggml-hexagon (host side and NPU kernels) equal the ones LATAS carries. Only b12345 was compared so far. */
+    /** llama.cpp builds whose ggml (headers and Hexagon backend) equal the ones LATAS carries: keep in step with assets/hexagon-plugin.json. */
     const val COMPAT_MIN = 12347
     const val COMPAT_MAX = 12360
 
@@ -44,20 +44,21 @@ object NpuKernels {
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
-    fun dir(context: Context): File = File(context.filesDir, "hexagon-test")
+    fun dir(context: Context): File = File(context.filesDir, "hexagon")
 
     /** `libggml-htp-v73.so` etc. for this phone's Hexagon generation, or null on an unsupported chip. */
     fun skelName(): String? = NpuSupport.hexagonArch()?.let { "libggml-htp-$it.so" }
 
+    const val PLUGIN = "libggml-hexagon.so"
+
     fun isInstalled(context: Context): Boolean =
-        skelName()?.let { File(dir(context), it).let { f -> f.exists() && f.length() > 100_000 } } == true
+        skelName()?.let { File(dir(context), it).let { f -> f.exists() && f.length() > 100_000 } } == true &&
+            File(dir(context), PLUGIN).let { it.exists() && it.length() > 1_000_000 }
 
-    /** Folder the NPU text backend should search for its kernels: the downloaded ones when the test is on and installed. */
-    fun kernelsDirOrNull(context: Context, prefs: android.content.SharedPreferences): File? =
-        dir(context).takeIf { prefs.getBoolean(PREF_NPU_KERNELS_TEST, false) && isInstalled(context) }
+    /** Folder of the downloaded plugin and kernels, or null when they are not installed. */
+    fun installedDirOrNull(context: Context): File? = dir(context).takeIf { isInstalled(context) }
 
-    fun remove(context: Context, prefs: android.content.SharedPreferences) {
-        prefs.edit().putBoolean(PREF_NPU_KERNELS_TEST, false).apply()
+    fun remove(context: Context) {
         dir(context).listFiles()?.forEach { it.setWritable(true); it.delete() }
     }
 
@@ -131,15 +132,17 @@ object NpuKernels {
                 return@withContext Result.failure(IllegalStateException(tr("The download is corrupt (SHA-256 mismatch).", "La descarga está dañada (el SHA-256 no coincide).")))
             }
             Log.i(TAG, "package SHA-256 $actual")
-            val target = File(dir(context), skel)
             dir(context).mkdirs()
             dir(context).listFiles()?.forEach { it.setWritable(true); it.delete() }
-            val found = tmp.inputStream().buffered(1 shl 16).use { raw ->
-                GZIPInputStream(raw, 1 shl 16).use { extractTar(it, "/lib/$skel", target) }
+            for (name in listOf(skel, PLUGIN)) {
+                val target = File(dir(context), name)
+                val found = tmp.inputStream().buffered(1 shl 16).use { raw ->
+                    GZIPInputStream(raw, 1 shl 16).use { extractTar(it, "/lib/$name", target) }
+                }
+                if (!found) { remove(context); return@withContext Result.failure(IllegalStateException(tr("$name is not in the package.", "$name no está en el paquete."))) }
+                target.setReadOnly()   // code that the app loads must not be writable
+                Log.i(TAG, "installed ${target.absolutePath} (${target.length()} bytes) from $tag")
             }
-            if (!found) return@withContext Result.failure(IllegalStateException(tr("$skel is not in the package.", "$skel no está en el paquete.")))
-            target.setReadOnly()
-            Log.i(TAG, "installed ${target.absolutePath} (${target.length()} bytes) from $tag")
             Result.success(tag)
         } catch (e: Exception) {
             Result.failure(e)

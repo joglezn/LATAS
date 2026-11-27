@@ -1169,8 +1169,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * NPU kernels test (docs/plan-hexagon-plugin.md, phase 0). One button: downloads the NPU-side kernels of this chip from the
-     * llama.cpp release and turns the test on; pressed again it turns the test off and deletes them.
+     * Button in Advanced: downloads (after asking) llama.cpp's Hexagon plugin and this chip's NPU kernels, which the text model needs
+     * for the NPU; pressed when they are installed it deletes them.
      */
     private fun setupNpuKernelsTest() {
         val visible = NpuSupport.textChipSupported()
@@ -1178,36 +1178,40 @@ class MainActivity : AppCompatActivity() {
         tvNpuKernelsTest.isVisible = visible
         if (!visible) return
         fun refresh() {
-            val on = prefs.getBoolean(com.localai.latas.llama.NpuKernels.PREF_NPU_KERNELS_TEST, false) &&
-                com.localai.latas.llama.NpuKernels.isInstalled(this)
-            btnNpuKernelsTest.text = if (on) tr("NPU kernels test: ON (tap to turn off)", "Prueba de kernels del NPU: ACTIVA (toca para desactivar)")
-                else getString(R.string.npu_kernels_test)
+            btnNpuKernelsTest.text = if (com.localai.latas.llama.NpuKernels.isInstalled(this))
+                tr("NPU plugin installed (tap to remove)", "Complemento del NPU instalado (toca para quitarlo)")
+            else getString(R.string.npu_kernels_test)
         }
         refresh()
         btnNpuKernelsTest.setOnClickListener {
-            val on = prefs.getBoolean(com.localai.latas.llama.NpuKernels.PREF_NPU_KERNELS_TEST, false)
-            if (on) {
-                com.localai.latas.llama.NpuKernels.remove(this, prefs)
-                tvNpuKernelsTest.text = tr("Test off; the downloaded kernels were deleted. Restart the app.", "Prueba desactivada; se borraron los kernels descargados. Reinicia la app.")
-                refresh()
+            if (com.localai.latas.llama.NpuKernels.isInstalled(this)) {
+                com.localai.latas.llama.NpuKernels.remove(this)
+                prefs.edit().putBoolean(TelegramLlamaService.PREF_NPU_TEXT, false).apply()
+                recreate()
                 return@setOnClickListener
             }
-            btnNpuKernelsTest.isEnabled = false
-            lifecycleScope.launch {
-                val result = com.localai.latas.llama.NpuKernels.install(this@MainActivity) { done, total ->
-                    runOnUiThread {
-                        tvNpuKernelsTest.text = tr("Downloading… ${done / 1_000_000} of ${if (total > 0) total / 1_000_000 else "?"} MB", "Descargando… ${done / 1_000_000} de ${if (total > 0) total / 1_000_000 else "?"} MB")
-                    }
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(tr("Download the NPU plugin?", "¿Descargar el complemento del NPU?"))
+                .setMessage(tr(
+                    "The text model's NPU support is not part of LATAS. It is a plugin that the llama.cpp project publishes (github.com/ggml-org/llama.cpp, releases). About 66 MB are downloaded; the app keeps the plugin and the kernels for your chip and checks the download. It was built by that project with Qualcomm's Hexagon SDK; its terms are theirs, not LATAS's.",
+                    "El soporte de NPU del modelo de texto no forma parte de LATAS. Es un complemento que publica el proyecto llama.cpp (github.com/ggml-org/llama.cpp, releases). Se descargan unos 66 MB; la app guarda el complemento y los kernels de tu chip y comprueba la descarga. Lo compila ese proyecto con el Hexagon SDK de Qualcomm; sus condiciones son las suyas, no las de LATAS."))
+                .setNegativeButton(tr("Cancel", "Cancelar"), null)
+                .setPositiveButton(tr("Download", "Descargar")) { _, _ -> downloadNpuPlugin(::refresh) }
+                .show()
+        }
+    }
+
+    private fun downloadNpuPlugin(refresh: () -> Unit) {
+        btnNpuKernelsTest.isEnabled = false
+        lifecycleScope.launch {
+            val result = com.localai.latas.llama.NpuKernels.install(this@MainActivity) { done, total ->
+                runOnUiThread {
+                    tvNpuKernelsTest.text = tr("Downloading… ${done / 1_000_000} of ${if (total > 0) total / 1_000_000 else "?"} MB", "Descargando… ${done / 1_000_000} de ${if (total > 0) total / 1_000_000 else "?"} MB")
                 }
-                btnNpuKernelsTest.isEnabled = true
-                result.onSuccess { tag ->
-                    prefs.edit().putBoolean(com.localai.latas.llama.NpuKernels.PREF_NPU_KERNELS_TEST, true).apply()
-                    tvNpuKernelsTest.text = tr(
-                        "Kernels from llama.cpp $tag installed in the app's data folder. Close the app completely, open it again, turn on \"Text on the NPU\" and start the server; then send /bench.",
-                        "Kernels de llama.cpp $tag instalados en la carpeta de datos de la app. Cierra la app del todo, ábrela de nuevo, activa \"Texto en el NPU\", inicia el servidor y manda /bench.")
-                }.onFailure { e ->
-                    tvNpuKernelsTest.text = tr("Failed: ${e.message}", "Falló: ${e.message}")
-                }
+            }
+            btnNpuKernelsTest.isEnabled = true
+            result.onSuccess { recreate() }.onFailure { e ->
+                tvNpuKernelsTest.text = tr("Failed: ${e.message}", "Falló: ${e.message}")
                 refresh()
             }
         }

@@ -46,13 +46,6 @@ val latasQnnSdk: File? = ((findProperty("latas.qnnSdk") as String?) ?: System.ge
     ?.takeIf { it.isNotBlank() }
     ?.let { File(it) }
     ?.takeIf { File(it, "include/QNN/QnnInterface.h").exists() }
-// Qualcomm Hexagon SDK (6.4+) for the text model's NPU backend (llama.cpp ggml-hexagon).
-// Optional: latas.hexagonSdk=/path/to/Hexagon_SDK/6.7.0.0 (or -P, or HEXAGON_SDK_ROOT).
-// Its Hexagon compiler builds the NPU kernels and runs on Linux x86-64 (or WSL / a container).
-val latasHexagonSdk: File? = ((findProperty("latas.hexagonSdk") as String?) ?: System.getenv("HEXAGON_SDK_ROOT"))
-    ?.takeIf { it.isNotBlank() }
-    ?.let { File(it) }
-    ?.takeIf { File(it, "hexagon_sdk.json").exists() }
 // Hexagon generations with published SD 1.5 NPU models: 8 Gen 2, 8 Gen 3, 8 Elite, 8 Elite Gen 5.
 val latasHexagonArchs = listOf(73, 75, 79, 81)
 
@@ -97,24 +90,18 @@ fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: 
     }
 }
 
-registerNativeSubproject(
-    "Llama", "llama_subproject", "liblatas_llama.so",
-    listOf("-DHEXAGON_SDK_ROOT=${latasHexagonSdk?.absolutePath ?: ""}")
-)
+registerNativeSubproject("Llama", "llama_subproject", "liblatas_llama.so")
 
-// NPU-side kernels of llama.cpp's Hexagon backend (llama.cpp code, MIT), built for each
-// Hexagon generation; FastRPC loads them from the app's native library directory.
-val latasHtpKernels = tasks.register<Copy>("latasHtpKernels") {
+// libggml-base.so (ggml's core, built from the sources in this repository): shared so the Hexagon plugin that llama.cpp
+// publishes can load against the same ggml. The plugin itself is downloaded by the app, it is not in the APK.
+val latasGgmlBase = tasks.register<Copy>("latasGgmlBase") {
     group = "latas"
-    description = "Copy llama.cpp's Hexagon NPU kernels (libggml-htp-v*.so) into the APK"
+    description = "Copy libggml-base.so into the APK"
     dependsOn("latasLlamaBuild")
+    from(File(buildDir, "latas_native/Llama/$latasAbi/llama_local_bin/ggml/src")) { include("libggml-base.so") }
     into(File(latasJniLibsRoot, latasAbi))
-    if (latasHexagonSdk != null) {
-        from(File(buildDir, "latas_native/Llama/$latasAbi/llama_local_bin/ggml/src/ggml-hexagon")) {
-            include("libggml-htp-v*.so")
-        }
-    }
 }
+
 registerNativeSubproject("Whisper", "whisper_subproject", "liblatas_whisper.so")
 registerNativeSubproject(
     "Sd", "sd_subproject", "liblatas_sd.so",
@@ -271,7 +258,7 @@ android {
             // app's native library directory through ADSP_LIBRARY_PATH.
             useLegacyPackaging = true
             // Qualcomm's binaries (the Skel ones are Hexagon code) must not be stripped.
-            keepDebugSymbols += listOf("**/libQnnHtp*.so", "**/libQnnSystem.so", "**/libggml-htp-*.so")
+            keepDebugSymbols += listOf("**/libQnnHtp*.so", "**/libQnnSystem.so")
         }
     }
 
@@ -285,7 +272,7 @@ android {
 }
 
 tasks.named("preBuild") {
-    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasHtpKernels, latasDownloadWhisper)
+    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasGgmlBase, latasDownloadWhisper)
 }
 
 dependencies {

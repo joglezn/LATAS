@@ -51,25 +51,12 @@ set(GGML_OPENCL ON CACHE BOOL "" FORCE)
 set(GGML_OPENCL_EMBED_KERNELS ON CACHE BOOL "" FORCE)
 set(GGML_OPENCL_USE_ADRENO_KERNELS ON CACHE BOOL "" FORCE)
 
-# NPU (Hexagon) backend for the text model. Optional: needs the Qualcomm Hexagon SDK
-# (6.4+, e.g. 6.7.0.0) on the build machine, passed as -DHEXAGON_SDK_ROOT=<...>. It also
-# builds the NPU-side kernels (libggml-htp-v73..v85.so) with the SDK's Hexagon compiler,
-# which runs on Linux x86-64 (or a Linux container / WSL). Gradle copies them into the APK.
-set(HEXAGON_SDK_ROOT "" CACHE PATH "Qualcomm Hexagon SDK root; empty = no NPU backend")
-if(HEXAGON_SDK_ROOT AND EXISTS "${HEXAGON_SDK_ROOT}/hexagon_sdk.json")
-    message(STATUS "LATAS: Hexagon NPU backend enabled (SDK at ${HEXAGON_SDK_ROOT})")
-    set(GGML_HEXAGON ON CACHE BOOL "" FORCE)
-    # The SDK's hexagon_fun.cmake (included by ggml-hexagon for the Android host side) reads
-    # this; llama.cpp's own Snapdragon preset sets the same value.
-    set(PREBUILT_LIB_DIR "android_aarch64" CACHE STRING "" FORCE)
-    # Do not register the Hexagon backend at start-up (see ggml-backend-reg.cpp); the app does it on demand.
-    add_compile_definitions(GGML_HEXAGON_LAZY_REGISTER)
-    set(LATAS_HEXAGON ON)
-else()
-    message(STATUS "LATAS: Hexagon NPU backend disabled (HEXAGON_SDK_ROOT not set)")
-    set(GGML_HEXAGON OFF CACHE BOOL "" FORCE)
-    set(LATAS_HEXAGON OFF)
-endif()
+# NPU (Hexagon) text backend: LATAS does not compile it and needs no Qualcomm SDK. llama.cpp publishes it as a plugin
+# (libggml-hexagon.so + the NPU kernels libggml-htp-v*.so) that is loaded at run time (see llama_engine.cpp and
+# docs/plan-hexagon-plugin.md). The plugin links against libggml-base.so, so that one library is built shared
+# (exact SONAME); the rest of ggml and llama stays static.
+set(GGML_HEXAGON OFF CACHE BOOL "" FORCE)
+set(LATAS_GGML_BASE_SHARED ON CACHE BOOL "" FORCE)
 
 add_subdirectory("${LATAS_LLAMA_DIR}" llama_local_bin)
 
@@ -89,9 +76,6 @@ target_include_directories(latas_llama PRIVATE
 
 # Vision support was previously never compiled in (LATAS_HAS_MTMD was not defined).
 target_compile_definitions(latas_llama PRIVATE LATAS_HAS_MTMD=1)
-if(LATAS_HEXAGON)
-    target_compile_definitions(latas_llama PRIVATE LATAS_HAS_HEXAGON=1)
-endif()
 
 target_link_libraries(latas_llama PRIVATE
     mtmd

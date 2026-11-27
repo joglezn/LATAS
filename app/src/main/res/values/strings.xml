@@ -34,8 +34,8 @@
     <string name="accel_npu_note">NPU: uses the Hexagon NPU (llama.cpp) for the text model. Excludes the GPU. If the model does not fit whole, only its last layers go to the NPU and the rest to the CPU (if few fit, or if it fails, everything goes to the CPU).</string>
     <string name="import_gguf">Import your own .gguf</string>
     <string name="view_model_files">View model files</string>
-    <string name="npu_kernels_test">NPU kernels test</string>
-    <string name="npu_kernels_test_note">Test: downloads the NPU-side kernels that the llama.cpp project publishes (about 66 MB) and makes the NPU text model look for them in the app\'s data folder instead of the APK. Restart the app (close it fully) before trying "Text on the NPU".</string>
+    <string name="npu_kernels_test">Download the NPU plugin</string>
+    <string name="npu_kernels_test_note">Text on the NPU needs a plugin that the llama.cpp project publishes (about 66 MB). It is not part of LATAS: the app downloads it only when you ask, and checks it.</string>
     <string name="licences">Licences and notices</string>
     <string name="view_log">View / share log</string>
 </resources>

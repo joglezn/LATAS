@@ -111,11 +111,9 @@ class TelegramLlamaService : Service() {
             accel = if (prefs.getBoolean(PREF_GPU_ACCEL, false)) Accel.GPU else Accel.CPU
         }
         val chosenAccel = accel
-        // NPU kernels test (docs/plan-hexagon-plugin.md, phase 0): with the test on, the NPU text backend looks for its kernels in the
-        // folder the app downloaded them to, not in the APK's native library folder.
-        val libDir = com.localai.latas.llama.NpuKernels.kernelsDirOrNull(this, prefs)?.absolutePath
-            ?.also { android.util.Log.w("LATAS_SVC", "PRUEBA de kernels NPU: ADSP_LIBRARY_PATH apunta a $it") }
-            ?: applicationInfo.nativeLibraryDir
+        // The NPU text backend is llama.cpp's Hexagon plugin, downloaded to the app's data folder (NpuKernels); the NPU also reads
+        // its kernels from there.
+        val libDir = com.localai.latas.llama.NpuKernels.installedDirOrNull(this)?.absolutePath ?: applicationInfo.nativeLibraryDir
 
         acquireWakeLock()
         updateLiveState(tr("⏳ Loading the model into memory…", "⏳ Cargando el modelo en memoria…"), true)

@@ -17,9 +17,7 @@
 #include "gguf.h"
 #include "ggml-backend.h"
 #include "ggml-cpu.h"
-#if defined(LATAS_HAS_HEXAGON)
-#include "ggml-hexagon.h"
-#endif
+#include <dlfcn.h>
 
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
 #include "mtmd.h"
@@ -566,8 +564,29 @@ struct NpuPlan {
     return plan;
 }
 
-#if defined(LATAS_HAS_HEXAGON)
 static bool g_hexagon_registered = false;
+static std::string g_plugin_dir;   // where libggml-hexagon.so (llama.cpp's Hexagon plugin) and its NPU kernels are
+
+// llama.cpp publishes the Hexagon backend as a plugin (libggml-hexagon.so); LATAS does not compile it. It is loaded
+// from the given folder and its registry entry is handed to ggml. "" when it worked, otherwise why not.
+static std::string load_hexagon_plugin(ggml_backend_reg_t & reg) {
+    if (g_plugin_dir.empty()) return lt("the NPU plugin is not installed", "el complemento del NPU no está instalado");
+    const std::string path = g_plugin_dir + "/libggml-hexagon.so";
+    void * h = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (h == nullptr) {
+        const char * e = dlerror();
+        LOGE("dlopen(%s) failed: %s", path.c_str(), e ? e : "?");
+        return lt("the NPU plugin could not be loaded: ", "no se pudo cargar el complemento del NPU: ") + std::string(e ? e : "?");
+    }
+    typedef ggml_backend_reg_t (*reg_fn_t)(void);
+    reg_fn_t fn = (reg_fn_t) dlsym(h, "ggml_backend_hexagon_reg");
+    if (fn == nullptr) {
+        LOGE("ggml_backend_hexagon_reg not found in %s", path.c_str());
+        return lt("the NPU plugin does not match this app", "el complemento del NPU no corresponde a esta aplicación");
+    }
+    reg = fn();
+    return "";
+}
 
 // Registers the backend if needed. Returns "" when the NPU devices are available, otherwise why not.
 // `sessions` is how many virtual sessions of the NPU can be used: 1 on Hexagon V73 (the backend
@@ -606,7 +625,9 @@ static std::string ensure_hexagon(const std::string & model_path, int sessions) 
         // CPU-assigned tensors (token embeddings) stay in normal memory instead of being mapped
         // into the DSP's address space as well.
         setenv("GGML_HEXAGON_HOSTBUF", "0", 1);
-        ggml_backend_reg_t reg = ggml_backend_hexagon_reg();
+        ggml_backend_reg_t reg = nullptr;
+        const std::string perr = load_hexagon_plugin(reg);
+        if (!perr.empty()) return perr;
         if (reg == nullptr) return lt("the NPU could not be opened (libcdsprpc.so missing or no DSP access)", "no se pudo abrir el NPU (falta libcdsprpc.so o no hay acceso al DSP)");
         ggml_backend_register(reg);
         g_hexagon_registered = true;
@@ -617,13 +638,13 @@ static std::string ensure_hexagon(const std::string & model_path, int sessions) 
     }
     return find_devices("HTP").empty() ? lt("the Hexagon NPU has no session (check the LATAS_LLAMA log)", "el NPU Hexagon no tiene ninguna sesión (revisa el log LATAS_LLAMA)") : "";
 }
-#endif
 
 static void init_backends_once(const std::string & lib_dir) {
     if (g_backend_initialized) return;
     // The Hexagon backend opens its NPU session when the backend registry is created, and
     // the DSP loads libggml-htp-v*.so from ADSP_LIBRARY_PATH, so set it before that.
     if (!lib_dir.empty()) {
+        g_plugin_dir = lib_dir;
         const std::string adsp = lib_dir + ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp";
         setenv("ADSP_LIBRARY_PATH", adsp.c_str(), 0);
     }
@@ -729,10 +750,8 @@ static std::string load_model_locked(
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = devs.empty() ? 0 : n_gpu_layers;
-#if defined(LATAS_HAS_HEXAGON)
     // NPU with a model that does not fit whole: only its last layers go there (see plan_npu_layers).
     if (npu && g_npu_partial_layers > 0) model_params.n_gpu_layers = g_npu_partial_layers;
-#endif
     // Always give an explicit, null-terminated device list. The default selection would
     // pick the GPU even for "CPU", and an empty list means really CPU only.
     std::vector<ggml_backend_dev_t> device_list(devs);
@@ -888,12 +907,8 @@ std::string load_model(
             }
         }
     } else if (accel == ACCEL_NPU) {
-#if defined(LATAS_HAS_HEXAGON)
         cpu_reason = ensure_hexagon(model_path, npu_sessions);
         if (cpu_reason.empty()) devs = find_devices("HTP");
-#else
-        cpu_reason = lt("this build does not include the NPU backend (the Hexagon SDK was missing when it was built)", "esta compilación no incluye el backend NPU (falta el Hexagon SDK al compilar)");
-#endif
     }
 
     // The NPU backend reports some failures (e.g. "fastrpc_mmap failed", out of address space)
