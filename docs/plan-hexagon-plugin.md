@@ -29,14 +29,16 @@ Estado: **plan, nada implementado.** Hay una puerta de decisión (fase 0) que pu
    `libggml-hexagon.so` descargado, `dlsym("ggml_backend_init")` y `ggml_backend_register`. Equivale al registro perezoso que ya
    teníamos (`GGML_HEXAGON_LAZY_REGISTER`): el NPU solo se abre al elegirlo. `LATAS_HAS_HEXAGON` pasa de ser una definición de compilación a una
    comprobación en tiempo de ejecución ("el complemento está cargado").
-4. **Versión fijada y automática.** Un archivo `app/src/main/assets/hexagon-plugin.json`, generado por `tools/pin_hexagon_plugin.py` y
-   guardado en el repositorio, contiene: etiqueta de llama.cpp, nombre y URL del paquete, SHA-256 y tamaño del paquete, SHA-256 de cada
-   archivo que se usa, y una **huella** de las cabeceras de ggml que lleva LATAS (`ggml.h`, `ggml-backend.h`, `ggml-backend-impl.h`,
-   `ggml-alloc.h`). La APK descarga siempre **su** versión fijada, nunca una más nueva, así que una APK vieja no se rompe cuando llama.cpp avanza.
-   - La herramienta compara el árbol de ggml de LATAS con las versiones publicadas y elige la que coincide; si ninguna coincide exacto,
-     dice cuál se acerca más y qué archivos difieren.
-   - Una tarea de Gradle compara la huella del manifiesto con la de las cabeceras actuales y **falla la compilación** si llama.cpp
-     cambió y el manifiesto no (así no se puede olvidar actualizarlo).
+4. **Versión dinámica dentro de un rango compatible.** En vez de fijar una etiqueta, la APK lleva un **rango** de versiones de llama.cpp
+   (`COMPAT_MIN`..`COMPAT_MAX`) cuyo ggml (cabeceras, backend Hexagon y kernels) es idéntico al que lleva LATAS, y al descargar busca
+   por sí sola la más nueva de ese rango que tenga publicado el paquete Snapdragon (comprobando `releases/download/b<N>/…` de la más
+   nueva a la más antigua). Así no depende de que una versión concreta siga existiendo, pero nunca coge una que no se haya comprobado.
+   - El rango lo calcula `tools/pin_hexagon_plugin.py` comparando el árbol de ggml de LATAS con cada versión publicada; si ninguna coincide
+     exacto, dice cuál se acerca más y qué archivos difieren. Una tarea de Gradle compara una huella de las cabeceras de ggml con la del rango y
+     **falla la compilación** si llama.cpp cambió y el rango no se recalculó.
+   - Integridad: sin hash fijado en la APK, se comprueba el SHA-256 del paquete contra el que GitHub publica para ese archivo
+     (`digest` en la API de releases); protege contra descargas dañadas, no contra una cuenta comprometida (es la contrapartida de no fijar).
+     Se puede añadir un hash fijado opcional para los lanzamientos.
 5. **Descarga en la app.** Al activar "Texto en el NPU" (o con un botón en la tarjeta de aceleración), si faltan los archivos: aviso
    (de dónde vienen, tamaño ≈ 66 MB, que los publica el proyecto llama.cpp, no LATAS), descarga con progreso, comprobación del SHA-256
    del paquete (reusa `Integrity`), extracción **solo** de `libggml-hexagon.so` y del `libggml-htp-v<arquitectura de este chip>.so`
@@ -47,7 +49,7 @@ Estado: **plan, nada implementado.** Hay una puerta de decisión (fase 0) que pu
 
 ## Fases
 
-**Fase 0 — Puerta de decisión (en el teléfono, build actual con un cambio mínimo).** ¿Puede el NPU cargar un `libggml-htp-*.so`
+**Fase 0 — Puerta de decisión (en el teléfono, build actual con un cambio mínimo).** *Implementada*: botón "Prueba de kernels del NPU" en la app (`NpuKernels.kt`); ver "Cómo hacer la prueba" abajo. ¿Puede el NPU cargar un `libggml-htp-*.so`
 **desde la carpeta de datos de la app**? Las bibliotecas del NPU que ya usamos están en la carpeta de bibliotecas nativas, no en la de datos,
 y el demonio de FastRPC que las lee puede no tener permiso (SELinux). Prueba: una opción de depuración que descarga el `libggml-htp` a la
 carpeta de datos y apunta `ADSP_LIBRARY_PATH` solo ahí; si el texto en NPU arranca, se sigue; si no, se prueban otras carpetas
@@ -84,3 +86,18 @@ y que la APK no contiene código del SDK; checklist de publicación; qué hacer 
 
 - Probar la fase 0 y la fase 3 en tu teléfono (y mandarme el log `LATAS_LLAMA`).
 - Decidir si, si la fase 0 falla, se publica sin texto en NPU.
+
+## Cómo hacer la prueba de la fase 0
+
+1. Instala la APK de prueba (la que lleva el botón "Prueba de kernels del NPU" en la sección Avanzado). Sin usar antes el NPU de imágenes en esa sesión.
+2. Pulsa el botón: descarga el paquete de llama.cpp (≈ 66 MB; busca la versión dinámicamente en el rango `b12345`–`b12345`), comprueba el SHA-256 y deja solo
+   `libggml-htp-v<tu chip>.so` en la carpeta de datos de la app (`files/hexagon-test/`), de solo lectura. Al terminar dice qué versión usó.
+3. **Cierra la app del todo** (el sistema fija la ruta de los kernels al abrir el NPU por primera vez en el proceso), ábrela, activa "Texto en el NPU",
+   inicia el servidor y manda `/bench`.
+4. Resultado:
+   - **Arranca en NPU** (`/bench` dice "NPU parcial" o "NPU", no cae a CPU): la fase 0 pasa; el NPU puede leer los kernels desde la carpeta de datos.
+   - **Cae a CPU** o no carga: manda el log (`LATAS_LLAMA` y `LATAS_SVC`, las líneas `ADSP_LIBRARY_PATH=` y `PRUEBA de kernels`). Probamos otras carpetas de la app.
+5. Pulsa el botón otra vez para desactivar la prueba y borrar los kernels.
+
+Nota: la APK de prueba **sigue llevando** los kernels compilados con el SDK en su carpeta de bibliotecas; durante la prueba el NPU no mira ahí
+(la ruta lo excluye), así que si arranca es que cargó los descargados.
