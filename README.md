@@ -273,7 +273,7 @@ Never commit the SDK or its files to this repository: its license allows distrib
 
 ## Text model on the NPU (experimental)
 
-Separate from image generation: the text model (any GGUF) can run on the Hexagon NPU through **llama.cpp's own Hexagon backend** (`ggml-hexagon`, already in the vendored llama.cpp, MIT). It has been run on the author's phone (Snapdragon 8 Gen 2): results below. The NPU kernels were not compiled in the cloud session that wrote this code (see "Not verified" below).
+Separate from image generation: the text model (any GGUF) can run on the Hexagon NPU through **llama.cpp's own Hexagon backend** (`ggml-hexagon`, MIT). LATAS does not compile it and does not contain it: the app **downloads the plugin that the llama.cpp project publishes** (see "The NPU plugin" below). It has been run on the author's phone (Snapdragon 8 Gen 2): results below.
 
 - **Formats:** the backend has NPU kernels for Q4_0, Q8_0 and K-quants (Q4_K, Q5_K, …), so the regular Q4_K_M models are candidates too. Use `/bench` to compare it with the CPU.
 - **Measured on a phone** (`/bench`: 512 prompt tokens + 64 generated; Galaxy Z Fold 5, Snapdragon 8 Gen 2, Qwen3.5 4B with vision, phone cold, temperature "normal" before and after; one run each, so treat it as an order of magnitude):
@@ -298,28 +298,21 @@ Separate from image generation: the text model (any GGUF) can run on the Hexagon
   - With the NPU on, the regular model list is shown (K-quants are supported there); with the GPU on, only the Q4_0 builds.
   - If the NPU fails to start, the model loads on the CPU and `/stats` says why.
 - **How it runs:**
-  - The Hexagon backend is **registered only when the NPU is chosen** (`GGML_HEXAGON_LAZY_REGISTER`, a small change in `ggml-backend-reg.cpp`). Registered at start-up it opened an NPU session and took part in every graph (`HTP0` buffers appeared even in CPU mode).
+  - The Hexagon backend is **registered only when the NPU is chosen**: the app loads the downloaded plugin with `dlopen` and registers it then (`ggml_backend_hexagon_reg`). Registered at start-up it opened an NPU session and took part in every graph (`HTP0` buffers appeared even in CPU mode).
   - "CPU" now means CPU only: the model gets an explicit empty device list, so neither the GPU nor the NPU is used.
   - **The NPU has very little memory.** Everything the model needs there (weights, KV cache, compute buffers) must be mapped into the DSP's address space: about **3000 MiB per session on Hexagon V73** (Snapdragon 8 Gen 2). When it runs out, `fastrpc_mmap` fails ("possibly out of IOVA space") and the backend throws, which aborts the app. On V73 the backend also forces **one** session ("forcing ndev to 1 for SoCs archs lower than v75"), so a model cannot be split; newer chips (8 Gen 3 and up) can split it by layers over up to 4 sessions.
   - Before touching the NPU the app estimates what the model needs from its GGUF header (weights +10%, KV cache from layers and heads, ~1 MiB of compute buffer per micro-batch token) and compares it with ≈ 2.6 GB per session. A model that fits runs entirely on the NPU. One that does not runs **partly on the NPU**: llama.cpp offloads the last N layers of a model to a device, so the app computes how many consecutive layers (weights +10 %, their share of the KV cache, compute buffer) fit and puts those on the NPU and the rest on the CPU, with one hand-over of the activations per token in each direction (`/stats` says `NPU parcial: últimas N de M capas`). Every weight is used once per token, so what a layer offloads is proportional to its bytes: the best choice is simply as many consecutive layers as fit; there is no "most important" layer for speed, and the maths is identical on both sides. If fewer than a third of the layers (and 8) fit, it is not worth it and the model loads on the CPU as before, with the reason in `/stats`. The Hexagon backend has kernels for the operations of Qwen3.5's gated delta-net layers (`GATED_DELTA_NET`, `SSM_CONV`, `SOLVE_TRI`, `CUMSUM`), so those layers can run there too. On an 8 Gen 2: **Qwen3-VL 2B fits whole (≈ 1.7 GB); Qwen3.5 4B (≈ 3.4 GB) should put roughly 29 of its 32 layers on the NPU (estimate from the file size, not run); the 8B (≈ 5.7 GB) would get about half and, with the 2.6 GB limit, is likely not worth it.** Not yet run on a phone: whether the NPU is faster than the CPU for decoding on the V73 (decoding is bound by memory bandwidth, which the NPU shares; prompt reading is compute-bound and is where the NPU should win): compare with `/bench`.
   - NPU mode uses a smaller context (2048) and micro-batch (256), images limited to 256 tokens, and tensors kept on the CPU stay in normal memory (`no_host`, `GGML_HEXAGON_HOSTBUF=0`).
   - After loading on the NPU the app runs a short self-test (one prompt batch and one token). C++ exceptions from the NPU backend are caught there and the model loads on the CPU instead.
   - **Crash guard:** an "attempt in progress" flag is stored before every NPU load and cleared when the load (with its self-test) ends. If the app dies in between, the next start switches the NPU off by itself and the app says so under the switch; otherwise a crash would repeat on every start.
-- **Building:**
-  1. Get the **Qualcomm Hexagon SDK 6.4 or newer**. Two sources:
-     - Qualcomm's official one, from Qualcomm Package Manager, which needs a Qualcomm account;
-     - the trimmed build llama.cpp's own CI uses: `https://github.com/snapdragon-toolchain/hexagon-sdk/releases/download/v6.7.0.0/hexagon-sdk-v6.7.0.0-amd64-lnx.tar.xz` (~740 MB, ~3.3 GB unpacked).
-  2. Add `latas.hexagonSdk=/path/to/Hexagon_SDK/6.7.0.0` to `gradle.properties` (or set `HEXAGON_SDK_ROOT`).
-  3. Build on **Linux x86-64**, or in WSL / a Linux container. The SDK's Hexagon compiler only runs there. It builds `libggml-htp-v73…v85.so`, and Gradle copies them into the APK.
-- **What ships:**
-  - llama.cpp's code compiled for the NPU;
-  - a FastRPC stub generated by the SDK's `qaic` tool.
-
-  No Qualcomm library is packaged for this path; the phone's own `libcdsprpc.so` is used. llama.cpp publishes the same kind of files in its official Android Snapdragon releases.
-- **License:** the trimmed SDK contains no license text: its packaging script removes the PDFs, and its headers say "Qualcomm Proprietary and Confidential". Read the license Qualcomm shows when you download the official SDK before distributing an APK built with it.
-- **Not verified:**
-  - **Kernels not built:** building the NPU kernels here needed the SDK's own compiler, and running that downloaded toolchain was not allowed in the session.
-  - **Possible failure without the NPU switch:** in an APK built with the Hexagon backend, llama.cpp opens an NPU session when it starts, even if the switch is off. If that fails on some phone, check `LATAS_LLAMA` in the log.
+- **The NPU plugin (what is downloaded, and from where):**
+  - Button **"Download the NPU plugin"** in Advanced. After a confirmation that carries the licence note, the app downloads llama.cpp's `llama-<tag>-bin-android-arm64-snapdragon.tar.gz` (≈ 66 MB) from its GitHub releases, checks its SHA-256 against the digest GitHub publishes for the file, and keeps `libggml-hexagon.so` and the `libggml-htp-v<arch>.so` of the phone's chip in `files/hexagon/` (read-only). The same button deletes them.
+  - **Version:** not pinned. The app looks, newest first, for a release in the range `minBuild`–`maxBuild` of `app/src/main/assets/hexagon-plugin.json` that has the package. The range is the set of llama.cpp builds whose ggml (public headers, `ggml-backend-impl.h`, `ggml-impl.h` and all of `ggml-hexagon`, 153 files) is byte-identical to the one in this repository; `tools/pin_hexagon_plugin.py --around <build>` computes it (`--check` verifies it offline). The plugin links against `libggml-base.so`, so that one library is built shared (exact SONAME, `LATAS_GGML_BASE_SHARED`); the rest of ggml and llama stays static.
+  - **Building LATAS needs no Hexagon SDK** and the repository and the APK contain no file built with it. Only the QAIRT SDK is still needed, for the NPU *image* models.
+  - Not available on Google Play-style stores that forbid downloading executable code; it is fine for GitHub and other stores.
+  - Tested on a Snapdragon 8 Gen 2 (V73): same `/bench` as before (partly on the NPU, ≈ 160 tok/s prompt, ≈ 11.6 tok/s generation).
+- **Licence:** the plugin and the NPU kernels are built by the llama.cpp project with Qualcomm's Hexagon SDK. LATAS did not build or redistribute them and has found no licence text for that SDK that says what may be done with files built with it (the SDK download shows none). Whoever downloads the plugin accepts the terms of those files and is responsible for the use made of them; see `NOTICE` (also shown in the app).
+- **Not verified:** other chips (V75, V79, V81 are listed but untested here); the plugin matching our ggml is checked by source, not by running every build in the range.
 
 ### License findings (checked November 2026, not legal advice)
 - **Qualcomm runtime / AI Hub assets** — "AI Model & Software License" (Qualcomm Innovation Center; the license the Maven `qnn-runtime` package points to):

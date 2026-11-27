@@ -1,3 +1,4 @@
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -291,3 +292,27 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
 }
+
+// The NPU text plugin that the app downloads must match the ggml in this repository: assets/hexagon-plugin.json records which
+// llama.cpp builds do (tools/pin_hexagon_plugin.py). Fails the build when ggml changed and the range was not recalculated.
+val latasCheckHexagonPlugin = tasks.register("latasCheckHexagonPlugin") {
+    group = "latas"
+    description = "Check that hexagon-plugin.json still describes the bundled ggml"
+    doLast {
+        val script = File(rootDir, "tools/pin_hexagon_plugin.py")
+        val out = ByteArrayOutputStream()
+        val code = try {
+            exec {
+                commandLine("python3", "-I", script.absolutePath, "--check")
+                standardOutput = out
+                errorOutput = out
+                isIgnoreExitValue = true
+            }.exitValue
+        } catch (e: Exception) {
+            logger.warn("latasCheckHexagonPlugin skipped (python3 not available): ${e.message}")
+            0
+        }
+        if (code != 0) throw GradleException(out.toString().trim())
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(latasCheckHexagonPlugin) }
