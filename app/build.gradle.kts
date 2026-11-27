@@ -140,6 +140,20 @@ val latasNoticeAsset = tasks.register<Copy>("latasNoticeAsset") {
     rename { "NOTICE.txt" }
     into(File(latasNoticeAssetsRoot, "licenses"))
 }
+// Full texts of the third-party licences (MIT, Apache-2.0, BSD-3-Clause) travel inside the APK as well: the licences of the code that
+// is compiled into the app ask for their notice to accompany it. Sources: licenses/ (BSD-3 texts of the upscaler) and each vendored tree.
+val latasThirdPartyLicences = tasks.register<Copy>("latasThirdPartyLicences") {
+    group = "latas"
+    description = "Ship the third-party licence texts in the APK"
+    into(File(latasNoticeAssetsRoot, "licenses/third-party"))
+    from(File(rootDir, "licenses")) { include("*.txt") }
+    val cpp = File(projectDir, "src/main/cpp")
+    from(File(cpp, "llama.cpp-1.0.0/LICENSE")) { rename { "LLAMA-CPP-MIT.txt" } }
+    from(File(cpp, "whisper.cpp-1.7.4/LICENSE")) { rename { "WHISPER-CPP-MIT.txt" } }
+    from(File(cpp, "sd.cpp-src/LICENSE")) { rename { "STABLE-DIFFUSION-CPP-MIT.txt" } }
+    from(File(cpp, "opencl_deps/OpenCL-Headers/LICENSE")) { rename { "OPENCL-HEADERS-APACHE-2.0.txt" } }
+    from(File(cpp, "opencl_deps/OpenCL-ICD-Loader/LICENSE")) { rename { "OPENCL-ICD-LOADER-APACHE-2.0.txt" } }
+}
 val latasQnnNotices = tasks.register<Copy>("latasQnnNotices") {
     group = "latas"
     description = "Ship Qualcomm's license and notices with the QNN runtime"
@@ -275,7 +289,7 @@ android {
 }
 
 tasks.named("preBuild") {
-    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasGgmlBase, latasDownloadWhisper)
+    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasThirdPartyLicences, latasGgmlBase, latasDownloadWhisper)
 }
 
 dependencies {

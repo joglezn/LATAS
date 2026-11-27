@@ -1033,7 +1033,13 @@ class MainActivity : AppCompatActivity() {
             "The ggml authors / leejet), and inside them cpp-httplib, nlohmann/json, miniz, miniaudio, subprocess.h, stb, xxHash, " +
             "oniguruma (BSD-2-Clause), utf8proc (MIT, Unicode data), darts-clone (BSD-3-Clause), zip; OpenCL Headers and ICD " +
             "Loader (Apache-2.0, Khronos); the Whisper voice model packaged in the app (OpenAI Whisper, MIT); " +
-            "AndroidX, Material Components, Kotlin coroutines, Room and OkHttp (Apache-2.0). Full list in the NOTICE file of the repository.\n\n" +
+            "AndroidX, Material Components, Kotlin coroutines, Room and OkHttp (Apache-2.0). Full list in the NOTICE file of the repository; " +
+            "the licence texts are in the app's assets (licenses/third-party/) and in the licenses/ folder of the repository.\n\n" +
+            "Upscaler model packaged in the app (NPU images): Real-ESRGAN-General-x4v3, BSD 3-Clause, Copyright (c) 2021 Xintao Wang, " +
+            "exported by Qualcomm AI Hub (BSD-3-Clause, Copyright 2025 Qualcomm Technologies, Inc. and/or its subsidiaries). " +
+            "Provided \"AS IS\", without warranties; the names of the copyright holders are not used to endorse this app.\n\n" +
+            "NPU plugin for text (only if you download it): published by the llama.cpp project (MIT), built by that project with Qualcomm's " +
+            "Hexagon SDK; it is not part of LATAS and its terms are those of its authors (see the NOTICE).\n\n" +
             "Qualcomm: this app includes the Qualcomm AI Engine Direct (QNN) runtime, provided by Qualcomm Technologies, Inc. " +
             "under its AI Stack License and incorporated here in object code only. Copyright (c) Qualcomm Technologies, Inc. " +
             "and/or its subsidiaries. All rights reserved. Qualcomm, Snapdragon and Hexagon are trademarks of Qualcomm " +

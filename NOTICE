@@ -32,6 +32,8 @@ Included in the repository, with their licence files or headers:
   - OpenCL Headers and ICD Loader (app/src/main/cpp/opencl_deps)   Apache-2.0, Khronos Group
   - Whisper voice model packaged in the APK (default ggml-base-q5_1.bin from huggingface.co/ggerganov/whisper.cpp): OpenAI Whisper,
     MIT, converted by the whisper.cpp authors
+Licence texts: the BSD-3-Clause texts of the upscaler are in the licenses/ folder of the repository; the MIT and Apache-2.0 texts are the LICENSE
+files of each vendored tree. For the code that is compiled into the app, all of them are also inside every APK (assets/licenses/third-party/).
 Used through Gradle (not in the repository): AndroidX, Material Components, Kotlin coroutines, Room, OkHttp (Apache-2.0).
 
 NOT in the repository, and not licensed by LATAS:
