@@ -4,7 +4,7 @@ Objetivo: que ni el repositorio ni la APK **pública** contengan código compila
 texto en el NPU con cualquier GGUF. Los archivos del NPU los publica el proyecto llama.cpp (no LATAS) y se usa **la versión que corresponde al
 llama.cpp que lleva LATAS, buscada dinámicamente**.
 
-Estado: la prueba de la fase 0 está escrita; falta que se haga en el teléfono. Todo lo demás es plan.
+Estado: **la prueba A pasó** (v89, Snapdragon 8 Gen 2: `/bench` con "NPU parcial", 30 de 33 capas, prompt 160 tok/s, generación 11,5 tok/s, con los kernels `libggml-htp-v73.so` descargados a `files/hexagon-test/`). Se sigue el **camino 5**. Fases 1 hecha; 2, 3a, 3b y 4 por hacer.
 
 ## Estrategia: primero la prueba de descarga en la app; si no funciona, compilación con `fetch`
 
