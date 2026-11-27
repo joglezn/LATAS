@@ -98,8 +98,10 @@ val latasGgmlBase = tasks.register<Copy>("latasGgmlBase") {
     group = "latas"
     description = "Copy libggml-base.so into the APK"
     dependsOn("latasLlamaBuild")
-    from(File(buildDir, "latas_native/Llama/$latasAbi/llama_local_bin/ggml/src")) { include("libggml-base.so") }
+    from(File(buildDir, "latas_native/Llama/$latasAbi/bin")) { include("libggml-base.so") }
     into(File(latasJniLibsRoot, latasAbi))
+    // Older builds packaged llama.cpp's NPU kernels here; they are downloaded by the app now and must not travel in the APK.
+    doFirst { File(latasJniLibsRoot, latasAbi).listFiles { f -> f.name.startsWith("libggml-htp-") }?.forEach { it.delete() } }
 }
 
 registerNativeSubproject("Whisper", "whisper_subproject", "liblatas_whisper.so")
