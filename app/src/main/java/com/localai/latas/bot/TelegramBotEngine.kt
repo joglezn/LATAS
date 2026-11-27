@@ -486,6 +486,7 @@ class TelegramBotEngine(
                     com.localai.latas.image.ImageVariant.NPUCY -> ImagePromptStyle.PHOTO
                     com.localai.latas.image.ImageVariant.NPUXL -> ImagePromptStyle.DREAMSHAPER
                     com.localai.latas.image.ImageVariant.NPUXLH -> ImagePromptStyle.DREAMSHAPER
+                    com.localai.latas.image.ImageVariant.NPUXL1K -> ImagePromptStyle.DREAMSHAPER
                     else -> ImagePromptStyle.SD15
                 }
                 val ip = agentOrchestrator.buildNpuImagePrompt(subject, style, guarded, realistic)
@@ -502,7 +503,7 @@ class TelegramBotEngine(
         }
         val count = direct?.count ?: 1
         val eta = when {
-            sel.variant.sdVersion == 3 && sel.variant.npu -> tr("longer than the other NPU models: it is SDXL at 768 px, on the NPU", "más que los otros modelos NPU: es SDXL a 768 px, en el NPU")
+            sel.variant.sdVersion == 3 && sel.variant.npu -> tr("longer than the other NPU models: it is SDXL at ${sel.variant.size} px, on the NPU", "más que los otros modelos NPU: es SDXL a ${sel.variant.size} px, en el NPU")
             sel.variant.npu -> tr("a few seconds per picture, on the NPU", "unos segundos por imagen, en el NPU")
             sel.variant == com.localai.latas.image.ImageVariant.ZIMG || sel.variant == com.localai.latas.image.ImageVariant.DSXL ||
                 sel.variant == com.localai.latas.image.ImageVariant.RVXL ->

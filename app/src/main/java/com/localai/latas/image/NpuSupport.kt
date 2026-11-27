@@ -56,9 +56,10 @@ object NpuSupport {
     fun hasNpuBuilds(): Boolean = soc()?.let { CHIPSETS[it] }?.let { SOC_FAMILY.containsKey(it) } == true
 
     /** Download URL of LATAS's own build for this phone's NPU: [template] is a URL containing "{soc}"; null if there is none. */
-    fun modelUrl(template: String): String? {
+    fun modelUrl(template: String, only: Set<String> = emptySet()): String? {
         val chipset = soc()?.let { CHIPSETS[it] } ?: return null
-        return SOC_FAMILY[chipset]?.let { template.replace("{soc}", it) }
+        // `only`: the SoC families this model has a build for (empty = all four); another chip gets no URL, so no download is offered.
+        return SOC_FAMILY[chipset]?.takeIf { only.isEmpty() || it in only }?.let { template.replace("{soc}", it) }
     }
 
     /**

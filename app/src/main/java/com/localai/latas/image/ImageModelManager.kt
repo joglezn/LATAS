@@ -73,7 +73,9 @@ enum class ImageVariant(
      * change (a folder with all [modelFiles] counts as installed, so a new build needs a new folder name to be
      * downloaded). Deleted once the new build is installed, and with the model.
      */
-    val legacyFileNames: List<String> = emptyList()
+    val legacyFileNames: List<String> = emptyList(),
+    /** For LATAS's own NPU builds: the SoC families (sm8550, sm8650, sm8750, sm8850) this model has a zip for; empty = all of them. */
+    val npuSocs: Set<String> = emptySet()
 ) {
     // DreamShaper XL v2 Turbo (Lykon, openrail++: commercial use allowed), GGUF converted with stable-diffusion.cpp. A fine-tune with much
     // better anatomy and faces than base SDXL-Turbo, but trained at 1024 px: below ~768 it
@@ -238,6 +240,28 @@ enum class ImageVariant(
         npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-hands-npu/resolve/8c72b7e9955af16d3419720ff9d7347caded2ea2/dreamshaper-xl-hands-npu-{soc}.zip",
         licence = "CreativeML Open RAIL++-M (the nice-hands LoRA: MIT)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
+    ),
+    // EXPERIMENTAL 1024 px build of the nice-hands variant (same weights, graphs compiled for a 128x128 latent). Only the Snapdragon 8 Gen 2
+    // (sm8550) zip exists; the compiler accepts the graphs, nothing was simulated at this size and nothing was run on a phone: memory and
+    // speed are unknown. The engine reads the picture size from the files. See docs/npu-sdxl.md.
+    NPUXL1K(
+        key = "npuxl1k",
+        label = "DreamShaper XL 1024 + hands LoRA · NPU (experimental)",
+        fileName = "image-dreamshaper-xl-1024-npu",
+        url = "",
+        approxGb = 3.9,
+        steps = 6,
+        decoderFileName = "",
+        decoderUrl = "",
+        npu = true,
+        guidance = 2.0f,
+        sdVersion = 3,
+        size = 1024,
+        stepRange = 2..16,
+        npuSocs = setOf("sm8550"),
+        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-1024-hands-npu/resolve/PINNED_COMMIT/dreamshaper-xl-1024-hands-npu-{soc}.zip",
+        licence = "CreativeML Open RAIL++-M (the nice-hands LoRA: MIT)",
+        modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )
 }
 
@@ -276,7 +300,7 @@ class ImageModelManager(context: Context) {
     private fun partFile(v: ImageVariant) = File(modelFile(v).parentFile, "${v.fileName}.part")
 
     /** URL to download [v] from on this phone; null for an NPU model on an unsupported chip. */
-    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl(v.npuUrl) else v.url
+    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl(v.npuUrl, v.npuSocs) else v.url
 
     /** True while a finished NPU download is being unpacked. */
     fun isExtracting(v: ImageVariant) = v.key in extracting
@@ -293,6 +317,7 @@ class ImageModelManager(context: Context) {
         "npucy" -> ImageVariant.NPUCY
         "npuxl" -> ImageVariant.NPUXL
         "npuxlh" -> ImageVariant.NPUXLH
+        "npuxl1k" -> ImageVariant.NPUXL1K
         else -> ImageVariant.DSXL   // also the old "lite" / "xl" choices (see README: Removed models)
     }
 

@@ -162,6 +162,7 @@ E.g.: <code>/sched uniform</code></blockquote>
 • <b>Z-Image Turbo</b>: the best anatomy and quality, the slowest (with the GPU on, much less than on the CPU).
 • <b>DreamShaper XL Turbo</b>: good quality on the CPU, 768 px, a licence that allows commercial use.
 • <b>NPU XL</b> (DreamShaper XL on the NPU, 3.7 GB, only on supported Snapdragons): 768 px, 6 steps by default, speed on a phone not measured yet; the schedule can be changed with /sched. <b>NPU XL hands</b>: the same with a "nice hands" LoRA merged in (it reduced tangled arms in some hug pictures; hands stay a weak point).
+• <b>NPU XL 1024 (experimental)</b>: the same weights at 1024 px (about 1.8 times more pixels per face), only for the Snapdragon 8 Gen 2 so far. It is only known to compile: speed and memory on a phone are untested, so it may be slow or fail to load.
 • The NPU models write better with short English prompts, as tags; the bot already rewrites them that way with /imagen.
 • The fast models draw faces and hands badly up close: videos avoid close-ups of them.</blockquote>
 
@@ -277,6 +278,7 @@ Ej: <code>/sched uniform</code></blockquote>
 • <b>Z-Image Turbo</b>: la mejor anatomía y calidad, el más lento (con la GPU activada, mucho menos que en CPU).
 • <b>DreamShaper XL Turbo</b>: buena calidad en CPU, 768 px, licencia que permite uso comercial.
 • <b>NPU XL</b> (DreamShaper XL en el NPU, 3,7 GB, solo en Snapdragon compatibles): 768 px, 6 pasos por defecto, velocidad en el móvil aún sin medir; el calendario se cambia con /sched. <b>NPU XL hands</b>: lo mismo con un LoRA «nice hands» fusionado (redujo brazos enredados en algunos abrazos; las manos siguen siendo un punto débil).
+• <b>NPU XL 1024 (experimental)</b>: los mismos pesos a 1024 px (unas 1,8 veces más píxeles por cara), de momento solo para el Snapdragon 8 Gen 2. Solo se sabe que compila: velocidad y memoria en un móvil sin probar, así que puede ir lenta o no cargar.
 • Los modelos NPU escriben mejor con prompts cortos en inglés, en forma de etiquetas; el bot ya los reescribe así con /imagen.
 • Los modelos rápidos dibujan mal caras y manos de cerca: los vídeos evitan primeros planos de ellas.</blockquote>
 
