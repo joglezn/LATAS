@@ -35,9 +35,9 @@ Included in the repository, with their licence files or headers:
 Used through Gradle (not in the repository): AndroidX, Material Components, Kotlin coroutines, Room, OkHttp (Apache-2.0).
 
 NOT in the repository, and not licensed by LATAS:
-  - Qualcomm QNN / QAIRT runtime and Hexagon SDK: proprietary, under Qualcomm's own licence (the "AI Stack License"
-    that comes with the QAIRT SDK as LICENSE.pdf). The build takes them from a copy you download yourself
-    (-Platas.qnnSdk, -Platas.hexagonSdk). If you build LATAS you accept Qualcomm's licence yourself. It lets you ship the
+  - Qualcomm QNN / QAIRT runtime: proprietary, under Qualcomm's own licence (the "AI Stack License"
+    that comes with the QAIRT SDK as LICENSE.pdf). The build takes it from a copy you download yourself
+    (-Platas.qnnSdk). LATAS is no longer built with Qualcomm's Hexagon SDK (see the NPU plugin below). If you build LATAS you accept Qualcomm's licence yourself. It lets you ship the
     runtime only in object code, incorporated in your own application (never on its own), and forbids reverse engineering,
     removing its notices (the build copies them into the APK under licenses/qnn) and certain high-risk uses; it is
     revocable and makes you indemnify Qualcomm for claims arising from your distribution. The runtime libraries are a
@@ -74,13 +74,13 @@ registered trademarks of their respective owners.
 The Qualcomm software is not covered by the AGPL or by any other term of this project, and is not a contribution to any open
 source project. Qualcomm's own licence (LICENSE.pdf) and third-party notices (NOTICE.txt, QNN_NOTICE.txt) are copied
 unaltered into every APK built with the SDK, under assets/licenses/qnn/, and are shown in the app (main screen, "Licencias y
-avisos"). They must not be removed. The Hexagon SDK's own licence is not copied by the build: read it before you distribute
-builds made with it.
+avisos"). They must not be removed. LATAS is not built with the Hexagon SDK. The NPU plugin that the app can download (see "NOT in the
+repository" above) was built by the llama.cpp project with it; whoever downloads it accepts the terms that apply to those files.
 
 EXPORT CONTROL AND SANCTIONS
 ----------------------------
 LATAS's own source code is published under the AGPL-3.0. A build of LATAS that includes Qualcomm software (the QNN / QAIRT
-runtime, or files built with the Hexagon SDK such as libggml-htp-*.so) also contains material that Qualcomm supplies under its
+runtime), and a phone that has downloaded the NPU plugin (files built with the Hexagon SDK such as libggml-htp-*.so), also contain material that Qualcomm supplies under its
 own terms, and those terms include export-control and sanctions obligations.
 
 What Qualcomm's terms say (summary of Qualcomm's "Export Control" clause in the QAIRT AI Stack License, LICENSE.pdf, and of the
@@ -148,7 +148,7 @@ builds, distributes or uses such a build is bound by them:
     makes or is a substantial factor in making a consequential decision.
   - Export-control end uses (missiles, UAVs, weapons of mass destruction, certain supercomputer and semiconductor uses, military
     end uses): see the previous section.
-  - The Hexagon SDK is downloaded under its own agreement, whose text may differ from the AI Stack License; read it.
+  - The NPU plugin (built with the Hexagon SDK, which has its own agreement whose text may differ from the AI Stack License) is downloaded by the user, not shipped by LATAS: its terms are the user's to read.
 
 AI models used with LATAS keep their own use restrictions, which also pass on to whoever receives the files: for example the
 CreativeML Open RAIL-M and OpenRAIL++-M licences of Stable Diffusion and its derivatives (DreamShaper, CyberRealistic, RealVisXL)

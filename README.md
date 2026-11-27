@@ -291,7 +291,7 @@ Separate from image generation: the text model (any GGUF) can run on the Hexagon
 
   **Do not generalise it.** It is one run, one model and one chip. A study of llama.cpp's Hexagon backend on a Snapdragon 8 Gen 3 (Hexagon V75; arXiv 2605.27435, as summarised in its abstract) found the opposite for the prompt stage (the CPU up to 1.6 × faster than the NPU), only 1.05-1.2 × for generation, and up to 51 % more energy with more NPU offload. Newer chips also have faster CPUs, so the NPU's advantage can shrink. Check it on your phone with `/bench` (NPU switch on and off) before relying on it.
 
-  Not measured: the GPU on the same model, other models, quality differences between the two paths, battery use and a longer run (heat). Re-run `/bench` on your phone; the NPU needs an APK built with the Hexagon SDK (see "License" below).
+  Not measured: the GPU on the same model, other models, quality differences between the two paths, battery use and a longer run (heat). Re-run `/bench` on your phone; the NPU needs the plugin that the app downloads (see "The NPU plugin" below).
 - **In the app:** "Texto en el NPU (experimental)", next to the GPU switch (CPU = both off). Only one accelerator can be on at a time.
   - It is shown on every supported Snapdragon (8 Gen 2/3, 8 Elite, 8 Elite Gen 5).
   - It stays off and says why when the APK was built without the NPU kernels (`libggml-htp-v*.so`).
