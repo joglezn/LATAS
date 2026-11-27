@@ -627,6 +627,7 @@ static void init_backends_once(const std::string & lib_dir) {
         const std::string adsp = lib_dir + ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp";
         setenv("ADSP_LIBRARY_PATH", adsp.c_str(), 0);
     }
+    LOGI("ADSP_LIBRARY_PATH=%s", getenv("ADSP_LIBRARY_PATH") ? getenv("ADSP_LIBRARY_PATH") : "(not set)");
     llama_log_set(android_log_callback, nullptr);
     llama_backend_init();
     g_backend_initialized = true;

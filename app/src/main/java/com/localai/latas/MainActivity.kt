@@ -102,6 +102,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var actvMmproj: MaterialAutoCompleteTextView
     private lateinit var btnImportModel: MaterialButton
     private lateinit var btnShowFiles: MaterialButton
+    private lateinit var btnNpuKernelsTest: MaterialButton
+    private lateinit var tvNpuKernelsTest: TextView
     private lateinit var btnShowLicences: MaterialButton
     private lateinit var btnShowLog: MaterialButton
 
@@ -311,6 +313,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
         btnShowFiles.setOnClickListener { showModelFiles() }
+        setupNpuKernelsTest()
         btnShowLicences.setOnClickListener { showLicences() }
         btnShowLog.setOnClickListener { showLog() }
 
@@ -449,6 +452,8 @@ class MainActivity : AppCompatActivity() {
         actvMmproj = findViewById(R.id.actvMmproj)
         btnImportModel = findViewById(R.id.btnImportModel)
         btnShowFiles = findViewById(R.id.btnShowFiles)
+        btnNpuKernelsTest = findViewById(R.id.btnNpuKernelsTest)
+        tvNpuKernelsTest = findViewById(R.id.tvNpuKernelsTest)
         btnShowLicences = findViewById(R.id.btnShowLicences)
         btnShowLog = findViewById(R.id.btnShowLog)
         tvImageStatus = findViewById(R.id.tvImageStatus)
@@ -1159,6 +1164,51 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this@MainActivity, tr("Imported: ${file.name}", "Importado: ${file.name}"), Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 Toast.makeText(this@MainActivity, tr("Import error: ${err.message}", "Error importando: ${err.message}"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /**
+     * NPU kernels test (docs/plan-hexagon-plugin.md, phase 0). One button: downloads the NPU-side kernels of this chip from the
+     * llama.cpp release and turns the test on; pressed again it turns the test off and deletes them.
+     */
+    private fun setupNpuKernelsTest() {
+        val visible = NpuSupport.textChipSupported()
+        btnNpuKernelsTest.isVisible = visible
+        tvNpuKernelsTest.isVisible = visible
+        if (!visible) return
+        fun refresh() {
+            val on = prefs.getBoolean(com.localai.latas.llama.NpuKernels.PREF_NPU_KERNELS_TEST, false) &&
+                com.localai.latas.llama.NpuKernels.isInstalled(this)
+            btnNpuKernelsTest.text = if (on) tr("NPU kernels test: ON (tap to turn off)", "Prueba de kernels del NPU: ACTIVA (toca para desactivar)")
+                else getString(R.string.npu_kernels_test)
+        }
+        refresh()
+        btnNpuKernelsTest.setOnClickListener {
+            val on = prefs.getBoolean(com.localai.latas.llama.NpuKernels.PREF_NPU_KERNELS_TEST, false)
+            if (on) {
+                com.localai.latas.llama.NpuKernels.remove(this, prefs)
+                tvNpuKernelsTest.text = tr("Test off; the downloaded kernels were deleted. Restart the app.", "Prueba desactivada; se borraron los kernels descargados. Reinicia la app.")
+                refresh()
+                return@setOnClickListener
+            }
+            btnNpuKernelsTest.isEnabled = false
+            lifecycleScope.launch {
+                val result = com.localai.latas.llama.NpuKernels.install(this@MainActivity) { done, total ->
+                    runOnUiThread {
+                        tvNpuKernelsTest.text = tr("Downloading… ${done / 1_000_000} of ${if (total > 0) total / 1_000_000 else "?"} MB", "Descargando… ${done / 1_000_000} de ${if (total > 0) total / 1_000_000 else "?"} MB")
+                    }
+                }
+                btnNpuKernelsTest.isEnabled = true
+                result.onSuccess { tag ->
+                    prefs.edit().putBoolean(com.localai.latas.llama.NpuKernels.PREF_NPU_KERNELS_TEST, true).apply()
+                    tvNpuKernelsTest.text = tr(
+                        "Kernels from llama.cpp $tag installed in the app's data folder. Close the app completely, open it again, turn on \"Text on the NPU\" and start the server; then send /bench.",
+                        "Kernels de llama.cpp $tag instalados en la carpeta de datos de la app. Cierra la app del todo, ábrela de nuevo, activa \"Texto en el NPU\", inicia el servidor y manda /bench.")
+                }.onFailure { e ->
+                    tvNpuKernelsTest.text = tr("Failed: ${e.message}", "Falló: ${e.message}")
+                }
+                refresh()
             }
         }
     }

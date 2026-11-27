@@ -114,6 +114,9 @@ object NpuSupport {
 
     fun isSupported(context: Context): Boolean = unsupportedReason(context) == null
 
+    /** Hexagon generation of this phone's chip ("v73", "v75", "v79", "v81"), or null. */
+    fun hexagonArch(): String? = CHIPSETS[soc()]?.let { HEXAGON_ARCH[it] }
+
     /** The phone's chip has an NPU generation that llama.cpp's Hexagon backend supports. */
     fun textChipSupported(): Boolean = CHIPSETS.containsKey(soc())
 

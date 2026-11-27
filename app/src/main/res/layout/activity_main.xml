@@ -711,6 +711,21 @@
                 android:text="@string/view_model_files" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnNpuKernelsTest"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/npu_kernels_test" />
+
+            <TextView
+                android:id="@+id/tvNpuKernelsTest"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/npu_kernels_test_note"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnShowLicences"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
