@@ -1046,6 +1046,9 @@ class MainActivity : AppCompatActivity() {
             "Incorporated, registered in the United States and other countries; all Qualcomm Incorporated trademarks " +
             "are used with permission. Other products and brand names may be trademarks of their respective owners. " +
             "The Qualcomm runtime is not covered by the AGPL and is not a contribution to any open source project.\n\n" +
+            "The author does not export this app and does not authorise any use contrary to Qualcomm's restrictions on its components " +
+            "(high-risk applications, export-control end uses); see the notice \"Export & restricted uses\". " +
+            "LATAS is independent of Telegram: it is not affiliated with, endorsed or sponsored by Telegram.\n\n" +
             "AI models are downloaded from their original sources and keep their own licences.\n\n" +
             "Models published by the author (CreativeML Open RAIL-M / Open RAIL++-M, derived from Stable Diffusion 1.5, SDXL and DreamShaper):\n" +
             "• DreamShaper 8 for the NPU: https://huggingface.co/jaygensi/dreamshaper-8-npu\n" +

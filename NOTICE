@@ -16,6 +16,22 @@ Anyone who copies, modifies or distributes LATAS, or makes it available to users
 and must not present a modified version as the original, or as made or endorsed by Jorge González Núñez. These are the only
 additional terms; every other term is the plain AGPL v3.
 
+AUTHOR'S STATEMENT: NO EXPORT, AND NO USE CONTRARY TO QUALCOMM'S RESTRICTIONS
+-----------------------------------------------------------------------------
+  1. The author (Jorge González Núñez) does not export, re-export or transfer LATAS, or any Qualcomm component that a build or a
+     download of it contains, to any country, person, entity or end use that export-control or sanctions laws prohibit or restrict,
+     and does not authorise anyone to do so on his behalf or with his consent. He does not offer LATAS to anyone who is located in, or
+     resident or organised in, an embargoed country, or who is on a restricted-party list.
+  2. The author does not authorise any use of LATAS, or of the Qualcomm components that go with it (the QNN / QAIRT runtime, the NPU
+     plugin the app can download, files and models made with Qualcomm's tools), for the uses that Qualcomm's terms prohibit: the "High-Risk
+     Applications" and "Unacceptable Risk Applications" of Qualcomm's licence and the export-control end uses (see "RESTRICTED USES" and
+     "EXPORT CONTROL AND SANCTIONS" below). Whoever does it acts against Qualcomm's terms and without the author's consent, at their own
+     responsibility.
+  3. Scope. LATAS's own source code stays under the plain AGPL v3 plus the attribution terms above: the AGPL does not allow a licensor to
+     add restrictions on use to the code, so points 1 and 2 are the author's declaration and a statement of the conditions that
+     Qualcomm imposes on its own components, not extra terms of the AGPL. For anyone who takes a commercial licence (COMMERCIAL.md) they are
+     conditions of that contract.
+
 THIRD-PARTY CODE (not covered by the terms above; each keeps its own licence)
 -----------------------------------------------------------------------------
 Included in the repository, with their licence files or headers:
@@ -79,6 +95,9 @@ This product includes the Qualcomm AI Engine Direct (QNN) runtime and related li
 SDK, provided by Qualcomm Technologies, Inc. and/or its subsidiaries ("QTI") under the AI Stack License that comes with the
 SDK, and incorporated in object code form only. Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries. All rights
 reserved.
+
+Telegram is a trademark of its owner. LATAS is an independent project: it is not affiliated with, endorsed by or sponsored by Telegram. It is
+self-hosted software that you run with your own bot (created with BotFather) through the Telegram Bot API; it does not use Telegram's logo.
 
 Qualcomm, Snapdragon and Hexagon are trademarks of Qualcomm Incorporated, registered in the United States and other
 countries. All Qualcomm Incorporated trademarks are used with permission. Other products and brand names may be trademarks or
