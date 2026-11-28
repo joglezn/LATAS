@@ -102,6 +102,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var actvMmproj: MaterialAutoCompleteTextView
     private lateinit var btnImportModel: MaterialButton
     private lateinit var btnShowFiles: MaterialButton
+    private lateinit var btnReports: MaterialButton
+    private lateinit var btnPrivacy: MaterialButton
+    private lateinit var switchContentFilters: CompoundButton
+    private lateinit var tvContentFilters: TextView
     private lateinit var btnNpuKernelsTest: MaterialButton
     private lateinit var tvNpuKernelsTest: TextView
     private lateinit var btnShowLicences: MaterialButton
@@ -191,6 +195,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnImgNpuCy).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUCY
         findViewById<View>(R.id.btnImgNpuXl).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXL
         findViewById<View>(R.id.btnImgNpuXlH).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXLH
+        // The 1024 px build exists for all four supported chips: shown where a zip can be downloaded (or if it is the chosen model).
+        findViewById<View>(R.id.btnImgNpuXl1k).isVisible = imageManager.downloadUrl(ImageVariant.NPUXL1K) != null || imageManager.selectedVariant() == ImageVariant.NPUXL1K
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
             ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -205,6 +211,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btnImgNpuCy -> ImageVariant.NPUCY
                 R.id.btnImgNpuXl -> ImageVariant.NPUXL
                 R.id.btnImgNpuXlH -> ImageVariant.NPUXLH
+                R.id.btnImgNpuXl1k -> ImageVariant.NPUXL1K
                 else -> ImageVariant.DSXL
             }
             imageManager.select(v)
@@ -289,6 +296,23 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Not a Snapdragon (MediaTek, Tensor, Exynos...): GPU and NPU are not supported yet; the switches stay visible but off and disabled.
+        NpuSupport.accelUnsupportedReason()?.let { why ->
+            prefs.edit().putBoolean(TelegramLlamaService.PREF_GPU_ACCEL, false).putBoolean(TelegramLlamaService.PREF_NPU_TEXT, false)
+                .putBoolean(TelegramLlamaService.PREF_IMAGE_GPU, false).apply()
+            switchGpu.isChecked = false
+            switchGpu.isEnabled = false
+            switchNpuText.isVisible = !com.localai.latas.BuildConfig.EDITION_PLAY   // the Play edition has no text on the NPU at all
+            switchNpuText.isChecked = false
+            switchNpuText.isEnabled = false
+            findViewById<View>(R.id.tvNpuTextHint).isVisible = true
+            findViewById<TextView>(R.id.tvNpuTextHint).text = "⚠️ $why"
+            findViewById<CompoundButton>(R.id.checkImageGpu).apply { isChecked = false; isEnabled = false }
+            listOf(R.id.btnImgNpuDs, R.id.btnImgNpuCy, R.id.btnImgNpuXl, R.id.btnImgNpuXlH).forEach {
+                findViewById<View>(it).apply { isVisible = true; isEnabled = false }
+            }
+        }
+
         modelAdapter = ModelOptionAdapter()
         actvModel.setAdapter(modelAdapter)
         actvModel.setOnItemClickListener { _, _, position, _ ->
@@ -314,6 +338,8 @@ class MainActivity : AppCompatActivity() {
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
         btnShowFiles.setOnClickListener { showModelFiles() }
         setupNpuKernelsTest()
+        setupContentFilters()
+        setupReportsAndPrivacy()
         btnShowLicences.setOnClickListener { showLicences() }
         btnShowLog.setOnClickListener { showLog() }
 
@@ -452,6 +478,10 @@ class MainActivity : AppCompatActivity() {
         actvMmproj = findViewById(R.id.actvMmproj)
         btnImportModel = findViewById(R.id.btnImportModel)
         btnShowFiles = findViewById(R.id.btnShowFiles)
+        btnReports = findViewById(R.id.btnReports)
+        btnPrivacy = findViewById(R.id.btnPrivacy)
+        switchContentFilters = findViewById(R.id.switchContentFilters)
+        tvContentFilters = findViewById(R.id.tvContentFilters)
         btnNpuKernelsTest = findViewById(R.id.btnNpuKernelsTest)
         tvNpuKernelsTest = findViewById(R.id.tvNpuKernelsTest)
         btnShowLicences = findViewById(R.id.btnShowLicences)
@@ -747,12 +777,18 @@ class MainActivity : AppCompatActivity() {
             )
             .setNegativeButton(tr("Not now", "Ahora no")) { _, _ -> onToggleServer() }
             .setPositiveButton(tr("Allow", "Permitir")) { _, _ ->
+                // The Play edition does not declare the permission: it opens the system list ("Not optimised" -> LATAS -> "Don't optimise").
                 try {
+                    if (com.localai.latas.BuildConfig.EDITION_PLAY) throw IllegalStateException("settings screen")
                     startActivity(
                         Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
                     )
                 } catch (_: Exception) {
-                    startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    try {
+                        startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    } catch (_: Exception) {
+                        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    }
                 }
             }
             .show()
@@ -768,6 +804,7 @@ class MainActivity : AppCompatActivity() {
         ImageVariant.NPUCY -> R.id.btnImgNpuCy
         ImageVariant.NPUXL -> R.id.btnImgNpuXl
         ImageVariant.NPUXLH -> R.id.btnImgNpuXlH
+        ImageVariant.NPUXL1K -> R.id.btnImgNpuXl1k
         else -> R.id.btnImgDs
     }
 
@@ -1046,6 +1083,9 @@ class MainActivity : AppCompatActivity() {
             "Incorporated, registered in the United States and other countries; all Qualcomm Incorporated trademarks " +
             "are used with permission. Other products and brand names may be trademarks of their respective owners. " +
             "The Qualcomm runtime is not covered by the AGPL and is not a contribution to any open source project.\n\n" +
+            "The author does not export this app and does not authorise any use contrary to Qualcomm's restrictions on its components " +
+            "(high-risk applications, export-control end uses); see the notice \"Export & restricted uses\". " +
+            "LATAS is independent of Telegram: it is not affiliated with, endorsed or sponsored by Telegram.\n\n" +
             "AI models are downloaded from their original sources and keep their own licences.\n\n" +
             "Models published by the author (CreativeML Open RAIL-M / Open RAIL++-M, derived from Stable Diffusion 1.5, SDXL and DreamShaper):\n" +
             "• DreamShaper 8 for the NPU: https://huggingface.co/jaygensi/dreamshaper-8-npu\n" +
@@ -1205,6 +1245,114 @@ class MainActivity : AppCompatActivity() {
                 .setPositiveButton(tr("Download", "Descargar")) { _, _ -> downloadNpuPlugin(::refresh) }
                 .show()
         }
+    }
+
+    /**
+     * Content filters (see ContentGuard). In the Play edition they are always on and cannot be changed; in the GitHub edition the box is on by default and
+     * turning it off asks first.
+     */
+    private fun setupContentFilters() {
+        com.localai.latas.bot.ContentGuard.configure(prefs)
+        if (!com.localai.latas.bot.ContentGuard.userCanDisable) {
+            switchContentFilters.isChecked = true
+            switchContentFilters.isEnabled = false
+            return
+        }
+        switchContentFilters.isChecked = com.localai.latas.bot.ContentGuard.enabled
+        switchContentFilters.setOnCheckedChangeListener { button, checked ->
+            if (checked) {
+                prefs.edit().putBoolean(com.localai.latas.bot.ContentGuard.PREF_FILTERS, true).apply()
+                com.localai.latas.bot.ContentGuard.configure(prefs)
+                return@setOnCheckedChangeListener
+            }
+            // Undo the tap until it is confirmed.
+            button.setOnCheckedChangeListener(null)
+            button.isChecked = true
+            button.setOnCheckedChangeListener { _, _ -> setupContentFilters() }
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(tr("Turn off the content filters?", "¿Desactivar los filtros de contenido?"))
+                .setMessage(tr(
+                    "Without them LATAS no longer blocks requests for sexual content, graphic violence, hate content or fake pictures of real people, and the models are not told to refuse them. What you make is your responsibility: you must follow the law that applies to you, the licences of the models you use and Telegram's terms. Sexual content involving minors is illegal and must never be requested. Do you want to turn them off?",
+                    "Sin ellos LATAS deja de bloquear peticiones de contenido sexual, violencia gráfica, contenido de odio o imágenes falsas de personas reales, y a los modelos no se les indica que las rechacen. Lo que crees es responsabilidad tuya: debes cumplir la ley que te aplique, las licencias de los modelos que uses y las condiciones de Telegram. El contenido sexual con menores es ilegal y nunca debe pedirse. ¿Quieres desactivarlos?"))
+                .setNegativeButton(tr("Keep them on", "Mantenerlos activados")) { _, _ -> setupContentFilters() }
+                .setPositiveButton(tr("Turn off", "Desactivar")) { _, _ ->
+                    prefs.edit().putBoolean(com.localai.latas.bot.ContentGuard.PREF_FILTERS, false).apply()
+                    com.localai.latas.bot.ContentGuard.configure(prefs)
+                    setupContentFilters()
+                }
+                .setCancelable(false)
+                .show()
+        }
+    }
+
+    /** Reports of AI content (made with /report in Telegram, kept only on the phone) and the privacy policy (shipped inside the app). */
+    private fun setupReportsAndPrivacy() {
+        val store = com.localai.latas.bot.ReportStore(File(filesDir, "reports"))
+        fun refreshLabel() { btnReports.text = getString(R.string.reports) + " (" + store.count() + ")" }
+        refreshLabel()
+        btnReports.setOnClickListener { showReports(store) { refreshLabel() } }
+        btnPrivacy.setOnClickListener { showPrivacyPolicy() }
+    }
+
+    private fun showReports(store: com.localai.latas.bot.ReportStore, changed: () -> Unit) {
+        val list = store.list()
+        if (list.isEmpty()) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(tr("Reports", "Denuncias"))
+                .setMessage(tr("No reports. In the Telegram chat, send /report right after an answer, picture or video you want to report. The report stays on this phone until you send it or delete it.",
+                    "No hay denuncias. En el chat de Telegram, envía /report justo después de la respuesta, imagen o vídeo que quieras denunciar. La denuncia se queda en este teléfono hasta que la envíes o la borres."))
+                .setPositiveButton(tr("Close", "Cerrar"), null)
+                .show()
+            return
+        }
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+        val labels = list.map { "${fmt.format(java.util.Date(it.time))} · ${it.kind} · ${it.request.replace('\n', ' ').take(50)}" }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(tr("Reports", "Denuncias"))
+            .setItems(labels) { _, i -> showReport(store, list[i], changed) }
+            .setNeutralButton(tr("Delete all", "Borrar todas")) { _, _ -> store.clear(); changed() }
+            .setPositiveButton(tr("Close", "Cerrar"), null)
+            .show()
+    }
+
+    private fun showReport(store: com.localai.latas.bot.ReportStore, r: com.localai.latas.bot.ReportStore.Report, changed: () -> Unit) {
+        val tv = TextView(this).apply {
+            text = tr("Kind: ${r.kind}\nRequest: ${r.request}\n\n${if (r.kind == "text") "Answer" else "Prompt drawn"}: ${r.content}\n\nNote: ${r.note.ifBlank { "-" }}\n\n",
+                "Tipo: ${r.kind}\nPetición: ${r.request}\n\n${if (r.kind == "text") "Respuesta" else "Prompt dibujado"}: ${r.content}\n\nNota: ${r.note.ifBlank { "-" }}\n\n") +
+                tr("\"Send to the developer\" opens a prefilled GitHub issue in your browser: you read it and decide whether to send it. Nothing is sent by the app.",
+                    "«Enviar al desarrollador» abre en el navegador una incidencia de GitHub ya rellenada: tú la lees y decides si la envías. La app no envía nada por sí misma.")
+            textSize = 14f
+            setTextIsSelectable(true)
+            setPadding(48, 24, 48, 8)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(tr("Report", "Denuncia"))
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton(tr("Send to the developer", "Enviar al desarrollador")) { _, _ -> openUrl(com.localai.latas.bot.ReportStore.issueUrl(r)) }
+            .setNegativeButton(tr("Delete", "Borrar")) { _, _ -> store.delete(r.id); changed() }
+            .setNeutralButton(tr("Close", "Cerrar"), null)
+            .show()
+    }
+
+    /** The privacy policy (PRIVACY.md of the repository, shipped in the APK) and a link to the same text online. */
+    private fun showPrivacyPolicy() {
+        val text = try {
+            assets.open("licenses/PRIVACY.txt").bufferedReader().use { it.readText() }
+        } catch (_: Exception) {
+            tr("The policy is in the repository: https://github.com/joglezn/LATAS/blob/main/PRIVACY.md", "La política está en el repositorio: https://github.com/joglezn/LATAS/blob/main/PRIVACY.md")
+        }
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 13f
+            setTextIsSelectable(true)
+            setPadding(48, 24, 48, 8)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(tr("Privacy policy", "Política de privacidad"))
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton(tr("Close", "Cerrar"), null)
+            .setNeutralButton(tr("Open online", "Abrir en línea")) { _, _ -> openUrl("https://github.com/joglezn/LATAS/blob/main/PRIVACY.md") }
+            .show()
     }
 
     private fun downloadNpuPlugin(refresh: () -> Unit) {

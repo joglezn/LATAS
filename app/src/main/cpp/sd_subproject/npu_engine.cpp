@@ -15,6 +15,7 @@
 
 namespace latas_npu {
 bool compiled_in() { return false; }
+void set_face_keep_mask(const std::vector<float> &, float) {}
 std::string upscale_image(const std::string &, const std::string &, std::vector<uint8_t> &, int &, int &, int) {
     return lt("this build does not include NPU support", "esta compilación no incluye el soporte de NPU");
 }
@@ -716,11 +717,27 @@ void release_session() {
     g_xl_cache = XlCache();
 }
 
+// Face keeping for image to image (set by sd_engine from the app's mask file, cleared after the picture): one weight per latent
+// position (latent side squared, row-major), 1 = keep the photo there, 0 = free. After every sampler step the masked part of the
+// latent is put back to the photo's latent plus the noise of the step's sigma (the one initial noise draw), so the face does not
+// drift while the rest of the picture is redrawn; at the last step it is exactly the photo's latent.
+// `frac` < 1 pins only the first part of the steps of each sampling loop (the face keeps its identity and composition, then the model may
+// adapt its details to the prompt: "the same person, a bit different"); 1 = pinned to the end, exactly the photo's face.
+static std::vector<float> g_face_keep;
+static float g_face_keep_frac = 1.0f;
+void set_face_keep_mask(const std::vector<float> & mask, float frac) { g_face_keep = mask; g_face_keep_frac = frac; }
+static int face_pin_steps(int steps) {
+    if (g_face_keep_frac >= 1.0f) return steps;
+    return std::max(1, std::min(steps, (int) std::lround(g_face_keep_frac * steps)));
+}
+
 // count pictures (seeds seed, seed+1, ...) from one load of the networks and one encoding of the prompt: the UNet runs for all of them,
 // is freed, and the VAE decodes all of them (the memory sequence of a single picture).
 std::vector<Image> generate_xl_many(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
                   const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded,
-                  int refine_steps, int refine_passes, int schedule, int count) {
+                  int refine_steps, int refine_passes, int schedule, int count,
+                  const std::string & init_encoder_model = std::string(), const std::vector<uint8_t> * init_rgb = nullptr,
+                  float strength = 0.6f) {
     using namespace xl;
     Image img;
     int LAT = 96, RES = 768;   // set from the UNet's latent input below
@@ -799,6 +816,39 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
     const double t_text = now_ms();
     LOGI("SDXL: models for text loaded and run in %.1fs", (t_text - t_start) / 1000.0);
 
+    // ---- 1b. Image-to-image: the photo (a square RGB file, 768 or 1024 px, written by the app) goes through the SDXL VAE encoder, which
+    // is loaded only now and freed right away, like the text encoders. Its output is already in the UNet's latent scale (x 0.13025).
+    std::vector<float> init_latent;
+    int photo_side = 0;
+    if (init_rgb && !init_rgb->empty() && !init_encoder_model.empty()) {
+        photo_side = (int) std::lround(std::sqrt(init_rgb->size() / 3.0));
+        Graph enc;
+        err = rt.load(init_encoder_model, enc);
+        if (err.empty()) {
+            const TensorSpec * e_in = enc.inputs.size() == 1 ? enc.inputs[0].get() : nullptr;
+            const TensorSpec * e_out = enc.outputs.size() == 1 ? enc.outputs[0].get() : nullptr;
+            const size_t px_n = (size_t) photo_side * photo_side * 3, lat_side = photo_side / 8;
+            if ((size_t) photo_side * photo_side * 3 != init_rgb->size() || !e_in || !e_out || e_in->elements != px_n ||
+                e_out->elements != lat_side * lat_side * 4 || !sixteen_bit(e_in) || !sixteen_bit(e_out)) {
+                err = lt("the NPU image encoder for NPU XL does not have the expected shape (768 or 1024 px photo -> latent); check the LATAS_NPU log",
+                         "el codificador de imagen del NPU XL no tiene la forma esperada (foto de 768 o 1024 px -> latente); revisa el log LATAS_NPU");
+            } else {
+                std::vector<float> px(px_n);
+                for (size_t j = 0; j < px_n; ++j) px[j] = (*init_rgb)[j] / 255.0f;
+                std::vector<uint16_t> in_q(e_in->elements), out_q(e_out->elements);
+                e_in->quantize(px.data(), in_q.data());
+                err = rt.execute(enc, {in_q.data()}, {out_q.data()});
+                if (err.empty()) {
+                    init_latent.resize(e_out->elements);
+                    e_out->dequantize(out_q.data(), init_latent.data());
+                }
+            }
+        }
+        rt.free_graph(enc);
+        if (!err.empty()) { img.error = err; LOGE("%s", err.c_str()); return {img}; }
+        LOGI("SDXL: photo encoded in %.1fs", (now_ms() - t_text) / 1000.0);
+    }
+
     // ---- 2. UNet in three graphs, the denoising loop.
     std::vector<std::vector<float>> xs;
     Graph u[3];
@@ -812,6 +862,9 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
             if ((size_t) side * side * 4 == lat->elements && (side == 96 || side == 128)) { LAT = side; RES = side * 8; }
         }
         const size_t lat_n = (size_t) LAT * LAT * 4;
+        if (err.empty() && !init_latent.empty() && init_latent.size() != lat_n) {
+            err = lt("the photo encoder and the NPU XL model are for different sizes (768 / 1024 px)", "el codificador de foto y el modelo NPU XL son de tamaños distintos (768 / 1024 px)");
+        }
         const TensorSpec * ts = by_name(u[0].inputs, "timestep");
         const TensorSpec * te_ = by_name(u[0].inputs, "text_emb");
         const TensorSpec * tx = by_name(u[0].inputs, "text_embeds");
@@ -858,18 +911,25 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
         // comparison (AYS first choice in 4 of 5 sets, docs/modelos.md). The binaries were calibrated on evenly spaced timesteps (down to
         // t ~ 125); the NPU UNet error at t = 116 / 53 / 13 is 0.95 / 1.01 / 1.88 % (docs/npu-sdxl.md), a step's error is multiplied by sigma.
         // schedule: 0 / 1 = AYS (default), 2 = evenly spaced timesteps (what the binaries were calibrated on; the choice of `--sched uniform`).
-        latas_npu::SdeKarras sched(steps, /*uniform=*/schedule == 2, 0.0, /*ays=*/schedule != 2);
+        // From a photo only the last part of the schedule runs (strength 0.6 of 6 steps = 4 steps): evenly spaced timesteps from the sigma
+        // of that strength down to 0 (the range the binaries were calibrated on), from the photo's latent plus that much noise.
+        const bool from_photo = !init_latent.empty();
+        const double photo_sigma = from_photo ? sigma_for_strength(strength) : 0.0;
+        const int main_steps = from_photo ? std::max(1, std::min(steps, (int) std::lround(steps * strength))) : steps;
+        latas_npu::SdeKarras sched(main_steps, /*uniform=*/from_photo || schedule == 2, photo_sigma, /*ays=*/!from_photo && schedule != 2);
         std::mt19937_64 rng(seed + (uint64_t) b);
         std::normal_distribution<float> normal(0.0f, 1.0f);
-        std::vector<float> x(lat_n);
-        for (auto & v : x) v = normal(rng) * sched.init_sigma();
+        std::vector<float> x(lat_n), noise0(lat_n);
+        for (size_t j = 0; j < lat_n; ++j) { noise0[j] = normal(rng); x[j] = (from_photo ? init_latent[j] : 0.0f) + noise0[j] * sched.init_sigma(); }
+        const bool keep_faces = from_photo && g_face_keep.size() * 4 == lat_n;
+        if (keep_faces) LOGI("SDXL: faces kept (mask on %zu latent positions)", g_face_keep.size());
         std::vector<float> in_f(lat_n), eps_c(lat_n), eps_u(lat_n), noise(lat_n), tmp(lat_n);
         const double t_loop = now_ms();
         // Refine ("restart") passes after the main loop: noise put back into the finished latent up to sigma 1.0 (then lower for later
         // passes), denoised again in a few evenly spaced steps: cleans leftovers and sharpens fine detail. Counted in the progress.
         const int r_steps = refine_steps > 0 ? std::max(1, std::min(refine_steps, 6)) : 0;
         const int r_passes = refine_steps > 0 ? std::max(1, std::min(refine_passes, 4)) : 0;
-        const int total_steps = steps + r_steps * r_passes;
+        const int total_steps = main_steps + r_steps * r_passes;
         int done_steps = 0;
         auto denoise = [&](const latas_npu::SdeKarras & sc, int n_steps) {
         latas_npu::SdeKarras::State state;
@@ -898,16 +958,20 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
             if (cfg) for (size_t j = 0; j < lat_n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
             if (i + 1 < n_steps) for (auto & v : noise) v = normal(rng);
             sc.step(i, eps_c.data(), x.data(), state, noise.data(), lat_n);
+            if (keep_faces && i < face_pin_steps(n_steps)) {
+                const float sn = sc.sigmas[i + 1];
+                for (size_t j = 0; j < lat_n; ++j) { const float m = g_face_keep[j / 4]; if (m > 0.0f) x[j] = x[j] * (1.0f - m) + m * (init_latent[j] + noise0[j] * sn); }
+            }
         }
         };
-        denoise(sched, steps);
+        denoise(sched, main_steps);
         for (int pass = 0; pass < r_passes && err.empty(); ++pass) {
             const double hi = r_passes <= 1 ? 1.0 : 1.0 - 0.5 * pass / (r_passes - 1);
             const latas_npu::SdeKarras again(r_steps, /*uniform=*/true, hi);
             for (auto & v : x) v += normal(rng) * again.init_sigma();
             denoise(again, r_steps);
         }
-        LOGI("SDXL: %d steps (+ %d refine) in %.1fs", steps, r_steps * r_passes, (now_ms() - t_loop) / 1000.0);
+        LOGI("SDXL: %d steps%s (+ %d refine) in %.1fs", main_steps, from_photo ? " from the photo" : "", r_steps * r_passes, (now_ms() - t_loop) / 1000.0);
         if (err.empty()) xs.push_back(std::move(x));
         }
         for (auto & g : u) rt.free_graph(g);
@@ -957,9 +1021,10 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
 
 Image generate_xl(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
                   const std::string & negative_prompt, int steps, float guidance, uint64_t seed, bool keep_loaded,
-                  int refine_steps, int refine_passes, int schedule) {
+                  int refine_steps, int refine_passes, int schedule,
+                  const std::string & init_encoder_model, const std::vector<uint8_t> * init_rgb, float strength) {
     std::vector<Image> v = generate_xl_many(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded,
-                                            refine_steps, refine_passes, schedule, 1);
+                                            refine_steps, refine_passes, schedule, 1, init_encoder_model, init_rgb, strength);
     if (v.empty()) { Image img; img.error = lt("the NPU returned no picture", "el NPU no devolvió ninguna imagen"); return img; }
     return std::move(v[0]);
 }
@@ -982,14 +1047,8 @@ Image generate(const std::string & model_dir,
                int schedule) {
     Image img;
     if (sd_version == 3) {  // SDXL (DreamShaper XL Turbo, 768 px): six binaries, see generate_xl
-        // No image-to-image yet: the VAE encoder binary is the 512 px SD 1.x one. Say so instead of drawing from noise.
-        if (!init_encoder_model.empty() || !init_rgb.empty()) {
-            img.error = lt("NPU XL cannot start from a photo (image to image) yet: use NPU DS or Cyber", "NPU XL todavía no admite empezar desde una foto (imagen a imagen): usa NPU DS o Cyber");
-            LOGE("%s", img.error.c_str());
-            return img;
-        }
         img = generate_xl(model_dir, lib_dir, prompt, negative_prompt, steps, guidance, seed, keep_loaded && init_rgb.empty(),
-                          refine_steps, refine_passes, schedule);
+                          refine_steps, refine_passes, schedule, init_encoder_model, &init_rgb, strength);
         if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
             latas_progress::set(latas_progress::UPSCALING);
             // x4 then one halving = x2 of the picture's own size: 768 -> 1536 px, 1024 -> 2048 px (the 1024 / 2048 targets of the
@@ -1124,8 +1183,10 @@ Image generate(const std::string & model_dir,
         std::vector<float> old_den;
         std::mt19937_64 rng(seed);
         std::normal_distribution<float> normal(0.0f, 1.0f);
-        std::vector<float> x(n), in_f(n), eps_c(n), eps_u(n);
-        for (size_t j = 0; j < n; ++j) x[j] = (from_photo ? init_latent[j] : 0.0f) + normal(rng) * sched.init_sigma;
+        std::vector<float> x(n), in_f(n), eps_c(n), eps_u(n), noise0(n);
+        for (size_t j = 0; j < n; ++j) { noise0[j] = normal(rng); x[j] = (from_photo ? init_latent[j] : 0.0f) + noise0[j] * sched.init_sigma; }
+        const bool keep_faces = from_photo && g_face_keep.size() * 4 == n;
+        if (keep_faces) LOGI("faces kept (mask on %zu latent positions)", g_face_keep.size());
         if (from_photo) {
             // What the phone made of the photo: a healthy latent has a mean near 0 and a standard deviation near 0.9-1.1
             // (scaled); something else means the encoder output is wrong and the result will ignore the photo.
@@ -1170,6 +1231,10 @@ Image generate(const std::string & model_dir,
                     for (size_t j = 0; j < n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
                 }
                 sd.step(i, eps_c.data(), v2, x.data(), old_den, n);  // eps_c: guided epsilon (1.5) or v (2.1)
+                if (keep_faces && i < face_pin_steps(count)) {
+                    const float sn = sd.sigmas[i + 1];
+                    for (size_t j = 0; j < n; ++j) { const float m = g_face_keep[j / 4]; if (m > 0.0f) x[j] = x[j] * (1.0f - m) + m * (init_latent[j] + noise0[j] * sn); }
+                }
             }
         };
         denoise(sched, run_steps);

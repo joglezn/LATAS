@@ -34,3 +34,10 @@ Nothing goes to the author of LATAS.
 - Only the Telegram chat whose numeric id you configured is answered; messages from other chats are ignored. Keep your bot token secret: whoever has it
   can read what the bot receives and send as the bot.
 - The models can produce any kind of content and neither they nor the app filter it. See "Responsible use" in the README.
+
+## Content filters and reports
+
+- The content filters (see `NOTICE` and the app, Advanced) work on the phone: no request is sent anywhere to be checked.
+- `/report` in the Telegram chat saves a report of the last answer, picture or video **on the phone only** (the text of your request, the answer or the prompt that was drawn, and your note;
+  never the picture or the video). Nothing is sent by the app. In the app (Advanced → Reports) you can read it, delete it, or open a prefilled GitHub issue in your browser and decide whether to send it;
+  if you send it, GitHub receives what you send (and your GitHub account), not LATAS's author's servers (there are none).

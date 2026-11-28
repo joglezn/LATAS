@@ -495,3 +495,59 @@ one without restarting the server. Three ways to change it: the checkbox "NPU XL
 `/sched ays` / `/sched uniform` (`/sched` alone shows the current one), or, for a single request, `/img ... --sched ays|uniform`, which wins over the setting. The checkbox follows
 the preference while the app is open, so a `/sched` from Telegram is reflected at once (`OnSharedPreferenceChangeListener`, registered in `MainActivity`, removed in `onDestroy`).
 Same pattern as the image GPU switch (`TelegramLlamaService.PREF_IMAGE_GPU` / `imageGpu`). Kotlin not compiled here; nothing run on a phone.
+
+## 1024 px build, experimental (2026-11-27, all four chips; run on a phone only for the Snapdragon 8 Gen 2)
+
+**What exists:** the same weights as the nice-hands build (GPTQ shards `gptq5`, `gptq5b`, LoRA merged at 2.0) with the three UNet parts and the VAE exported and compiled for a 128 x 128 latent
+(a 1024 x 1024 picture), packaged as `dreamshaper-xl-1024-hands-npu-sm8550.zip` (3 789 892 514 bytes, SHA-256 `7a476054d460e7742e7fb97ba3c21af38c3dd4241c868ce4ff85ae6105ba241f`, size and hash
+equal to what Hugging Face reports) at https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-1024-hands-npu, commit `e6323748cd3a247b7609773ba1fddfcc775dcdb4` (the app now pins `055057992c447878b74c20f70cf1bf02fa9e6bb3`, which adds the zips for SM8650 / v75, SM8750 / v79 and SM8850 / v81, compiled the same way from the same quantized models and not simulated or run on a phone; the table in the repository README lists every size and hash). The text encoders are those of the 768 px builds.
+The engine reads the picture size from the compiled graphs (`generate_xl`), so no engine change is needed per size; `--x4` gives 2048 px (x4 then halved).
+
+**Recipe:** calibration data at 1024 px (`make_calibration_sdxl.py --res 1024 --steps 4,6,6 --max-prompts 3`, 32 UNet calls), `export_sdxl_parts.py --res 1024` with the baked weights and the LoRA, per part
+`convert_quantize_compile.sh` (v73; the 30 sensitive convolutions at 16 bits as before), the VAE exported at 1024 px with its 16-bit overrides (`export_sdxl_vae.py --res 1024`). Part builds took 29 / 16 / 35 min,
+the VAE 43 min (the quantizer used nearly all 14 GB of RAM). `.bin` sizes: 866 471 936 + 831 348 736 + 1 021 075 456 (UNet), 148 299 776 (VAE; 109 MB at 768 px).
+
+**What was checked:** that the HTP compiler accepts the four graphs for v73, and one picture on a Galaxy Z Fold 5 through the app (NPU: load 3 s, 6 steps 15 s = 2.4 s per step with CFG 2, decode 3 s; quality judged by eye on that one picture) (the 768 px graphs are about the same size on disk: 859 / 827 / 1 011 / 109 MB). **Not checked:** quality beyond that picture (the simulator is
+about 3 times slower at this size: never simulated), memory, a 768 px timing for comparison, the other chips (v75 / v79 / v81), the refine pass.
+In the app it is a separate chip "NPU XL 1024 (exp.)", shown only where a zip exists (`ImageVariant.npuSocs`); it uses the same `/sched` schedule setting as the other NPU XL builds.
+
+
+## Photo input (image to image) for NPU XL (2026-11-28)
+
+**What exists:** the encoder half of DreamShaper XL's VAE as QNN binaries, 8 files (768 px and 1024 px for each of the four chips), at
+https://huggingface.co/jaygensi/dreamshaper-xl-vae-encoder-npu (commit `ef7687ccfe88afbf85da64c24f5aa7a6c1828056`; sizes and SHA-256 in its README).
+`export_vae_encoder.py --model Lykon/dreamshaper-xl-v2-turbo --size 768|1024` (the script gained `--size`; the SD 1.x use is unchanged), then
+`convert_quantize_compile.sh` with `NAME=vae_encoder QUANT_EXTRA=--use_per_row_quantization` (v73) and `compile_chip.sh` for v75 / v79 / v81 from the same
+quantized DLC. Calibration: 37 pictures at 768 px and 13 at 1024 px (pictures made by the NPU XL builds, unmirrored; the quantizer takes about 38 s per
+768 px sample, 85 s at 1024 px).
+
+**Engine** (`generate_xl_many`): after the text encoders are freed the photo (a square RGB file written by `ImageGenerator.prepareInit` at the model's size)
+goes through the encoder, which is freed at once; the latent (already times 0.13025) plus noise of the strength's sigma (`sigma_for_strength`) is the
+start, and only the tail of the schedule runs: evenly spaced timesteps from that sigma down to 0 (`SdeKarras(steps, uniform, sigma_hi)`), `round(steps x strength)`
+steps (6 x 0.6 = 4), which stays inside the timesteps the binaries were calibrated on. The schedule setting (AYS / uniform) does not apply to a photo run.
+A photo makes a single picture (`--n` pictures are made one after the other) and the 768 px / 1024 px file must match the model (checked, with an error message).
+The app downloads the file for the chip and size on the first photo (`ImageModelManager.ensureNpuEncoder(size)`).
+
+**What was checked:** the 768 px v73 binary on the simulator against fp32 on 2 held-out pictures: cosine 0.9991 / 0.9991, relative error 4.0 / 4.2 %, max abs error 1.0 / 1.3
+(the SD 1.x encoder had about 1 %). **Not checked:** the 1024 px binaries (the simulator needs about an hour per picture), the v75 / v79 / v81 binaries, the engine path
+(compiled in the app build, never run), a picture made from a photo, and photographs as input (the calibration pictures are illustrations). Not changed: `/video` and
+`--base` slides still use no photo with NPU XL.
+
+
+## Keeping faces in image to image (2026-11-28, NPU models)
+
+A photo with an NPU model used to redraw the faces like everything else (reported with NPU Cyber and NPU DS: facial features not respected). Now, unless the request
+talks about the face (`FaceKeep.wanted`: face, eyes, smile, beard, younger, older, ... in English and Spanish) or says `--face free`, the faces of the photo are pinned:
+- the app finds them with Android's built-in `FaceDetector` on the photo as given to the encoder and writes a soft ellipse mask (full inside, fading out) on the
+  latent grid next to the raw file (`<raw>.mask`, float32);
+- the engine (`g_face_keep`, SD 1.x / 2.1 and XL) puts the masked latent positions back after every sampler step to the photo's latent plus the noise of that step's
+  sigma (the one initial noise draw), so at the last step the face is exactly the photo's latent and the rest of the picture is built around it (refine passes keep the
+  same pin). `--face keep` forces it even if the text mentions the face.
+Limits: the detector finds frontal faces only (a face it misses is redrawn as before); the face is pinned as it is, so a restyle (anime, painting) leaves a photographic
+face in a redrawn picture, which is what `--face free` is for; the photo's latent roundtrip through the VAE costs some small-face detail. **Not checked:** it was compiled, not run
+on a phone or the simulator, and the mask shape was chosen by reasoning, not tuned on photos. CPU/GPU models (stable-diffusion.cpp) are not covered.
+
+**In between (`--face 0.5`):** the pin is held only for that fraction of the steps of each sampling loop (at least one), then released: the face keeps its identity
+and composition, and the model adapts its details to the prompt (the same person, a bit different; e.g. a stronger-looking jaw). `--face keep` = 1 (to the end, exactly the
+photo's face), `--face free` = 0. The mask file carries the fraction as its first float. Without `--face`, a text such as "make him stronger" does not mention the face, so
+the face stays exact and the body changes; add `--face 0.5` to let the face follow a little. Not checked on a phone; the step fraction is a guess to be tuned.

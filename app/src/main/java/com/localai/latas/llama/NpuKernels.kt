@@ -100,6 +100,7 @@ object NpuKernels {
 
     /** Downloads the package and installs this chip's kernels. Returns the llama.cpp build that was used. */
     suspend fun install(context: Context, onProgress: (done: Long, total: Long) -> Unit): Result<String> = withContext(Dispatchers.IO) {
+        if (com.localai.latas.BuildConfig.EDITION_PLAY) return@withContext Result.failure(IllegalStateException("not available in this edition"))
         val skel = skelName() ?: return@withContext Result.failure(IllegalStateException(tr("This phone has no supported Hexagon NPU.", "Este teléfono no tiene un NPU Hexagon soportado.")))
         val tag = findTag() ?: return@withContext Result.failure(IllegalStateException(
             tr("No llama.cpp build with the Snapdragon package was found in the range b$COMPAT_MIN–b$COMPAT_MAX.", "No se encontró ninguna versión de llama.cpp con el paquete Snapdragon en el rango b$COMPAT_MIN–b$COMPAT_MAX.")))

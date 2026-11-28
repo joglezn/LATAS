@@ -32,3 +32,12 @@ Author: Jorge González Núñez (GitHub: joglezn). Open an issue titled "Commerc
 - Qualcomm's runtime has its own licence with Qualcomm.
 
 This text is not legal advice.
+
+## Conditions that apply to every commercial licence
+
+- **Qualcomm components.** The licensee complies with Qualcomm's terms for the QNN / QAIRT runtime and for any Qualcomm-built files it uses or
+  distributes, including their export-control, sanctions and restricted-use rules (see `NOTICE`, "AUTHOR'S STATEMENT" and "EXPORT CONTROL AND
+  SANCTIONS"), and does not use them for the applications Qualcomm prohibits.
+- **No export on the author's behalf.** The licence gives no export or re-export authorisation; the licensee is responsible for the laws that
+  apply to it and to its customers.
+

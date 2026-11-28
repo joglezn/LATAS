@@ -40,3 +40,9 @@ the release notes as "known problem" or the feature is hidden.
 - [ ] The APK contains no `libggml-htp-*.so` or `libggml-hexagon.so` (`unzip -l app-release.apk | grep libggml` shows only `libggml-base.so`): the NPU plugin is downloaded by the user's app. The licence question for the Hexagon SDK (sent to Qualcomm) is answered or its absence accepted by the publisher.
 - [ ] The "Download the NPU plugin" dialog and `NOTICE` carry the licence note; the downloaded SHA-256 check works (turn the network off mid-download: nothing is kept).
 - [ ] README status table matches what was actually checked.
+
+## Google Play (edition `play`)
+- [ ] `./gradlew :app:bundleRelease -Platas.edition=play -Platas.playPad=true` signed with the upload key; `docs/google-play.md` read.
+- [ ] The bundle has no `libggml-htp-*`, no `libggml-hexagon.so` and no `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`; the content filters cannot be turned off in the app.
+- [ ] Installed from a Play internal-test track on a phone: voice notes work (the Whisper pack), the battery button opens the system screen, the filters refuse the test requests.
+- [ ] Play Console forms done (data safety, foreground service with video, generative AI, content rating, countries, privacy policy URL).

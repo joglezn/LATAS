@@ -44,11 +44,12 @@ object NegativePrompt {
         return out
     }
 
-    fun build(user: String?, default: String, always: String?, realistic: String?): String {
+    fun build(user: String?, default: String, always: String?, realistic: String?, safety: String? = null): String {
         val seen = mutableSetOf<String>()
         val u = fit(dedupe(tags(user), seen), USER_BUDGET)
         val used = u.sumOf { estimate(it) }
-        val rest = dedupe(tags(default) + tags(always) + tags(realistic), seen)
+        // The content filters' terms come first: they are the last to be cut when the window is full.
+        val rest = dedupe(tags(safety) + tags(default) + tags(always) + tags(realistic), seen)
         return (u + fit(rest, WINDOW - used)).joinToString(", ")
     }
 }

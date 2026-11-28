@@ -73,7 +73,9 @@ enum class ImageVariant(
      * change (a folder with all [modelFiles] counts as installed, so a new build needs a new folder name to be
      * downloaded). Deleted once the new build is installed, and with the model.
      */
-    val legacyFileNames: List<String> = emptyList()
+    val legacyFileNames: List<String> = emptyList(),
+    /** For LATAS's own NPU builds: the SoC families (sm8550, sm8650, sm8750, sm8850) this model has a zip for; empty = all of them. */
+    val npuSocs: Set<String> = emptySet()
 ) {
     // DreamShaper XL v2 Turbo (Lykon, openrail++: commercial use allowed), GGUF converted with stable-diffusion.cpp. A fine-tune with much
     // better anatomy and faces than base SDXL-Turbo, but trained at 1024 px: below ~768 it
@@ -238,6 +240,27 @@ enum class ImageVariant(
         npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-hands-npu/resolve/8c72b7e9955af16d3419720ff9d7347caded2ea2/dreamshaper-xl-hands-npu-{soc}.zip",
         licence = "CreativeML Open RAIL++-M (the nice-hands LoRA: MIT)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
+    ),
+    // EXPERIMENTAL 1024 px build of the nice-hands variant (same weights, graphs compiled for a 128x128 latent). Only the Snapdragon 8 Gen 2
+    // (sm8550) zip exists; the compiler accepts the graphs, nothing was simulated at this size and nothing was run on a phone: memory and
+    // speed are unknown. The engine reads the picture size from the files. See docs/npu-sdxl.md.
+    NPUXL1K(
+        key = "npuxl1k",
+        label = "DreamShaper XL 1024 + hands LoRA · NPU (experimental)",
+        fileName = "image-dreamshaper-xl-1024-npu",
+        url = "",
+        approxGb = 3.9,
+        steps = 6,
+        decoderFileName = "",
+        decoderUrl = "",
+        npu = true,
+        guidance = 2.0f,
+        sdVersion = 3,
+        size = 1024,
+        stepRange = 2..16,
+        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-1024-hands-npu/resolve/055057992c447878b74c20f70cf1bf02fa9e6bb3/dreamshaper-xl-1024-hands-npu-{soc}.zip",
+        licence = "CreativeML Open RAIL++-M (the nice-hands LoRA: MIT)",
+        modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )
 }
 
@@ -276,7 +299,7 @@ class ImageModelManager(context: Context) {
     private fun partFile(v: ImageVariant) = File(modelFile(v).parentFile, "${v.fileName}.part")
 
     /** URL to download [v] from on this phone; null for an NPU model on an unsupported chip. */
-    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl(v.npuUrl) else v.url
+    fun downloadUrl(v: ImageVariant): String? = if (v.npu) NpuSupport.modelUrl(v.npuUrl, v.npuSocs) else v.url
 
     /** True while a finished NPU download is being unpacked. */
     fun isExtracting(v: ImageVariant) = v.key in extracting
@@ -293,6 +316,7 @@ class ImageModelManager(context: Context) {
         "npucy" -> ImageVariant.NPUCY
         "npuxl" -> ImageVariant.NPUXL
         "npuxlh" -> ImageVariant.NPUXLH
+        "npuxl1k" -> ImageVariant.NPUXL1K
         else -> ImageVariant.DSXL   // also the old "lite" / "xl" choices (see README: Removed models)
     }
 
@@ -322,13 +346,14 @@ class ImageModelManager(context: Context) {
      * shared by SD 1.5, SD 2.1, DreamShaper 8 (0.13 % difference) and CyberRealistic v9 (bit-identical to SD 1.5's). It is downloaded
      * only the first time a photo is sent with an NPU model, and loaded into the NPU only for that picture.
      */
-    fun npuEncoderFile(): File = File(modelsDir ?: appContext.filesDir, "image-npu-vae-encoder.bin")
+    fun npuEncoderFile(size: Int = 512): File =
+        File(modelsDir ?: appContext.filesDir, if (size == 512) "image-npu-vae-encoder.bin" else "image-npu-vae-encoder-xl$size.bin")
 
     /** The encoder file, downloading it if needed; null if this chip has none or the download failed. */
-    suspend fun ensureNpuEncoder(): File? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val f = npuEncoderFile()
+    suspend fun ensureNpuEncoder(size: Int = 512): File? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val f = npuEncoderFile(size)
         if (f.exists() && f.length() > 1_000_000) return@withContext f
-        val url = NpuSupport.modelUrl(NPU_ENCODER_URL) ?: return@withContext null
+        val url = NpuSupport.modelUrl(if (size == 512) NPU_ENCODER_URL else NPU_ENCODER_XL_URL.replace("{size}", size.toString())) ?: return@withContext null
         try {
             val part = File(f.path + ".part")
             part.parentFile?.mkdirs()
@@ -680,6 +705,8 @@ class ImageModelManager(context: Context) {
 
         /** NPU VAE encoder per chip ("{soc}" = sm8550, sm8650, sm8750, sm8850), hosted next to the other NPU builds. */
         const val NPU_ENCODER_URL = "https://huggingface.co/jaygensi/sd-vae-encoder-npu/resolve/main/vae-encoder-{soc}.bin"
+        /** The SDXL VAE encoders (NPU XL photos): one per picture size (768 / 1024 px) and per NPU generation. */
+        const val NPU_ENCODER_XL_URL = "https://huggingface.co/jaygensi/dreamshaper-xl-vae-encoder-npu/resolve/main/vae-encoder-{size}-{soc}.bin"
 
         private val extracting: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private val extractErrors = java.util.concurrent.ConcurrentHashMap<String, String>()

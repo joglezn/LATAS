@@ -1,0 +1,45 @@
+# Publishing on Google Play
+
+Two editions are built from the same source (`-Platas.edition=github|play`, default `github`):
+
+| | GitHub | Google Play |
+|---|---|---|
+| Text on the NPU (plugin downloaded from llama.cpp) | yes | **no** (Play forbids downloading executable code; the code that loads it is not even compiled) |
+| Content filters | on by default, a switch in Advanced turns them off (after a confirmation) | always on, no switch |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | declared | **not declared**: the app opens the system battery settings screen |
+| Whisper voice model | in the APK | in an install-time asset pack (`:whisper_pack`) so the base module stays under Play's 200 MB limit |
+
+## Build the bundle
+
+```bash
+./gradlew :app:bundleRelease -Platas.edition=play -Platas.playPad=true \
+    -Platas.qnnSdk=/path/to/qairt/2.51.0.260929 \
+    -Platas.keystore=/path/to/upload.jks -Platas.keystorePassword=... -Platas.keyAlias=... -Platas.keyPassword=...
+```
+
+Result: `app/build/outputs/bundle/release/app-release.aab`. Without the keystore the bundle is unsigned (fine to inspect, Play Console needs it signed with your *upload* key;
+enrol in Play App Signing). Measured on the last build: base module 126 MB compressed, whisper pack 57 MB; no `libggml-htp-*`, no `libggml-hexagon.so`,
+no battery permission. Target API 36 (Google's requirement for new apps since 31 August 2026).
+
+## Things Play Console asks for (answers that match the code)
+
+- **Privacy policy URL:** `PRIVACY.md` (the GitHub link, or a page of yours) in the store listing; the app also shows it (Advanced → Privacy policy).
+- **Data safety form:** the app collects nothing for the author. Data leaves the phone only to: Telegram (your own bot: messages, photos and voice notes you send and the replies),
+  Hugging Face (model downloads; IP address and file requested), and optionally a web search (`/web`, only when you use it). Nothing is shared with the author, no analytics, no ads.
+  Data in transit is encrypted (HTTPS). The bot token is stored encrypted on the phone.
+- **Foreground service (`specialUse`, `TelegramLlamaService`):** declare it and explain: "the app is a self-hosted Telegram bot server; it must keep running while the screen is off to answer
+  the user's messages; there is no standard foreground service type for it". Play asks for a short video of the feature (start the server, send a message from Telegram, get the reply).
+- **Generative AI content:** the app generates text, images and short videos with models that run on the phone. Describe the filters (`ContentGuard`: sexual content involving minors,
+  explicit sexual content and nudity, undressing/deepfakes of real people, graphic violence, hate, self-harm; safety rules for the text model; fixed negative prompts for the image
+  model) and that they are always on in this edition. Be honest that they are keyword filters (English and Spanish) and not a guarantee. Play also expects a way to report offensive
+  generated content: `/report` in the chat saves a report on the phone (Advanced → Reports in the app lets the user read it, delete it or send it to the developer through a prefilled GitHub issue). Nothing is sent by the app itself.
+- **Content rating questionnaire:** user-generated/AI content, no ads, no purchases.
+- **Closed testing:** a new personal developer account may need a closed test with a number of testers for some weeks before production (check the current rule in Play Console).
+- **Countries:** pick them in Play Console; exclude countries under comprehensive sanctions (see "AUTHOR'S STATEMENT" in `NOTICE`).
+- **Name:** "Telegram" is in the app's name; the app says in `NOTICE` and in the licences screen that it is independent of Telegram. Consider a name without the word if Play or Telegram object.
+
+## Not verified
+- Nothing from this document was submitted to Play; the bundle was built but not uploaded, nor installed from Play.
+- The Hexagon-architecture files `libQnnHtpV73.so` and `libQnnHtpV73Skel.so` (code for the NPU, not loaded by Android) have 4 KB ELF alignment; every ARM64 library that Android loads has 16 KB alignment.
+  Play's 16 KB check may or may not flag the two Hexagon files.
+- Play's review of `specialUse`, of the generative-AI policy and of the RAM/size of the app can still reject the submission.
