@@ -66,7 +66,8 @@ def local_hashes(tree, files):
     h = {}
     for p in files:
         with open(os.path.join(tree, p), "rb") as f:
-            h[p] = sha256_bytes(f.read())
+            # git autocrlf on Windows checks out CRLF; upstream and the recorded fingerprint are LF
+            h[p] = sha256_bytes(f.read().replace(b"\r\n", b"\n"))
     return h
 
 
