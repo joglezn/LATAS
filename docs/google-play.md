@@ -21,6 +21,24 @@ Result: `app/build/outputs/bundle/release/app-release.aab`. Without the keystore
 enrol in Play App Signing). Measured on the last build: base module 126 MB compressed, whisper pack 57 MB; no `libggml-htp-*`, no `libggml-hexagon.so`,
 no battery permission. Target API 36 (Google's requirement for new apps since 31 August 2026).
 
+### Signing without storing anything in the repository
+
+The signing key is **never** in the repository (`*.jks` and `*.keystore` are in `.gitignore`) and the build files hold no path or password. Keep them in
+`~/.gradle/gradle.properties` (your user folder, outside the project) and Gradle reads them from there on every build, from the command line and from Android Studio:
+
+```
+latas.edition=play
+latas.playPad=true
+latas.keystore=/home/you/keys/latas-upload.jks
+latas.keyAlias=upload
+latas.keystorePassword=...
+latas.keyPassword=...
+```
+
+Then `./gradlew :app:bundleRelease` is enough. Anyone else who builds the code has none of these values, so their release build comes out **unsigned**
+(they can sign it with their own key); they cannot sign as you, and Play would reject their bundle. The only thing tracked is the public Android debug key
+(`app/debug.keystore`), used for debug builds and not accepted by Play. Do not paste the passwords into the repository, issues, PRs or CI logs.
+
 ## Things Play Console asks for (answers that match the code)
 
 - **Privacy policy URL:** `PRIVACY.md` (the GitHub link, or a page of yours) in the store listing; the app also shows it (Advanced → Privacy policy).
