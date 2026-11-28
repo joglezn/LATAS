@@ -4,13 +4,23 @@
 
 | tool | version | notes |
 |---|---|---|
-| JDK | 17 | |
-| Gradle | 8.2 (the wrapper or a local install) | |
-| Android SDK | platform 34, build-tools, **NDK 28.2.x**, CMake 3.22+ | `sdk.dir` in `local.properties` (not tracked) or `ANDROID_HOME` |
+| JDK | 17 or 21 | **Not 25**: Gradle 8.11 cannot run its build scripts on Java 25 (the error is just "25.0.4"). Android Studio may bundle 25: set Settings > Build Tools > Gradle > Gradle JDK to a 17/21, or set `JAVA_HOME` |
+| Gradle | 8.11.1 (the wrapper, `./gradlew`) | |
+| Android SDK | platform 36, build-tools 36, **NDK 28.2.13676358**, CMake 3.22.1 | `sdk.dir` in `local.properties` (not tracked) or `ANDROID_HOME` |
+| Python 3 | optional | runs `tools/pin_hexagon_plugin.py --check` before every build (tries `python3`, `python`, `py -3`; skipped with a warning if none works) |
 | Network | first build only | downloads the Whisper voice model (`ggml-base-q5_1.bin`, 57 MB) into `.latas-cache/` (git-ignored) |
 | Qualcomm AI Runtime (QAIRT) 2.51 | optional | only for the NPU image models; free "Community" download that asks you to accept Qualcomm's licence |
 
 The app is `arm64-v8a` only and needs Android 9 (API 28) or newer; the native code is compiled for `armv8.2-a+dotprod+fp16+i8mm`.
+
+## Building on Windows
+
+It works, with these points:
+
+- Use a JDK 17/21 for Gradle (see the table). From a terminal: `JAVA_HOME=<jdk-21> ./gradlew :app:assembleRelease`.
+- With `core.autocrlf=true` the vendored C/C++ files are checked out with CRLF. `tools/pin_hexagon_plugin.py` hashes them with CRLF turned into LF, so the check still matches.
+- If Gradle fails with "Unable to delete directory" under `app/build`, a folder has the read-only attribute (some sync tools set it, e.g. cloud-synced folders): keep the repository outside synced folders, or run `attrib -R /s /d app\build\*` and build again.
+- The Microsoft Store `python3` stub is not Python; the check skips it and uses a real `python`/`py` if there is one.
 
 ## Build without the Qualcomm SDKs
 
@@ -54,6 +64,32 @@ other and keep the downloaded models. **Do not publish a debug build.**
 4. Publish the APK with its SHA-256 (`sha256sum`) and `apksigner verify --print-certs`, and say in the notes which features are untested.
 
 The release type does not shrink code (the native code reaches Kotlin by name through JNI and Room generates classes).
+
+### Signed release from GitHub Actions
+
+`.github/workflows/release.yml` builds and signs the release without your PC. It runs on a `v*` tag (`git tag v6.0.0 && git push origin v6.0.0`) and takes about 25 minutes. It is split in two jobs so that no project code runs next to the key:
+
+1. **`build`** compiles the unsigned APK. It has no secrets.
+2. **`sign`** only runs `apksigner` on that APK, with the secrets of the GitHub environment `release`, then prints the signer certificate and the SHA-256. The result is the artifact `latas-release-apk` (`gh run download <run> -n latas-release-apk`).
+
+One-time setup (the key never goes in the repository or in a file that is committed):
+
+```bash
+echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' | gh api -X PUT repos/<owner>/<repo>/environments/release --input -
+echo '{"name":"v*","type":"tag"}' | gh api -X POST repos/<owner>/<repo>/environments/release/deployment-branch-policies --input -
+base64 -w0 ~/latas-release.jks | gh secret set LATAS_KEYSTORE_B64 --env release
+gh secret set LATAS_KEY_ALIAS --env release
+gh secret set LATAS_KEYSTORE_PASSWORD --env release     # prompts, so it stays out of the shell history
+gh secret set LATAS_KEY_PASSWORD --env release
+```
+
+Keep the secrets in the **environment**, not as repository secrets (any workflow can read those). Environment secrets are only given to jobs that use it, and it only accepts `v*` tags, so forks and pull requests never get them. Notes:
+
+- A manual run from `main` cannot use the environment (tags only): release by pushing a tag.
+- Required reviewers, branch protection and rulesets are free for public repositories and need a paid plan for private ones. When the repository is public, turn on: required reviewers on `release`, a ruleset that protects `main` and requires a review from the code owners (`.github/CODEOWNERS` covers the workflow and `app/build.gradle.kts`), and a ruleset so only you can create `v*` tags. Also set Settings > Actions > General to require approval for outside contributors' workflows.
+- Before merging a pull request that changes the workflow, `app/build.gradle.kts`, the CMake files or a script, read it: once merged and tagged, that code runs in the `build` job (without the key) and the workflow runs in `sign` (with it).
+- The actions are pinned to commit SHAs; Dependabot (`.github/dependabot.yml`) opens a pull request weekly when one has a new version.
+- If the key leaks, rotate it: for a Google Play upload key, ask Google to reset it; for a key you distribute directly, users cannot update from an APK signed with the old one to one signed with a new one.
 
 ## Tests
 
