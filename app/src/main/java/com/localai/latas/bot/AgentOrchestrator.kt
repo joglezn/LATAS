@@ -17,6 +17,7 @@ class AgentOrchestrator(
     private var pendingTurn: PendingTurn? = null
 
     suspend fun processUserPrompt(sessionId: String, userPrompt: String): String {
+        ContentGuard.checkChat(userPrompt)?.let { pendingTurn = null; return ContentGuard.refusal(it) }
         val t0 = System.currentTimeMillis()
         val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)
         android.util.Log.i("LATAS_AGENT", "Contexto preparado (${messagesPayload.length()} mensajes) en ${System.currentTimeMillis() - t0} ms; generando…")
@@ -125,7 +126,7 @@ class AgentOrchestrator(
      */
     suspend fun planPresentation(topic: String, slides: Int?): com.localai.latas.video.VideoPlan? {
         val messages = org.json.JSONArray()
-            .put(org.json.JSONObject().put("role", "system").put("content", com.localai.latas.video.VideoPlanner.systemPrompt(slides)))
+            .put(org.json.JSONObject().put("role", "system").put("content", com.localai.latas.video.VideoPlanner.systemPrompt(slides) + ContentGuard.safetyClause()))
             .put(org.json.JSONObject().put("role", "user").put("content", topic))
         val reply = try {
             llamaClient.generateChatCompletion(messages, maxTokens = (slides ?: 10) * 120 + 100, temperature = 0.6f)
@@ -140,7 +141,7 @@ class AgentOrchestrator(
     /** Plans a clip of [frames] consecutive pictures about [topic]: the shared style and what each picture shows. */
     suspend fun planClip(topic: String, frames: Int): Pair<String, List<String>>? {
         val messages = org.json.JSONArray()
-            .put(org.json.JSONObject().put("role", "system").put("content", com.localai.latas.video.VideoPlanner.clipSystemPrompt(frames)))
+            .put(org.json.JSONObject().put("role", "system").put("content", com.localai.latas.video.VideoPlanner.clipSystemPrompt(frames) + ContentGuard.safetyClause()))
             .put(org.json.JSONObject().put("role", "user").put("content", topic))
         val reply = try {
             llamaClient.generateChatCompletion(messages, maxTokens = frames * 45 + 80, temperature = 0.5f)
@@ -154,7 +155,7 @@ class AgentOrchestrator(
 
     suspend fun buildNpuImagePrompt(request: String, style: ImagePromptStyle, guarded: Boolean, realistic: Boolean): ImagePrompt {
         val messages = org.json.JSONArray()
-            .put(org.json.JSONObject().put("role", "system").put("content", style.systemPrompt(guarded, realistic)))
+            .put(org.json.JSONObject().put("role", "system").put("content", style.systemPrompt(guarded, realistic) + ContentGuard.safetyClause()))
             .put(org.json.JSONObject().put("role", "user").put("content", request))
         val reply = try {
             llamaClient.generateChatCompletion(messages, maxTokens = 90, temperature = 0.3f)
@@ -193,7 +194,7 @@ class AgentOrchestrator(
                                     "(camera angle and distance), the time of day, the weather or season, a colour palette and specific " +
                                     "details of the subject that the user did not fix (shape, material, age, size, surroundings). "
                             } else "") +
-                            "No quotes, no explanations, no line breaks."
+                            "No quotes, no explanations, no line breaks." + ContentGuard.safetyClause()
                     )
             )
             .put(org.json.JSONObject().put("role", "user").put("content", request))
@@ -222,6 +223,7 @@ class AgentOrchestrator(
     }
 
     suspend fun processImagePrompt(sessionId: String, userPrompt: String, imagePath: String): String {
+        ContentGuard.checkChat(userPrompt)?.let { pendingTurn = null; return ContentGuard.refusal(it) }
         val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)
         // The new user message is last; the vision path needs the media marker in it.
         val last = messagesPayload.getJSONObject(messagesPayload.length() - 1)

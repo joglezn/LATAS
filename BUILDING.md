@@ -64,3 +64,7 @@ compiler harness, and a unit-test module is the next step. The app is checked by
 
 The NPU text plugin is a build of llama.cpp that must match the ggml in `app/src/main/cpp/llama.cpp-1.0.0`. After changing that tree run
 `python3 tools/pin_hexagon_plugin.py --around <llama.cpp build number>` (needs network) and commit `app/src/main/assets/hexagon-plugin.json`; update `COMPAT_MIN`/`COMPAT_MAX` in `NpuKernels.kt` to the same range. The build fails if the file no longer matches the tree.
+
+## Editions and the Play bundle
+
+`-Platas.edition=github` (default) or `play`; the Play bundle and what Play Console needs are in [docs/google-play.md](docs/google-play.md).

@@ -119,7 +119,7 @@ object NpuSupport {
     fun hexagonArch(): String? = CHIPSETS[soc()]?.let { HEXAGON_ARCH[it] }
 
     /** The phone's chip has an NPU generation that llama.cpp's Hexagon backend supports. */
-    fun textChipSupported(): Boolean = CHIPSETS.containsKey(soc())
+    fun textChipSupported(): Boolean = !com.localai.latas.BuildConfig.EDITION_PLAY && CHIPSETS.containsKey(soc())
 
     /** llama.cpp's Hexagon plugin and this chip's NPU kernels were downloaded (see com.localai.latas.llama.NpuKernels). */
     fun textPluginInstalled(context: Context): Boolean = com.localai.latas.llama.NpuKernels.isInstalled(context)

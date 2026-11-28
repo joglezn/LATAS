@@ -19,6 +19,7 @@ probado en un móvil (tabla de abajo).
 - **Images:** `/image` (the model writes the prompt) and `/img` (your prompt as typed), with several image models, including ones converted for the
   Snapdragon NPU; image to image from a photo; up to 10 variants; refinement passes.
 - **Video:** `/video` (a short low-frame-rate clip) and `/videop` (a slide presentation planned by the model or written by you).
+- **Use and export:** the author does not export LATAS and does not authorise uses contrary to Qualcomm's restrictions on its components (high-risk applications, export-control end uses). See the "Author's statement" in [NOTICE](NOTICE). LATAS is independent of Telegram (it uses your own bot through the Bot API).
 - **Private by design:** nothing goes to the author, no analytics. Telegram sees the chat, though: see [PRIVACY.md](PRIVACY.md).
 
 Every command is explained by `/help` in the chat and by the **Ayuda** button of the app.

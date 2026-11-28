@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "LATAS"
 include(":app")
+include(":whisper_pack")
