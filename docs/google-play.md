@@ -23,7 +23,7 @@ no battery permission. Target API 36 (Google's requirement for new apps since 31
 
 ## Things Play Console asks for (answers that match the code)
 
-- **Privacy policy URL:** publish `PRIVACY.md` (for example through GitHub Pages) and give that URL.
+- **Privacy policy URL:** `PRIVACY.md` (the GitHub link, or a page of yours) in the store listing; the app also shows it (Advanced → Privacy policy).
 - **Data safety form:** the app collects nothing for the author. Data leaves the phone only to: Telegram (your own bot: messages, photos and voice notes you send and the replies),
   Hugging Face (model downloads; IP address and file requested), and optionally a web search (`/web`, only when you use it). Nothing is shared with the author, no analytics, no ads.
   Data in transit is encrypted (HTTPS). The bot token is stored encrypted on the phone.
@@ -32,7 +32,7 @@ no battery permission. Target API 36 (Google's requirement for new apps since 31
 - **Generative AI content:** the app generates text, images and short videos with models that run on the phone. Describe the filters (`ContentGuard`: sexual content involving minors,
   explicit sexual content and nudity, undressing/deepfakes of real people, graphic violence, hate, self-harm; safety rules for the text model; fixed negative prompts for the image
   model) and that they are always on in this edition. Be honest that they are keyword filters (English and Spanish) and not a guarantee. Play also expects a way to report offensive
-  generated content inside the app; this version has no `/report` (a decision of the author), so check that policy text before submitting and expect to be asked.
+  generated content: `/report` in the chat saves a report on the phone (Advanced → Reports in the app lets the user read it, delete it or send it to the developer through a prefilled GitHub issue). Nothing is sent by the app itself.
 - **Content rating questionnaire:** user-generated/AI content, no ads, no purchases.
 - **Closed testing:** a new personal developer account may need a closed test with a number of testers for some weeks before production (check the current rule in Play Console).
 - **Countries:** pick them in Play Console; exclude countries under comprehensive sanctions (see "AUTHOR'S STATEMENT" in `NOTICE`).
