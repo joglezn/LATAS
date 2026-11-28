@@ -296,7 +296,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // MediaTek phones: GPU and NPU are not supported yet; the switches stay visible but off and disabled.
+        // Not a Snapdragon (MediaTek, Tensor, Exynos...): GPU and NPU are not supported yet; the switches stay visible but off and disabled.
         NpuSupport.accelUnsupportedReason()?.let { why ->
             prefs.edit().putBoolean(TelegramLlamaService.PREF_GPU_ACCEL, false).putBoolean(TelegramLlamaService.PREF_NPU_TEXT, false)
                 .putBoolean(TelegramLlamaService.PREF_IMAGE_GPU, false).apply()
