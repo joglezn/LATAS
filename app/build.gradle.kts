@@ -213,12 +213,12 @@ val latasDownloadWhisper = tasks.register("latasDownloadWhisper") {
 
 android {
     namespace = "com.localai.latas"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.localai.latas"
         minSdk = 28
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 6
         versionName = "6.0.0-beta.1"
         buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
