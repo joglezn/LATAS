@@ -1,0 +1,88 @@
+name: Release APK
+
+# Signed release build in two jobs, so no project code ever runs next to the signing key:
+#   build  - compiles the unsigned APK. Has NO secrets.
+#   sign   - runs only apksigner on that APK, with the secrets of the `release` environment.
+# Runs on a version tag or by hand (never on pull requests). The `release` environment only accepts v* tags.
+# Third-party actions are pinned to commit SHAs (the comment gives the tag each one was taken from).
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'joglezn/LATAS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # The runner image already ships the Android SDK (ANDROID_HOME) with sdkmanager.
+      - name: Install the SDK pieces the build expects
+        run: |
+          SDKMANAGER="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      # No LATAS_KEYSTORE here: Gradle produces app-release-unsigned.apk.
+      - name: Build the unsigned release APK
+        run: ./gradlew :app:assembleRelease --console=plain
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: latas-unsigned-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    # The signing secrets live in this environment, which only v* tags can use.
+    environment: release
+    if: github.repository == 'joglezn/LATAS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: latas-unsigned-apk
+
+      - name: Sign, verify and checksum
+        env:
+          LATAS_KEYSTORE_B64: ${{ secrets.LATAS_KEYSTORE_B64 }}
+          LATAS_KEYSTORE_PASSWORD: ${{ secrets.LATAS_KEYSTORE_PASSWORD }}
+          LATAS_KEY_ALIAS: ${{ secrets.LATAS_KEY_ALIAS }}
+          LATAS_KEY_PASSWORD: ${{ secrets.LATAS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          KS="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$KS"' EXIT
+          echo "$LATAS_KEYSTORE_B64" | base64 -d > "$KS"
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$LATAS_KEY_ALIAS" \
+            --ks-pass env:LATAS_KEYSTORE_PASSWORD --key-pass env:LATAS_KEY_PASSWORD \
+            --out app-release.apk app-release-unsigned.apk
+          "$BT/apksigner" verify --print-certs app-release.apk
+          sha256sum app-release.apk
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: latas-release-apk
+          path: app-release.apk
+          if-no-files-found: error

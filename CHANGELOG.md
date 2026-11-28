@@ -24,6 +24,7 @@ First version meant to be published. Beta: a lot of it has not been run on a pho
   separate VAE encoder, on the NPU models; a photo with no command is still analysed by the vision model.
 - **Video.** `/video` makes a short low-frame-rate clip by chaining image-to-image pictures; `/videop` makes a slide presentation (text planned
   by the model or written by you).
+- **Build and release.** Windows release builds work: the Hexagon check finds `python3`/`python`/`py -3` (and skips itself if none runs) and ignores CRLF line endings, and the no-QNN stub of the NPU engine links again (it lacked the `schedule` parameter). `.github/workflows/release.yml` builds an unsigned APK in one job without secrets and signs it in a second job (environment `release`, `v*` tags only) with `apksigner`; actions are pinned to SHAs and kept up to date by Dependabot. `BUILDING.md` says JDK 17/21 (not 25), Gradle 8.11.1 and how to set up the signing secrets.
 - **`/img` options.** `--n` up to 10, `--refine N` up to 20 passes, `--strength`, `--vary`, a template when sent without text.
 - **Text.** Qwen3.5 9B in the catalogue; part of a model that does not fit the NPU can run there.
 - **Licensing and publication.** AGPL-3.0 with attribution terms, a commercial licence on request, SPDX headers, `NOTICE` with the third-party

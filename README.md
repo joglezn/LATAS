@@ -43,7 +43,7 @@ it yet.**
 
 ## Quick start
 
-1. Install the APK (or build it: [BUILDING.md](BUILDING.md)). Release APKs are signed with the author's private key; never install a *debug* build
+1. Install the APK (or build it: [BUILDING.md](BUILDING.md)). Release APKs are signed with the author's private key (built and signed by GitHub Actions from a version tag, see [BUILDING.md](BUILDING.md)); never install a *debug* build
    from a source you do not trust.
 2. Open LATAS, enter the **bot token** and **chat id**, pick a model, tap **Iniciar servidor** (missing files are downloaded), and write to your bot.
 3. Try `/help`.

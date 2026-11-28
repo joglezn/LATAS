@@ -343,19 +343,28 @@ val latasCheckHexagonPlugin = tasks.register("latasCheckHexagonPlugin") {
     description = "Check that hexagon-plugin.json still describes the bundled ggml"
     doLast {
         val script = File(rootDir, "tools/pin_hexagon_plugin.py")
-        val out = ByteArrayOutputStream()
-        val code = try {
+        // python3 on Linux/macOS, python or the py launcher on Windows. A candidate only counts if it really runs Python
+        // (the Microsoft Store stub for python3 exits non-zero without running anything).
+        fun runPy(cmd: List<String>, out: ByteArrayOutputStream): Int? = try {
             exec {
-                commandLine("python3", "-I", script.absolutePath, "--check")
+                commandLine(cmd)
                 standardOutput = out
                 errorOutput = out
                 isIgnoreExitValue = true
             }.exitValue
         } catch (e: Exception) {
-            logger.warn("latasCheckHexagonPlugin skipped (python3 not available): ${e.message}")
-            0
+            null
         }
-        if (code != 0) throw GradleException(out.toString().trim())
+        val python = listOf(listOf("python3"), listOf("python"), listOf("py", "-3")).firstOrNull {
+            runPy(it + listOf("-c", "import sys"), ByteArrayOutputStream()) == 0
+        }
+        if (python == null) {
+            logger.warn("latasCheckHexagonPlugin skipped (no working python3/python/py found)")
+        } else {
+            val out = ByteArrayOutputStream()
+            val code = runPy(python + listOf("-I", script.absolutePath, "--check"), out) ?: 1
+            if (code != 0) throw GradleException(out.toString().trim())
+        }
     }
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(latasCheckHexagonPlugin) }
