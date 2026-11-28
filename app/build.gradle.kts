@@ -222,6 +222,8 @@ android {
         versionCode = 6
         versionName = "6.0.0-beta.1"
         buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
+        // Google Play only allows REQUEST_IGNORE_BATTERY_OPTIMIZATIONS for some kinds of apps: the Play edition does not declare it.
+        manifestPlaceholders["batteryPermissionNode"] = if (latasPlay) "remove" else "merge"
 
         ndk {
             abiFilters.add("arm64-v8a")

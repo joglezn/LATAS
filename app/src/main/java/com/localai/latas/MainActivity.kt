@@ -752,12 +752,18 @@ class MainActivity : AppCompatActivity() {
             )
             .setNegativeButton(tr("Not now", "Ahora no")) { _, _ -> onToggleServer() }
             .setPositiveButton(tr("Allow", "Permitir")) { _, _ ->
+                // The Play edition does not declare the permission: it opens the system list ("Not optimised" -> LATAS -> "Don't optimise").
                 try {
+                    if (com.localai.latas.BuildConfig.EDITION_PLAY) throw IllegalStateException("settings screen")
                     startActivity(
                         Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
                     )
                 } catch (_: Exception) {
-                    startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    try {
+                        startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    } catch (_: Exception) {
+                        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    }
                 }
             }
             .show()
