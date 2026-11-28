@@ -102,6 +102,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var actvMmproj: MaterialAutoCompleteTextView
     private lateinit var btnImportModel: MaterialButton
     private lateinit var btnShowFiles: MaterialButton
+    private lateinit var btnReports: MaterialButton
+    private lateinit var btnPrivacy: MaterialButton
     private lateinit var switchContentFilters: CompoundButton
     private lateinit var tvContentFilters: TextView
     private lateinit var btnNpuKernelsTest: MaterialButton
@@ -317,6 +319,7 @@ class MainActivity : AppCompatActivity() {
         btnShowFiles.setOnClickListener { showModelFiles() }
         setupNpuKernelsTest()
         setupContentFilters()
+        setupReportsAndPrivacy()
         btnShowLicences.setOnClickListener { showLicences() }
         btnShowLog.setOnClickListener { showLog() }
 
@@ -455,6 +458,8 @@ class MainActivity : AppCompatActivity() {
         actvMmproj = findViewById(R.id.actvMmproj)
         btnImportModel = findViewById(R.id.btnImportModel)
         btnShowFiles = findViewById(R.id.btnShowFiles)
+        btnReports = findViewById(R.id.btnReports)
+        btnPrivacy = findViewById(R.id.btnPrivacy)
         switchContentFilters = findViewById(R.id.switchContentFilters)
         tvContentFilters = findViewById(R.id.tvContentFilters)
         btnNpuKernelsTest = findViewById(R.id.btnNpuKernelsTest)
@@ -1257,6 +1262,76 @@ class MainActivity : AppCompatActivity() {
                 .setCancelable(false)
                 .show()
         }
+    }
+
+    /** Reports of AI content (made with /report in Telegram, kept only on the phone) and the privacy policy (shipped inside the app). */
+    private fun setupReportsAndPrivacy() {
+        val store = com.localai.latas.bot.ReportStore(File(filesDir, "reports"))
+        fun refreshLabel() { btnReports.text = getString(R.string.reports) + " (" + store.count() + ")" }
+        refreshLabel()
+        btnReports.setOnClickListener { showReports(store) { refreshLabel() } }
+        btnPrivacy.setOnClickListener { showPrivacyPolicy() }
+    }
+
+    private fun showReports(store: com.localai.latas.bot.ReportStore, changed: () -> Unit) {
+        val list = store.list()
+        if (list.isEmpty()) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(tr("Reports", "Denuncias"))
+                .setMessage(tr("No reports. In the Telegram chat, send /report right after an answer, picture or video you want to report. The report stays on this phone until you send it or delete it.",
+                    "No hay denuncias. En el chat de Telegram, envía /report justo después de la respuesta, imagen o vídeo que quieras denunciar. La denuncia se queda en este teléfono hasta que la envíes o la borres."))
+                .setPositiveButton(tr("Close", "Cerrar"), null)
+                .show()
+            return
+        }
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+        val labels = list.map { "${fmt.format(java.util.Date(it.time))} · ${it.kind} · ${it.request.replace('\n', ' ').take(50)}" }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(tr("Reports", "Denuncias"))
+            .setItems(labels) { _, i -> showReport(store, list[i], changed) }
+            .setNeutralButton(tr("Delete all", "Borrar todas")) { _, _ -> store.clear(); changed() }
+            .setPositiveButton(tr("Close", "Cerrar"), null)
+            .show()
+    }
+
+    private fun showReport(store: com.localai.latas.bot.ReportStore, r: com.localai.latas.bot.ReportStore.Report, changed: () -> Unit) {
+        val tv = TextView(this).apply {
+            text = tr("Kind: ${r.kind}\nRequest: ${r.request}\n\n${if (r.kind == "text") "Answer" else "Prompt drawn"}: ${r.content}\n\nNote: ${r.note.ifBlank { "-" }}\n\n",
+                "Tipo: ${r.kind}\nPetición: ${r.request}\n\n${if (r.kind == "text") "Respuesta" else "Prompt dibujado"}: ${r.content}\n\nNota: ${r.note.ifBlank { "-" }}\n\n") +
+                tr("\"Send to the developer\" opens a prefilled GitHub issue in your browser: you read it and decide whether to send it. Nothing is sent by the app.",
+                    "«Enviar al desarrollador» abre en el navegador una incidencia de GitHub ya rellenada: tú la lees y decides si la envías. La app no envía nada por sí misma.")
+            textSize = 14f
+            setTextIsSelectable(true)
+            setPadding(48, 24, 48, 8)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(tr("Report", "Denuncia"))
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton(tr("Send to the developer", "Enviar al desarrollador")) { _, _ -> openUrl(com.localai.latas.bot.ReportStore.issueUrl(r)) }
+            .setNegativeButton(tr("Delete", "Borrar")) { _, _ -> store.delete(r.id); changed() }
+            .setNeutralButton(tr("Close", "Cerrar"), null)
+            .show()
+    }
+
+    /** The privacy policy (PRIVACY.md of the repository, shipped in the APK) and a link to the same text online. */
+    private fun showPrivacyPolicy() {
+        val text = try {
+            assets.open("licenses/PRIVACY.txt").bufferedReader().use { it.readText() }
+        } catch (_: Exception) {
+            tr("The policy is in the repository: https://github.com/joglezn/LATAS/blob/main/PRIVACY.md", "La política está en el repositorio: https://github.com/joglezn/LATAS/blob/main/PRIVACY.md")
+        }
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 13f
+            setTextIsSelectable(true)
+            setPadding(48, 24, 48, 8)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(tr("Privacy policy", "Política de privacidad"))
+            .setView(android.widget.ScrollView(this).apply { addView(tv) })
+            .setPositiveButton(tr("Close", "Cerrar"), null)
+            .setNeutralButton(tr("Open online", "Abrir en línea")) { _, _ -> openUrl("https://github.com/joglezn/LATAS/blob/main/PRIVACY.md") }
+            .show()
     }
 
     private fun downloadNpuPlugin(refresh: () -> Unit) {

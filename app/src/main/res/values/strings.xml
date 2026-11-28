@@ -40,4 +40,6 @@
     <string name="view_log">View / share log</string>
     <string name="content_filters">Content filters</string>
     <string name="content_filters_note">Blocks requests for sexual content involving minors, explicit sexual content and nudity, undressing or fake pictures of real people, graphic violence, hate and self-harm, adds safety rules for the text model and fixed negatives for the image model. They are keyword filters in English and Spanish: they stop the clear cases, can stop some harmless ones and are not a guarantee.</string>
+    <string name="reports">Reports</string>
+    <string name="privacy_policy">Privacy policy</string>
 </resources>

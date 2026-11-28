@@ -214,7 +214,8 @@ E.g.: <code>/web petrol price today in Spain</code></blockquote>
 <b>/rm_model &lt;name&gt;</b>: deletes a downloaded model.</blockquote>
 
 🛑 <b>Server</b>
-<blockquote expandable><b>/stop</b>: shuts down the LATAS server on the phone (you have to start it again from the app).
+<blockquote expandable><b>/report [note]</b>: reports the last answer, picture or video (kept only on the phone; the app → Advanced → Reports lets you send it to the developer).
+<b>/stop</b>: shuts down the LATAS server on the phone (you have to start it again from the app).
 <b>/help</b>: this help.</blockquote>
 
 ⚖️ <b>Licences</b>: in the app, "Licences and notices". Each model keeps its own licence; some restrict commercial use.
@@ -329,7 +330,8 @@ Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
 <b>/rm_model &lt;nombre&gt;</b>: borra un modelo descargado.</blockquote>
 
 🛑 <b>Servidor</b>
-<blockquote expandable><b>/stop</b>: apaga el servidor LATAS del teléfono (hay que volver a encenderlo desde la app).
+<blockquote expandable><b>/report [nota]</b>: denuncia la última respuesta, imagen o vídeo (se guarda solo en el teléfono; en la app → Avanzado → Denuncias puedes enviarla al desarrollador).
+<b>/stop</b>: apaga el servidor LATAS del teléfono (hay que volver a encenderlo desde la app).
 <b>/help</b>: esta ayuda.</blockquote>
 
 ⚖️ <b>Licencias</b>: en la app, «Licencias y avisos». Cada modelo conserva su licencia; algunas restringen el uso comercial.

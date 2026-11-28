@@ -146,7 +146,8 @@ val latasNoticeAsset = tasks.register<Copy>("latasNoticeAsset") {
     group = "latas"
     description = "Ship the repository's NOTICE file in the APK"
     from(File(rootDir, "NOTICE"))
-    rename { "NOTICE.txt" }
+    from(File(rootDir, "PRIVACY.md"))
+    rename { if (it == "PRIVACY.md") "PRIVACY.txt" else "NOTICE.txt" }
     into(File(latasNoticeAssetsRoot, "licenses"))
 }
 // Full texts of the third-party licences (MIT, Apache-2.0, BSD-3-Clause) travel inside the APK as well: the licences of the code that
