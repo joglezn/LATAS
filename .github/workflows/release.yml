@@ -88,9 +88,10 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------------------------------------------
-  # Google Play bundle (edition "play", Whisper model in the install-time asset pack). Same two-job split, but with
-  # its OWN key: the Play UPLOAD key (tools/make-upload-key.sh), kept in a separate `play` environment (only v* tags).
-  # Not the key of the GitHub APKs: if the upload key leaks, Google can reset it; the APK key cannot be replaced.
+  # Google Play bundle (edition "play", Whisper model in the install-time asset pack). Same two-job split and the same
+  # `release` environment and secrets as the APK. Whatever key is in those secrets signs the bundle: ideally the Play UPLOAD key
+  # (tools/make-upload-key.sh) rather than the key of the GitHub APKs, because Google can reset an upload key and the APK key
+  # cannot be replaced. To use two keys, give sign-play its own environment and secrets.
   # ---------------------------------------------------------------------------------------------------------------
   build-play:
     if: github.repository == 'joglezn/LATAS'
@@ -130,7 +131,7 @@ jobs:
 
   sign-play:
     needs: build-play
-    environment: play
+    environment: release
     if: github.repository == 'joglezn/LATAS'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -139,20 +140,20 @@ jobs:
         with:
           name: latas-unsigned-aab
 
-      - name: Sign with the upload key, verify and checksum
+      - name: Sign with the release key, verify and checksum
         env:
-          LATAS_UPLOAD_KEYSTORE_B64: ${{ secrets.LATAS_UPLOAD_KEYSTORE_B64 }}
-          LATAS_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.LATAS_UPLOAD_KEYSTORE_PASSWORD }}
-          LATAS_UPLOAD_KEY_ALIAS: ${{ secrets.LATAS_UPLOAD_KEY_ALIAS }}
-          LATAS_UPLOAD_KEY_PASSWORD: ${{ secrets.LATAS_UPLOAD_KEY_PASSWORD }}
+          LATAS_KEYSTORE_B64: ${{ secrets.LATAS_KEYSTORE_B64 }}
+          LATAS_KEYSTORE_PASSWORD: ${{ secrets.LATAS_KEYSTORE_PASSWORD }}
+          LATAS_KEY_ALIAS: ${{ secrets.LATAS_KEY_ALIAS }}
+          LATAS_KEY_PASSWORD: ${{ secrets.LATAS_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           KS="$RUNNER_TEMP/upload.jks"
           trap 'rm -f "$KS"' EXIT
-          echo "$LATAS_UPLOAD_KEYSTORE_B64" | base64 -d > "$KS"
+          echo "$LATAS_KEYSTORE_B64" | base64 -d > "$KS"
           cp app-release.aab app-release-play.aab
-          jarsigner -keystore "$KS" -storepass:env LATAS_UPLOAD_KEYSTORE_PASSWORD -keypass:env LATAS_UPLOAD_KEY_PASSWORD \
-            -sigalg SHA256withRSA -digestalg SHA-256 app-release-play.aab "$LATAS_UPLOAD_KEY_ALIAS"
+          jarsigner -keystore "$KS" -storepass:env LATAS_KEYSTORE_PASSWORD -keypass:env LATAS_KEY_PASSWORD \
+            -sigalg SHA256withRSA -digestalg SHA-256 app-release-play.aab "$LATAS_KEY_ALIAS"
           jarsigner -verify -certs app-release-play.aab | head -20
           sha256sum app-release-play.aab
 
