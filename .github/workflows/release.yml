@@ -86,3 +86,78 @@ jobs:
           name: latas-release-apk
           path: app-release.apk
           if-no-files-found: error
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Google Play bundle (edition "play", Whisper model in the install-time asset pack). Same two-job split, but with
+  # its OWN key: the Play UPLOAD key (tools/make-upload-key.sh), kept in a separate `play` environment (only v* tags).
+  # Not the key of the GitHub APKs: if the upload key leaks, Google can reset it; the APK key cannot be replaced.
+  # ---------------------------------------------------------------------------------------------------------------
+  build-play:
+    if: github.repository == 'joglezn/LATAS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install the SDK pieces the build expects
+        run: |
+          SDKMANAGER="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      # No key and no QAIRT here. Without the Qualcomm SDK (its download needs a login) the build has no NPU image generation.
+      - name: Build the unsigned Play bundle
+        run: ./gradlew :app:bundleRelease -Platas.edition=play -Platas.playPad=true --console=plain
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: latas-unsigned-aab
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-play:
+    needs: build-play
+    environment: play
+    if: github.repository == 'joglezn/LATAS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: latas-unsigned-aab
+
+      - name: Sign with the upload key, verify and checksum
+        env:
+          LATAS_UPLOAD_KEYSTORE_B64: ${{ secrets.LATAS_UPLOAD_KEYSTORE_B64 }}
+          LATAS_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.LATAS_UPLOAD_KEYSTORE_PASSWORD }}
+          LATAS_UPLOAD_KEY_ALIAS: ${{ secrets.LATAS_UPLOAD_KEY_ALIAS }}
+          LATAS_UPLOAD_KEY_PASSWORD: ${{ secrets.LATAS_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KS="$RUNNER_TEMP/upload.jks"
+          trap 'rm -f "$KS"' EXIT
+          echo "$LATAS_UPLOAD_KEYSTORE_B64" | base64 -d > "$KS"
+          cp app-release.aab app-release-play.aab
+          jarsigner -keystore "$KS" -storepass:env LATAS_UPLOAD_KEYSTORE_PASSWORD -keypass:env LATAS_UPLOAD_KEY_PASSWORD \
+            -sigalg SHA256withRSA -digestalg SHA-256 app-release-play.aab "$LATAS_UPLOAD_KEY_ALIAS"
+          jarsigner -verify -certs app-release-play.aab | head -20
+          sha256sum app-release-play.aab
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: latas-play-aab
+          path: app-release-play.aab
+          if-no-files-found: error
