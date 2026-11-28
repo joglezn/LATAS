@@ -3,19 +3,27 @@ name: Release APK
 # Signed release build in two jobs, so no project code ever runs next to the signing key:
 #   build  - compiles the unsigned APK. Has NO secrets.
 #   sign   - runs only apksigner on that APK, with the secrets of the `release` environment.
-# Runs on a version tag or by hand (never on pull requests). The `release` environment only accepts v* tags.
+# Runs ONLY when the owner starts it by hand (Actions -> Release APK -> Run workflow, choosing a v* tag as the ref): not on push, not on
+# tags, never on pull requests or forks. The `release` environment only accepts v* tags and should require the owner's approval.
 # Third-party actions are pinned to commit SHAs (the comment gives the tag each one was taken from).
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
+    inputs:
+      apk:
+        description: "Build and sign the APK (GitHub edition)"
+        type: boolean
+        default: true
+      play:
+        description: "Build and sign the Google Play bundle (AAB)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   build:
-    if: github.repository == 'joglezn/LATAS'
+    if: github.repository == 'joglezn/LATAS' && inputs.apk
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -94,7 +102,7 @@ jobs:
   # cannot be replaced. To use two keys, give sign-play its own environment and secrets.
   # ---------------------------------------------------------------------------------------------------------------
   build-play:
-    if: github.repository == 'joglezn/LATAS'
+    if: github.repository == 'joglezn/LATAS' && inputs.play
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
