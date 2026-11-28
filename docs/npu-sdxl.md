@@ -532,3 +532,17 @@ The app downloads the file for the chip and size on the first photo (`ImageModel
 (the SD 1.x encoder had about 1 %). **Not checked:** the 1024 px binaries (the simulator needs about an hour per picture), the v75 / v79 / v81 binaries, the engine path
 (compiled in the app build, never run), a picture made from a photo, and photographs as input (the calibration pictures are illustrations). Not changed: `/video` and
 `--base` slides still use no photo with NPU XL.
+
+
+## Keeping faces in image to image (2026-11-28, NPU models)
+
+A photo with an NPU model used to redraw the faces like everything else (reported with NPU Cyber and NPU DS: facial features not respected). Now, unless the request
+talks about the face (`FaceKeep.wanted`: face, eyes, smile, beard, younger, older, ... in English and Spanish) or says `--face free`, the faces of the photo are pinned:
+- the app finds them with Android's built-in `FaceDetector` on the photo as given to the encoder and writes a soft ellipse mask (full inside, fading out) on the
+  latent grid next to the raw file (`<raw>.mask`, float32);
+- the engine (`g_face_keep`, SD 1.x / 2.1 and XL) puts the masked latent positions back after every sampler step to the photo's latent plus the noise of that step's
+  sigma (the one initial noise draw), so at the last step the face is exactly the photo's latent and the rest of the picture is built around it (refine passes keep the
+  same pin). `--face keep` forces it even if the text mentions the face.
+Limits: the detector finds frontal faces only (a face it misses is redrawn as before); the face is pinned as it is, so a restyle (anime, painting) leaves a photographic
+face in a redrawn picture, which is what `--face free` is for; the photo's latent roundtrip through the VAE costs some small-face detail. **Not checked:** it was compiled, not run
+on a phone or the simulator, and the mask shape was chosen by reasoning, not tuned on photos. CPU/GPU models (stable-diffusion.cpp) are not covered.

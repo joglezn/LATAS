@@ -15,6 +15,7 @@
 
 namespace latas_npu {
 bool compiled_in() { return false; }
+void set_face_keep_mask(const std::vector<float> &) {}
 std::string upscale_image(const std::string &, const std::string &, std::vector<uint8_t> &, int &, int &, int) {
     return lt("this build does not include NPU support", "esta compilación no incluye el soporte de NPU");
 }
@@ -716,6 +717,13 @@ void release_session() {
     g_xl_cache = XlCache();
 }
 
+// Face keeping for image to image (set by sd_engine from the app's mask file, cleared after the picture): one weight per latent
+// position (latent side squared, row-major), 1 = keep the photo there, 0 = free. After every sampler step the masked part of the
+// latent is put back to the photo's latent plus the noise of the step's sigma (the one initial noise draw), so the face does not
+// drift while the rest of the picture is redrawn; at the last step it is exactly the photo's latent.
+static std::vector<float> g_face_keep;
+void set_face_keep_mask(const std::vector<float> & mask) { g_face_keep = mask; }
+
 // count pictures (seeds seed, seed+1, ...) from one load of the networks and one encoding of the prompt: the UNet runs for all of them,
 // is freed, and the VAE decodes all of them (the memory sequence of a single picture).
 std::vector<Image> generate_xl_many(const std::string & model_dir, const std::string & lib_dir, const std::string & prompt,
@@ -904,8 +912,10 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
         latas_npu::SdeKarras sched(main_steps, /*uniform=*/from_photo || schedule == 2, photo_sigma, /*ays=*/!from_photo && schedule != 2);
         std::mt19937_64 rng(seed + (uint64_t) b);
         std::normal_distribution<float> normal(0.0f, 1.0f);
-        std::vector<float> x(lat_n);
-        for (size_t j = 0; j < lat_n; ++j) x[j] = (from_photo ? init_latent[j] : 0.0f) + normal(rng) * sched.init_sigma();
+        std::vector<float> x(lat_n), noise0(lat_n);
+        for (size_t j = 0; j < lat_n; ++j) { noise0[j] = normal(rng); x[j] = (from_photo ? init_latent[j] : 0.0f) + noise0[j] * sched.init_sigma(); }
+        const bool keep_faces = from_photo && g_face_keep.size() * 4 == lat_n;
+        if (keep_faces) LOGI("SDXL: faces kept (mask on %zu latent positions)", g_face_keep.size());
         std::vector<float> in_f(lat_n), eps_c(lat_n), eps_u(lat_n), noise(lat_n), tmp(lat_n);
         const double t_loop = now_ms();
         // Refine ("restart") passes after the main loop: noise put back into the finished latent up to sigma 1.0 (then lower for later
@@ -941,6 +951,10 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
             if (cfg) for (size_t j = 0; j < lat_n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
             if (i + 1 < n_steps) for (auto & v : noise) v = normal(rng);
             sc.step(i, eps_c.data(), x.data(), state, noise.data(), lat_n);
+            if (keep_faces) {
+                const float sn = sc.sigmas[i + 1];
+                for (size_t j = 0; j < lat_n; ++j) { const float m = g_face_keep[j / 4]; if (m > 0.0f) x[j] = x[j] * (1.0f - m) + m * (init_latent[j] + noise0[j] * sn); }
+            }
         }
         };
         denoise(sched, main_steps);
@@ -1162,8 +1176,10 @@ Image generate(const std::string & model_dir,
         std::vector<float> old_den;
         std::mt19937_64 rng(seed);
         std::normal_distribution<float> normal(0.0f, 1.0f);
-        std::vector<float> x(n), in_f(n), eps_c(n), eps_u(n);
-        for (size_t j = 0; j < n; ++j) x[j] = (from_photo ? init_latent[j] : 0.0f) + normal(rng) * sched.init_sigma;
+        std::vector<float> x(n), in_f(n), eps_c(n), eps_u(n), noise0(n);
+        for (size_t j = 0; j < n; ++j) { noise0[j] = normal(rng); x[j] = (from_photo ? init_latent[j] : 0.0f) + noise0[j] * sched.init_sigma; }
+        const bool keep_faces = from_photo && g_face_keep.size() * 4 == n;
+        if (keep_faces) LOGI("faces kept (mask on %zu latent positions)", g_face_keep.size());
         if (from_photo) {
             // What the phone made of the photo: a healthy latent has a mean near 0 and a standard deviation near 0.9-1.1
             // (scaled); something else means the encoder output is wrong and the result will ignore the photo.
@@ -1208,6 +1224,10 @@ Image generate(const std::string & model_dir,
                     for (size_t j = 0; j < n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
                 }
                 sd.step(i, eps_c.data(), v2, x.data(), old_den, n);  // eps_c: guided epsilon (1.5) or v (2.1)
+                if (keep_faces) {
+                    const float sn = sd.sigmas[i + 1];
+                    for (size_t j = 0; j < n; ++j) { const float m = g_face_keep[j / 4]; if (m > 0.0f) x[j] = x[j] * (1.0f - m) + m * (init_latent[j] + noise0[j] * sn); }
+                }
             }
         };
         denoise(sched, run_steps);

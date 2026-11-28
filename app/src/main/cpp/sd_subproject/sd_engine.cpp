@@ -5,6 +5,7 @@
 #include "../latas_lang.h"
 
 #include <android/log.h>
+#include <cmath>
 #include <cstdint>
 #include <algorithm>
 #include <atomic>
@@ -472,6 +473,20 @@ std::string generate_npu(
         }
         if (init_rgb.empty()) return "ERROR: " + lt("the starting photo could not be read", "no se pudo leer la foto de partida");
     }
+    // Image to image with faces to keep: the app writes a weight per latent position next to the photo's raw file (<raw>.mask, float32).
+    {
+        std::vector<float> keep;
+        if (!init_rgb.empty() && !init_rgb_path.empty()) {
+            const int side = (int) std::lround(std::sqrt(init_rgb.size() / 3.0));
+            const size_t want = (size_t) (side / 8) * (side / 8);
+            if (FILE * f = fopen((init_rgb_path + ".mask").c_str(), "rb")) {
+                keep.resize(want);
+                if (fread(keep.data(), sizeof(float), want, f) != want) keep.clear();
+                fclose(f);
+            }
+        }
+        latas_npu::set_face_keep_mask(keep);
+    }
     LOGI("NPU generation: %s, %d steps, guidance %.1f, model %s", sd_version == 3 ? "SDXL" : sd_version == 2 ? "SD 2.1" : "SD 1.5", steps, guidance,
          model_dir.c_str());
     set_info("NPU");
@@ -480,6 +495,7 @@ std::string generate_npu(
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
                                                (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps, refine_passes,
                                                init_rgb.empty() ? std::string() : init_encoder_model, init_rgb, strength, keep_loaded, schedule);
+    latas_npu::set_face_keep_mask({});
     latas_progress::set(latas_progress::IDLE);
     if (!img.error.empty()) return "ERROR: " + img.error;
     // A .jpg path (the big x4 pictures) is written as JPEG: a 2048 px PNG is too heavy for Telegram.

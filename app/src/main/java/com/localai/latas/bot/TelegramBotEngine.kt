@@ -512,7 +512,8 @@ class TelegramBotEngine(
         }
         val photoStrength = direct?.strength ?: 0.6f
         val header = tr("🎨 ${if (count > 1) "$count pictures" else "Picture"} with ${sel.variant.label} (may take $eta)", "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)") +
-            (if (photo != null) tr("\n📷 From your photo, strength ${"%.2f".format(java.util.Locale.US, photoStrength)}", "\n📷 A partir de tu foto, fuerza ${"%.2f".format(java.util.Locale.US, photoStrength)}") else "") + "\n«$prompt»"
+            (if (photo != null) tr("\n📷 From your photo, strength ${"%.2f".format(java.util.Locale.US, photoStrength)}", "\n📷 A partir de tu foto, fuerza ${"%.2f".format(java.util.Locale.US, photoStrength)}") +
+                (if (sel.variant.npu && com.localai.latas.image.FaceKeep.wanted(direct?.face ?: 0, direct?.prompt ?: subject)) tr(" · faces kept if found", " · caras conservadas si las encuentra") else "") else "") + "\n«$prompt»"
         // NPU models are small (≈ 1.1 GB): with enough free RAM the text model can stay loaded, which saves
         // unloading it and reading it again for every picture (and keeps its prompt cache).
         // NPU XL is the biggest one (~3.7 GB of binaries, not measured on a phone): the text model is always unloaded for it.
@@ -583,7 +584,8 @@ class TelegramBotEngine(
                             upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             refineSteps = if ((direct?.refine ?: 0) > 0) 10 else 0, refinePasses = direct?.refine ?: 1,
                             guarded = guarded, realistic = realistic,
-                            initImage = photo, encoder = npuEncoder, initSize = if (sel.variant.sdVersion == 3) sel.variant.size else 512, strength = photoStrength,
+                            initImage = photo, encoder = npuEncoder, initSize = if (sel.variant.sdVersion == 3) sel.variant.size else 512,
+                            keepFaces = com.localai.latas.image.FaceKeep.wanted(direct?.face ?: 0, direct?.prompt ?: subject), strength = photoStrength,
                             schedule = direct?.schedule?.takeIf { it != 0 } ?: imageSchedule(),
                             keepLoaded = keepSession || (!batch && k < count - 1),
                             count = if (batch) count else 1, batchOut = if (batch) batchFiles else null
