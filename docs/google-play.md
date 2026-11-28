@@ -24,7 +24,7 @@ no battery permission. Target API 36 (Google's requirement for new apps since 31
 ### Signing without storing anything in the repository
 
 The signing key is **never** in the repository (`*.jks` and `*.keystore` are in `.gitignore`) and the build files hold no path or password. Keep them in
-`~/.gradle/gradle.properties` (your user folder, outside the project) and Gradle reads them from there on every build, from the command line and from Android Studio:
+`~/.gradle/gradle.properties` (`tools/make-upload-key.sh` makes the key on your computer and writes this file for you) (your user folder, outside the project) and Gradle reads them from there on every build, from the command line and from Android Studio:
 
 ```
 latas.edition=play
