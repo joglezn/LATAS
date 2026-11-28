@@ -222,8 +222,6 @@ android {
         versionCode = 6
         versionName = "6.0.0-beta.1"
         buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
-        // Google Play only allows REQUEST_IGNORE_BATTERY_OPTIMIZATIONS for some kinds of apps: the Play edition does not declare it.
-        manifestPlaceholders["batteryPermissionNode"] = if (latasPlay) "remove" else "merge"
 
         ndk {
             abiFilters.add("arm64-v8a")
@@ -232,6 +230,18 @@ android {
 
     buildFeatures {
         buildConfig = true
+    }
+
+    // Google Play only allows REQUEST_IGNORE_BATTERY_OPTIMIZATIONS for some kinds of apps: the Play edition does not declare it. Its manifest is
+    // the repository's one without that permission (written to build/ when Gradle configures the project).
+    if (latasPlay) {
+        val src = File(projectDir, "src/main/AndroidManifest.xml").readText()
+        val withoutBattery = src.replace(Regex("""[ \t]*<uses-permission android:name="android\.permission\.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\r?\n"""), "")
+        check(withoutBattery != src) { "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS not found in AndroidManifest.xml" }
+        val out = File(buildDir, "generated/latas_manifest/AndroidManifest.xml")
+        out.parentFile.mkdirs()
+        out.writeText(withoutBattery)
+        sourceSets.getByName("main").manifest.srcFile(out)
     }
 
     signingConfigs {
