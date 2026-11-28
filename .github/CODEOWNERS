@@ -1,0 +1,3 @@
+# Anyone who can change the release workflow can read the signing secrets: require the owner to review it.
+/.github/ @joglezn
+/app/build.gradle.kts @joglezn

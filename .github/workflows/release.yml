@@ -12,6 +12,9 @@ permissions:
 
 jobs:
   release:
+    # The signing secrets live in this environment, which only v* tags can use.
+    environment: release
+    if: github.repository == 'joglezn/LATAS'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
