@@ -38,6 +38,23 @@ object NpuSupport {
     /** Files the native engine needs in the model directory. */
     val MODEL_FILES = listOf("text_encoder.bin", "unet.bin", "vae.bin")
 
+    /**
+     * MediaTek phones (Dimensity, Helio): the GPU and NPU paths are only built and tested for Adreno / Hexagon, so on these phones the GPU and NPU options
+     * are switched off and LATAS runs on the CPU.
+     */
+    fun isMediaTek(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (Build.SOC_MANUFACTURER.equals("MediaTek", ignoreCase = true)) return true
+            if (Build.SOC_MODEL.uppercase().startsWith("MT")) return true
+        }
+        return Build.HARDWARE.lowercase().startsWith("mt") || Build.BOARD.lowercase().startsWith("mt")
+    }
+
+    /** Null when the GPU / NPU options can be used, otherwise why not (shown next to the switches). */
+    fun accelUnsupportedReason(): String? = if (isMediaTek())
+        tr("This phone has a MediaTek chip: the GPU and the NPU are not supported yet, LATAS runs on the CPU.", "Este teléfono tiene un chip MediaTek: la GPU y el NPU todavía no están soportados, LATAS funciona con la CPU.")
+    else null
+
     fun soc(): String? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.uppercase().takeIf { it.isNotBlank() } else null
 

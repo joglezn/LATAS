@@ -95,6 +95,7 @@ class TelegramLlamaService : Service() {
         val whisperInstaller = WhisperModelInstaller(this)
         // Native code falls back to the CPU if the chosen device fails.
         var accel = when {
+            com.localai.latas.image.NpuSupport.isMediaTek() -> Accel.CPU   // GPU and NPU are not supported on MediaTek yet
             prefs.getBoolean(PREF_NPU_TEXT, false) && !com.localai.latas.BuildConfig.EDITION_PLAY -> Accel.NPU
             prefs.getBoolean(PREF_GPU_ACCEL, false) -> Accel.GPU
             else -> Accel.CPU
@@ -201,7 +202,7 @@ class TelegramLlamaService : Service() {
                     if (m.ensureDecoderNow(v)) m.decoderFile(v) else null
                 },
                 ensureNpuEncoder = { size -> com.localai.latas.image.ImageModelManager(this@TelegramLlamaService).ensureNpuEncoder(size) },
-                imageGpu = { prefs.getBoolean(PREF_IMAGE_GPU, false) },
+                imageGpu = { prefs.getBoolean(PREF_IMAGE_GPU, false) && !com.localai.latas.image.NpuSupport.isMediaTek() },
                 imageSchedule = { imageScheduleOf(prefs) },
                 downloadsActive = { downloadsRunning() },
                 setCpuBusy = { busy -> llamaClient.setCpuBusy(busy) },
