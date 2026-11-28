@@ -346,13 +346,14 @@ class ImageModelManager(context: Context) {
      * shared by SD 1.5, SD 2.1, DreamShaper 8 (0.13 % difference) and CyberRealistic v9 (bit-identical to SD 1.5's). It is downloaded
      * only the first time a photo is sent with an NPU model, and loaded into the NPU only for that picture.
      */
-    fun npuEncoderFile(): File = File(modelsDir ?: appContext.filesDir, "image-npu-vae-encoder.bin")
+    fun npuEncoderFile(size: Int = 512): File =
+        File(modelsDir ?: appContext.filesDir, if (size == 512) "image-npu-vae-encoder.bin" else "image-npu-vae-encoder-xl$size.bin")
 
     /** The encoder file, downloading it if needed; null if this chip has none or the download failed. */
-    suspend fun ensureNpuEncoder(): File? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val f = npuEncoderFile()
+    suspend fun ensureNpuEncoder(size: Int = 512): File? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val f = npuEncoderFile(size)
         if (f.exists() && f.length() > 1_000_000) return@withContext f
-        val url = NpuSupport.modelUrl(NPU_ENCODER_URL) ?: return@withContext null
+        val url = NpuSupport.modelUrl(if (size == 512) NPU_ENCODER_URL else NPU_ENCODER_XL_URL.replace("{size}", size.toString())) ?: return@withContext null
         try {
             val part = File(f.path + ".part")
             part.parentFile?.mkdirs()
@@ -704,6 +705,8 @@ class ImageModelManager(context: Context) {
 
         /** NPU VAE encoder per chip ("{soc}" = sm8550, sm8650, sm8750, sm8850), hosted next to the other NPU builds. */
         const val NPU_ENCODER_URL = "https://huggingface.co/jaygensi/sd-vae-encoder-npu/resolve/main/vae-encoder-{soc}.bin"
+        /** The SDXL VAE encoders (NPU XL photos): one per picture size (768 / 1024 px) and per NPU generation. */
+        const val NPU_ENCODER_XL_URL = "https://huggingface.co/jaygensi/dreamshaper-xl-vae-encoder-npu/resolve/main/vae-encoder-{size}-{soc}.bin"
 
         private val extracting: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private val extractErrors = java.util.concurrent.ConcurrentHashMap<String, String>()

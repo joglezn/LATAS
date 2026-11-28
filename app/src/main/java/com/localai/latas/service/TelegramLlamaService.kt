@@ -199,7 +199,7 @@ class TelegramLlamaService : Service() {
                     val m = com.localai.latas.image.ImageModelManager(this@TelegramLlamaService)
                     if (m.ensureDecoderNow(v)) m.decoderFile(v) else null
                 },
-                ensureNpuEncoder = { com.localai.latas.image.ImageModelManager(this@TelegramLlamaService).ensureNpuEncoder() },
+                ensureNpuEncoder = { size -> com.localai.latas.image.ImageModelManager(this@TelegramLlamaService).ensureNpuEncoder(size) },
                 imageGpu = { prefs.getBoolean(PREF_IMAGE_GPU, false) },
                 imageSchedule = { imageScheduleOf(prefs) },
                 downloadsActive = { downloadsRunning() },

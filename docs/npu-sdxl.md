@@ -510,3 +510,25 @@ the VAE 43 min (the quantizer used nearly all 14 GB of RAM). `.bin` sizes: 866 4
 **What was checked:** that the HTP compiler accepts the four graphs for v73, and one picture on a Galaxy Z Fold 5 through the app (NPU: load 3 s, 6 steps 15 s = 2.4 s per step with CFG 2, decode 3 s; quality judged by eye on that one picture) (the 768 px graphs are about the same size on disk: 859 / 827 / 1 011 / 109 MB). **Not checked:** quality beyond that picture (the simulator is
 about 3 times slower at this size: never simulated), memory, a 768 px timing for comparison, the other chips (v75 / v79 / v81), the refine pass.
 In the app it is a separate chip "NPU XL 1024 (exp.)", shown only where a zip exists (`ImageVariant.npuSocs`); it uses the same `/sched` schedule setting as the other NPU XL builds.
+
+
+## Photo input (image to image) for NPU XL (2026-11-28)
+
+**What exists:** the encoder half of DreamShaper XL's VAE as QNN binaries, 8 files (768 px and 1024 px for each of the four chips), at
+https://huggingface.co/jaygensi/dreamshaper-xl-vae-encoder-npu (commit `ef7687ccfe88afbf85da64c24f5aa7a6c1828056`; sizes and SHA-256 in its README).
+`export_vae_encoder.py --model Lykon/dreamshaper-xl-v2-turbo --size 768|1024` (the script gained `--size`; the SD 1.x use is unchanged), then
+`convert_quantize_compile.sh` with `NAME=vae_encoder QUANT_EXTRA=--use_per_row_quantization` (v73) and `compile_chip.sh` for v75 / v79 / v81 from the same
+quantized DLC. Calibration: 37 pictures at 768 px and 13 at 1024 px (pictures made by the NPU XL builds, unmirrored; the quantizer takes about 38 s per
+768 px sample, 85 s at 1024 px).
+
+**Engine** (`generate_xl_many`): after the text encoders are freed the photo (a square RGB file written by `ImageGenerator.prepareInit` at the model's size)
+goes through the encoder, which is freed at once; the latent (already times 0.13025) plus noise of the strength's sigma (`sigma_for_strength`) is the
+start, and only the tail of the schedule runs: evenly spaced timesteps from that sigma down to 0 (`SdeKarras(steps, uniform, sigma_hi)`), `round(steps x strength)`
+steps (6 x 0.6 = 4), which stays inside the timesteps the binaries were calibrated on. The schedule setting (AYS / uniform) does not apply to a photo run.
+A photo makes a single picture (`--n` pictures are made one after the other) and the 768 px / 1024 px file must match the model (checked, with an error message).
+The app downloads the file for the chip and size on the first photo (`ImageModelManager.ensureNpuEncoder(size)`).
+
+**What was checked:** the 768 px v73 binary on the simulator against fp32 on 2 held-out pictures: cosine 0.9991 / 0.9991, relative error 4.0 / 4.2 %, max abs error 1.0 / 1.3
+(the SD 1.x encoder had about 1 %). **Not checked:** the 1024 px binaries (the simulator needs about an hour per picture), the v75 / v79 / v81 binaries, the engine path
+(compiled in the app build, never run), a picture made from a photo, and photographs as input (the calibration pictures are illustrations). Not changed: `/video` and
+`--base` slides still use no photo with NPU XL.

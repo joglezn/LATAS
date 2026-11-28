@@ -460,8 +460,14 @@ std::string generate_npu(
     }
     if (!init_encoder_model.empty() && !init_rgb_path.empty()) {
         if (FILE * f = fopen(init_rgb_path.c_str(), "rb")) {
-            init_rgb.resize(512 * 512 * 3);
-            if (fread(init_rgb.data(), 1, init_rgb.size(), f) != init_rgb.size()) init_rgb.clear();
+            // SD 1.x / 2.1: a 512 px square. NPU XL: 768 or 1024 px, the size of its model (the file's length tells which).
+            fseek(f, 0, SEEK_END);
+            const long len = ftell(f);
+            fseek(f, 0, SEEK_SET);
+            size_t want = 512 * 512 * 3;
+            if (sd_version == 3) want = len == 1024L * 1024 * 3 ? (size_t) len : 768 * 768 * 3;
+            init_rgb.resize(want);
+            if (len != (long) want || fread(init_rgb.data(), 1, init_rgb.size(), f) != init_rgb.size()) init_rgb.clear();
             fclose(f);
         }
         if (init_rgb.empty()) return "ERROR: " + lt("the starting photo could not be read", "no se pudo leer la foto de partida");

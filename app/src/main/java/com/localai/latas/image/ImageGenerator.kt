@@ -124,6 +124,8 @@ class ImageGenerator {
         /** A photo to start from: needs the NPU VAE [encoder] (a separate download). Cut to a square, 512 px. */
         initImage: File? = null,
         encoder: File? = null,
+        /** Side of the square photo given to the encoder: 512 for SD 1.x / 2.1, 768 or 1024 for NPU XL (the model's size). */
+        initSize: Int = 512,
         /** With [initImage]: 0 keeps the photo, 1 ignores it. */
         strength: Float = 0.6f,
         /** More pictures of the request follow: the NPU networks and the prompt's embeddings stay loaded for them (freed by [release]). Ignored when starting from a photo. */
@@ -141,7 +143,7 @@ class ImageGenerator {
             val rawInit = if (initImage != null && encoder != null) File(out.parentFile ?: File("."), "init_${System.nanoTime()}.rgb") else null
             try {
                 out.parentFile?.mkdirs()
-                if (initImage != null && rawInit != null && !prepareInit(initImage, 512, rawInit)) {
+                if (initImage != null && rawInit != null && !prepareInit(initImage, initSize, rawInit)) {
                     return@withLock Result.failure(IllegalStateException(tr("The starting photo could not be read.", "No se pudo leer la foto de partida.")))
                 }
                 syncLanguage()
