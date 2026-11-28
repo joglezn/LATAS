@@ -293,6 +293,23 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // MediaTek phones: GPU and NPU are not supported yet; the switches stay visible but off and disabled.
+        NpuSupport.accelUnsupportedReason()?.let { why ->
+            prefs.edit().putBoolean(TelegramLlamaService.PREF_GPU_ACCEL, false).putBoolean(TelegramLlamaService.PREF_NPU_TEXT, false)
+                .putBoolean(TelegramLlamaService.PREF_IMAGE_GPU, false).apply()
+            switchGpu.isChecked = false
+            switchGpu.isEnabled = false
+            switchNpuText.isVisible = !com.localai.latas.BuildConfig.EDITION_PLAY   // the Play edition has no text on the NPU at all
+            switchNpuText.isChecked = false
+            switchNpuText.isEnabled = false
+            findViewById<View>(R.id.tvNpuTextHint).isVisible = true
+            findViewById<TextView>(R.id.tvNpuTextHint).text = "⚠️ $why"
+            findViewById<CompoundButton>(R.id.checkImageGpu).apply { isChecked = false; isEnabled = false }
+            listOf(R.id.btnImgNpuDs, R.id.btnImgNpuCy, R.id.btnImgNpuXl, R.id.btnImgNpuXlH).forEach {
+                findViewById<View>(it).apply { isVisible = true; isEnabled = false }
+            }
+        }
+
         modelAdapter = ModelOptionAdapter()
         actvModel.setAdapter(modelAdapter)
         actvModel.setOnItemClickListener { _, _, position, _ ->
