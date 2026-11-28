@@ -546,3 +546,8 @@ talks about the face (`FaceKeep.wanted`: face, eyes, smile, beard, younger, olde
 Limits: the detector finds frontal faces only (a face it misses is redrawn as before); the face is pinned as it is, so a restyle (anime, painting) leaves a photographic
 face in a redrawn picture, which is what `--face free` is for; the photo's latent roundtrip through the VAE costs some small-face detail. **Not checked:** it was compiled, not run
 on a phone or the simulator, and the mask shape was chosen by reasoning, not tuned on photos. CPU/GPU models (stable-diffusion.cpp) are not covered.
+
+**In between (`--face 0.5`):** the pin is held only for that fraction of the steps of each sampling loop (at least one), then released: the face keeps its identity
+and composition, and the model adapts its details to the prompt (the same person, a bit different; e.g. a stronger-looking jaw). `--face keep` = 1 (to the end, exactly the
+photo's face), `--face free` = 0. The mask file carries the fraction as its first float. Without `--face`, a text such as "make him stronger" does not mention the face, so
+the face stays exact and the body changes; add `--face 0.5` to let the face follow a little. Not checked on a phone; the step fraction is a guess to be tuned.

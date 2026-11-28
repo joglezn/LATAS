@@ -25,7 +25,7 @@ struct Image {
 
 // Image to image: weights (one per latent position, 1 = keep the photo there) that pin the faces of the starting photo during the
 // sampler steps of the next picture; empty = no pinning. Set before generate(), cleared by the caller afterwards.
-void set_face_keep_mask(const std::vector<float> & mask);
+void set_face_keep_mask(const std::vector<float> & mask, float frac = 1.0f);
 
 // True when this build was compiled against the QNN SDK.
 bool compiled_in();

@@ -476,16 +476,20 @@ std::string generate_npu(
     // Image to image with faces to keep: the app writes a weight per latent position next to the photo's raw file (<raw>.mask, float32).
     {
         std::vector<float> keep;
+        float keep_frac = 1.0f;
         if (!init_rgb.empty() && !init_rgb_path.empty()) {
             const int side = (int) std::lround(std::sqrt(init_rgb.size() / 3.0));
             const size_t want = (size_t) (side / 8) * (side / 8);
             if (FILE * f = fopen((init_rgb_path + ".mask").c_str(), "rb")) {
+                // float32: first the fraction of the steps in which the faces stay pinned (1 = all), then the weights
+                float frac = 1.0f;
                 keep.resize(want);
-                if (fread(keep.data(), sizeof(float), want, f) != want) keep.clear();
+                if (fread(&frac, sizeof(float), 1, f) != 1 || fread(keep.data(), sizeof(float), want, f) != want) keep.clear();
                 fclose(f);
+                keep_frac = std::max(0.05f, std::min(1.0f, frac));
             }
         }
-        latas_npu::set_face_keep_mask(keep);
+        latas_npu::set_face_keep_mask(keep, keep_frac);
     }
     LOGI("NPU generation: %s, %d steps, guidance %.1f, model %s", sd_version == 3 ? "SDXL" : sd_version == 2 ? "SD 2.1" : "SD 1.5", steps, guidance,
          model_dir.c_str());
@@ -495,7 +499,7 @@ std::string generate_npu(
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
                                                (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps, refine_passes,
                                                init_rgb.empty() ? std::string() : init_encoder_model, init_rgb, strength, keep_loaded, schedule);
-    latas_npu::set_face_keep_mask({});
+    latas_npu::set_face_keep_mask({}, 1.0f);
     latas_progress::set(latas_progress::IDLE);
     if (!img.error.empty()) return "ERROR: " + img.error;
     // A .jpg path (the big x4 pictures) is written as JPEG: a 2048 px PNG is too heavy for Telegram.

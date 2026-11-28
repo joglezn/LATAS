@@ -39,8 +39,8 @@ data class DirectImage(
     val vary: Boolean? = null,
     /** `--sched ays` / `--sched uniform` (NPU XL): sampling schedule; 0 = the default (Align Your Steps), 1 = AYS, 2 = evenly spaced timesteps. */
     val schedule: Int = 0,
-    /** `--face keep` / `--face free`: with a photo on the NPU models, pin its faces or not; 0 = automatic (pinned unless the request talks about the face). */
-    val face: Int = 0
+    /** `--face keep` / `free` / a number 0-1: with a photo on the NPU models, how long its faces stay pinned; negative = automatic (pinned unless the request talks about the face). */
+    val face: Float = -1f
 ) {
     companion object {
         private val gpuOpt = Regex("--(gpu|cpu)\\b", RegexOption.IGNORE_CASE)
@@ -54,7 +54,7 @@ data class DirectImage(
         private val refineOpt = Regex("--refine(?:[\\s=]+x?(\\d{1,2})\\b)?", RegexOption.IGNORE_CASE)
         private val noUpOpt = Regex("--noup\\b", RegexOption.IGNORE_CASE)
         private val schedOpt = Regex("--sched(?:ule)?[\\s=]+(ays|uniform)\\b", RegexOption.IGNORE_CASE)
-        private val faceOpt = Regex("--face[\\s=]+(keep|free)\\b", RegexOption.IGNORE_CASE)
+        private val faceOpt = Regex("--face[\\s=]+(keep|free|[01]?[.,]\\d+|[01])(?![\\w.,])", RegexOption.IGNORE_CASE)
         private val seedOpt = Regex("--seed\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val varyOpt = Regex("--(no)?vary\\b", RegexOption.IGNORE_CASE)
         private val strengthOpt = Regex("--strength\\s+(\\d*[.,]?\\d+)", RegexOption.IGNORE_CASE)
@@ -91,7 +91,9 @@ data class DirectImage(
             rest = refineOpt.replace(rest, " ")
             val schedule = when (schedOpt.find(rest)?.groupValues?.get(1)?.lowercase()) { "ays" -> 1; "uniform" -> 2; else -> 0 }
             rest = schedOpt.replace(rest, " ")
-            val face = when (faceOpt.find(rest)?.groupValues?.get(1)?.lowercase()) { "keep" -> 1; "free" -> 2; else -> 0 }
+            val face = faceOpt.find(rest)?.groupValues?.get(1)?.lowercase()?.let {
+                when (it) { "keep" -> 1f; "free" -> 0f; else -> it.replace(',', '.').toFloatOrNull()?.coerceIn(0f, 1f) ?: -1f }
+            } ?: -1f
             rest = faceOpt.replace(rest, " ")
             val free = freeOpt.containsMatchIn(rest)
             rest = freeOpt.replace(rest, " ")

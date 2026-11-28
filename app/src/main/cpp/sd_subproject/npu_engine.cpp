@@ -15,7 +15,7 @@
 
 namespace latas_npu {
 bool compiled_in() { return false; }
-void set_face_keep_mask(const std::vector<float> &) {}
+void set_face_keep_mask(const std::vector<float> &, float) {}
 std::string upscale_image(const std::string &, const std::string &, std::vector<uint8_t> &, int &, int &, int) {
     return lt("this build does not include NPU support", "esta compilación no incluye el soporte de NPU");
 }
@@ -721,8 +721,15 @@ void release_session() {
 // position (latent side squared, row-major), 1 = keep the photo there, 0 = free. After every sampler step the masked part of the
 // latent is put back to the photo's latent plus the noise of the step's sigma (the one initial noise draw), so the face does not
 // drift while the rest of the picture is redrawn; at the last step it is exactly the photo's latent.
+// `frac` < 1 pins only the first part of the steps of each sampling loop (the face keeps its identity and composition, then the model may
+// adapt its details to the prompt: "the same person, a bit different"); 1 = pinned to the end, exactly the photo's face.
 static std::vector<float> g_face_keep;
-void set_face_keep_mask(const std::vector<float> & mask) { g_face_keep = mask; }
+static float g_face_keep_frac = 1.0f;
+void set_face_keep_mask(const std::vector<float> & mask, float frac) { g_face_keep = mask; g_face_keep_frac = frac; }
+static int face_pin_steps(int steps) {
+    if (g_face_keep_frac >= 1.0f) return steps;
+    return std::max(1, std::min(steps, (int) std::lround(g_face_keep_frac * steps)));
+}
 
 // count pictures (seeds seed, seed+1, ...) from one load of the networks and one encoding of the prompt: the UNet runs for all of them,
 // is freed, and the VAE decodes all of them (the memory sequence of a single picture).
@@ -951,7 +958,7 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
             if (cfg) for (size_t j = 0; j < lat_n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
             if (i + 1 < n_steps) for (auto & v : noise) v = normal(rng);
             sc.step(i, eps_c.data(), x.data(), state, noise.data(), lat_n);
-            if (keep_faces) {
+            if (keep_faces && i < face_pin_steps(n_steps)) {
                 const float sn = sc.sigmas[i + 1];
                 for (size_t j = 0; j < lat_n; ++j) { const float m = g_face_keep[j / 4]; if (m > 0.0f) x[j] = x[j] * (1.0f - m) + m * (init_latent[j] + noise0[j] * sn); }
             }
@@ -1224,7 +1231,7 @@ Image generate(const std::string & model_dir,
                     for (size_t j = 0; j < n; ++j) eps_c[j] = eps_u[j] + guidance * (eps_c[j] - eps_u[j]);
                 }
                 sd.step(i, eps_c.data(), v2, x.data(), old_den, n);  // eps_c: guided epsilon (1.5) or v (2.1)
-                if (keep_faces) {
+                if (keep_faces && i < face_pin_steps(count)) {
                     const float sn = sd.sigmas[i + 1];
                     for (size_t j = 0; j < n; ++j) { const float m = g_face_keep[j / 4]; if (m > 0.0f) x[j] = x[j] * (1.0f - m) + m * (init_latent[j] + noise0[j] * sn); }
                 }

@@ -128,7 +128,7 @@ Draws EXACTLY what you write, without rewriting it. If you pick it from Telegram
 • <code>--size N</code>: (RV/DS/Z) size 512-1024
 • <code>--gpu</code> / <code>--cpu</code>: draw on the GPU or the CPU this time (RV/DS/Z). By default the app's "Draw on the GPU" check box decides (separate from the text GPU); Z-Image always uses the GPU, except with <code>--cpu</code>
 • <code>--strength 0.1-1</code>: only with a photo, see "Photos"
-• <code>--face keep</code> / <code>--face free</code>: (photo, NPU models) keep the faces of the photo or let them change; without it they are kept unless your text talks about the face
+• <code>--face keep</code> / <code>--face free</code> / <code>--face 0.5</code>: (photo, NPU models) keep the faces of the photo, let them change, or in between (0.5 = the face keeps its identity early on, then adapts: same person, a bit different); without it they are kept unless your text talks about the face
 • <code>--vary</code>: adds a random angle, light, weather and palette to the prompt, so the same request does not always give the same picture. <code>/image</code> with Z-Image already does it by itself (<code>--novary</code> in /img turns it off): Z-Image Turbo is a distilled model that hardly varies with the seed
 • <code>--nocache</code>: (Z) without the step cache, which is on by default
 • <code>--steps N</code>: sampling steps (RV/DS 2-10, default 5/6; Z 2-12, default 5; NPU XL 2-16, default 6; other NPU 8-50). More steps, more detail and more time
@@ -245,7 +245,7 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de 
 • <code>--size N</code>: (RV/DS/Z) tamaño 512-1024
 • <code>--gpu</code> / <code>--cpu</code>: dibuja en la GPU o en la CPU esta vez (RV/DS/Z). Por defecto manda la casilla «Dibujar en la GPU» de la app (independiente de la GPU del texto); Z-Image usa la GPU siempre, salvo con <code>--cpu</code>
 • <code>--strength 0.1-1</code>: solo con una foto, ver «Fotos»
-• <code>--face keep</code> / <code>--face free</code>: (foto, modelos NPU) conserva las caras de la foto o deja que cambien; sin esto se conservan salvo que tu texto hable de la cara
+• <code>--face keep</code> / <code>--face free</code> / <code>--face 0.5</code>: (foto, modelos NPU) conserva las caras de la foto, deja que cambien, o algo intermedio (0.5 = la cara mantiene su identidad al principio y luego se adapta: la misma persona, algo distinta); sin esto se conservan salvo que tu texto hable de la cara
 • <code>--vary</code>: añade al azar ángulo, luz, clima y paleta al prompt, para que la misma petición no dé siempre la misma imagen. <code>/image</code> con Z-Image ya lo hace solo (<code>--novary</code> en /img lo desactiva): Z-Image Turbo es un modelo destilado que apenas varía con la semilla
 • <code>--nocache</code>: (Z) sin la caché de pasos, que está activada por defecto
 • <code>--steps N</code>: pasos de muestreo (RV/DS 2-10, por defecto 5/6; Z 2-12, por defecto 5; NPU XL 2-16, por defecto 6; otros NPU 8-50). Más pasos, más detalle y más tiempo

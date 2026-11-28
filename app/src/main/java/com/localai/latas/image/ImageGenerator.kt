@@ -126,8 +126,8 @@ class ImageGenerator {
         encoder: File? = null,
         /** Side of the square photo given to the encoder: 512 for SD 1.x / 2.1, 768 or 1024 for NPU XL (the model's size). */
         initSize: Int = 512,
-        /** NPU, with [initImage]: pin the faces found in the photo (the request does not ask to change them). */
-        keepFaces: Boolean = false,
+        /** NPU, with [initImage]: how long the faces found in the photo stay pinned, 0..1 (see [FaceKeep.amount]); 0 = not at all. */
+        keepFaces: Float = 0f,
         /** With [initImage]: 0 keeps the photo, 1 ignores it. */
         strength: Float = 0.6f,
         /** More pictures of the request follow: the NPU networks and the prompt's embeddings stay loaded for them (freed by [release]). Ignored when starting from a photo. */
@@ -304,13 +304,13 @@ class ImageGenerator {
          * Writes [photo] as raw RGB ([size] x [size] x 3 bytes) for the image engine: turned upright by its EXIF
          * orientation, cut to a centred square and scaled. False if it cannot be read.
          */
-        fun prepareInit(photo: File, size: Int, rawOut: File, keepFaces: Boolean = false): Boolean = try {
+        fun prepareInit(photo: File, size: Int, rawOut: File, keepFaces: Float = 0f): Boolean = try {
             val scaled = loadSquare(photo, size) ?: throw IllegalStateException("decode")
             File(rawOut.path + ".mask").delete()
-            if (keepFaces) {
+            if (keepFaces > 0f) {
                 // faces of the photo to leave alone (NPU engine: pinned in latent space); none found = nothing written
                 FaceKeep.mask(scaled, size / 8)?.let {
-                    FaceKeep.write(it, File(rawOut.path + ".mask"))
+                    FaceKeep.write(it, keepFaces, File(rawOut.path + ".mask"))
                     android.util.Log.i("ImageGenerator", "face keeping: ${it.count { v -> v > 0.5f }} of ${it.size} latent positions pinned")
                 }
             }

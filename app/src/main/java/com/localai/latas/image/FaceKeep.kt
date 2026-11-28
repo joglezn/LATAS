@@ -21,12 +21,12 @@ object FaceKeep {
         RegexOption.IGNORE_CASE
     )
 
-    /** `mode`: 1 = keep (`--face keep`), 2 = free (`--face free`), 0 = keep unless the text talks about the face. */
-    fun wanted(mode: Int, text: String): Boolean = when (mode) {
-        1 -> true
-        2 -> false
-        else -> !changesFace.containsMatchIn(text)
-    }
+    /**
+     * How much of the sampling the faces stay pinned for, 0..1: 0 = not at all, 1 = to the end (exactly the photo's face), in between =
+     * the first part only (same person, details may change). [mode] is the `--face` value (keep = 1, free = 0, a number as given) or
+     * negative for automatic: pinned unless the text talks about the face.
+     */
+    fun amount(mode: Float, text: String): Float = if (mode >= 0f) mode.coerceIn(0f, 1f) else if (changesFace.containsMatchIn(text)) 0f else 1f
 
     /**
      * Weights (1 = keep) on a [latSide] x [latSide] grid for the faces found in [square] (the photo as given to the encoder),
@@ -67,9 +67,10 @@ object FaceKeep {
         null
     }
 
-    /** Writes [mask] as little-endian float32 (what the engine reads from `<raw file>.mask`). */
-    fun write(mask: FloatArray, file: java.io.File) {
-        val bb = java.nio.ByteBuffer.allocate(mask.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+    /** Writes [amount] then [mask] as little-endian float32 (what the engine reads from `<raw file>.mask`). */
+    fun write(mask: FloatArray, amount: Float, file: java.io.File) {
+        val bb = java.nio.ByteBuffer.allocate(mask.size * 4 + 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        bb.putFloat(amount)
         for (v in mask) bb.putFloat(v)
         file.writeBytes(bb.array())
     }
