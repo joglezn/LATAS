@@ -40,7 +40,7 @@ class TelegramBotEngine(
     private val autoWeb: () -> Boolean = { false },
     /** Downloads the image model's tiny decoder now if missing; returns its file, or null if that failed. */
     private val ensureDecoder: suspend (com.localai.latas.image.ImageVariant) -> File? = { null },
-    private val ensureNpuEncoder: suspend () -> File? = { null },
+    private val ensureNpuEncoder: suspend (Int) -> File? = { null },
     /** "Dibujar en la GPU" in the app (separate from the text model's GPU). */
     private val imageGpu: () -> Boolean = { false },
     /** NPU XL schedule from the app's setting (1 = AYS, 2 = uniform), read per picture. */
@@ -473,20 +473,11 @@ class TelegramBotEngine(
     private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null, photo: File? = null) {
         ContentGuard.checkImage(subject)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
         val imageModelFile = sel.file
-        // NPU XL has no VAE encoder (the NPU encoder is the 512 px SD 1.x one): it cannot start from a photo yet.
-        if (photo != null && sel.variant.npu && sel.variant.sdVersion == 3) {
-            sendTelegramMessage(
-                chatId,
-                tr("🎨 NPU XL cannot draw from a photo yet.\nPick NPU DS or Cyber, DreamShaper XL (CPU) or Z-Image ", "🎨 NPU XL todavía no admite dibujar a partir de una foto.\nElige NPU DS o Cyber, DreamShaper XL (CPU) o Z-Image ") +
-                    tr("in the LATAS app → \"Images\" to start from a photo.", "en la app LATAS → \"Generación de imágenes\" para partir de una foto.")
-            )
-            return
-        }
         // A photo with an NPU model needs the NPU's VAE encoder (a small separate download, loaded only for this).
         var npuEncoder: File? = null
         if (photo != null && sel.variant.npu) {
             val note = sendTelegramMessage(chatId, tr("📥 Preparing the NPU image encoder…", "📥 Preparando el codificador de imagen del NPU…"))
-            npuEncoder = ensureNpuEncoder()
+            npuEncoder = ensureNpuEncoder(if (sel.variant.sdVersion == 3) sel.variant.size else 512)
             if (npuEncoder == null) {
                 editOrSend(
                     chatId, note,
@@ -527,6 +518,7 @@ class TelegramBotEngine(
                     com.localai.latas.image.ImageVariant.NPUCY -> ImagePromptStyle.PHOTO
                     com.localai.latas.image.ImageVariant.NPUXL -> ImagePromptStyle.DREAMSHAPER
                     com.localai.latas.image.ImageVariant.NPUXLH -> ImagePromptStyle.DREAMSHAPER
+                    com.localai.latas.image.ImageVariant.NPUXL1K -> ImagePromptStyle.DREAMSHAPER
                     else -> ImagePromptStyle.SD15
                 }
                 val ip = agentOrchestrator.buildNpuImagePrompt(subject, style, guarded, realistic)
@@ -543,7 +535,7 @@ class TelegramBotEngine(
         }
         val count = direct?.count ?: 1
         val eta = when {
-            sel.variant.sdVersion == 3 && sel.variant.npu -> tr("longer than the other NPU models: it is SDXL at 768 px, on the NPU", "más que los otros modelos NPU: es SDXL a 768 px, en el NPU")
+            sel.variant.sdVersion == 3 && sel.variant.npu -> tr("longer than the other NPU models: it is SDXL at ${sel.variant.size} px, on the NPU", "más que los otros modelos NPU: es SDXL a ${sel.variant.size} px, en el NPU")
             sel.variant.npu -> tr("a few seconds per picture, on the NPU", "unos segundos por imagen, en el NPU")
             sel.variant == com.localai.latas.image.ImageVariant.ZIMG || sel.variant == com.localai.latas.image.ImageVariant.DSXL ||
                 sel.variant == com.localai.latas.image.ImageVariant.RVXL ->
@@ -552,7 +544,8 @@ class TelegramBotEngine(
         }
         val photoStrength = direct?.strength ?: 0.6f
         val header = tr("🎨 ${if (count > 1) "$count pictures" else "Picture"} with ${sel.variant.label} (may take $eta)", "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)") +
-            (if (photo != null) tr("\n📷 From your photo, strength ${"%.2f".format(java.util.Locale.US, photoStrength)}", "\n📷 A partir de tu foto, fuerza ${"%.2f".format(java.util.Locale.US, photoStrength)}") else "") + "\n«$prompt»"
+            (if (photo != null) tr("\n📷 From your photo, strength ${"%.2f".format(java.util.Locale.US, photoStrength)}", "\n📷 A partir de tu foto, fuerza ${"%.2f".format(java.util.Locale.US, photoStrength)}") +
+                (if (sel.variant.npu && com.localai.latas.image.FaceKeep.amount(direct?.face ?: -1f, direct?.prompt ?: subject) > 0f) tr(" · faces kept if found", " · caras conservadas si las encuentra") else "") else "") + "\n«$prompt»"
         // NPU models are small (≈ 1.1 GB): with enough free RAM the text model can stay loaded, which saves
         // unloading it and reading it again for every picture (and keeps its prompt cache).
         // NPU XL is the biggest one (~3.7 GB of binaries, not measured on a phone): the text model is always unloaded for it.
@@ -623,7 +616,8 @@ class TelegramBotEngine(
                             upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             refineSteps = if ((direct?.refine ?: 0) > 0) 10 else 0, refinePasses = direct?.refine ?: 1,
                             guarded = guarded, realistic = realistic,
-                            initImage = photo, encoder = npuEncoder, strength = photoStrength,
+                            initImage = photo, encoder = npuEncoder, initSize = if (sel.variant.sdVersion == 3) sel.variant.size else 512,
+                            keepFaces = com.localai.latas.image.FaceKeep.amount(direct?.face ?: -1f, direct?.prompt ?: subject), strength = photoStrength,
                             schedule = direct?.schedule?.takeIf { it != 0 } ?: imageSchedule(),
                             keepLoaded = keepSession || (!batch && k < count - 1),
                             count = if (batch) count else 1, batchOut = if (batch) batchFiles else null
@@ -854,7 +848,7 @@ class TelegramBotEngine(
         try {
             val upscaleTo = if (sel.upscaler != null) 1024 else 0
             // --base on an NPU model: the photo goes through the NPU's VAE encoder (downloaded once, loaded per picture).
-            val videoEncoder = if (photo != null && req.base && sel.variant.npu && sel.variant.sdVersion != 3) ensureNpuEncoder() else null
+            val videoEncoder = if (photo != null && req.base && sel.variant.npu && sel.variant.sdVersion != 3) ensureNpuEncoder(512) else null
             if (photo != null && req.base && sel.variant.npu && videoEncoder == null) {
                 phases += if (sel.variant.sdVersion == 3) tr("⚠️ NPU XL cannot start from the photo: the pictures are drawn from scratch", "⚠️ NPU XL no parte de la foto: las imágenes se dibujan desde cero")
                           else tr("⚠️ no NPU encoder: the pictures do not start from the photo", "⚠️ sin codificador del NPU: las imágenes no parten de la foto")
@@ -1041,7 +1035,7 @@ class TelegramBotEngine(
         var failed = 0
         try {
             // Each picture starts from the previous one; on the NPU that needs the VAE encoder (a small download).
-            val npuEncoder = if (sel.variant.npu && sel.variant.sdVersion != 3) ensureNpuEncoder() else null
+            val npuEncoder = if (sel.variant.npu && sel.variant.sdVersion != 3) ensureNpuEncoder(512) else null
             val chain = !sel.variant.npu || npuEncoder != null
             if (!chain) phases += if (sel.variant.sdVersion == 3) tr("⚠️ NPU XL cannot start from the previous picture: the pictures do not build on each other and the video will be less smooth", "⚠️ NPU XL no parte de la imagen anterior: las imágenes no parten unas de otras y el vídeo será menos fluido")
                                   else tr("⚠️ no NPU encoder: the pictures do not build on each other and the video will be less smooth", "⚠️ sin codificador del NPU: las imágenes no parten unas de otras y el vídeo será menos fluido")

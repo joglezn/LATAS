@@ -5,6 +5,7 @@
 #include "../latas_lang.h"
 
 #include <android/log.h>
+#include <cmath>
 #include <cstdint>
 #include <algorithm>
 #include <atomic>
@@ -460,11 +461,35 @@ std::string generate_npu(
     }
     if (!init_encoder_model.empty() && !init_rgb_path.empty()) {
         if (FILE * f = fopen(init_rgb_path.c_str(), "rb")) {
-            init_rgb.resize(512 * 512 * 3);
-            if (fread(init_rgb.data(), 1, init_rgb.size(), f) != init_rgb.size()) init_rgb.clear();
+            // SD 1.x / 2.1: a 512 px square. NPU XL: 768 or 1024 px, the size of its model (the file's length tells which).
+            fseek(f, 0, SEEK_END);
+            const long len = ftell(f);
+            fseek(f, 0, SEEK_SET);
+            size_t want = 512 * 512 * 3;
+            if (sd_version == 3) want = len == 1024L * 1024 * 3 ? (size_t) len : 768 * 768 * 3;
+            init_rgb.resize(want);
+            if (len != (long) want || fread(init_rgb.data(), 1, init_rgb.size(), f) != init_rgb.size()) init_rgb.clear();
             fclose(f);
         }
         if (init_rgb.empty()) return "ERROR: " + lt("the starting photo could not be read", "no se pudo leer la foto de partida");
+    }
+    // Image to image with faces to keep: the app writes a weight per latent position next to the photo's raw file (<raw>.mask, float32).
+    {
+        std::vector<float> keep;
+        float keep_frac = 1.0f;
+        if (!init_rgb.empty() && !init_rgb_path.empty()) {
+            const int side = (int) std::lround(std::sqrt(init_rgb.size() / 3.0));
+            const size_t want = (size_t) (side / 8) * (side / 8);
+            if (FILE * f = fopen((init_rgb_path + ".mask").c_str(), "rb")) {
+                // float32: first the fraction of the steps in which the faces stay pinned (1 = all), then the weights
+                float frac = 1.0f;
+                keep.resize(want);
+                if (fread(&frac, sizeof(float), 1, f) != 1 || fread(keep.data(), sizeof(float), want, f) != want) keep.clear();
+                fclose(f);
+                keep_frac = std::max(0.05f, std::min(1.0f, frac));
+            }
+        }
+        latas_npu::set_face_keep_mask(keep, keep_frac);
     }
     LOGI("NPU generation: %s, %d steps, guidance %.1f, model %s", sd_version == 3 ? "SDXL" : sd_version == 2 ? "SD 2.1" : "SD 1.5", steps, guidance,
          model_dir.c_str());
@@ -474,6 +499,7 @@ std::string generate_npu(
     latas_npu::Image img = latas_npu::generate(model_dir, lib_dir, prompt, negative_prompt, steps, guidance,
                                                (uint64_t) seed, sd_version, upscaler_model, upscale_to, refine_steps, refine_passes,
                                                init_rgb.empty() ? std::string() : init_encoder_model, init_rgb, strength, keep_loaded, schedule);
+    latas_npu::set_face_keep_mask({}, 1.0f);
     latas_progress::set(latas_progress::IDLE);
     if (!img.error.empty()) return "ERROR: " + img.error;
     // A .jpg path (the big x4 pictures) is written as JPEG: a 2048 px PNG is too heavy for Telegram.

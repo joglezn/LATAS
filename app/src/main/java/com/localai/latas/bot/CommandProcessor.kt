@@ -128,6 +128,7 @@ Draws EXACTLY what you write, without rewriting it. If you pick it from Telegram
 • <code>--size N</code>: (RV/DS/Z) size 512-1024
 • <code>--gpu</code> / <code>--cpu</code>: draw on the GPU or the CPU this time (RV/DS/Z). By default the app's "Draw on the GPU" check box decides (separate from the text GPU); Z-Image always uses the GPU, except with <code>--cpu</code>
 • <code>--strength 0.1-1</code>: only with a photo, see "Photos"
+• <code>--face keep</code> / <code>--face free</code> / <code>--face 0.5</code>: (photo, NPU models) keep the faces of the photo, let them change, or in between (0.5 = the face keeps its identity early on, then adapts: same person, a bit different); without it they are kept unless your text talks about the face
 • <code>--vary</code>: adds a random angle, light, weather and palette to the prompt, so the same request does not always give the same picture. <code>/image</code> with Z-Image already does it by itself (<code>--novary</code> in /img turns it off): Z-Image Turbo is a distilled model that hardly varies with the seed
 • <code>--nocache</code>: (Z) without the step cache, which is on by default
 • <code>--steps N</code>: sampling steps (RV/DS 2-10, default 5/6; Z 2-12, default 5; NPU XL 2-16, default 6; other NPU 8-50). More steps, more detail and more time
@@ -146,7 +147,7 @@ E.g.: <code>/sched uniform</code></blockquote>
   – <code>--strength 0.1-1</code> (default 0.6): how far it may move away from your photo. 0.3 = small changes (light, colour, style); 0.6 = keeps the composition but changes a lot; 0.9 = almost a new picture. The higher, the more steps and time.
   – The photo is cut to a centred square.
   – <b>It is not an exact edit</b>: you cannot ask "take his hat off". It is a variation guided by your text; it may change more than you want. If you do not like it, try another strength or <code>--seed</code>.
-  – Works with DreamShaper XL and Z-Image (CPU/GPU) and with the NPU models (SD 1.5, SD 2.1, DreamShaper 8). With the NPU ones a small image encoder (≈ 42 MB) is downloaded once and only loaded when you send a photo.
+  – Works with DreamShaper XL and Z-Image (CPU/GPU) and with the NPU models (SD 1.5, SD 2.1, DreamShaper 8, NPU XL). With the NPU ones (including NPU XL) a small image encoder (≈ 42 MB; 55-80 MB for NPU XL, one per picture size) is downloaded once and only loaded when you send a photo.
 • <b>/video</b> + what should happen: the photo is the first frame and it is animated (see "Video"). E.g.: <code>/video the boat sails towards the storm</code>
 • <b>/videop</b> (with or without a topic): presentation about the photo: the vision model describes it and the video is about it; with <code>/videop the topic</code> it is about the topic and the photo is the cover. The photo is always slide 1, not drawn. With <code>--base</code> it is also the starting point of the other pictures (keeps colours and composition). Without a topic a vision model is needed.</blockquote>
 
@@ -162,6 +163,7 @@ E.g.: <code>/sched uniform</code></blockquote>
 • <b>Z-Image Turbo</b>: the best anatomy and quality, the slowest (with the GPU on, much less than on the CPU).
 • <b>DreamShaper XL Turbo</b>: good quality on the CPU, 768 px, a licence that allows commercial use.
 • <b>NPU XL</b> (DreamShaper XL on the NPU, 3.7 GB, only on supported Snapdragons): 768 px, 6 steps by default, speed on a phone not measured yet; the schedule can be changed with /sched. <b>NPU XL hands</b>: the same with a "nice hands" LoRA merged in (it reduced tangled arms in some hug pictures; hands stay a weak point).
+• <b>NPU XL 1024 (experimental)</b>: the same weights at 1024 px (about 1.8 times more pixels per face), for every supported Snapdragon (only the 8 Gen 2 build has been run on a phone). On a Galaxy Z Fold 5 one picture took about 21 s (6 steps, 2.4 s per step); other phones and longer use are untested, so it may be slow or fail to load.
 • The NPU models write better with short English prompts, as tags; the bot already rewrites them that way with /image.
 • The fast models draw faces and hands badly up close: videos avoid close-ups of them.</blockquote>
 
@@ -244,6 +246,7 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de 
 • <code>--size N</code>: (RV/DS/Z) tamaño 512-1024
 • <code>--gpu</code> / <code>--cpu</code>: dibuja en la GPU o en la CPU esta vez (RV/DS/Z). Por defecto manda la casilla «Dibujar en la GPU» de la app (independiente de la GPU del texto); Z-Image usa la GPU siempre, salvo con <code>--cpu</code>
 • <code>--strength 0.1-1</code>: solo con una foto, ver «Fotos»
+• <code>--face keep</code> / <code>--face free</code> / <code>--face 0.5</code>: (foto, modelos NPU) conserva las caras de la foto, deja que cambien, o algo intermedio (0.5 = la cara mantiene su identidad al principio y luego se adapta: la misma persona, algo distinta); sin esto se conservan salvo que tu texto hable de la cara
 • <code>--vary</code>: añade al azar ángulo, luz, clima y paleta al prompt, para que la misma petición no dé siempre la misma imagen. <code>/image</code> con Z-Image ya lo hace solo (<code>--novary</code> en /img lo desactiva): Z-Image Turbo es un modelo destilado que apenas varía con la semilla
 • <code>--nocache</code>: (Z) sin la caché de pasos, que está activada por defecto
 • <code>--steps N</code>: pasos de muestreo (RV/DS 2-10, por defecto 5/6; Z 2-12, por defecto 5; NPU XL 2-16, por defecto 6; otros NPU 8-50). Más pasos, más detalle y más tiempo
@@ -262,7 +265,7 @@ Ej: <code>/sched uniform</code></blockquote>
   – <code>--strength 0.1-1</code> (por defecto 0.6): cuánto puede alejarse de tu foto. 0.3 = cambios pequeños (luz, color, estilo); 0.6 = conserva la composición pero cambia mucho; 0.9 = casi una imagen nueva. Cuanto más alto, más pasos y más tiempo.
   – La foto se recorta a un cuadrado centrado.
   – <b>No es una edición exacta</b>: no se puede pedir «quítale el sombrero». Es una variación guiada por tu texto; puede cambiar más de lo que quieres. Si no gusta, prueba otra fuerza o <code>--seed</code>.
-  – Funciona con DreamShaper XL y Z-Image (CPU/GPU) y con los modelos NPU (SD 1.5, SD 2.1, DreamShaper 8). Con los NPU se descarga una vez un pequeño codificador de imagen (≈ 42 MB) que solo se carga cuando envías una foto.
+  – Funciona con DreamShaper XL y Z-Image (CPU/GPU) y con los modelos NPU (SD 1.5, SD 2.1, DreamShaper 8, NPU XL). Con los NPU (también NPU XL) se descarga una vez un pequeño codificador de imagen (≈ 42 MB; 55-80 MB en NPU XL, uno por tamaño de imagen) que solo se carga cuando envías una foto.
 • <b>/video</b> + lo que debe pasar: la foto es el primer fotograma y se anima (ver «Vídeo»). Ej: <code>/video el barco avanza hacia la tormenta</code>
 • <b>/videop</b> (con o sin tema): presentación sobre la foto: el modelo con visión la describe y el vídeo trata de ella; con <code>/videop el tema</code> trata del tema y la foto es la portada. La foto es siempre la diapositiva 1, sin dibujarla. Con <code>--base</code> también es el punto de partida de las demás imágenes (conserva colores y composición). Sin tema hace falta un modelo con visión.</blockquote>
 
@@ -278,6 +281,7 @@ Ej: <code>/sched uniform</code></blockquote>
 • <b>Z-Image Turbo</b>: la mejor anatomía y calidad, el más lento (con la GPU activada, mucho menos que en CPU).
 • <b>DreamShaper XL Turbo</b>: buena calidad en CPU, 768 px, licencia que permite uso comercial.
 • <b>NPU XL</b> (DreamShaper XL en el NPU, 3,7 GB, solo en Snapdragon compatibles): 768 px, 6 pasos por defecto, velocidad en el móvil aún sin medir; el calendario se cambia con /sched. <b>NPU XL hands</b>: lo mismo con un LoRA «nice hands» fusionado (redujo brazos enredados en algunos abrazos; las manos siguen siendo un punto débil).
+• <b>NPU XL 1024 (experimental)</b>: los mismos pesos a 1024 px (unas 1,8 veces más píxeles por cara), para todos los Snapdragon compatibles (solo la versión del 8 Gen 2 se ha probado en un móvil). En un Galaxy Z Fold 5 una imagen tardó unos 21 s (6 pasos, 2,4 s por paso); otros móviles y un uso prolongado sin probar, así que puede ir lenta o no cargar.
 • Los modelos NPU escriben mejor con prompts cortos en inglés, en forma de etiquetas; el bot ya los reescribe así con /image.
 • Los modelos rápidos dibujan mal caras y manos de cerca: los vídeos evitan primeros planos de ellas.</blockquote>
 
