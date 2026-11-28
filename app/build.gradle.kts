@@ -56,6 +56,8 @@ val latasEdition: String = ((findProperty("latas.edition") as String?) ?: "githu
     require(it == "github" || it == "play") { "latas.edition must be github or play, not $it" }
 }
 val latasPlay = latasEdition == "play"
+// Bundle for Play (-Platas.playPad=true): the Whisper model travels in an install-time asset pack (:whisper_pack), not in the base module.
+val latasPlayPad = latasPlay && (findProperty("latas.playPad") as String?) == "true"
 
 fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: String, extraArgs: List<String> = emptyList()) {
     val nativeBuildDir = File(buildDir, "latas_native/$prefix/$latasAbi")
@@ -232,6 +234,8 @@ android {
         buildConfig = true
     }
 
+    if (latasPlayPad) assetPacks += listOf(":whisper_pack")
+
     // Google Play only allows REQUEST_IGNORE_BATTERY_OPTIMIZATIONS for some kinds of apps: the Play edition does not declare it. Its manifest is
     // the repository's one without that permission (written to build/ when Gradle configures the project).
     if (latasPlay) {
@@ -281,7 +285,7 @@ android {
     sourceSets {
         named("main") {
             jniLibs.srcDir(latasJniLibsRoot)
-            assets.srcDir(latasAssetsRoot)
+            if (!latasPlayPad) assets.srcDir(latasAssetsRoot)
             assets.srcDir(latasQnnAssetsRoot)
             assets.srcDir(latasNoticeAssetsRoot)
         }

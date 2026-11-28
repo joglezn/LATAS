@@ -60,3 +60,6 @@ __pycache__/
 
 # npu_finetune working files
 work/
+
+# Copied from .latas-cache by :whisper_pack
+whisper_pack/src/main/assets/
