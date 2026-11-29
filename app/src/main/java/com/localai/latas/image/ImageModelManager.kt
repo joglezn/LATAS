@@ -261,6 +261,28 @@ enum class ImageVariant(
         npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-1024-hands-npu/resolve/055057992c447878b74c20f70cf1bf02fa9e6bb3/dreamshaper-xl-1024-hands-npu-{soc}.zip",
         licence = "CreativeML Open RAIL++-M (the nice-hands LoRA: MIT)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
+    ),
+    // EXPERIMENTAL, NON-COMMERCIAL (CC BY-NC 4.0, because of the DMD2 LoRA merged in): CyberRealistic XL v10 + DMD2 4-step, 768 px, only the
+    // Snapdragon 8 Gen 2 (sm8550) zip. A distilled model: the zip's lcm.txt makes the engine run it with CFG 1 and the LCM sampler (one UNet pass
+    // per step). Quantization error is about 5x that of the DreamShaper builds on the simulator; nothing was run on a phone yet (docs/npu-sdxl.md).
+    NPUXLC(
+        key = "npuxlc",
+        label = "CyberRealistic XL + DMD2 · NPU (experimental, non-commercial)",
+        fileName = "image-cyberrealistic-xl-dmd2-npu",
+        url = "",
+        approxGb = 3.7,
+        steps = 4,
+        decoderFileName = "",
+        decoderUrl = "",
+        npu = true,
+        guidance = 1.0f,
+        sdVersion = 3,
+        size = 768,
+        stepRange = 2..8,
+        npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-dmd2-npu/resolve/main/cyberrealistic-xl-dmd2-npu-{soc}.zip",
+        npuSocs = setOf("sm8550"),
+        licence = "CC BY-NC 4.0 (DMD2, non-commercial) + CreativeML Open RAIL++-M (CyberRealistic XL)",
+        modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )
 }
 
@@ -317,6 +339,7 @@ class ImageModelManager(context: Context) {
         "npuxl" -> ImageVariant.NPUXL
         "npuxlh" -> ImageVariant.NPUXLH
         "npuxl1k" -> ImageVariant.NPUXL1K
+        "npuxlc" -> ImageVariant.NPUXLC
         else -> ImageVariant.DSXL   // also the old "lite" / "xl" choices (see README: Removed models)
     }
 
