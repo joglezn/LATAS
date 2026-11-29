@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import com.localai.latas.bot.AgentOrchestrator
 import com.localai.latas.bot.CommandProcessor
 import com.localai.latas.bot.TelegramBotEngine
+import com.localai.latas.bot.TelegramTransport
 import com.localai.latas.db.AppDatabase
 import com.localai.latas.llama.Accel
 import com.localai.latas.llama.LlamaApiClient
@@ -185,7 +186,7 @@ class TelegramLlamaService : Service() {
             }
 
             botEngine = TelegramBotEngine(
-                botToken = botToken,
+                transport = TelegramTransport(botToken, cacheDir),
                 allowedChatId = chatId,
                 cacheDir = cacheDir,
                 agentOrchestrator = orchestrator,
