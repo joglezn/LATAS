@@ -23,6 +23,7 @@ does.)
 | Model files | Hugging Face (and `softwarecenter`-style hosts only when *you* build the app) | when you download a model; they see your IP address and the file requested |
 | NPU plugin for text (optional) | GitHub (`github.com` releases of llama.cpp, and `api.github.com` for the file's SHA-256) | only when *you* press "Download the NPU plugin"; they see your IP address and the file requested |
 | Web search | DuckDuckGo (or Wikipedia), and the pages it finds | only for `/web` or when automatic search decides a question needs it; the query and the pages opened leave the phone, the answer is still written locally |
+| Photo mask models (only for `--keep` / `--only`) | `storage.googleapis.com` (Google's public MediaPipe model storage) | the first time you use a mask: three small model files (≈ 25 MB); Google sees your IP address and the files requested. The photos are never sent: the masks are made on the phone |
 | Telegram files | `api.telegram.org` | to fetch the photo or voice note you sent |
 
 Nothing goes to the author of LATAS.

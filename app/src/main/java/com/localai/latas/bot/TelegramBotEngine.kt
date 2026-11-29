@@ -7,6 +7,7 @@ import com.localai.latas.tr
 import android.util.Log
 import com.localai.latas.image.ImageGenerator
 import com.localai.latas.image.ImageSelection
+import com.localai.latas.image.PhotoMask
 import com.localai.latas.voice.VoiceManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,8 @@ class TelegramBotEngine(
     private val setCpuBusy: (Boolean) -> Unit = {},
     /** Where /report keeps its reports (null = the command is not available). */
     private val reports: ReportStore? = null,
+    /** Where the segmentation models for `--keep` / `--only` live (null = masks are not available). */
+    private val maskDir: File? = null,
     private val unloadLlm: () -> Unit,
     private val reloadLlm: suspend () -> Result<String>
 ) {
@@ -434,6 +437,34 @@ class TelegramBotEngine(
      */
     private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null, photo: File? = null) {
         ContentGuard.checkImage(subject)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
+        // --keep X / --only X: find that part of the photo first, so a wrong name or a photo without it fails before anything is loaded.
+        var photoMask: PhotoMask.Mask? = null
+        var maskSpec: PhotoMask.Spec? = null
+        if (direct?.maskText != null) {
+            val dir = maskDir
+            if (photo == null) {
+                sendTelegramMessage(chatId, tr("🎭 --keep and --only work on a photo: send the photo with the command in its caption.", "🎭 --keep y --only trabajan sobre una foto: envía la foto con la orden en el pie.")); return
+            }
+            if (dir == null) {
+                sendTelegramMessage(chatId, tr("🎭 Masks are not available in this build.", "🎭 Las máscaras no están disponibles en esta compilación.")); return
+            }
+            val maskStatus = sendTelegramMessage(chatId, tr("🎭 Looking for \"${direct.maskText}\" in the photo…", "🎭 Buscando \"${direct.maskText}\" en la foto…"))
+            try {
+                val spec = PhotoMask.parse(direct.maskText, direct.maskKeep)
+                val ok = kotlinx.coroutines.withContext(Dispatchers.IO) { PhotoMask.ensureModels(dir, spec) }
+                if (!ok) {
+                    editOrSend(chatId, maskStatus, tr("🎭 I could not download the mask models (no connection?). Try again later.", "🎭 No pude descargar los modelos de máscara (¿sin conexión?). Inténtalo más tarde.")); return
+                }
+                photoMask = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.build(dir, photo, spec) }
+                maskSpec = spec
+                editOrSend(chatId, maskStatus, tr("🎭 Mask ready: ${spec.label} (${if (spec.keep) "kept from the photo" else "the only part that changes"}).", "🎭 Máscara lista: ${spec.label} (${if (spec.keep) "se conserva de la foto" else "es lo único que cambia"})."))
+            } catch (e: PhotoMask.MaskException) {
+                editOrSend(chatId, maskStatus, "🎭 ${e.message}"); return
+            } catch (t: Throwable) {
+                Log.w(TAG, "Máscara fallida", t)
+                editOrSend(chatId, maskStatus, tr("🎭 The mask could not be made: ${t.message}", "🎭 No se pudo hacer la máscara: ${t.message}")); return
+            }
+        }
         val imageModelFile = sel.file
         // A photo with an NPU model needs the NPU's VAE encoder (a small separate download, loaded only for this).
         var npuEncoder: File? = null
@@ -504,7 +535,7 @@ class TelegramBotEngine(
                 tr("several minutes per picture", "varios minutos por imagen")
             else -> tr("1-3 minutes per picture", "1-3 minutos por imagen")
         }
-        val photoStrength = direct?.strength ?: 0.6f
+        val photoStrength = direct?.strength ?: (if (maskSpec?.keep == true) 0.85f else 0.6f)
         val header = tr("🎨 ${if (count > 1) "$count pictures" else "Picture"} with ${sel.variant.label} (may take $eta)", "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)") +
             (if (photo != null) tr("\n📷 From your photo, strength ${"%.2f".format(java.util.Locale.US, photoStrength)}", "\n📷 A partir de tu foto, fuerza ${"%.2f".format(java.util.Locale.US, photoStrength)}") +
                 (if (sel.variant.npu && com.localai.latas.image.FaceKeep.amount(direct?.face ?: -1f, direct?.prompt ?: subject) > 0f) tr(" · faces kept if found", " · caras conservadas si las encuentra") else "") else "") + "\n«$prompt»"
@@ -607,6 +638,8 @@ class TelegramBotEngine(
                     } }
                     var failed = false
                     result.onSuccess { file ->
+                        // --keep / --only: paste the photo's part (or the generated part) with the mask before sending.
+                        if (photoMask != null && photo != null && maskSpec != null) composeWithMask(file, photo, photoMask, maskSpec.keep)
                         val caption = tr("🎨 $prompt · seed $seed", "🎨 $prompt · semilla $seed").take(1000)
                         // 2048 px goes as a file: Telegram shrinks and recompresses photos.
                         val ok = if (upscaleTo >= 2048) sendTelegramDocument(chatId, file, caption) else sendTelegramPhoto(chatId, file, caption)
@@ -675,6 +708,19 @@ class TelegramBotEngine(
                 if (llmUnloaded) reloadLlm()
             }
             throw t
+        }
+    }
+
+    /** Replaces the generated picture [file] by the composition of it with [photo] through [mask] (same file, same format). */
+    private fun composeWithMask(file: File, photo: File, mask: PhotoMask.Mask, keep: Boolean) {
+        try {
+            val gen = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return
+            val orig = com.localai.latas.image.ImageGenerator.loadSquare(photo, gen.width) ?: return
+            val out = PhotoMask.compose(orig, gen, mask, keep)
+            val jpg = file.extension.equals("jpg", ignoreCase = true)
+            file.outputStream().use { out.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
+        } catch (t: Throwable) {
+            Log.w(TAG, "No se pudo componer con la máscara", t)
         }
     }
 

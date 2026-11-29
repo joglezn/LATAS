@@ -17,16 +17,22 @@ No change to the image engines (CPU, GPU, NPU). A mask is a grey picture the siz
 - **By hand (in-app chat, later):** tap on the object (interactive segmenter) and a brush to add or remove parts.
 - Commands (draft): `--keep car`, `--only body`, `--only clothes`, `--keep subject`; in the chat the same, plus tap/brush.
 
-## Dependency (checked, not yet added)
-- `com.google.mediapipe:tasks-vision:0.10.29` (Apache-2.0) + `tasks-core:0.10.29`. Pinned on purpose: 1.x pulls Kotlin 2.x libraries and LiteRT-LM (+38 MB of native code) that this project (Kotlin 1.9.20) should not take.
-- arm64 native code: one `libmediapipe_tasks_vision_jni.so`, about 10 MB, **16 KB aligned (0x4000)** (checked on the AAR). The AAR itself is about 18 MB.
-- The POM says to see Google's privacy notice for MediaPipe Tasks: read it and say in PRIVACY.md and in the Play data-safety form whatever it says before shipping (to check: whether the library sends any telemetry).
-- Models are `.tflite` files downloaded on demand like the other models (not in the APK). To check before using each: its model card and licence.
+## Dependency (added)
+- **MediaPipe Tasks is NOT used.** Its privacy notice says the Tasks APIs send performance and usage metrics to Google (app id and version, inference counts, hardware), and the developer must get the user's consent. That contradicts "nothing leaves the phone" in PRIVACY.md and would change the Play data-safety form.
+- Used instead: `com.google.ai.edge.litert:litert:1.4.1` (Apache-2.0), the plain TensorFlow Lite runtime. Only dependency: `litert-api`. One native library for arm64, `libtensorflowlite_jni.so`, 4.3 MB, **16 KB aligned** (checked). Version 2.x was rejected: it pulls Kotlin 2 libraries, Guava and Play AI delivery. A static scan of the library found no network endpoints (a telemetry-profiler hook exists, but it is only a callback that is not set).
+- The three `.tflite` models are Google's MediaPipe models, downloaded on demand from `storage.googleapis.com/mediapipe-models/` (not in the APK), SHA-256 pinned in `PhotoMask.kt`. Their input and output shapes were checked by running them in Python before writing the Kotlin: selfie multiclass 256x256x3 (0..1) -> 6 classes; DeepLab V3 257x257x3 (-1..1) -> 21 classes; MagicTouch 512x512x4 (RGB 0..1 + a disk at the chosen point) -> 1 mask.
+- **Licence of the model files: NOT confirmed.** The model cards could not be read from here. Read them before the first release. If any is not Apache-2.0 or similar, replace that model (candidates with known licences: TensorFlow DeepLab, U2-Net).
 
 ## Not promised
 - Pasting does not relight the object (shadows, reflections), so it can look cut out.
 - The mask says where the change happens, not whether the model draws it well.
 - DeepLab knows 20 classes; other objects rely on "main subject".
+
+## Status
+Phase 1 is written (see git log): masks from names in `/img --keep X` / `--only X` in both editions and both connection modes. Not run on a phone. Lighting is not handled yet (see below).
+
+## Lighting (next)
+Options, cheapest first: (1) colour match of the pasted part to the new surroundings (Reinhard in Lab); (2) a soft contact shadow under the kept object; (3) `--blend`: one more img2img pass at low strength (0.2-0.35) over the composite so the model harmonises light and edges; (4) the same pass only in a thin ring around the mask edge.
 
 ## Phases
 1. Add the dependency; mask provider (selfie multiclass, DeepLab, main subject); composition (keep / only); commands in both modes and both editions.

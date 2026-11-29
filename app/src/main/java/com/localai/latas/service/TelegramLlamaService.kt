@@ -212,6 +212,7 @@ class TelegramLlamaService : Service() {
                 downloadsActive = { downloadsRunning() },
                 setCpuBusy = { busy -> llamaClient.setCpuBusy(busy) },
                 reports = com.localai.latas.bot.ReportStore(File(filesDir, "reports")),
+                maskDir = File(filesDir, "masks"),
                 unloadLlm = { llamaClient.unload() },
                 reloadLlm = { loadLlm(modelPath, mmprojPath, chosenAccel, libDir) }
             )
