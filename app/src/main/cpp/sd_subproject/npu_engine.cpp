@@ -51,6 +51,7 @@ std::vector<Image> generate_many(const std::string &, const std::string &, const
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <fstream>
 #include <cstdlib>
 #include <map>
 #include <memory>
@@ -743,7 +744,9 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
     int LAT = 96, RES = 768;   // set from the UNet's latent input below
     const double t_start = now_ms();
     steps = std::max(1, std::min(steps, 20));
-    const bool cfg = guidance > 1.0f;
+    // A DMD2 / LCM distilled model (marker file lcm.txt in its folder) runs with CFG 1, evenly spaced timesteps and the LCM sampler.
+    const bool lcm = std::ifstream(model_dir + "/lcm.txt").good();
+    const bool cfg = guidance > 1.0f && !lcm;
 
     Runtime rt;
     std::string err = rt.init(lib_dir);
@@ -916,7 +919,8 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
         const bool from_photo = !init_latent.empty();
         const double photo_sigma = from_photo ? sigma_for_strength(strength) : 0.0;
         const int main_steps = from_photo ? std::max(1, std::min(steps, (int) std::lround(steps * strength))) : steps;
-        latas_npu::SdeKarras sched(main_steps, /*uniform=*/from_photo || schedule == 2, photo_sigma, /*ays=*/!from_photo && schedule != 2);
+        latas_npu::SdeKarras sched(main_steps, /*uniform=*/from_photo || schedule == 2 || lcm, photo_sigma, /*ays=*/!from_photo && schedule != 2 && !lcm);
+        sched.lcm = lcm;
         std::mt19937_64 rng(seed + (uint64_t) b);
         std::normal_distribution<float> normal(0.0f, 1.0f);
         std::vector<float> x(lat_n), noise0(lat_n);
@@ -967,7 +971,8 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
         denoise(sched, main_steps);
         for (int pass = 0; pass < r_passes && err.empty(); ++pass) {
             const double hi = r_passes <= 1 ? 1.0 : 1.0 - 0.5 * pass / (r_passes - 1);
-            const latas_npu::SdeKarras again(r_steps, /*uniform=*/true, hi);
+            latas_npu::SdeKarras again(r_steps, /*uniform=*/true, hi);
+            again.lcm = lcm;
             for (auto & v : x) v += normal(rng) * again.init_sigma();
             denoise(again, r_steps);
         }
