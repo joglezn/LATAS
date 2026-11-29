@@ -91,7 +91,7 @@ object PhotoMask {
                 word in SELFIE_NAMES -> targets += Target(Source.SELFIE, SELFIE_NAMES.getValue(word))
                 t in DEEPLAB_NAMES -> targets += Target(Source.DEEPLAB, setOf(DEEPLAB_NAMES.getValue(t)))
                 word in DEEPLAB_NAMES -> targets += Target(Source.DEEPLAB, setOf(DEEPLAB_NAMES.getValue(word)))
-                t in SUBJECT || word in SUBJECT -> targets += Target(Source.SUBJECT)
+                t in SUBJECT || word in SUBJECT || t.split(" ").all { it in SUBJECT } -> targets += Target(Source.SUBJECT)  // "main", "subject", "main subject", "sujeto principal"
                 else -> throw MaskException(tr("I do not know \"$t\". ", "No conozco \"$t\". ") + help())
             }
         }

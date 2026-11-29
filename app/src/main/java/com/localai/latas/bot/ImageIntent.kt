@@ -41,7 +41,7 @@ data class DirectImage(
     val schedule: Int = 0,
     /** `--face keep` / `free` / a number 0-1: with a photo on the NPU models, how long its faces stay pinned; negative = automatic (pinned unless the request talks about the face). */
     val face: Float = -1f,
-    /** `--keep X` / `--only X` (with a photo): what to keep from the photo, or the only part that may change. See [com.localai.latas.image.PhotoMask]. */
+    /** `--keep X` / `--only X` (Spanish: `--conservar` / `--solo`) (with a photo): what to keep from the photo, or the only part that may change. See [com.localai.latas.image.PhotoMask]. */
     val maskText: String? = null,
     val maskKeep: Boolean = false,
     /** `--raw` with `--keep`: paste the kept part as it is, without the colour match and the contact shadow. */
@@ -62,7 +62,7 @@ data class DirectImage(
         private val faceOpt = Regex("--face[\\s=]+(keep|free|[01]?[.,]\\d+|[01])(?![\\w.,])", RegexOption.IGNORE_CASE)
         private val seedOpt = Regex("--seed\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val varyOpt = Regex("--(no)?vary\\b", RegexOption.IGNORE_CASE)
-        private val maskOpt = Regex("--(keep|only)\\s+([^|]*?)(?=\\s--|\\||$)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        private val maskOpt = Regex("--(keep|only|conservar|mantener|solo|solamente)\\s+([^|]*?)(?=\\s--|\\||$)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
         private val rawOpt = Regex("--raw\\b", RegexOption.IGNORE_CASE)
         private val strengthOpt = Regex("--strength\\s+(\\d*[.,]?\\d+)", RegexOption.IGNORE_CASE)
 
@@ -106,7 +106,7 @@ data class DirectImage(
             rest = rawOpt.replace(rest, " ")
             val maskMatch = maskOpt.find(rest)
             val maskText = maskMatch?.groupValues?.get(2)?.trim()?.takeIf { it.isNotEmpty() }
-            val maskKeep = maskMatch?.groupValues?.get(1)?.equals("keep", ignoreCase = true) == true
+            val maskKeep = maskMatch?.groupValues?.get(1)?.lowercase() in setOf("keep", "conservar", "mantener")
             rest = maskOpt.replace(rest, " ")
             val free = freeOpt.containsMatchIn(rest)
             rest = freeOpt.replace(rest, " ")

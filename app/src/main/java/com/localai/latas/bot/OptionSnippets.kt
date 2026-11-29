@@ -29,10 +29,10 @@ object OptionSnippets {
 📷 <b>With a photo</b> (put the command in the caption)
 <code>--strength 0.6</code> how far it may depart from the photo (0.1-1)
 <code>--face keep</code> or <code>--face free</code> (NPU models)
-<code>--keep car</code> keep that, redraw the rest
+<code>--keep car</code> keep that, redraw the rest (<code>--keep main</code>: the main thing in the photo)
 <code>--only body</code> change only that
 <code>--raw</code> (with --keep) no colour match or shadow
-Names for keep/only: person, face, hair, head, skin, body, clothes, car, bus, bicycle, motorbike, boat, aeroplane, train, cat, dog, horse, cow, sheep, bird, bottle, chair, sofa, table, plant, tv, subject. Join with +.
+Names for keep/only: person, face, hair, head, skin, body, clothes, car, bus, bicycle, motorbike, boat, aeroplane, train, cat, dog, horse, cow, sheep, bird, bottle, chair, sofa, table, plant, tv, main (or subject). Join with +.
 
 📋 <b>Templates</b> (tap to copy)
 <pre>/img red fox in the snow, 85mm photo | blurry, deformed --n 2 --seed 42</pre>
@@ -56,10 +56,10 @@ Names for keep/only: person, face, hair, head, skin, body, clothes, car, bus, bi
 📷 <b>Con una foto</b> (pon la orden en el pie)
 <code>--strength 0.6</code> cuánto puede alejarse de la foto (0.1-1)
 <code>--face keep</code> o <code>--face free</code> (modelos NPU)
-<code>--keep coche</code> conserva eso, redibuja el resto
+<code>--keep coche</code> conserva eso, redibuja el resto (<code>--keep principal</code>: lo principal de la foto; también <code>--conservar</code> y <code>--solo</code>)
 <code>--only cuerpo</code> cambia solo eso
 <code>--raw</code> (con --keep) sin ajuste de color ni sombra
-Nombres para keep/only: persona, cara, pelo, cabeza, piel, cuerpo, ropa, coche, autobús, bicicleta, moto, barco, avión, tren, gato, perro, caballo, vaca, oveja, pájaro, botella, silla, sofá, mesa, planta, tv, sujeto. Une con +.
+Nombres para keep/only: persona, cara, pelo, cabeza, piel, cuerpo, ropa, coche, autobús, bicicleta, moto, barco, avión, tren, gato, perro, caballo, vaca, oveja, pájaro, botella, silla, sofá, mesa, planta, tv, principal (o sujeto). Une con +.
 
 📋 <b>Plantillas</b> (toca para copiar)
 <pre>/img zorro rojo en la nieve, foto 85mm | borroso, deforme --n 2 --seed 42</pre>
