@@ -470,7 +470,8 @@ class TelegramBotEngine(
                 if (spec.keep) {
                     // The model starts from the photo WITHOUT the kept object, and its name goes into the negative: it must not draw a second one.
                     maskInit = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.erasedStart(photo, photoMask!!, cacheDir) }
-                    maskNegative = PhotoMask.keepNegative(spec)
+                    val named = if (spec.targets.any { it.source == PhotoMask.Source.SUBJECT }) kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.subjectClassName(dir, photo, photoMask!!) } else null
+                    maskNegative = PhotoMask.keepNegative(spec, named)
                 }
                 editOrSend(chatId, maskStatus, tr("🎭 Mask ready: ${spec.label} (${if (spec.keep) "kept from the photo" else "the only part that changes"}).", "🎭 Máscara lista: ${spec.label} (${if (spec.keep) "se conserva de la foto" else "es lo único que cambia"})."))
             } catch (e: PhotoMask.MaskException) {
@@ -660,6 +661,8 @@ class TelegramBotEngine(
                             blendPass(chatId, statusId, header, picLabel, file, photo, photoMask, maskSpec, direct, sel, imageModelFile, prompt, steps, seed, upscaleTo,
                                 npuEncoder, decoderFile, guarded, realistic, llmNegative, maskNegative, blendStrength, keepSession || (!batch && k < count - 1), k)
                         }
+                        // A wide or tall photo was fitted between blurred bands to be drawn as a square: give the picture back the photo's own shape.
+                        if (photo != null) cropToPhotoShape(file, photo)
                         val caption = tr("🎨 $prompt · seed $seed", "🎨 $prompt · semilla $seed").take(1000)
                         // 2048 px goes as a file: Telegram shrinks and recompresses photos.
                         val ok = if (upscaleTo >= 2048) sendTelegramDocument(chatId, file, caption) else sendTelegramPhoto(chatId, file, caption)
@@ -794,6 +797,20 @@ class TelegramBotEngine(
             Log.w(TAG, "Segunda pasada fallida", t)
         } finally {
             if (out2.exists()) out2.delete()
+        }
+    }
+
+    /** Cuts the blurred bands off [file] (a square) when [photo] was wide or tall, so the picture has the photo's shape. */
+    private fun cropToPhotoShape(file: File, photo: File) {
+        try {
+            val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return
+            val r = com.localai.latas.image.ImageGenerator.fittedRect(photo, bmp.width) ?: return
+            if (r.width() <= 0 || r.height() <= 0 || r.right > bmp.width || r.bottom > bmp.height) return
+            val cut = android.graphics.Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
+            val jpg = file.extension.equals("jpg", ignoreCase = true)
+            file.outputStream().use { cut.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
+        } catch (t: Throwable) {
+            Log.w(TAG, "No se pudo recortar a la forma de la foto", t)
         }
     }
 

@@ -111,8 +111,9 @@ object PhotoMask {
         "motorbike", "person", "potted plant", "sheep", "sofa", "train", "tv")
 
     /** With --keep the kept object is pasted from the photo, so the model must not draw another one: its name goes into the negative prompt. */
-    fun keepNegative(spec: Spec): String {
+    fun keepNegative(spec: Spec, subjectName: String? = null): String {
         val words = linkedSetOf("duplicate", "two copies", "clone")
+        subjectName?.let { words += it; when (it) { "car", "bus", "motorbike", "train" -> words += "vehicle"; "person" -> { words += "man"; words += "woman" } } }
         for (t in spec.targets) when (t.source) {
             Source.DEEPLAB -> t.classes.forEach { c -> DEEPLAB_EN.getOrNull(c)?.takeIf { it.isNotEmpty() }?.let { words += it; if (it == "car") words += "vehicle" } }
             Source.SELFIE -> { words += "person"; words += "man"; words += "woman"; words += "face" }
@@ -177,7 +178,9 @@ object PhotoMask {
     /** Downloads the models [spec] needs that are not in [dir] yet (checking their SHA-256). Returns false if one could not be had. */
     fun ensureModels(dir: File, spec: Spec, client: OkHttpClient = OkHttpClient()): Boolean {
         dir.mkdirs()
-        for (src in spec.targets.map { it.source }.toSet()) {
+        val sources = spec.targets.map { it.source }.toMutableSet()
+        if (Source.SUBJECT in sources && spec.keep) sources += Source.DEEPLAB   // to name what the main subject is
+        for (src in sources) {
             val m = MODELS.getValue(src)
             val f = File(dir, m.file)
             if (f.exists() && sha(f) == m.sha256) continue
@@ -265,6 +268,29 @@ object PhotoMask {
         }
         return resize(low, m.inSize, MASK_SIZE)
     }
+
+    /** What the main subject is, by the DeepLab class most of the mask covers ("car", "dog"...), or null when it is none of the 20 classes. */
+    fun subjectClassName(dir: File, photo: File, mask: Mask): String? = try {
+        val square = ImageGenerator.loadSquare(photo, MASK_SIZE) ?: throw IllegalStateException("decode")
+        val m = MODELS.getValue(Source.DEEPLAB)
+        val inp = input(square, m.inSize, 3) { (it - 127.5f) / 127.5f }
+        val out = ByteBuffer.allocateDirect(m.inSize * m.inSize * 21 * 4).order(ByteOrder.nativeOrder())
+        interpreter(dir, Source.DEEPLAB).use { it.run(inp, out) }
+        out.rewind()
+        val f = out.asFloatBuffer()
+        val inMask = resize(mask.data, mask.size, m.inSize)
+        val counts = IntArray(21)
+        var total = 0
+        for (i in 0 until m.inSize * m.inSize) {
+            if (inMask[i] <= 0.5f) continue
+            total++
+            var best = 0; var bv = -Float.MAX_VALUE
+            for (c in 0 until 21) { val v = f.get(i * 21 + c); if (v > bv) { bv = v; best = c } }
+            counts[best]++
+        }
+        var top = 1; for (c in 1 until 21) if (counts[c] > counts[top]) top = c
+        if (total > 0 && counts[top].toFloat() / total >= 0.25f) DEEPLAB_EN[top].takeIf { it.isNotEmpty() } else null
+    } catch (_: Throwable) { null }
 
     /** SUBJECT: 512x512, RGB in 0..1 plus a 4th channel with a disk at the point to select (the middle of the photo). */
     private fun subject(dir: File, square: Bitmap): FloatArray {

@@ -146,7 +146,7 @@ E.g.: <code>/sched uniform</code></blockquote>
 • <b>No command</b> (or a question): the vision model looks at it and answers. A vision model is needed (Qwen3-VL, Qwen3.5, Gemma 4).
 • <b>/img or /image</b> + description: draws a variation from your photo (image to image). E.g.: <code>/img same scene at night, rain --strength 0.6</code>
   – <code>--strength 0.1-1</code> (default 0.6): how far it may move away from your photo. 0.3 = small changes (light, colour, style); 0.6 = keeps the composition but changes a lot; 0.9 = almost a new picture. The higher, the more steps and time.
-  – A nearly square photo is cut to a centred square; a wide or tall one is kept whole and the two bands are filled with a blurred copy of itself (nothing is cut off).
+  – A nearly square photo is cut to a centred square; a wide or tall one is drawn whole between two blurred bands that are cut off afterwards, so the picture has the shape of your photo and nothing of it is lost.
   – <b>It is not an exact edit</b>: you cannot ask "take his hat off". It is a variation guided by your text; it may change more than you want. If you do not like it, try another strength or <code>--seed</code>.
   – <b>Masks</b>: <code>--keep X</code> / <code>--only X</code>, see "Masks" below.
   – Works with DreamShaper XL and Z-Image (CPU/GPU) and with the NPU models (SD 1.5, SD 2.1, DreamShaper 8, NPU XL). With the NPU ones (including NPU XL) a small image encoder (≈ 42 MB; 55-80 MB for NPU XL, one per picture size) is downloaded once and only loaded when you send a photo.
@@ -283,7 +283,7 @@ Ej: <code>/sched uniform</code></blockquote>
 • <b>Sin comando</b> (o con una pregunta): el modelo con visión la mira y responde. Hace falta un modelo con visión (Qwen3-VL, Qwen3.5, Gemma 4).
 • <b>/img o /image</b> + descripción: dibuja una variación a partir de tu foto (imagen a imagen). Ej: <code>/img misma escena de noche, lluvia --strength 0.6</code>
   – <code>--strength 0.1-1</code> (por defecto 0.6): cuánto puede alejarse de tu foto. 0.3 = cambios pequeños (luz, color, estilo); 0.6 = conserva la composición pero cambia mucho; 0.9 = casi una imagen nueva. Cuanto más alto, más pasos y más tiempo.
-  – Una foto casi cuadrada se recorta a un cuadrado centrado; una apaisada o vertical se conserva entera y las dos bandas se rellenan con una copia borrosa de ella misma (no se corta nada).
+  – Una foto casi cuadrada se recorta a un cuadrado centrado; una apaisada o vertical se dibuja entera entre dos bandas borrosas que luego se recortan, así la imagen tiene la forma de tu foto y no se pierde nada de ella.
   – <b>No es una edición exacta</b>: no se puede pedir «quítale el sombrero». Es una variación guiada por tu texto; puede cambiar más de lo que quieres. Si no gusta, prueba otra fuerza o <code>--seed</code>.
   – <b>Máscaras</b>: <code>--keep X</code> / <code>--only X</code>, ver «Máscaras» más abajo.
   – Funciona con DreamShaper XL y Z-Image (CPU/GPU) y con los modelos NPU (SD 1.5, SD 2.1, DreamShaper 8, NPU XL). Con los NPU (también NPU XL) se descarga una vez un pequeño codificador de imagen (≈ 42 MB; 55-80 MB en NPU XL, uno por tamaño de imagen) que solo se carga cuando envías una foto.
