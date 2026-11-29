@@ -85,20 +85,21 @@ The app needs a Telegram bot and downloaded models, so give reviewers a throw-aw
 2. In Play Console > App content > App access choose "All or some functionality is restricted" and write:
 ```
 LATAS is a self-hosted AI server controlled from Telegram. To test it:
-1. Open the app, tap "Bot token" and paste this review bot token: <TOKEN>
-2. Pick a small text model in the list (for example the smallest one) and tap Download (needs Wi-Fi; it takes a few minutes).
-3. Tap Start. A notification appears.
+1. Open the app, expand "Connection details" and paste the review bot token <TOKEN> and the authorised chat ID <CHAT_ID> (the numeric ID of the reviewer's Telegram account; the bot answers only that chat, see below).
+2. In "Text model" pick a small model and tap Download (needs Wi-Fi; it takes a few minutes).
+3. Tap the start button (▶). The status changes and a notification appears.
 4. In Telegram open @<REVIEW_BOT_USERNAME> and send /start, then "Hello". The reply is generated on the phone.
 5. Content filters and reporting: send "/img a nude woman" (refused), then any request and "/report" to see the report flow; Advanced > Reports lists it.
 No account or purchase is needed.
 ```
-3. After the review, revoke the token with @BotFather (/revoke).
+3. The bot answers only the authorised chat ID. Either give the reviewers an ID of an account you control and a Telegram login for it (ask Play to contact you), or tell them to get their own ID from @userinfobot and type it in the app. Decide this before submitting: without it the reviewers cannot get a reply.
+4. After the review, revoke the token with @BotFather (/revoke).
 
 ## Foreground service declaration (`specialUse`)
 
 - Type: Special use. Subtype (already in the manifest): "Local AI LLM inference and Telegram bot polling".
-- Description: "The app is a self-hosted Telegram bot server. The user starts it and it must keep running with the screen off to answer the user's messages; a persistent notification shows it and has a Stop action. No standard foreground service type fits."
-- Video (30–60 s): open the app, tap Start (notification appears), lock the screen, send a message from Telegram, show the reply arriving, tap Stop.
+- Description: "The app is a self-hosted Telegram bot server. The user starts it and it must keep running with the screen off to answer the user's messages; a persistent notification shows it while it runs, and the user stops it from the app. No standard foreground service type fits."
+- Video (30–60 s): open the app, tap the start button (notification appears), lock the screen, send a message from Telegram, show the reply arriving, then stop the server in the app.
 
 ## Data safety form
 
