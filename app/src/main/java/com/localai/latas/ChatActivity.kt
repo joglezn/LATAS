@@ -9,6 +9,10 @@ import android.graphics.BitmapFactory
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Html
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ClickableSpan
+import android.text.style.TypefaceSpan
 import android.text.method.LinkMovementMethod
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -85,6 +89,7 @@ class ChatActivity : AppCompatActivity() {
         rv.adapter = adapter
         findViewById<View>(R.id.btnChatSend).setOnClickListener { send() }
         btnAttach.setOnClickListener { pickPhoto.launch("image/*") }
+        findViewById<View>(R.id.btnChatCommands).setOnClickListener { showCommands() }
 
         lifecycleScope.launch {
             InAppChat.messages.collect { list ->
@@ -109,6 +114,55 @@ class ChatActivity : AppCompatActivity() {
         pendingPhoto = null
         btnAttach.text = "📎"
         et.setText("")
+    }
+
+    /** Puts [snippet] in the message box: a command (starts with "/") replaces what is there; an option (--n 4) is added at the end. */
+    private fun insertSnippet(snippet: String) {
+        val cur = et.text.toString()
+        val next = if (snippet.startsWith("/") || cur.isBlank()) "$snippet " else cur.trimEnd() + " " + snippet + " "
+        et.setText(next)
+        et.setSelection(next.length)
+        et.requestFocus()
+    }
+
+    /** The commands, one tap each, so nobody has to remember them. */
+    private fun showCommands() {
+        val items = listOf(
+            "/img" to tr("/img: draw exactly what you write (shows its options)", "/img: dibujar justo lo que escribas (muestra sus opciones)"),
+            "/image" to tr("/image: draw, the model improves your description", "/image: dibujar, el modelo mejora tu descripción"),
+            "/video" to tr("/video: short video (shows its options)", "/video: vídeo corto (muestra sus opciones)"),
+            "/videop" to tr("/videop: video presentation (shows its options)", "/videop: presentación en vídeo (muestra sus opciones)"),
+            "/web" to tr("/web: search the internet", "/web: buscar en internet"),
+            "/report" to tr("/report: report the last answer, picture or video", "/report: denunciar la última respuesta, imagen o vídeo"),
+            "/help" to tr("/help: explanation of everything", "/help: explicación de todo"),
+            "/stats" to tr("/stats: model, where it runs, memory", "/stats: modelo, dónde corre, memoria"),
+            "/compact" to tr("/compact: summarise the conversation now", "/compact: resumir ahora la conversación"),
+            "/clear" to tr("/clear: delete recent messages, keep the summary", "/clear: borrar mensajes recientes, conservar resumen"),
+            "/reset" to tr("/reset: delete history and summary", "/reset: borrar historial y resumen")
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.chat_commands_title)
+            .setItems(items.map { it.second }.toTypedArray()) { _, i -> insertSnippet(items[i].first) }
+            .setNegativeButton(tr("Close", "Cerrar"), null)
+            .show()
+    }
+
+    /** Telegram-style HTML to what a TextView shows: code and pre in monospace, line breaks, and a tap on a snippet puts it in the message box. */
+    private fun renderHtml(view: TextView, html: String) {
+        val prepared = html.replace("<code>", "<tt>").replace("</code>", "</tt>")
+            .replace("<pre>", "<tt>").replace("</pre>", "</tt>").replace("\n", "<br>")
+        val sp = SpannableStringBuilder(Html.fromHtml(prepared, Html.FROM_HTML_MODE_LEGACY))
+        for (t in sp.getSpans(0, sp.length, TypefaceSpan::class.java)) {
+            if (t.family != "monospace") continue
+            val start = sp.getSpanStart(t); val end = sp.getSpanEnd(t)
+            val piece = sp.subSequence(start, end).toString().trim()
+            if (piece.isEmpty()) continue
+            sp.setSpan(object : ClickableSpan() {
+                override fun onClick(widget: View) { insertSnippet(piece) }
+            }, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        view.movementMethod = LinkMovementMethod.getInstance()
+        view.text = sp
     }
 
     private fun confirmDelete() {
@@ -175,8 +229,7 @@ class ChatActivity : AppCompatActivity() {
                 setColor(MaterialColors.getColor(h.bubble, if (mine) com.google.android.material.R.attr.colorPrimaryContainer else com.google.android.material.R.attr.colorSurfaceVariant))
             }
             if (m.html) {
-                h.msg.movementMethod = LinkMovementMethod.getInstance()
-                h.msg.text = Html.fromHtml(m.text, Html.FROM_HTML_MODE_LEGACY)
+                renderHtml(h.msg, m.text)
             } else {
                 h.msg.text = m.text
             }

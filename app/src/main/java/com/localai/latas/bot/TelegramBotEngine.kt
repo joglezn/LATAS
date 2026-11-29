@@ -276,6 +276,7 @@ class TelegramBotEngine(
                                 tr("<code>--refine x3</code> (NPU), <code>--vary</code>. With a PHOTO and this command in the caption: <code>--strength 0.6</code>, and the masks <code>--keep car</code> (keep it, redraw the rest) or <code>--only body</code> (change only that).\n", "<code>--refine x3</code> (NPU), <code>--vary</code>. Con una FOTO y este comando en el pie: <code>--strength 0.6</code>, y las máscaras <code>--keep coche</code> (conservarlo, redibujar el resto) o <code>--only cuerpo</code> (cambiar solo eso).\n") +
                                 tr("• All the options: /help", "• Todas las opciones: /help")
                         )
+                        sendTelegramHtml(chatId, OptionSnippets.img())
                     } else {
                         handleImageRequest(chatId, direct.prompt, imageSel, direct)
                     }
@@ -311,6 +312,7 @@ class TelegramBotEngine(
                                 tr("With a photo and /video in the caption, the photo is the first frame and it is animated.\n", "Con una foto y /video en el pie, la foto es el primer fotograma y se anima.\n") +
                                 tr("For presentations with slides and text use /videop.", "Para presentaciones con diapositivas y texto usa /videop.")
                         )
+                        sendTelegramHtml(chatId, OptionSnippets.video())
                     } else {
                         handleClipRequest(chatId, req, imageSel)
                     }
@@ -336,6 +338,7 @@ class TelegramBotEngine(
                                 tr("(VISUAL_STYLE and IMAGE are optional: if IMAGE is missing the text model writes it from the title and the text)\n\n", "(ESTILO_VISUAL e IMAGEN son opcionales: si falta IMAGEN el modelo de texto la escribe a partir del título y el texto)\n\n") +
                                 tr("With an NPU model it takes a few minutes; with the CPU ones, several minutes per slide.", "Con un modelo NPU tarda pocos minutos; con los de CPU, varios minutos por diapositiva.")
                         )
+                        sendTelegramHtml(chatId, OptionSnippets.videop())
                     } else {
                         handleVideoRequest(chatId, req, imageSel)
                     }

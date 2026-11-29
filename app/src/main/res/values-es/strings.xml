@@ -59,4 +59,6 @@
     <string name="chat_open_chat">Abrir chat</string>
     <string name="conn_mode_inapp">Chat en la app</string>
     <string name="conn_mode_inapp_help">No hace falta Telegram: hablas con LATAS en una pantalla de chat de esta app. No se envía nada a ningún servicio de chat.</string>
+    <string name="chat_commands">Comandos</string>
+    <string name="chat_commands_title">Insertar un comando</string>
 </resources>

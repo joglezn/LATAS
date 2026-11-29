@@ -38,6 +38,14 @@
         android:padding="8dp">
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnChatCommands"
+            style="@style/Widget.Material3.Button.IconButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/chat_commands"
+            android:text="🧩" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnChatAttach"
             style="@style/Widget.Material3.Button.IconButton"
             android:layout_width="wrap_content"
