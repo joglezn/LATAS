@@ -288,10 +288,11 @@ object PhotoMask {
     /**
      * Pastes: [keep] = true: the masked part of [original] over [generated]; false: the masked part of [generated] over [original].
      * Both bitmaps are the same square. The edge is softened so there is no cut-out line.
+     * [amount] (< 1) lets only that share of the masked side show (used after a blend pass, to keep the object's details without undoing the new light).
      * With [harmonise] (keep only) the kept part is also nudged towards the light and colour of the new surroundings, and a soft contact
      * shadow is drawn under it, so it does not look cut out. This is a cheap fix, not real relighting.
      */
-    fun compose(original: Bitmap, generated: Bitmap, mask: Mask, keep: Boolean, harmonise: Boolean = true): Bitmap {
+    fun compose(original: Bitmap, generated: Bitmap, mask: Mask, keep: Boolean, harmonise: Boolean = true, amount: Float = 1f): Bitmap {
         val w = generated.width; val h = generated.height
         val orig = if (original.width == w && original.height == h) original else Bitmap.createScaledBitmap(original, w, h, true)
         var m = resize(mask.data, mask.size, w)
@@ -303,6 +304,7 @@ object PhotoMask {
         } else {
             for (i in m.indices) m[i] = ((m[i] - 0.05f) / 0.9f).coerceIn(0f, 1f)
         }
+        if (amount < 1f) for (i in m.indices) m[i] *= amount   // after a blend pass: only part of the original comes back
         val a = IntArray(w * h); val b = IntArray(w * h)
         orig.getPixels(a, 0, w, 0, 0, w, h)
         generated.getPixels(b, 0, w, 0, 0, w, h)

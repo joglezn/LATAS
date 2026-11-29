@@ -445,6 +445,9 @@ class TelegramBotEngine(
         var maskSpec: PhotoMask.Spec? = null
         var maskInit: File? = null
         var maskNegative: String? = null
+        // After pasting with --keep a second, light pass lets the model settle the object into the scene (light, contact, shadow): --noblend skips it.
+        val doBlend = direct != null && direct.maskText != null && photo != null && direct.noBlend != true && (direct.maskKeep || direct.blend != null)
+        val blendStrength = direct?.blend ?: 0.4f
         // Start files of earlier --keep runs that were cut short.
         cacheDir.listFiles { f -> f.name.startsWith("maskinit_") && System.currentTimeMillis() - f.lastModified() > 10 * 60 * 1000 }?.forEach { it.delete() }
         if (direct?.maskText != null) {
@@ -547,7 +550,7 @@ class TelegramBotEngine(
                 tr("several minutes per picture", "varios minutos por imagen")
             else -> tr("1-3 minutes per picture", "1-3 minutos por imagen")
         }
-        val photoStrength = direct?.strength ?: (if (maskSpec?.keep == true) 0.85f else 0.6f)
+        val photoStrength = direct?.strength ?: (if (maskSpec?.keep == true) 0.75f else 0.6f)
         val header = tr("🎨 ${if (count > 1) "$count pictures" else "Picture"} with ${sel.variant.label} (may take $eta)", "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)") +
             (if (photo != null) tr("\n📷 From your photo, strength ${"%.2f".format(java.util.Locale.US, photoStrength)}", "\n📷 A partir de tu foto, fuerza ${"%.2f".format(java.util.Locale.US, photoStrength)}") +
                 (if (sel.variant.npu && com.localai.latas.image.FaceKeep.amount(direct?.face ?: -1f, direct?.prompt ?: subject) > 0f) tr(" · faces kept if found", " · caras conservadas si las encuentra") else "") else "") + "\n«$prompt»"
@@ -624,7 +627,7 @@ class TelegramBotEngine(
                             initImage = maskInit ?: photo, encoder = npuEncoder, initSize = if (sel.variant.sdVersion == 3) sel.variant.size else 512,
                             keepFaces = com.localai.latas.image.FaceKeep.amount(direct?.face ?: -1f, direct?.prompt ?: subject), strength = photoStrength,
                             schedule = direct?.schedule?.takeIf { it != 0 } ?: imageSchedule(),
-                            keepLoaded = keepSession || (!batch && k < count - 1),
+                            keepLoaded = keepSession || (!batch && k < count - 1) || doBlend,
                             count = if (batch) count else 1, batchOut = if (batch) batchFiles else null
                         )
                     } else {
@@ -641,7 +644,7 @@ class TelegramBotEngine(
                             textEncoder = sel.textEncoder, vae = if (decoderFile != null) null else sel.vae,
                             gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
                             stepCache = direct?.stepCache ?: sel.variant.stepCache,
-                            keepLoaded = keepSession || (!batch && k < count - 1),
+                            keepLoaded = keepSession || (!batch && k < count - 1) || doBlend,
                             seed = seed, negativePrompt = listOfNotNull(direct?.negative, maskNegative).joinToString(", ").ifBlank { null }, guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             initImage = maskInit ?: photo, strength = photoStrength,
@@ -653,6 +656,10 @@ class TelegramBotEngine(
                         // --keep / --only: paste the photo's part (or the generated part) with the mask before sending.
                         if (photoMask != null && photo != null && maskSpec != null) composeWithMask(file, photo, photoMask, maskSpec.keep, harmonise = direct?.maskRaw != true)
                         maskInit?.delete()
+                        if (doBlend && photoMask != null && photo != null && maskSpec != null && File(file.path).exists()) {
+                            blendPass(chatId, statusId, header, picLabel, file, photo, photoMask, maskSpec, direct, sel, imageModelFile, prompt, steps, seed, upscaleTo,
+                                npuEncoder, decoderFile, guarded, realistic, llmNegative, maskNegative, blendStrength, keepSession || (!batch && k < count - 1), k)
+                        }
                         val caption = tr("🎨 $prompt · seed $seed", "🎨 $prompt · semilla $seed").take(1000)
                         // 2048 px goes as a file: Telegram shrinks and recompresses photos.
                         val ok = if (upscaleTo >= 2048) sendTelegramDocument(chatId, file, caption) else sendTelegramPhoto(chatId, file, caption)
@@ -721,6 +728,72 @@ class TelegramBotEngine(
                 if (llmUnloaded) reloadLlm()
             }
             throw t
+        }
+    }
+
+    /**
+     * Second, light pass of `--keep` (also `--blend X`): the pasted composite goes through the image model again at a low strength so that it settles the
+     * object into the scene (light, contact, shadow), then part of the original object is put back so its details (plate, lettering) survive.
+     * On any failure the composite stays as it is.
+     */
+    private suspend fun blendPass(
+        chatId: Long, statusId: Int?, header: String, picLabel: String, file: File, photo: File, mask: PhotoMask.Mask, spec: PhotoMask.Spec,
+        direct: DirectImage?, sel: ImageSelection, imageModelFile: File, prompt: String, steps: Int, seed: Long, upscaleTo: Int,
+        npuEncoder: File?, decoderFile: File?, guarded: Boolean, realistic: Boolean, llmNegative: String?, maskNegative: String?,
+        strength: Float, keepLoaded: Boolean, k: Int
+    ) {
+        editOrSend(chatId, statusId, tr("🎭 Settling the object into the scene (second pass)…", "🎭 Asentando el objeto en la escena (segunda pasada)…"))
+        val out2 = File(cacheDir, "gen_${System.currentTimeMillis()}_${k}b.${file.extension}")
+        try {
+            val negative = listOfNotNull(if (sel.variant.npu) (direct?.negative ?: llmNegative) else direct?.negative, maskNegative).joinToString(", ").ifBlank { null }
+            val r2 = withProgress(chatId, statusId, header, picLabel, null) {
+                if (sel.variant.npu) {
+                    imageGenerator.generateNpu(
+                        imageModelFile, sel.libDir, prompt, out2, steps, sel.variant.guidance,
+                        sel.variant.sdVersion, seed = seed, negativePrompt = negative,
+                        upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
+                        refineSteps = 0, refinePasses = 1,
+                        guarded = guarded, realistic = realistic,
+                        initImage = file, encoder = npuEncoder, initSize = if (sel.variant.sdVersion == 3) sel.variant.size else 512,
+                        keepFaces = com.localai.latas.image.FaceKeep.amount(direct?.face ?: -1f, direct?.prompt ?: prompt), strength = strength,
+                        schedule = direct?.schedule?.takeIf { it != 0 } ?: imageSchedule(),
+                        keepLoaded = keepLoaded, count = 1, batchOut = null
+                    )
+                } else {
+                    val cpuPrompt = if (direct != null || !guarded) prompt
+                        else "$prompt, " + if (realistic) RealismGuard.POSITIVE_REALISTIC else RealismGuard.POSITIVE_STYLED
+                    val size = direct?.size?.let { (it.coerceIn(512, 1024) / 64) * 64 } ?: sel.variant.size
+                    val cfg = direct?.cfg?.coerceIn(1f, 4f) ?: sel.variant.guidance
+                    imageGenerator.generate(
+                        imageModelFile, cpuPrompt, out2, size = size, steps = steps, decoder = decoderFile,
+                        guidance = cfg, sampler = sel.variant.sampler, scheduler = sel.variant.scheduler,
+                        textEncoder = sel.textEncoder, vae = if (decoderFile != null) null else sel.vae,
+                        gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
+                        stepCache = direct?.stepCache ?: sel.variant.stepCache,
+                        keepLoaded = keepLoaded,
+                        seed = seed, negativePrompt = negative, guarded = guarded, realistic = realistic,
+                        libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
+                        initImage = file, strength = strength,
+                        count = 1, batchOut = null
+                    )
+                }
+            }
+            r2.onSuccess { f2 ->
+                val blended = android.graphics.BitmapFactory.decodeFile(f2.absolutePath)
+                val orig = blended?.let { com.localai.latas.image.ImageGenerator.loadSquare(photo, it.width) }
+                if (blended != null && orig != null) {
+                    // Most of the object comes back from the photo (details), the rest of the picture keeps what the second pass did.
+                    val out = PhotoMask.compose(orig, blended, mask, spec.keep, harmonise = false, amount = 0.6f)
+                    val jpg = file.extension.equals("jpg", ignoreCase = true)
+                    file.outputStream().use { out.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
+                }
+            }.onFailure { err -> Log.w(TAG, "Segunda pasada fallida: ${err.message}") }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Log.w(TAG, "Segunda pasada fallida", t)
+        } finally {
+            if (out2.exists()) out2.delete()
         }
     }
 

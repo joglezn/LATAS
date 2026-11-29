@@ -156,7 +156,7 @@ E.g.: <code>/sched uniform</code></blockquote>
 🎭 <b>Masks: keep something, or change only a part</b>
 <blockquote expandable>With a photo, <code>--keep X</code> and <code>--only X</code> tell the bot WHERE to change. The bot finds X in your photo on the phone and pastes the result with that mask. Write them in the <b>caption</b> of the photo, after the text and before the other options.
 
-• <code>--keep X</code>: X is kept from your photo and everything else is redrawn. To put an object somewhere else: <code>/img a red car on a mountain road at sunset --keep car --strength 0.85</code> (default strength with --keep: 0.85).
+• <code>--keep X</code>: X is kept from your photo and everything else is redrawn. To put an object somewhere else: <code>/img a red car on a mountain road at sunset --keep car --strength 0.75</code> (default strength with --keep: 0.75). After pasting, a second, light pass of the model settles the object into the scene (light, contact, shadow) and part of the original object is put back to keep its details; it takes about twice as long. <code>--noblend</code> skips it, <code>--blend 0.3</code> sets its strength (0.1-0.7).
 • <code>--only X</code>: only X changes; the rest stays exactly as in the photo. To change a person without touching the background or the face: <code>/img muscular, athletic body --only body --strength 0.6</code> (default strength: 0.6).
 • <code>--raw</code> (with --keep): paste the kept part as it is. Without it, the kept part is nudged towards the light and colour of the new surroundings and gets a soft contact shadow.
 
@@ -166,7 +166,7 @@ E.g.: <code>/sched uniform</code></blockquote>
 • The first time, three small models (≈ 25 MB in all) are downloaded from Google's public model storage; after that it works offline. Your photo never leaves the phone.
 • If X is not in the photo, or it covers all of it, the bot says so before drawing anything.
 • With --keep, describe the NEW SCENE, not the kept object ("mountain at sunset", not "police car on a mountain"): the bot erases the object from the picture it starts from and adds its name to the negative, but a text that names it can still make the model draw another one. The kept object keeps the pose and size it has in the photo.
-• With --keep, a high strength (0.8-0.9) is needed so the surroundings really change; with --only, a middle one (0.5-0.7) changes the part without losing it.
+• With --keep, a strength of 0.7-0.8 changes the surroundings while the scene still follows the layout of your photo (higher values lose the ground under the object); with --only, a middle one (0.5-0.7) changes the part without losing it.
 • It is not real relighting: the kept part can still look cut out. Try another seed or a prompt that names the light ("at sunset, warm light").
 • It works in the Telegram chat and in the in-app chat, in both editions, and with all the image models that accept a photo.</blockquote>
 
@@ -293,7 +293,7 @@ Ej: <code>/sched uniform</code></blockquote>
 🎭 <b>Máscaras: conservar algo, o cambiar solo una parte</b>
 <blockquote expandable>Con una foto, <code>--keep X</code> y <code>--only X</code> dicen al bot DÓNDE cambiar. El bot encuentra X en tu foto, en el teléfono, y pega el resultado con esa máscara. Escríbelos en el <b>pie</b> de la foto, después del texto y antes de las demás opciones.
 
-• <code>--keep X</code>: X se conserva de tu foto y todo lo demás se redibuja. Para poner un objeto en otro sitio: <code>/img un coche rojo en una carretera de montaña al atardecer --keep coche --strength 0.85</code> (fuerza por defecto con --keep: 0.85).
+• <code>--keep X</code>: X se conserva de tu foto y todo lo demás se redibuja. Para poner un objeto en otro sitio: <code>/img un coche rojo en una carretera de montaña al atardecer --keep coche --strength 0.75</code> (fuerza por defecto con --keep: 0.75). Tras pegar, una segunda pasada suave del modelo asienta el objeto en la escena (luz, contacto, sombra) y se devuelve parte del objeto original para conservar sus detalles; tarda cerca del doble. <code>--noblend</code> la omite, <code>--blend 0.3</code> fija su fuerza (0.1-0.7).
 • <code>--only X</code>: solo cambia X; el resto queda exactamente como en la foto. Para cambiar a una persona sin tocar el fondo ni la cara: <code>/img cuerpo musculoso, atlético --only cuerpo --strength 0.6</code> (fuerza por defecto: 0.6).
 • <code>--raw</code> (con --keep): pega la parte conservada tal cual. Sin él, la parte conservada se acerca a la luz y el color del nuevo entorno y recibe una sombra de contacto suave.
 
@@ -303,7 +303,7 @@ Ej: <code>/sched uniform</code></blockquote>
 • La primera vez se descargan tres modelos pequeños (≈ 25 MB en total) del almacén público de modelos de Google; después funciona sin conexión. Tu foto nunca sale del teléfono.
 • Si X no está en la foto, o la ocupa entera, el bot lo dice antes de dibujar nada.
 • Con --keep, describe la ESCENA NUEVA, no el objeto conservado («montaña al atardecer», no «coche de policía en una montaña»): el bot borra el objeto de la imagen de partida y añade su nombre al negativo, pero un texto que lo nombre aún puede hacer que el modelo dibuje otro. El objeto conservado mantiene la postura y el tamaño que tiene en la foto.
-• Con --keep hace falta una fuerza alta (0.8-0.9) para que el entorno cambie de verdad; con --only, una media (0.5-0.7) cambia la parte sin perderla.
+• Con --keep, una fuerza de 0.7-0.8 cambia el entorno y la escena aún sigue la disposición de tu foto (con valores más altos se pierde el suelo bajo el objeto); con --only, una media (0.5-0.7) cambia la parte sin perderla.
 • No es reiluminar de verdad: la parte conservada aún puede verse recortada. Prueba otra semilla o un texto que nombre la luz («al atardecer, luz cálida»).
 • Funciona en el chat de Telegram y en el chat de la app, en las dos ediciones, y con todos los modelos de imagen que aceptan una foto.</blockquote>
 

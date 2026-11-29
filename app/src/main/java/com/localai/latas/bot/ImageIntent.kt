@@ -45,7 +45,11 @@ data class DirectImage(
     val maskText: String? = null,
     val maskKeep: Boolean = false,
     /** `--raw` with `--keep`: paste the kept part as it is, without the colour match and the contact shadow. */
-    val maskRaw: Boolean = false
+    val maskRaw: Boolean = false,
+    /** `--blend X` (0.1-0.7): strength of the second pass that settles a pasted part into the new scene; null = the default (0.4 with --keep). */
+    val blend: Float? = null,
+    /** `--noblend`: no second pass. */
+    val noBlend: Boolean = false
 ) {
     companion object {
         private val gpuOpt = Regex("--(gpu|cpu)\\b", RegexOption.IGNORE_CASE)
@@ -63,6 +67,8 @@ data class DirectImage(
         private val seedOpt = Regex("--seed\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val varyOpt = Regex("--(no)?vary\\b", RegexOption.IGNORE_CASE)
         private val maskOpt = Regex("--(keep|only|conservar|mantener|solo|solamente)\\s+([^|]*?)(?=\\s--|\\||$)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        private val noBlendOpt = Regex("--noblend\\b", RegexOption.IGNORE_CASE)
+        private val blendOpt = Regex("--blend(?:[\\s=]+(\\d*[.,]?\\d+))?", RegexOption.IGNORE_CASE)
         private val rawOpt = Regex("--raw\\b", RegexOption.IGNORE_CASE)
         private val strengthOpt = Regex("--strength\\s+(\\d*[.,]?\\d+)", RegexOption.IGNORE_CASE)
 
@@ -102,6 +108,11 @@ data class DirectImage(
                 when (it) { "keep" -> 1f; "free" -> 0f; else -> it.replace(',', '.').toFloatOrNull()?.coerceIn(0f, 1f) ?: -1f }
             } ?: -1f
             rest = faceOpt.replace(rest, " ")
+            val noBlend = noBlendOpt.containsMatchIn(rest)
+            rest = noBlendOpt.replace(rest, " ")
+            val blendMatch = blendOpt.find(rest)
+            val blend = blendMatch?.let { (it.groupValues[1].replace(',', '.').toFloatOrNull() ?: 0.4f).coerceIn(0.1f, 0.7f) }
+            rest = blendOpt.replace(rest, " ")
             val maskRaw = rawOpt.containsMatchIn(rest)
             rest = rawOpt.replace(rest, " ")
             val maskMatch = maskOpt.find(rest)
@@ -114,7 +125,7 @@ data class DirectImage(
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength, vary, schedule, face, maskText, maskKeep, maskRaw)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength, vary, schedule, face, maskText, maskKeep, maskRaw, blend, noBlend)
         }
     }
 }

@@ -32,11 +32,12 @@ object OptionSnippets {
 <code>--keep car</code> keep that, redraw the rest (<code>--keep main</code>: the main thing in the photo)
 <code>--only body</code> change only that
 <code>--raw</code> (with --keep) no colour match or shadow
+<code>--noblend</code> (with --keep) skip the second pass that settles the object (faster); <code>--blend 0.3</code> sets its strength
 Names for keep/only: person, face, hair, head, skin, body, clothes, car, bus, bicycle, motorbike, boat, aeroplane, train, cat, dog, horse, cow, sheep, bird, bottle, chair, sofa, table, plant, tv, main (or subject). Join with +.
 
 📋 <b>Templates</b> (tap to copy)
 <pre>/img red fox in the snow, 85mm photo | blurry, deformed --n 2 --seed 42</pre>
-<pre>/img a red car on a mountain road at sunset --keep car --strength 0.85</pre>
+<pre>/img a red car on a mountain road at sunset --keep car --strength 0.75</pre>
 <pre>/img muscular athletic body --only body --strength 0.6</pre>""",
         """⚙️ <b>Opciones de /img</b> (toca una para copiarla y añádela al final de tu orden)
 <code>--n 4</code> variantes (1-10)
@@ -59,11 +60,12 @@ Names for keep/only: person, face, hair, head, skin, body, clothes, car, bus, bi
 <code>--keep coche</code> conserva eso, redibuja el resto (<code>--keep principal</code>: lo principal de la foto; también <code>--conservar</code> y <code>--solo</code>)
 <code>--only cuerpo</code> cambia solo eso
 <code>--raw</code> (con --keep) sin ajuste de color ni sombra
+<code>--noblend</code> (con --keep) omite la segunda pasada que asienta el objeto (más rápido); <code>--blend 0.3</code> fija su fuerza
 Nombres para keep/only: persona, cara, pelo, cabeza, piel, cuerpo, ropa, coche, autobús, bicicleta, moto, barco, avión, tren, gato, perro, caballo, vaca, oveja, pájaro, botella, silla, sofá, mesa, planta, tv, principal (o sujeto). Une con +.
 
 📋 <b>Plantillas</b> (toca para copiar)
 <pre>/img zorro rojo en la nieve, foto 85mm | borroso, deforme --n 2 --seed 42</pre>
-<pre>/img un coche rojo en una carretera de montaña al atardecer --keep coche --strength 0.85</pre>
+<pre>/img un coche rojo en una carretera de montaña al atardecer --keep coche --strength 0.75</pre>
 <pre>/img cuerpo musculoso y atlético --only cuerpo --strength 0.6</pre>"""
     )
 
