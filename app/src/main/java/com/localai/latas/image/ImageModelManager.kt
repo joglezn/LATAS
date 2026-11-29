@@ -283,6 +283,26 @@ enum class ImageVariant(
         npuSocs = setOf("sm8550"),
         licence = "CC BY-NC 4.0 (DMD2, non-commercial) + CreativeML Open RAIL++-M (CyberRealistic XL)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
+    ),
+    // The same model at 1024 px (SDXL's native size, sharper). Same licence and caveats as NPUXLC; nothing simulated or run at this size yet.
+    NPUXLC1K(
+        key = "npuxlc1k",
+        label = "CyberRealistic XL + DMD2 1024 · NPU (experimental, non-commercial)",
+        fileName = "image-cyberrealistic-xl-dmd2-1024-npu",
+        url = "",
+        approxGb = 3.8,
+        steps = 4,
+        decoderFileName = "",
+        decoderUrl = "",
+        npu = true,
+        guidance = 1.0f,
+        sdVersion = 3,
+        size = 1024,
+        stepRange = 2..8,
+        npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-dmd2-npu/resolve/main/cyberrealistic-xl-dmd2-1024-npu-{soc}.zip",
+        npuSocs = setOf("sm8550"),
+        licence = "CC BY-NC 4.0 (DMD2, non-commercial) + CreativeML Open RAIL++-M (CyberRealistic XL)",
+        modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )
 }
 
@@ -340,6 +360,7 @@ class ImageModelManager(context: Context) {
         "npuxlh" -> ImageVariant.NPUXLH
         "npuxl1k" -> ImageVariant.NPUXL1K
         "npuxlc" -> ImageVariant.NPUXLC
+        "npuxlc1k" -> ImageVariant.NPUXLC1K
         else -> ImageVariant.DSXL   // also the old "lite" / "xl" choices (see README: Removed models)
     }
 
@@ -350,7 +371,7 @@ class ImageModelManager(context: Context) {
     fun currentSelection(): ImageSelection? = selectedVariant()?.let { v ->
         // The engine runs a distilled (DMD2 / LCM) model with CFG 1 and the LCM sampler when its folder has lcm.txt. Written here, so that a
         // model unpacked by an earlier version of the app (which skipped that file) gets it too.
-        if (v == ImageVariant.NPUXLC && isDownloaded(v)) File(modelFile(v), "lcm.txt").takeIf { !it.exists() }?.let { runCatching { it.writeText("LCM (DMD2) model: CFG 1, evenly spaced timesteps, LCM sampler\n") } }
+        if ((v == ImageVariant.NPUXLC || v == ImageVariant.NPUXLC1K) && isDownloaded(v)) File(modelFile(v), "lcm.txt").takeIf { !it.exists() }?.let { runCatching { it.writeText("LCM (DMD2) model: CFG 1, evenly spaced timesteps, LCM sampler\n") } }
         if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext),
             upscaler = NpuSupport.upscalerModel(appContext))
         ensureDecoder(v)

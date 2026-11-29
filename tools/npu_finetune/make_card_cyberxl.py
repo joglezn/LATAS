@@ -97,3 +97,32 @@ The AGPL does not apply to the model files and LATAS's commercial licence does n
 unmodified for yourself needs nothing beyond these licences. This is not legal advice.
 """
 open(os.path.join(here, "hf_model_card_cyberxl_dmd2.md"), "w").write(s)
+
+# ---- the 1024 px card, from the 768 px one
+t = open(os.path.join(here, "hf_model_card_cyberxl_dmd2.md")).read()
+
+
+def sub2(old, new, count=1):
+    global t
+    assert t.count(old) == count, (old[:60], t.count(old))
+    t = t.replace(old, new)
+
+
+sub2("QNN context binaries, w8a16, 768 px)", "QNN context binaries, w8a16, 1024 px)")
+sub2("`[1, 96, 96, 4]`", "`[1, 128, 128, 4]`", 3)
+sub2("`[1, 768, 768, 3]`", "`[1, 1024, 1024, 3]`")
+sub2("`[768, 768, 0, 0, 768, 768]`", "`[1024, 1024, 0, 0, 1024, 1024]`")
+sub2("  768 x 768 only.", "  1024 x 1024 only (SDXL's native size; the 768 px build of this model is in the same repository).")
+sub2("**v73 only for now, EXPERIMENTAL:", "**v73 only for now, 1024 px, EXPERIMENTAL:")
+a = t.index("The outputs therefore differ")
+b = t.index("The scripts that made them")
+t = t[:a] + """The outputs therefore differ from the original fp32 model. This 1024 px build uses the same GPTQ-rounded weights as the 768 px build
+(calibrated on 768 px activations); the activation ranges were calibrated on 16 UNet calls at 1024 px (4, 6 and 6 steps). **Nothing was simulated
+or run at 1024 px.** For the 768 px build, on the x86 HTP simulator, the three UNet graphs chained differed from fp32 by a relative error of
+0.8 / 2.2 / 4.4 / 4.2 % at timesteps 999 / 749 / 499 / 249 (mean 2.9 %, cosine 0.9995, 4 held-out calls), CLIP-L's mean cosine was 0.9986,
+bigG's 0.9997, and the VAE decoder 43.8 dB PSNR from fp32; expect something similar here, not better. On a phone, that 768 px build draws natural
+photographic pictures with LCM sampling. The fp32 model with the same LoRA, run on a PC, makes good photographic pictures at 4 and 6 steps.
+One prompt and one seed do not make a benchmark.
+
+""" + t[b:]
+open(os.path.join(here, "hf_model_card_cyberxl_dmd2_1024.md"), "w").write(t)

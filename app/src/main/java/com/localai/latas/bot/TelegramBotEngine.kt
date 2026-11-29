@@ -520,6 +520,7 @@ class TelegramBotEngine(
                     com.localai.latas.image.ImageVariant.NPUXLH -> ImagePromptStyle.DREAMSHAPER
                     com.localai.latas.image.ImageVariant.NPUXL1K -> ImagePromptStyle.DREAMSHAPER
                     com.localai.latas.image.ImageVariant.NPUXLC -> ImagePromptStyle.PHOTO
+                    com.localai.latas.image.ImageVariant.NPUXLC1K -> ImagePromptStyle.PHOTO
                     else -> ImagePromptStyle.SD15
                 }
                 val ip = agentOrchestrator.buildNpuImagePrompt(subject, style, guarded, realistic)

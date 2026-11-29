@@ -198,6 +198,7 @@ class MainActivity : AppCompatActivity() {
         // The 1024 px build exists for all four supported chips: shown where a zip can be downloaded (or if it is the chosen model).
         findViewById<View>(R.id.btnImgNpuXl1k).isVisible = imageManager.downloadUrl(ImageVariant.NPUXL1K) != null || imageManager.selectedVariant() == ImageVariant.NPUXL1K
         findViewById<View>(R.id.btnImgNpuXlC).isVisible = imageManager.downloadUrl(ImageVariant.NPUXLC) != null || imageManager.selectedVariant() == ImageVariant.NPUXLC
+        findViewById<View>(R.id.btnImgNpuXlC1k).isVisible = imageManager.downloadUrl(ImageVariant.NPUXLC1K) != null || imageManager.selectedVariant() == ImageVariant.NPUXLC1K
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
             ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -214,6 +215,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btnImgNpuXlH -> ImageVariant.NPUXLH
                 R.id.btnImgNpuXl1k -> ImageVariant.NPUXL1K
                 R.id.btnImgNpuXlC -> ImageVariant.NPUXLC
+                R.id.btnImgNpuXlC1k -> ImageVariant.NPUXLC1K
                 else -> ImageVariant.DSXL
             }
             imageManager.select(v)
@@ -808,6 +810,7 @@ class MainActivity : AppCompatActivity() {
         ImageVariant.NPUXLH -> R.id.btnImgNpuXlH
         ImageVariant.NPUXL1K -> R.id.btnImgNpuXl1k
         ImageVariant.NPUXLC -> R.id.btnImgNpuXlC
+        ImageVariant.NPUXLC1K -> R.id.btnImgNpuXlC1k
         else -> R.id.btnImgDs
     }
 
