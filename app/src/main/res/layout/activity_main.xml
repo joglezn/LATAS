@@ -734,6 +734,35 @@
                 android:textColor="?attr/colorOnSurfaceVariant" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnReports"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/reports" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPrivacy"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/privacy_policy" />
+
+            <com.google.android.material.checkbox.MaterialCheckBox
+                android:id="@+id/switchContentFilters"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/content_filters"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <TextView
+                android:id="@+id/tvContentFilters"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/content_filters_note"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnShowLicences"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"

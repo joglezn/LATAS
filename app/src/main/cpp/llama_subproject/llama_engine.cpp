@@ -570,6 +570,10 @@ static std::string g_plugin_dir;   // where libggml-hexagon.so (llama.cpp's Hexa
 // llama.cpp publishes the Hexagon backend as a plugin (libggml-hexagon.so); LATAS does not compile it. It is loaded
 // from the given folder and its registry entry is handed to ggml. "" when it worked, otherwise why not.
 static std::string load_hexagon_plugin(ggml_backend_reg_t & reg) {
+#if defined(LATAS_NO_NPU_TEXT_PLUGIN)
+    (void) reg;
+    return lt("this edition of the app has no NPU text support", "esta edición de la app no incluye texto en NPU");
+#else
     if (g_plugin_dir.empty()) return lt("the NPU plugin is not installed", "el complemento del NPU no está instalado");
     const std::string path = g_plugin_dir + "/libggml-hexagon.so";
     void * h = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
@@ -586,6 +590,7 @@ static std::string load_hexagon_plugin(ggml_backend_reg_t & reg) {
     }
     reg = fn();
     return "";
+#endif
 }
 
 // Registers the backend if needed. Returns "" when the NPU devices are available, otherwise why not.

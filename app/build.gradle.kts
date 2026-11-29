@@ -50,6 +50,15 @@ val latasQnnSdk: File? = ((findProperty("latas.qnnSdk") as String?) ?: System.ge
 // Hexagon generations with published SD 1.5 NPU models: 8 Gen 2, 8 Gen 3, 8 Elite, 8 Elite Gen 5.
 val latasHexagonArchs = listOf(73, 75, 79, 81)
 
+// Edition: "github" (default: everything, including the NPU text plugin that the app downloads and filters the user can turn off) or "play"
+// (for stores that forbid downloading executable code: no NPU text, content filters always on). Build it with -Platas.edition=play.
+val latasEdition: String = ((findProperty("latas.edition") as String?) ?: "github").lowercase().also {
+    require(it == "github" || it == "play") { "latas.edition must be github or play, not $it" }
+}
+val latasPlay = latasEdition == "play"
+// Bundle for Play (-Platas.playPad=true): the Whisper model travels in an install-time asset pack (:whisper_pack), not in the base module.
+val latasPlayPad = latasPlay && (findProperty("latas.playPad") as String?) == "true"
+
 fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: String, extraArgs: List<String> = emptyList()) {
     val nativeBuildDir = File(buildDir, "latas_native/$prefix/$latasAbi")
 
@@ -91,7 +100,7 @@ fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: 
     }
 }
 
-registerNativeSubproject("Llama", "llama_subproject", "liblatas_llama.so")
+registerNativeSubproject("Llama", "llama_subproject", "liblatas_llama.so", listOf("-DLATAS_PLAY=${if (latasPlay) "ON" else "OFF"}"))
 
 // libggml-base.so (ggml's core, built from the sources in this repository): shared so the Hexagon plugin that llama.cpp
 // publishes can load against the same ggml. The plugin itself is downloaded by the app, it is not in the APK.
@@ -137,7 +146,8 @@ val latasNoticeAsset = tasks.register<Copy>("latasNoticeAsset") {
     group = "latas"
     description = "Ship the repository's NOTICE file in the APK"
     from(File(rootDir, "NOTICE"))
-    rename { "NOTICE.txt" }
+    from(File(rootDir, "PRIVACY.md"))
+    rename { if (it == "PRIVACY.md") "PRIVACY.txt" else "NOTICE.txt" }
     into(File(latasNoticeAssetsRoot, "licenses"))
 }
 // Full texts of the third-party licences (MIT, Apache-2.0, BSD-3-Clause) travel inside the APK as well: the licences of the code that
@@ -206,18 +216,37 @@ val latasDownloadWhisper = tasks.register("latasDownloadWhisper") {
 
 android {
     namespace = "com.localai.latas"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.localai.latas"
         minSdk = 28
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 6
         versionName = "6.0.0-beta.1"
+        buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
 
         ndk {
             abiFilters.add("arm64-v8a")
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    if (latasPlayPad) assetPacks += listOf(":whisper_pack")
+
+    // Google Play only allows REQUEST_IGNORE_BATTERY_OPTIMIZATIONS for some kinds of apps: the Play edition does not declare it. Its manifest is
+    // the repository's one without that permission (written to build/ when Gradle configures the project).
+    if (latasPlay) {
+        val src = File(projectDir, "src/main/AndroidManifest.xml").readText()
+        val withoutBattery = src.replace(Regex("""[ \t]*<uses-permission android:name="android\.permission\.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\r?\n"""), "")
+        check(withoutBattery != src) { "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS not found in AndroidManifest.xml" }
+        val out = File(buildDir, "generated/latas_manifest/AndroidManifest.xml")
+        out.parentFile.mkdirs()
+        out.writeText(withoutBattery)
+        sourceSets.getByName("main").manifest.srcFile(out)
     }
 
     signingConfigs {
@@ -257,7 +286,7 @@ android {
     sourceSets {
         named("main") {
             jniLibs.srcDir(latasJniLibsRoot)
-            assets.srcDir(latasAssetsRoot)
+            if (!latasPlayPad) assets.srcDir(latasAssetsRoot)
             assets.srcDir(latasQnnAssetsRoot)
             assets.srcDir(latasNoticeAssetsRoot)
         }

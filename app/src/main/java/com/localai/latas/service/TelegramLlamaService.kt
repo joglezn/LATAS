@@ -76,6 +76,7 @@ class TelegramLlamaService : Service() {
         android.util.Log.i("LATAS_SVC", "Servicio iniciado (onStartCommand)")
         enableOpenClKernelCache(this)
         val prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
+        com.localai.latas.bot.ContentGuard.configure(prefs)
         val modelsDir = File(filesDir, "models")
 
         val botToken = intent?.getStringExtra("BOT_TOKEN")
@@ -94,7 +95,8 @@ class TelegramLlamaService : Service() {
         val whisperInstaller = WhisperModelInstaller(this)
         // Native code falls back to the CPU if the chosen device fails.
         var accel = when {
-            prefs.getBoolean(PREF_NPU_TEXT, false) -> Accel.NPU
+            !com.localai.latas.image.NpuSupport.isSnapdragon() -> Accel.CPU   // GPU and NPU are only supported on Snapdragon
+            prefs.getBoolean(PREF_NPU_TEXT, false) && !com.localai.latas.BuildConfig.EDITION_PLAY -> Accel.NPU
             prefs.getBoolean(PREF_GPU_ACCEL, false) -> Accel.GPU
             else -> Accel.CPU
         }
@@ -200,10 +202,11 @@ class TelegramLlamaService : Service() {
                     if (m.ensureDecoderNow(v)) m.decoderFile(v) else null
                 },
                 ensureNpuEncoder = { size -> com.localai.latas.image.ImageModelManager(this@TelegramLlamaService).ensureNpuEncoder(size) },
-                imageGpu = { prefs.getBoolean(PREF_IMAGE_GPU, false) },
+                imageGpu = { prefs.getBoolean(PREF_IMAGE_GPU, false) && com.localai.latas.image.NpuSupport.isSnapdragon() },
                 imageSchedule = { imageScheduleOf(prefs) },
                 downloadsActive = { downloadsRunning() },
                 setCpuBusy = { busy -> llamaClient.setCpuBusy(busy) },
+                reports = com.localai.latas.bot.ReportStore(File(filesDir, "reports")),
                 unloadLlm = { llamaClient.unload() },
                 reloadLlm = { loadLlm(modelPath, mmprojPath, chosenAccel, libDir) }
             )

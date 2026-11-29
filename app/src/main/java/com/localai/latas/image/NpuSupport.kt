@@ -38,6 +38,28 @@ object NpuSupport {
     /** Files the native engine needs in the model directory. */
     val MODEL_FILES = listOf("text_encoder.bin", "unet.bin", "vae.bin")
 
+    /**
+     * Only Snapdragon phones (Adreno GPU, Hexagon NPU) can use the GPU and NPU options: the GPU path is built and tested for Adreno and the NPU
+     * paths are Qualcomm's. On anything else (MediaTek, Google Tensor, Exynos, Unisoc...) those options are switched off and LATAS runs on the CPU.
+     */
+    fun isSnapdragon(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val maker = Build.SOC_MANUFACTURER.lowercase()
+            if (maker == "qti" || maker.contains("qualcomm")) return true
+            val model = Build.SOC_MODEL.uppercase()
+            if (Regex("^(SM|SDM|SXR|QCS|QCM|SD)\\d").containsMatchIn(model)) return true
+        }
+        return Build.HARDWARE.lowercase().let { it == "qcom" || it.startsWith("qcom") }
+    }
+
+    /** Null when the GPU / NPU options can be used, otherwise why not (shown next to the switches). */
+    fun accelUnsupportedReason(): String? = if (isSnapdragon()) null else {
+        val chip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            listOf(Build.SOC_MANUFACTURER, Build.SOC_MODEL).filter { it.isNotBlank() && !it.equals("unknown", true) }.joinToString(" ") else ""
+        tr("This phone does not have a Snapdragon chip${if (chip.isNotBlank()) " ($chip)" else ""}: the GPU and the NPU are not supported yet, LATAS runs on the CPU.",
+            "Este teléfono no tiene un chip Snapdragon${if (chip.isNotBlank()) " ($chip)" else ""}: la GPU y el NPU todavía no están soportados, LATAS funciona con la CPU.")
+    }
+
     fun soc(): String? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.uppercase().takeIf { it.isNotBlank() } else null
 
@@ -119,7 +141,7 @@ object NpuSupport {
     fun hexagonArch(): String? = CHIPSETS[soc()]?.let { HEXAGON_ARCH[it] }
 
     /** The phone's chip has an NPU generation that llama.cpp's Hexagon backend supports. */
-    fun textChipSupported(): Boolean = CHIPSETS.containsKey(soc())
+    fun textChipSupported(): Boolean = !com.localai.latas.BuildConfig.EDITION_PLAY && CHIPSETS.containsKey(soc())
 
     /** llama.cpp's Hexagon plugin and this chip's NPU kernels were downloaded (see com.localai.latas.llama.NpuKernels). */
     fun textPluginInstalled(context: Context): Boolean = com.localai.latas.llama.NpuKernels.isInstalled(context)

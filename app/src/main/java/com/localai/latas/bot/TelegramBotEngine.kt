@@ -49,6 +49,8 @@ class TelegramBotEngine(
     private val downloadsActive: () -> Boolean = { false },
     /** Tells the text model how many cores it may use (see LlamaApiClient.setCpuBusy). */
     private val setCpuBusy: (Boolean) -> Unit = {},
+    /** Where /report keeps its reports (null = the command is not available). */
+    private val reports: ReportStore? = null,
     private val unloadLlm: () -> Unit,
     private val reloadLlm: suspend () -> Result<String>
 ) {
@@ -56,6 +58,11 @@ class TelegramBotEngine(
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(40, TimeUnit.SECONDS)
         .build()
+
+    /** What the bot last sent that a model made, for /report. Only the text of the request and of the answer or prompt, never the picture. */
+    private data class LastOutput(val kind: String, val request: String, val content: String)
+    @Volatile private var lastOutput: LastOutput? = null
+    @Volatile private var currentRequest: String = ""
 
     private var pollingJob: Job? = null
     private val webSearch = WebSearch(client)
@@ -231,6 +238,7 @@ class TelegramBotEngine(
                 val photoArray = message.getJSONArray("photo")
                 val fileId = photoArray.getJSONObject(photoArray.length() - 1).getString("file_id")
                 val caption = message.optString("caption", tr("Describe and analyse this image in detail.", "Describe y analiza esta imagen en detalle."))
+                currentRequest = caption
 
                 val imgFile = downloadTelegramFile(fileId, "img_${System.currentTimeMillis()}.jpg")
                 if (imgFile == null) {
@@ -265,6 +273,7 @@ class TelegramBotEngine(
                 val voiceResult = voiceManager.processTelegramVoice(fileId)
 
                 voiceResult.onSuccess { transcript ->
+                    currentRequest = transcript
                     editOrSend(chatId, statusMsgId, tr("🗣️ You: \"$transcript\"\n\n🧠 Thinking...", "🗣️ Tú: \"$transcript\"\n\n🧠 Pensando..."))
                     val reply = agentOrchestrator.processUserPrompt(sessionId, transcript)
                     deliverReply(chatId, statusMsgId, "🗣️ \"$transcript\"\n\n$reply" + speedFooter())
@@ -277,6 +286,7 @@ class TelegramBotEngine(
                 setCpuBusy(downloadsActive())
                 val text = message.getString("text")
                 val trimmed = text.trim()
+                if (!trimmed.startsWith("/report", ignoreCase = true)) currentRequest = trimmed
                 val imageSel = imageSelection()
                 val autoSubject = if (imageSel != null && !commandProcessor.isCommand(text)) ImageIntent.extractPrompt(text) else null
                 if (trimmed.equals("/img", ignoreCase = true) || trimmed.startsWith("/img ", ignoreCase = true)) {
@@ -364,6 +374,8 @@ class TelegramBotEngine(
                     } else {
                         handleVideoRequest(chatId, req, imageSel)
                     }
+                } else if (trimmed.equals("/report", ignoreCase = true) || trimmed.startsWith("/report ", ignoreCase = true)) {
+                    handleReport(chatId, trimmed.substring("/report".length).trim())
                 } else if (trimmed.equals("/web", ignoreCase = true) || trimmed.startsWith("/web ", ignoreCase = true)) {
                     val query = trimmed.substring("/web".length).trim()
                     if (query.isEmpty()) {
@@ -388,6 +400,25 @@ class TelegramBotEngine(
                         deliverReply(chatId, statusMsgId, reply + speedFooter())
                     }
                 }
+            }
+        }
+    }
+
+    /** /report [note]: keeps a report of the last thing a model made, on the phone only (see ReportStore). */
+    private fun handleReport(chatId: Long, note: String) {
+        val store = reports
+        val last = lastOutput
+        when {
+            store == null -> sendTelegramMessage(chatId, tr("🚩 Reports are not available in this build.", "🚩 Las denuncias no están disponibles en esta compilación."))
+            last == null -> sendTelegramMessage(chatId, tr("🚩 There is nothing to report yet: send /report right after an answer, picture or video you want to report.", "🚩 Todavía no hay nada que denunciar: envía /report justo después de la respuesta, imagen o vídeo que quieras denunciar."))
+            else -> {
+                store.add(last.kind, last.request, last.content, note)
+                sendTelegramMessage(
+                    chatId,
+                    tr("🚩 Report saved. It stays on your phone: in the LATAS app → Advanced → \"Reports\" you can read it, delete it or send it to the developer. ", "🚩 Denuncia guardada. Se queda en tu teléfono: en la app LATAS → Avanzado → «Denuncias» puedes leerla, borrarla o enviarla al desarrollador. ") +
+                        tr("If the content is illegal, also report it to the authorities.", "Si el contenido es ilegal, denúncialo también a las autoridades.")
+                )
+                lastOutput = null
             }
         }
     }
@@ -440,6 +471,7 @@ class TelegramBotEngine(
      * number of variants.
      */
     private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null, photo: File? = null) {
+        ContentGuard.checkImage(subject)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
         val imageModelFile = sel.file
         // A photo with an NPU model needs the NPU's VAE encoder (a small separate download, loaded only for this).
         var npuEncoder: File? = null
@@ -616,7 +648,7 @@ class TelegramBotEngine(
                         val caption = tr("🎨 $prompt · seed $seed", "🎨 $prompt · semilla $seed").take(1000)
                         // 2048 px goes as a file: Telegram shrinks and recompresses photos.
                         val ok = if (upscaleTo >= 2048) sendTelegramDocument(chatId, file, caption) else sendTelegramPhoto(chatId, file, caption)
-                        if (ok) sent++
+                        if (ok) { sent++; lastOutput = LastOutput("image", currentRequest, prompt) }
                         else {
                             failed = true
                             editOrSend(chatId, statusId, tr("⚠️ The picture was generated but could not be sent to Telegram.", "⚠️ La imagen se generó pero no se pudo enviar a Telegram."))
@@ -713,6 +745,7 @@ class TelegramBotEngine(
      * as an MP4 that is sent to the chat.
      */
     private suspend fun handleVideoRequest(chatId: Long, req: VideoRequest, sel: ImageSelection, photo: File? = null) {
+        ContentGuard.checkImage(req.topic + "\n" + (req.script ?: ""))?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
         if (!sel.ready) {
             sendTelegramMessage(
                 chatId,
@@ -876,6 +909,7 @@ class TelegramBotEngine(
             val duration = totalSec
             val caption = tr("🎬 ${plan.title} · $n slides · ${duration} s", "🎬 ${plan.title} · $n diapositivas · ${duration} s").take(1000)
             val ok = sendTelegramVideo(chatId, video, caption, duration)
+            if (ok) lastOutput = LastOutput("video", currentRequest, caption)
             if (failedPics > 0) phases += tr("⚠️ $failedPics pictures failed (those slides carry only text)", "⚠️ $failedPics imágenes fallaron (esas diapositivas llevan solo texto)")
             editOrSend(
                 chatId, statusId,
@@ -922,6 +956,7 @@ class TelegramBotEngine(
      * are cross-faded into a clip played at 10 frames per second. Few real pictures per second (1-4): it moves like a stop-motion.
      */
     private suspend fun handleClipRequest(chatId: Long, req: ClipRequest, sel: ImageSelection, photo: File? = null) {
+        ContentGuard.checkImage(req.description)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
         if (!sel.ready) {
             sendTelegramMessage(
                 chatId,
@@ -1064,6 +1099,7 @@ class TelegramBotEngine(
             val duration = maxOf(1, Math.round(n.toDouble() / req.fps).toInt())
             val caption = tr("🎞️ ${req.description.ifBlank { "video" }} · $n pictures · $duration s", "🎞️ ${req.description.ifBlank { "vídeo" }} · $n imágenes · $duration s").take(1000)
             val sent = sendTelegramVideo(chatId, video, caption, duration, frames[0].width and 1.inv(), frames[0].height and 1.inv())
+            if (sent) lastOutput = LastOutput("video", currentRequest, caption)
             if (failed > 0) phases += tr("⚠️ $failed pictures failed (the previous one was repeated)", "⚠️ $failed imágenes fallaron (se repitió la anterior)")
             editOrSend(
                 chatId, statusId,
@@ -1303,6 +1339,7 @@ class TelegramBotEngine(
     }
 
     private fun deliverReply(chatId: Long, placeholderMsgId: Int?, fullText: String) {
+        lastOutput = LastOutput("text", currentRequest, fullText)
         val cleanText = fullText.ifBlank { tr("(No answer)", "(Sin respuesta)") }
         // A long answer goes in several messages (Telegram allows ~4096 characters each), cut at paragraph or sentence ends.
         splitForTelegram(cleanText).forEachIndexed { idx, chunk ->
@@ -1373,6 +1410,7 @@ class TelegramBotEngine(
             add("compact", tr("Summarise the conversation now", "Resumir ahora la conversación"))
             add("recommend", tr("Recommended models for your phone", "Modelos recomendados para tu teléfono"))
             add("ls_models", tr("Downloaded models", "Modelos descargados"))
+            add("report", tr("Report the last answer, picture or video", "Denunciar la última respuesta, imagen o vídeo"))
             add("stop", tr("Shut down the LATAS server", "Apagar el servidor LATAS"))
             val body = JSONObject().put("commands", cmds).toString().toRequestBody("application/json".toMediaType())
             val req = Request.Builder().url("https://api.telegram.org/bot$botToken/setMyCommands").post(body).build()

@@ -43,6 +43,7 @@ class AdvancedMemoryManager(
         val payload = JSONArray()
         val systemPrompt = buildString {
             append(tr("You are LATAS, a precise and helpful local AI assistant.", "Eres LATAS, un asistente de IA local preciso y útil."))
+            append(com.localai.latas.bot.ContentGuard.safetyClause())
             if (summary.isNotBlank()) append(tr("\nSummary of the earlier context: $summary", "\nResumen de contexto previo: $summary"))
         }
         payload.put(JSONObject().put("role", "system").put("content", systemPrompt))
