@@ -52,7 +52,7 @@ jobs:
       - name: Build the unsigned release APK
         run: ./gradlew :app:assembleRelease --console=plain
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: latas-unsigned-apk
           path: app/build/outputs/apk/release/app-release-unsigned.apk
@@ -89,7 +89,7 @@ jobs:
           "$BT/apksigner" verify --print-certs app-release.apk
           sha256sum app-release.apk
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: latas-release-apk
           path: app-release.apk
@@ -130,7 +130,7 @@ jobs:
       - name: Build the unsigned Play bundle
         run: ./gradlew :app:bundleRelease -Platas.edition=play -Platas.playPad=true --console=plain
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: latas-unsigned-aab
           path: app/build/outputs/bundle/release/app-release.aab
@@ -165,7 +165,7 @@ jobs:
           jarsigner -verify -certs app-release-play.aab | head -20
           sha256sum app-release-play.aab
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: latas-play-aab
           path: app-release-play.aab
