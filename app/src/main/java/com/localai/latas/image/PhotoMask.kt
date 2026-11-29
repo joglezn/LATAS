@@ -299,7 +299,7 @@ object PhotoMask {
         while (i < px.size) {
             if (if (inside) m[i] > 0.6f else m[i] < 0.02f) {
                 rgbToLab(px[i], lab)
-                for (c in 0 until 3) { sum[c] += lab[c]; sq[c] += lab[c] * lab[c] }
+                for (c in 0 until 3) { val v = lab[c].toDouble(); sum[c] = sum[c] + v; sq[c] = sq[c] + v * v }
                 n++
             }
             i += step
