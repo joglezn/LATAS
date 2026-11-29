@@ -348,6 +348,9 @@ class ImageModelManager(context: Context) {
     }
 
     fun currentSelection(): ImageSelection? = selectedVariant()?.let { v ->
+        // The engine runs a distilled (DMD2 / LCM) model with CFG 1 and the LCM sampler when its folder has lcm.txt. Written here, so that a
+        // model unpacked by an earlier version of the app (which skipped that file) gets it too.
+        if (v == ImageVariant.NPUXLC && isDownloaded(v)) File(modelFile(v), "lcm.txt").takeIf { !it.exists() }?.let { runCatching { it.writeText("LCM (DMD2) model: CFG 1, evenly spaced timesteps, LCM sampler\n") } }
         if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext),
             upscaler = NpuSupport.upscalerModel(appContext))
         ensureDecoder(v)
@@ -704,7 +707,7 @@ class ImageModelManager(context: Context) {
             while (true) {
                 val entry = zin.nextEntry ?: break
                 val name = entry.name.substringAfterLast('/')
-                if (entry.isDirectory || (!name.endsWith(".bin") && name != "metadata.json")) continue
+                if (entry.isDirectory || (!name.endsWith(".bin") && name != "metadata.json" && name != "lcm.txt")) continue
                 File(tmp, name).outputStream().buffered(1 shl 20).use { zin.copyTo(it, 1 shl 20) }
             }
         }
