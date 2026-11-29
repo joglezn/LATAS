@@ -273,7 +273,7 @@ class TelegramBotEngine(
                                 tr("anime, cartoon or photo come out as you write.\n", "anime, cartoon o foto salen según lo que escribas.\n") +
                                 tr("• Best in English and with short tags.\n", "• Mejor en inglés y con etiquetas cortas.\n") +
                                 tr("• Useful options: <code>--n 4</code> variants (up to 10), <code>--seed 42</code>, <code>--steps 30</code>, ", "• Opciones útiles: <code>--n 4</code> variantes (hasta 10), <code>--seed 42</code>, <code>--steps 30</code>, ") +
-                                tr("<code>--refine x3</code> (NPU), <code>--vary</code>. With a PHOTO and this command in the caption: <code>--strength 0.6</code>.\n", "<code>--refine x3</code> (NPU), <code>--vary</code>. Con una FOTO y este comando en el pie: <code>--strength 0.6</code>.\n") +
+                                tr("<code>--refine x3</code> (NPU), <code>--vary</code>. With a PHOTO and this command in the caption: <code>--strength 0.6</code>, and the masks <code>--keep car</code> (keep it, redraw the rest) or <code>--only body</code> (change only that).\n", "<code>--refine x3</code> (NPU), <code>--vary</code>. Con una FOTO y este comando en el pie: <code>--strength 0.6</code>, y las máscaras <code>--keep coche</code> (conservarlo, redibujar el resto) o <code>--only cuerpo</code> (cambiar solo eso).\n") +
                                 tr("• All the options: /help", "• Todas las opciones: /help")
                         )
                     } else {

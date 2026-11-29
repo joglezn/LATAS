@@ -128,6 +128,7 @@ Draws EXACTLY what you write, without rewriting it. If you pick it from Telegram
 • <code>--size N</code>: (RV/DS/Z) size 512-1024
 • <code>--gpu</code> / <code>--cpu</code>: draw on the GPU or the CPU this time (RV/DS/Z). By default the app's "Draw on the GPU" check box decides (separate from the text GPU); Z-Image always uses the GPU, except with <code>--cpu</code>
 • <code>--strength 0.1-1</code>: only with a photo, see "Photos"
+• <code>--keep X</code> / <code>--only X</code> / <code>--raw</code>: (photo) masks, see "Masks"
 • <code>--face keep</code> / <code>--face free</code> / <code>--face 0.5</code>: (photo, NPU models) keep the faces of the photo, let them change, or in between (0.5 = the face keeps its identity early on, then adapts: same person, a bit different); without it they are kept unless your text talks about the face
 • <code>--vary</code>: adds a random angle, light, weather and palette to the prompt, so the same request does not always give the same picture. <code>/image</code> with Z-Image already does it by itself (<code>--novary</code> in /img turns it off): Z-Image Turbo is a distilled model that hardly varies with the seed
 • <code>--nocache</code>: (Z) without the step cache, which is on by default
@@ -145,12 +146,28 @@ E.g.: <code>/sched uniform</code></blockquote>
 • <b>No command</b> (or a question): the vision model looks at it and answers. A vision model is needed (Qwen3-VL, Qwen3.5, Gemma 4).
 • <b>/img or /image</b> + description: draws a variation from your photo (image to image). E.g.: <code>/img same scene at night, rain --strength 0.6</code>
   – <code>--strength 0.1-1</code> (default 0.6): how far it may move away from your photo. 0.3 = small changes (light, colour, style); 0.6 = keeps the composition but changes a lot; 0.9 = almost a new picture. The higher, the more steps and time.
-  – The photo is cut to a centred square.
+  – A nearly square photo is cut to a centred square; a wide or tall one is kept whole and the two bands are filled with a blurred copy of itself (nothing is cut off).
   – <b>It is not an exact edit</b>: you cannot ask "take his hat off". It is a variation guided by your text; it may change more than you want. If you do not like it, try another strength or <code>--seed</code>.
-  – <b>Masks</b> (photo + command in the caption): <code>--keep X</code> keeps X from your photo and redraws everything else (put this car on a mountain: <code>/img a red car on a mountain road --keep car --strength 0.85</code>); <code>--only X</code> changes only X and leaves the rest as it is (<code>/img muscular body, athletic --only body --strength 0.6</code>). X can be: person, face, hair, head, skin, body, clothes, car, bus, bicycle, motorbike, boat, aeroplane, train, cat, dog, horse, cow, sheep, bird, bottle, chair, sofa, table, plant, tv, or <code>subject</code> (the main thing). Join with +: <code>--only body + hair</code>. Put it after the text, before the other options. The segmentation models (3 small files) are downloaded the first time. With <code>--keep</code> the kept part is nudged towards the light and colour of the new surroundings and gets a soft contact shadow (<code>--raw</code> turns that off); it is still not truly re-lit, so it can look cut out.
+  – <b>Masks</b>: <code>--keep X</code> / <code>--only X</code>, see "Masks" below.
   – Works with DreamShaper XL and Z-Image (CPU/GPU) and with the NPU models (SD 1.5, SD 2.1, DreamShaper 8, NPU XL). With the NPU ones (including NPU XL) a small image encoder (≈ 42 MB; 55-80 MB for NPU XL, one per picture size) is downloaded once and only loaded when you send a photo.
 • <b>/video</b> + what should happen: the photo is the first frame and it is animated (see "Video"). E.g.: <code>/video the boat sails towards the storm</code>
 • <b>/videop</b> (with or without a topic): presentation about the photo: the vision model describes it and the video is about it; with <code>/videop the topic</code> it is about the topic and the photo is the cover. The photo is always slide 1, not drawn. With <code>--base</code> it is also the starting point of the other pictures (keeps colours and composition). Without a topic a vision model is needed.</blockquote>
+
+🎭 <b>Masks: keep something, or change only a part</b>
+<blockquote expandable>With a photo, <code>--keep X</code> and <code>--only X</code> tell the bot WHERE to change. The bot finds X in your photo on the phone and pastes the result with that mask. Write them in the <b>caption</b> of the photo, after the text and before the other options.
+
+• <code>--keep X</code>: X is kept from your photo and everything else is redrawn. To put an object somewhere else: <code>/img a red car on a mountain road at sunset --keep car --strength 0.85</code> (default strength with --keep: 0.85).
+• <code>--only X</code>: only X changes; the rest stays exactly as in the photo. To change a person without touching the background or the face: <code>/img muscular, athletic body --only body --strength 0.6</code> (default strength: 0.6).
+• <code>--raw</code> (with --keep): paste the kept part as it is. Without it, the kept part is nudged towards the light and colour of the new surroundings and gets a soft contact shadow.
+
+<b>What X can be</b>: <code>person</code>, <code>face</code>, <code>hair</code>, <code>head</code> (face and hair), <code>skin</code>, <code>body</code> (skin and clothes, without face or hair), <code>clothes</code>; <code>car</code>, <code>bus</code>, <code>bicycle</code>, <code>motorbike</code>, <code>boat</code>, <code>aeroplane</code>, <code>train</code>, <code>cat</code>, <code>dog</code>, <code>horse</code>, <code>cow</code>, <code>sheep</code>, <code>bird</code>, <code>bottle</code>, <code>chair</code>, <code>sofa</code>, <code>table</code>, <code>plant</code>, <code>tv</code>; or <code>subject</code> for the main thing in the middle of the photo (a camera, a lamp, anything not in the list). Join several with +: <code>--only body + hair</code>.
+
+<b>Good to know</b>
+• The first time, three small models (≈ 25 MB in all) are downloaded from Google's public model storage; after that it works offline. Your photo never leaves the phone.
+• If X is not in the photo, or it covers all of it, the bot says so before drawing anything.
+• With --keep, a high strength (0.8-0.9) is needed so the surroundings really change; with --only, a middle one (0.5-0.7) changes the part without losing it.
+• It is not real relighting: the kept part can still look cut out. Try another seed or a prompt that names the light ("at sunset, warm light").
+• It works in the Telegram chat and in the in-app chat, in both editions, and with all the image models that accept a photo.</blockquote>
 
 💡 <b>Without commands</b>
 <blockquote expandable>• Just write and the model chats; it remembers the conversation (with an automatic summary).
@@ -247,6 +264,7 @@ Dibuja EXACTAMENTE lo que escribes, sin reescribirlo. Si lo eliges del menú de 
 • <code>--size N</code>: (RV/DS/Z) tamaño 512-1024
 • <code>--gpu</code> / <code>--cpu</code>: dibuja en la GPU o en la CPU esta vez (RV/DS/Z). Por defecto manda la casilla «Dibujar en la GPU» de la app (independiente de la GPU del texto); Z-Image usa la GPU siempre, salvo con <code>--cpu</code>
 • <code>--strength 0.1-1</code>: solo con una foto, ver «Fotos»
+• <code>--keep X</code> / <code>--only X</code> / <code>--raw</code>: (foto) máscaras, ver «Máscaras»
 • <code>--face keep</code> / <code>--face free</code> / <code>--face 0.5</code>: (foto, modelos NPU) conserva las caras de la foto, deja que cambien, o algo intermedio (0.5 = la cara mantiene su identidad al principio y luego se adapta: la misma persona, algo distinta); sin esto se conservan salvo que tu texto hable de la cara
 • <code>--vary</code>: añade al azar ángulo, luz, clima y paleta al prompt, para que la misma petición no dé siempre la misma imagen. <code>/image</code> con Z-Image ya lo hace solo (<code>--novary</code> en /img lo desactiva): Z-Image Turbo es un modelo destilado que apenas varía con la semilla
 • <code>--nocache</code>: (Z) sin la caché de pasos, que está activada por defecto
@@ -264,12 +282,28 @@ Ej: <code>/sched uniform</code></blockquote>
 • <b>Sin comando</b> (o con una pregunta): el modelo con visión la mira y responde. Hace falta un modelo con visión (Qwen3-VL, Qwen3.5, Gemma 4).
 • <b>/img o /image</b> + descripción: dibuja una variación a partir de tu foto (imagen a imagen). Ej: <code>/img misma escena de noche, lluvia --strength 0.6</code>
   – <code>--strength 0.1-1</code> (por defecto 0.6): cuánto puede alejarse de tu foto. 0.3 = cambios pequeños (luz, color, estilo); 0.6 = conserva la composición pero cambia mucho; 0.9 = casi una imagen nueva. Cuanto más alto, más pasos y más tiempo.
-  – La foto se recorta a un cuadrado centrado.
+  – Una foto casi cuadrada se recorta a un cuadrado centrado; una apaisada o vertical se conserva entera y las dos bandas se rellenan con una copia borrosa de ella misma (no se corta nada).
   – <b>No es una edición exacta</b>: no se puede pedir «quítale el sombrero». Es una variación guiada por tu texto; puede cambiar más de lo que quieres. Si no gusta, prueba otra fuerza o <code>--seed</code>.
-  – <b>Máscaras</b> (foto + orden en el pie): <code>--keep X</code> conserva X de tu foto y redibuja todo lo demás (pon este coche en una montaña: <code>/img un coche rojo en una carretera de montaña --keep coche --strength 0.85</code>); <code>--only X</code> cambia solo X y deja el resto como está (<code>/img cuerpo musculoso, atlético --only cuerpo --strength 0.6</code>). X puede ser: persona, cara, pelo, cabeza, piel, cuerpo, ropa, coche, autobús, bicicleta, moto, barco, avión, tren, gato, perro, caballo, vaca, oveja, pájaro, botella, silla, sofá, mesa, planta, tv, o <code>sujeto</code> (lo principal). Une con +: <code>--only cuerpo + pelo</code>. Ponlo después del texto y antes de las demás opciones. Los modelos de segmentación (3 archivos pequeños) se descargan la primera vez. Con <code>--keep</code> la parte conservada se acerca a la luz y el color del nuevo entorno y recibe una sombra de contacto suave (<code>--raw</code> lo desactiva); aun así no se reilumina de verdad, así que puede verse recortada.
+  – <b>Máscaras</b>: <code>--keep X</code> / <code>--only X</code>, ver «Máscaras» más abajo.
   – Funciona con DreamShaper XL y Z-Image (CPU/GPU) y con los modelos NPU (SD 1.5, SD 2.1, DreamShaper 8, NPU XL). Con los NPU (también NPU XL) se descarga una vez un pequeño codificador de imagen (≈ 42 MB; 55-80 MB en NPU XL, uno por tamaño de imagen) que solo se carga cuando envías una foto.
 • <b>/video</b> + lo que debe pasar: la foto es el primer fotograma y se anima (ver «Vídeo»). Ej: <code>/video el barco avanza hacia la tormenta</code>
 • <b>/videop</b> (con o sin tema): presentación sobre la foto: el modelo con visión la describe y el vídeo trata de ella; con <code>/videop el tema</code> trata del tema y la foto es la portada. La foto es siempre la diapositiva 1, sin dibujarla. Con <code>--base</code> también es el punto de partida de las demás imágenes (conserva colores y composición). Sin tema hace falta un modelo con visión.</blockquote>
+
+🎭 <b>Máscaras: conservar algo, o cambiar solo una parte</b>
+<blockquote expandable>Con una foto, <code>--keep X</code> y <code>--only X</code> dicen al bot DÓNDE cambiar. El bot encuentra X en tu foto, en el teléfono, y pega el resultado con esa máscara. Escríbelos en el <b>pie</b> de la foto, después del texto y antes de las demás opciones.
+
+• <code>--keep X</code>: X se conserva de tu foto y todo lo demás se redibuja. Para poner un objeto en otro sitio: <code>/img un coche rojo en una carretera de montaña al atardecer --keep coche --strength 0.85</code> (fuerza por defecto con --keep: 0.85).
+• <code>--only X</code>: solo cambia X; el resto queda exactamente como en la foto. Para cambiar a una persona sin tocar el fondo ni la cara: <code>/img cuerpo musculoso, atlético --only cuerpo --strength 0.6</code> (fuerza por defecto: 0.6).
+• <code>--raw</code> (con --keep): pega la parte conservada tal cual. Sin él, la parte conservada se acerca a la luz y el color del nuevo entorno y recibe una sombra de contacto suave.
+
+<b>Qué puede ser X</b>: <code>persona</code>, <code>cara</code>, <code>pelo</code>, <code>cabeza</code> (cara y pelo), <code>piel</code>, <code>cuerpo</code> (piel y ropa, sin cara ni pelo), <code>ropa</code>; <code>coche</code>, <code>autobús</code>, <code>bicicleta</code>, <code>moto</code>, <code>barco</code>, <code>avión</code>, <code>tren</code>, <code>gato</code>, <code>perro</code>, <code>caballo</code>, <code>vaca</code>, <code>oveja</code>, <code>pájaro</code>, <code>botella</code>, <code>silla</code>, <code>sofá</code>, <code>mesa</code>, <code>planta</code>, <code>tv</code>; o <code>sujeto</code> para lo principal del centro de la foto (una cámara, una lámpara, cualquier cosa que no esté en la lista). Une varias con +: <code>--only cuerpo + pelo</code>.
+
+<b>Conviene saber</b>
+• La primera vez se descargan tres modelos pequeños (≈ 25 MB en total) del almacén público de modelos de Google; después funciona sin conexión. Tu foto nunca sale del teléfono.
+• Si X no está en la foto, o la ocupa entera, el bot lo dice antes de dibujar nada.
+• Con --keep hace falta una fuerza alta (0.8-0.9) para que el entorno cambie de verdad; con --only, una media (0.5-0.7) cambia la parte sin perderla.
+• No es reiluminar de verdad: la parte conservada aún puede verse recortada. Prueba otra semilla o un texto que nombre la luz («al atardecer, luz cálida»).
+• Funciona en el chat de Telegram y en el chat de la app, en las dos ediciones, y con todos los modelos de imagen que aceptan una foto.</blockquote>
 
 💡 <b>Sin comandos</b>
 <blockquote expandable>• Escribe normal y el modelo conversa; recuerda la conversación (con resumen automático).

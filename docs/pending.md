@@ -6,7 +6,7 @@ Things decided or found but not done. Move a line out when it is done (and say i
 - Voice notes in the in-app chat (record in the app and feed `VoiceManager`; today it only takes a Telegram file id). Left out of the first version.
 
 ## Photo editing with masks (see plan-masks.md)
-- Everything in the plan: dependency (MediaPipe tasks-vision 0.10.29), automatic masks, keep/only composition, then tap and brush in the chat.
+- Help text (/help and the app help) now explains masks, the connection modes, the in-app chat and the filters. Everything left in the plan: dependency (MediaPipe tasks-vision 0.10.29), automatic masks, keep/only composition, then tap and brush in the chat.
 - Read the MediaPipe privacy notice and the model cards (licences) before shipping.
 
 ## Web search
