@@ -130,6 +130,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etBotToken: TextInputEditText
     private lateinit var etChatId: TextInputEditText
     private lateinit var tvConnMode: TextView
+    private lateinit var btnOpenChat: MaterialButton
     private lateinit var tvConnConfigToggle: TextView
     private lateinit var llConnConfig: View
 
@@ -498,6 +499,7 @@ class MainActivity : AppCompatActivity() {
         checkImage = findViewById(R.id.checkImage)
         cardImage = findViewById(R.id.cardImage)
         tvConnMode = findViewById(R.id.tvConnMode)
+        btnOpenChat = findViewById(R.id.btnOpenChat)
         tvConnConfigToggle = findViewById(R.id.tvConnConfigToggle)
         llConnConfig = findViewById(R.id.llConnConfig)
     }
@@ -813,20 +815,41 @@ class MainActivity : AppCompatActivity() {
      * "Datos de conexión" shows or hides that mode's settings (bot token and chat ID).
      */
     private fun setupConnectionCard() {
-        tvConnMode.text = "Telegram ▾"
+        applyConnectionMode()
         tvConnMode.setOnClickListener {
+            val names = arrayOf("Telegram", getString(R.string.conn_mode_inapp))
             MaterialAlertDialogBuilder(this)
                 .setTitle(tr("Connection mode", "Modo de conexión"))
-                .setSingleChoiceItems(arrayOf("Telegram"), 0) { dialog, _ ->
-                    prefs.edit().putString(PREF_CONN_MODE, "telegram").apply()
+                .setSingleChoiceItems(names, if (inAppMode()) 1 else 0) { dialog, which ->
+                    val mode = if (which == 1) MODE_INAPP else MODE_TELEGRAM
+                    if (mode != prefs.getString(PREF_CONN_MODE, MODE_TELEGRAM)) {
+                        // One mode at a time: switching stops the server; start it again in the new mode.
+                        if (TelegramLlamaService.isRunning) {
+                            stopService(Intent(this, TelegramLlamaService::class.java))
+                            renderServerState(false, tr("Status: Off", "Estado: Apagado"))
+                        }
+                        prefs.edit().putString(PREF_CONN_MODE, mode).apply()
+                        applyConnectionMode()
+                    }
                     dialog.dismiss()
                 }
                 .setNegativeButton(tr("Close", "Cerrar"), null)
                 .show()
         }
+        btnOpenChat.setOnClickListener { startActivity(Intent(this, ChatActivity::class.java)) }
         tvConnConfigToggle.setOnClickListener { showConnConfig(!llConnConfig.isVisible) }
-        // Open the settings right away while they are missing.
-        showConnConfig(etBotToken.text.isNullOrBlank() || etChatId.text.isNullOrBlank())
+    }
+
+    private fun inAppMode() = prefs.getString(PREF_CONN_MODE, MODE_TELEGRAM) == MODE_INAPP
+
+    /** Shows the settings of the chosen mode: the bot token and chat ID for Telegram, only the chat button for the in-app chat. */
+    private fun applyConnectionMode() {
+        val inApp = inAppMode()
+        tvConnMode.text = (if (inApp) getString(R.string.conn_mode_inapp) else "Telegram") + " ▾"
+        btnOpenChat.isVisible = inApp
+        tvConnConfigToggle.isVisible = !inApp
+        if (inApp) llConnConfig.isVisible = false
+        else showConnConfig(etBotToken.text.isNullOrBlank() || etChatId.text.isNullOrBlank())
     }
 
     private fun showConnConfig(show: Boolean) {
@@ -895,15 +918,18 @@ class MainActivity : AppCompatActivity() {
         }
         if (askForUnrestrictedBattery()) return
 
-        val token = etBotToken.text.toString().trim()
-        val chatId = etChatId.text.toString().trim().toLongOrNull() ?: 0L
-        if (token.isEmpty() || chatId == 0L) {
-            showConnConfig(true)
-            renderServerState(false, tr("⚠️ Enter your Bot Token and your numeric Chat ID.", "⚠️ Introduce tu Bot Token y tu Chat ID numérico."))
-            return
+        val inApp = inAppMode()
+        val token = if (inApp) "" else etBotToken.text.toString().trim()
+        val chatId = if (inApp) com.localai.latas.bot.InAppChat.CHAT_ID else etChatId.text.toString().trim().toLongOrNull() ?: 0L
+        if (!inApp) {
+            if (token.isEmpty() || chatId == 0L) {
+                showConnConfig(true)
+                renderServerState(false, tr("⚠️ Enter your Bot Token and your numeric Chat ID.", "⚠️ Introduce tu Bot Token y tu Chat ID numérico."))
+                return
+            }
+            TokenStore.save(prefs, token)
+            prefs.edit().putLong("CHAT_ID", chatId).apply()
         }
-        TokenStore.save(prefs, token)
-        prefs.edit().putLong("CHAT_ID", chatId).apply()
 
         val option = selected ?: return
         val modelFile: File
@@ -936,6 +962,7 @@ class MainActivity : AppCompatActivity() {
         val serviceIntent = Intent(this, TelegramLlamaService::class.java).apply {
             putExtra("BOT_TOKEN", token)
             putExtra("CHAT_ID", chatId)
+            putExtra("MODE", if (inApp) MODE_INAPP else MODE_TELEGRAM)
             putExtra("MODEL_PATH", modelFile.absolutePath)
             if (mmprojFile != null) putExtra("MMPROJ_PATH", mmprojFile.absolutePath)
         }
@@ -1436,6 +1463,8 @@ class MainActivity : AppCompatActivity() {
         private const val PREF_LAST_IMAGE = "LAST_IMAGE_MODEL"
         private const val PREF_BATTERY_ASKED = "BATTERY_UNRESTRICTED_ASKED"
         private const val PREF_CONN_MODE = "CONNECTION_MODE"
+        private const val MODE_TELEGRAM = "telegram"
+        private const val MODE_INAPP = "inapp"
         private const val PREF_ADVANCED_OPEN = "ADVANCED_OPEN"
         private const val PREF_LOCAL_MMPROJ = "LOCAL_MMPROJ"
         private const val NO_IMAGE_STATE = "image-off"
