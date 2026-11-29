@@ -31,7 +31,10 @@ No change to the image engines (CPU, GPU, NPU). A mask is a grey picture the siz
 ## Status
 Phase 1 is written (see git log): masks from names in `/img --keep X` / `--only X` in both editions and both connection modes. Not run on a phone. Lighting is not handled yet (see below).
 
-## Lighting (next)
+## Lighting (1 and 2 done)
+Done: colour match (weak Lab transfer) and a soft contact shadow, both only with `--keep` (`--raw` turns them off); the maths was checked in a Python port (Lab round trip exact; a simulated composite and shadow looked right). Not seen on a phone.
+
+Still to do, in order:
 Options, cheapest first: (1) colour match of the pasted part to the new surroundings (Reinhard in Lab); (2) a soft contact shadow under the kept object; (3) `--blend`: one more img2img pass at low strength (0.2-0.35) over the composite so the model harmonises light and edges; (4) the same pass only in a thin ring around the mask edge.
 
 ## Phases

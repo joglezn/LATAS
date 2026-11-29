@@ -221,8 +221,10 @@ object PhotoMask {
     /**
      * Pastes: [keep] = true: the masked part of [original] over [generated]; false: the masked part of [generated] over [original].
      * Both bitmaps are the same square. The edge is softened so there is no cut-out line.
+     * With [harmonise] (keep only) the kept part is also nudged towards the light and colour of the new surroundings, and a soft contact
+     * shadow is drawn under it, so it does not look cut out. This is a cheap fix, not real relighting.
      */
-    fun compose(original: Bitmap, generated: Bitmap, mask: Mask, keep: Boolean): Bitmap {
+    fun compose(original: Bitmap, generated: Bitmap, mask: Mask, keep: Boolean, harmonise: Boolean = true): Bitmap {
         val w = generated.width; val h = generated.height
         val orig = if (original.width == w && original.height == h) original else Bitmap.createScaledBitmap(original, w, h, true)
         var m = resize(mask.data, mask.size, w)
@@ -237,6 +239,18 @@ object PhotoMask {
         val a = IntArray(w * h); val b = IntArray(w * h)
         orig.getPixels(a, 0, w, 0, 0, w, h)
         generated.getPixels(b, 0, w, 0, 0, w, h)
+        if (keep && harmonise) {
+            matchColour(a, b, m)
+            shadowMap(m, w, h)?.let { sh ->
+                for (i in b.indices) {
+                    val f = 1f - sh[i] * (1f - m[i])
+                    if (f < 0.999f) {
+                        val p = b[i]
+                        b[i] = (0xFF shl 24) or (((p shr 16 and 0xFF) * f).toInt() shl 16) or (((p shr 8 and 0xFF) * f).toInt() shl 8) or ((p and 0xFF) * f).toInt()
+                    }
+                }
+            }
+        }
         val out = IntArray(w * h)
         for (i in out.indices) {
             val k = m[i]  // how much of the "mask side" shows
@@ -246,6 +260,104 @@ object PhotoMask {
             out[i] = (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
         }
         return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    // ------------------------------------------------------------------ light: colour match and shadow
+
+    /**
+     * Moves the kept pixels ([orig] where [m] is high) part of the way towards the brightness and colour of the new surroundings ([gen]
+     * where [m] is ~0), in CIE Lab: Reinhard's colour transfer, but weak (brightness 50 %, spread within 0.85-1.2, colour 25 %), so a red car stays red.
+     */
+    private fun matchColour(orig: IntArray, gen: IntArray, m: FloatArray) {
+        val lo = FloatArray(3); val so = FloatArray(3); val lb = FloatArray(3); val sb = FloatArray(3)
+        val no = stats(orig, m, true, lo, so); val nb = stats(gen, m, false, lb, sb)
+        if (no < 200 || nb < 200) return
+        val gain = floatArrayOf(
+            (sb[0] / so[0].coerceAtLeast(1e-3f)).coerceIn(0.85f, 1.2f),
+            1f, 1f
+        )
+        val mix = floatArrayOf(0.5f, 0.25f, 0.25f)
+        val lab = FloatArray(3)
+        for (i in orig.indices) {
+            if (m[i] < 0.01f) continue
+            rgbToLab(orig[i], lab)
+            for (c in 0 until 3) {
+                val shifted = (lab[c] - lo[c]) * (if (c == 0) gain[0] else 1f) + lb[c]
+                lab[c] = lab[c] * (1f - mix[c]) + shifted * mix[c]
+            }
+            orig[i] = labToRgb(lab)
+        }
+    }
+
+    /** Mean and standard deviation of L, a, b over the pixels with [m] > 0.6 ([inside]) or < 0.02; returns how many pixels. */
+    private fun stats(px: IntArray, m: FloatArray, inside: Boolean, mean: FloatArray, sd: FloatArray): Int {
+        val lab = FloatArray(3)
+        var n = 0
+        val sum = DoubleArray(3); val sq = DoubleArray(3)
+        val step = (px.size / 200_000).coerceAtLeast(1)  // a sample is enough
+        var i = 0
+        while (i < px.size) {
+            if (if (inside) m[i] > 0.6f else m[i] < 0.02f) {
+                rgbToLab(px[i], lab)
+                for (c in 0 until 3) { sum[c] += lab[c]; sq[c] += lab[c] * lab[c] }
+                n++
+            }
+            i += step
+        }
+        if (n == 0) return 0
+        for (c in 0 until 3) { mean[c] = (sum[c] / n).toFloat(); sd[c] = Math.sqrt((sq[c] / n - (sum[c] / n) * (sum[c] / n)).coerceAtLeast(0.0)).toFloat() }
+        return n
+    }
+
+    private fun lin(c: Float) = if (c <= 0.04045f) c / 12.92f else Math.pow(((c + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+    private fun gam(c: Float) = (if (c <= 0.0031308f) 12.92f * c else (1.055 * Math.pow(c.toDouble(), 1 / 2.4) - 0.055).toFloat()).coerceIn(0f, 1f)
+    private fun fLab(t: Float) = if (t > 0.008856f) Math.cbrt(t.toDouble()).toFloat() else 7.787f * t + 16f / 116f
+    private fun fInv(t: Float) = if (t * t * t > 0.008856f) t * t * t else (t - 16f / 116f) / 7.787f
+
+    private fun rgbToLab(p: Int, out: FloatArray) {
+        val r = lin((p shr 16 and 0xFF) / 255f); val g = lin((p shr 8 and 0xFF) / 255f); val b = lin((p and 0xFF) / 255f)
+        val x = 0.4124564f * r + 0.3575761f * g + 0.1804375f * b
+        val y = 0.2126729f * r + 0.7151522f * g + 0.0721750f * b
+        val z = 0.0193339f * r + 0.1191920f * g + 0.9503041f * b
+        val fx = fLab(x / 0.95047f); val fy = fLab(y); val fz = fLab(z / 1.08883f)
+        out[0] = 116f * fy - 16f; out[1] = 500f * (fx - fy); out[2] = 200f * (fy - fz)
+    }
+
+    private fun labToRgb(lab: FloatArray): Int {
+        val fy = (lab[0] + 16f) / 116f; val fx = fy + lab[1] / 500f; val fz = fy - lab[2] / 200f
+        val x = 0.95047f * fInv(fx); val y = fInv(fy); val z = 1.08883f * fInv(fz)
+        val r = 3.2404542f * x - 1.5371385f * y - 0.4985314f * z
+        val g = -0.9692660f * x + 1.8760108f * y + 0.0415560f * z
+        val b = 0.0556434f * x - 0.2040259f * y + 1.0572252f * z
+        return (0xFF shl 24) or ((gam(r) * 255f + 0.5f).toInt() shl 16) or ((gam(g) * 255f + 0.5f).toInt() shl 8) or (gam(b) * 255f + 0.5f).toInt()
+    }
+
+    /**
+     * A soft contact shadow: the bottom strip of the kept part, moved down and blurred, as a 0..~0.45 map to darken the surroundings with.
+     * Null when the object touches the bottom edge of the picture (there is no floor to cast it on) or is tiny.
+     */
+    private fun shadowMap(m: FloatArray, w: Int, h: Int): FloatArray? {
+        var minX = w; var maxX = -1; var minY = h; var maxY = -1
+        for (y in 0 until h) for (x in 0 until w) if (m[y * w + x] > 0.5f) {
+            if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y
+        }
+        if (maxY < 0 || maxY >= h - h / 25 || maxX - minX < w / 12) return null
+        val band = ((maxY - minY) * 0.10f).toInt().coerceAtLeast(3)
+        val down = (band * 0.8f).toInt().coerceAtLeast(2)
+        val s = FloatArray(w * h)
+        for (y in maxY - band..maxY) {
+            val ty = y + down
+            if (ty >= h) continue
+            for (x in minX..maxX) if (m[y * w + x] > 0.5f) s[ty * w + x] = 1f
+        }
+        val r = ((maxX - minX) / 14).coerceAtLeast(3)
+        val blurred = boxBlur(boxBlur(s, w, h, r), w, h, r)
+        var peak = 0f
+        for (v in blurred) if (v > peak) peak = v
+        if (peak < 1e-3f) return null
+        val k = 0.45f / peak
+        for (i in blurred.indices) blurred[i] = (blurred[i] * k).coerceAtMost(0.45f)
+        return blurred
     }
 
     /** Bilinear resize of a square float map. */

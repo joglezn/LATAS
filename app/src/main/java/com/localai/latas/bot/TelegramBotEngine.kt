@@ -639,7 +639,7 @@ class TelegramBotEngine(
                     var failed = false
                     result.onSuccess { file ->
                         // --keep / --only: paste the photo's part (or the generated part) with the mask before sending.
-                        if (photoMask != null && photo != null && maskSpec != null) composeWithMask(file, photo, photoMask, maskSpec.keep)
+                        if (photoMask != null && photo != null && maskSpec != null) composeWithMask(file, photo, photoMask, maskSpec.keep, harmonise = direct?.maskRaw != true)
                         val caption = tr("🎨 $prompt · seed $seed", "🎨 $prompt · semilla $seed").take(1000)
                         // 2048 px goes as a file: Telegram shrinks and recompresses photos.
                         val ok = if (upscaleTo >= 2048) sendTelegramDocument(chatId, file, caption) else sendTelegramPhoto(chatId, file, caption)
@@ -712,11 +712,11 @@ class TelegramBotEngine(
     }
 
     /** Replaces the generated picture [file] by the composition of it with [photo] through [mask] (same file, same format). */
-    private fun composeWithMask(file: File, photo: File, mask: PhotoMask.Mask, keep: Boolean) {
+    private fun composeWithMask(file: File, photo: File, mask: PhotoMask.Mask, keep: Boolean, harmonise: Boolean = true) {
         try {
             val gen = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return
             val orig = com.localai.latas.image.ImageGenerator.loadSquare(photo, gen.width) ?: return
-            val out = PhotoMask.compose(orig, gen, mask, keep)
+            val out = PhotoMask.compose(orig, gen, mask, keep, harmonise)
             val jpg = file.extension.equals("jpg", ignoreCase = true)
             file.outputStream().use { out.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
         } catch (t: Throwable) {
