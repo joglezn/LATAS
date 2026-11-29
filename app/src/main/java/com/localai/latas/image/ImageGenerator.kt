@@ -356,8 +356,26 @@ class ImageGenerator {
                 bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
             }
             val side = minOf(bmp.width, bmp.height)
-            val square = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
-            android.graphics.Bitmap.createScaledBitmap(square, size, size, true)
+            val longSide = maxOf(bmp.width, bmp.height)
+            if (longSide.toFloat() / side <= 1.12f) {
+                // Nearly square: a centred crop loses almost nothing.
+                val square = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+                android.graphics.Bitmap.createScaledBitmap(square, size, size, true)
+            } else {
+                // A wide or tall photo: a centred crop would cut the sides and the subject with them. Keep the WHOLE photo and fill the
+                // two bands with a blurred, enlarged copy of itself (the model then redraws them like the rest of the picture).
+                val out = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(out)
+                val cover = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+                val tiny = android.graphics.Bitmap.createScaledBitmap(cover, 24, 24, true)
+                canvas.drawBitmap(android.graphics.Bitmap.createScaledBitmap(tiny, size, size, true), 0f, 0f, null)
+                val scale = size.toFloat() / longSide
+                val w = (bmp.width * scale).toInt().coerceAtLeast(1)
+                val h = (bmp.height * scale).toInt().coerceAtLeast(1)
+                canvas.drawBitmap(android.graphics.Bitmap.createScaledBitmap(bmp, w, h, true), ((size - w) / 2).toFloat(), ((size - h) / 2).toFloat(),
+                    android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                out
+            }
         } catch (_: Throwable) {
             null
         }
