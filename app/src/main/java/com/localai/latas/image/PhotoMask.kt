@@ -105,6 +105,73 @@ object PhotoMask {
             "o \"sujeto\" para lo principal de la foto. Une con +, por ejemplo --only cuerpo + pelo."
     )
 
+    // ------------------------------------------------------------------ keep mode: stop the model from drawing the kept object again
+
+    private val DEEPLAB_EN = listOf("", "aeroplane", "bicycle", "bird", "boat", "bottle", "bus", "car", "cat", "chair", "cow", "table", "dog", "horse",
+        "motorbike", "person", "potted plant", "sheep", "sofa", "train", "tv")
+
+    /** With --keep the kept object is pasted from the photo, so the model must not draw another one: its name goes into the negative prompt. */
+    fun keepNegative(spec: Spec): String {
+        val words = linkedSetOf("duplicate", "two copies", "clone")
+        for (t in spec.targets) when (t.source) {
+            Source.DEEPLAB -> t.classes.forEach { c -> DEEPLAB_EN.getOrNull(c)?.takeIf { it.isNotEmpty() }?.let { words += it; if (it == "car") words += "vehicle" } }
+            Source.SELFIE -> { words += "person"; words += "man"; words += "woman"; words += "face" }
+            Source.SUBJECT -> words += "extra object"
+        }
+        return words.joinToString(", ")
+    }
+
+    /**
+     * The photo as a start for the generator with the kept part ERASED (filled from its surroundings): at a high strength the model otherwise
+     * redraws that object (or keeps ghosts of it) next to the one that is pasted back. Returns a square JPEG in [dir], or null on failure.
+     */
+    fun erasedStart(photo: File, mask: Mask, dir: File): File? = try {
+        val size = 768
+        val sq = ImageGenerator.loadSquare(photo, size) ?: throw IllegalStateException("decode")
+        val w = size; val h = size
+        var m = resize(mask.data, mask.size, size)
+        m = boxBlur(m, w, h, (size / 40).coerceAtLeast(3))      // grow the hole a little: the border of the object is not in the mask
+        val px = IntArray(w * h); sq.getPixels(px, 0, w, 0, 0, w, h)
+        val hole = BooleanArray(w * h) { m[it] > 0.08f }
+        val out = px.copyOf()
+        for (y in 0 until h) {
+            var x = 0
+            while (x < w) {
+                if (!hole[y * w + x]) { x++; continue }
+                var e = x; while (e < w && hole[y * w + e]) e++
+                val left = if (x > 0) px[y * w + x - 1] else -1
+                val right = if (e < w) px[y * w + e] else -1
+                for (i in x until e) {
+                    out[y * w + i] = when {
+                        left != -1 && right != -1 -> lerp(left, right, (i - x + 1).toFloat() / (e - x + 1))
+                        left != -1 -> left
+                        right != -1 -> right
+                        else -> 0xFF808080.toInt()
+                    }
+                }
+                x = e
+            }
+        }
+        // Smooth the filled rows against each other (the fill is row by row): blur only inside the hole.
+        val blurred = blurInts(out, w, h, (size / 30).coerceAtLeast(4))
+        for (i in out.indices) if (hole[i]) out[i] = blurred[i]
+        dir.mkdirs()
+        val f = File(dir, "maskinit_${System.currentTimeMillis()}.jpg")
+        Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888).let { b -> f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
+        f
+    } catch (_: Throwable) { null }
+
+    private fun lerp(a: Int, b: Int, t: Float): Int {
+        fun ch(s: Int) = (((a shr s) and 0xFF) * (1 - t) + ((b shr s) and 0xFF) * t + 0.5f).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
+    private fun blurInts(px: IntArray, w: Int, h: Int, r: Int): IntArray {
+        val chans = Array(3) { c -> FloatArray(px.size) { ((px[it] shr (16 - 8 * c)) and 0xFF).toFloat() } }
+        val b = chans.map { boxBlur(boxBlur(it, w, h, r), w, h, r) }
+        return IntArray(px.size) { (0xFF shl 24) or (b[0][it].toInt().coerceIn(0, 255) shl 16) or (b[1][it].toInt().coerceIn(0, 255) shl 8) or b[2][it].toInt().coerceIn(0, 255) }
+    }
+
     // ------------------------------------------------------------------ models
 
     /** Downloads the models [spec] needs that are not in [dir] yet (checking their SHA-256). Returns false if one could not be had. */

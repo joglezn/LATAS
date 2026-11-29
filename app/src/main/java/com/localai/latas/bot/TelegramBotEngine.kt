@@ -443,6 +443,10 @@ class TelegramBotEngine(
         // --keep X / --only X: find that part of the photo first, so a wrong name or a photo without it fails before anything is loaded.
         var photoMask: PhotoMask.Mask? = null
         var maskSpec: PhotoMask.Spec? = null
+        var maskInit: File? = null
+        var maskNegative: String? = null
+        // Start files of earlier --keep runs that were cut short.
+        cacheDir.listFiles { f -> f.name.startsWith("maskinit_") && System.currentTimeMillis() - f.lastModified() > 10 * 60 * 1000 }?.forEach { it.delete() }
         if (direct?.maskText != null) {
             val dir = maskDir
             if (photo == null) {
@@ -460,6 +464,11 @@ class TelegramBotEngine(
                 }
                 photoMask = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.build(dir, photo, spec) }
                 maskSpec = spec
+                if (spec.keep) {
+                    // The model starts from the photo WITHOUT the kept object, and its name goes into the negative: it must not draw a second one.
+                    maskInit = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.erasedStart(photo, photoMask!!, cacheDir) }
+                    maskNegative = PhotoMask.keepNegative(spec)
+                }
                 editOrSend(chatId, maskStatus, tr("🎭 Mask ready: ${spec.label} (${if (spec.keep) "kept from the photo" else "the only part that changes"}).", "🎭 Máscara lista: ${spec.label} (${if (spec.keep) "se conserva de la foto" else "es lo único que cambia"})."))
             } catch (e: PhotoMask.MaskException) {
                 editOrSend(chatId, maskStatus, "🎭 ${e.message}"); return
@@ -608,11 +617,11 @@ class TelegramBotEngine(
                         // a direct (/img) one is used as typed (the CLIP encoder cuts anything past 77 tokens).
                         imageGenerator.generateNpu(
                             imageModelFile, sel.libDir, prompt, out, steps, sel.variant.guidance,
-                            sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative ?: llmNegative,
+                            sel.variant.sdVersion, seed = seed, negativePrompt = listOfNotNull(direct?.negative ?: llmNegative, maskNegative).joinToString(", ").ifBlank { null },
                             upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             refineSteps = if ((direct?.refine ?: 0) > 0) 10 else 0, refinePasses = direct?.refine ?: 1,
                             guarded = guarded, realistic = realistic,
-                            initImage = photo, encoder = npuEncoder, initSize = if (sel.variant.sdVersion == 3) sel.variant.size else 512,
+                            initImage = maskInit ?: photo, encoder = npuEncoder, initSize = if (sel.variant.sdVersion == 3) sel.variant.size else 512,
                             keepFaces = com.localai.latas.image.FaceKeep.amount(direct?.face ?: -1f, direct?.prompt ?: subject), strength = photoStrength,
                             schedule = direct?.schedule?.takeIf { it != 0 } ?: imageSchedule(),
                             keepLoaded = keepSession || (!batch && k < count - 1),
@@ -633,9 +642,9 @@ class TelegramBotEngine(
                             gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
                             stepCache = direct?.stepCache ?: sel.variant.stepCache,
                             keepLoaded = keepSession || (!batch && k < count - 1),
-                            seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
+                            seed = seed, negativePrompt = listOfNotNull(direct?.negative, maskNegative).joinToString(", ").ifBlank { null }, guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
-                            initImage = photo, strength = photoStrength,
+                            initImage = maskInit ?: photo, strength = photoStrength,
                             count = if (batch) count else 1, batchOut = if (batch) batchFiles else null
                         )
                     } }
@@ -643,6 +652,7 @@ class TelegramBotEngine(
                     result.onSuccess { file ->
                         // --keep / --only: paste the photo's part (or the generated part) with the mask before sending.
                         if (photoMask != null && photo != null && maskSpec != null) composeWithMask(file, photo, photoMask, maskSpec.keep, harmonise = direct?.maskRaw != true)
+                        maskInit?.delete()
                         val caption = tr("🎨 $prompt · seed $seed", "🎨 $prompt · semilla $seed").take(1000)
                         // 2048 px goes as a file: Telegram shrinks and recompresses photos.
                         val ok = if (upscaleTo >= 2048) sendTelegramDocument(chatId, file, caption) else sendTelegramPhoto(chatId, file, caption)

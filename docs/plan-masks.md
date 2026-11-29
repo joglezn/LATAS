@@ -23,6 +23,10 @@ No change to the image engines (CPU, GPU, NPU). A mask is a grey picture the siz
 - The three `.tflite` models are Google's MediaPipe models, downloaded on demand from `storage.googleapis.com/mediapipe-models/` (not in the APK), SHA-256 pinned in `PhotoMask.kt`. Their input and output shapes were checked by running them in Python before writing the Kotlin: selfie multiclass 256x256x3 (0..1) -> 6 classes; DeepLab V3 257x257x3 (-1..1) -> 21 classes; MagicTouch 512x512x4 (RGB 0..1 + a disk at the chosen point) -> 1 mask.
 - **Licence of the model files: NOT confirmed.** The model cards could not be read from here. Read them before the first release. If any is not Apache-2.0 or similar, replace that model (candidates with known licences: TensorFlow DeepLab, U2-Net).
 
+## Keep mode details
+- The kept object is erased from the picture the model starts from (filled from its surroundings), and its English name (car, person...) plus "duplicate, two copies, clone" goes into the negative prompt. Without this a prompt that names the object ("police car on a mountain") made the model draw a second car next to the pasted one. Turbo models ignore the negative prompt, so for them only the erased start helps.
+- Not solved: the kept object keeps its pose, size and perspective from the photo, so it may not fit the new scene (floating, wrong angle). Ideas: `--scale` / `--at` to place it, `--blend`, a lower strength so the scene follows the photo's layout.
+
 ## Not promised
 - Pasting does not relight the object (shadows, reflections), so it can look cut out.
 - The mask says where the change happens, not whether the model draws it well.
