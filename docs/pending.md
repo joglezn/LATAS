@@ -4,7 +4,6 @@ Things decided or found but not done. Move a line out when it is done (and say i
 
 ## In-app chat (see plan-in-app-chat.md)
 - Voice notes in the in-app chat (record in the app and feed `VoiceManager`; today it only takes a Telegram file id). Left out of the first version.
-- Telegram and the in-app chat at the same time (the first version is one or the other, chosen in "Connection mode").
 
 ## Google Play
 - Upload the first bundle (build it on your own computer with the QAIRT SDK: the one from CI has no NPU image generation) and finish the console forms (`play-listing.md`).
