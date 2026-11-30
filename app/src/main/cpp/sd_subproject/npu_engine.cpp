@@ -16,7 +16,7 @@
 namespace latas_npu {
 bool compiled_in() { return false; }
 void set_face_keep_mask(const std::vector<float> &, float) {}
-std::string upscale_image(const std::string &, const std::string &, std::vector<uint8_t> &, int &, int &, int) {
+std::string upscale_image(const std::string &, const std::string &, std::vector<uint8_t> &, int &, int &, int, float) {
     return lt("this build does not include NPU support", "esta compilación no incluye el soporte de NPU");
 }
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
@@ -576,10 +576,66 @@ void halve(std::vector<uint8_t> & rgb, int & w, int & h) {
     h = nh;
 }
 
+// Real-ESRGAN General smooths skin and fabric: pores, freckles' edges and grain disappear and the picture looks retouched. This puts the original's own
+// fine detail back on top of the upscaled picture: big += k * (orig_up - blur(orig_up)), where orig_up is the original (bilinear) at the final size and
+// the blur has sigma = the enlargement (2 px for x2). The upscaler keeps its sharper edges (lashes, brows); only the texture comes from the original.
+void add_detail(std::vector<uint8_t> & big, int w, int h, const std::vector<uint8_t> & orig, int ow, int oh, float k) {
+    if (k <= 0.0f || ow <= 0 || oh <= 0 || big.size() != (size_t) w * h * 3 || orig.size() != (size_t) ow * oh * 3) return;
+    std::vector<uint8_t> up((size_t) w * h * 3);
+    for (int y = 0; y < h; ++y) {
+        const float fy = std::min((float) (oh - 1), std::max(0.0f, (y + 0.5f) * oh / h - 0.5f));
+        const int y0 = (int) fy, y1 = std::min(oh - 1, y0 + 1);
+        const float ty = fy - y0;
+        for (int x = 0; x < w; ++x) {
+            const float fx = std::min((float) (ow - 1), std::max(0.0f, (x + 0.5f) * ow / w - 0.5f));
+            const int x0 = (int) fx, x1 = std::min(ow - 1, x0 + 1);
+            const float tx = fx - x0;
+            for (int c = 0; c < 3; ++c) {
+                const float a = orig[((size_t) y0 * ow + x0) * 3 + c] * (1 - tx) + orig[((size_t) y0 * ow + x1) * 3 + c] * tx;
+                const float b = orig[((size_t) y1 * ow + x0) * 3 + c] * (1 - tx) + orig[((size_t) y1 * ow + x1) * 3 + c] * tx;
+                up[((size_t) y * w + x) * 3 + c] = (uint8_t) std::lround(a * (1 - ty) + b * ty);
+            }
+        }
+    }
+    const float sigma = std::max(1.0f, (float) w / ow);
+    const int R = (int) std::ceil(3.0f * sigma);
+    std::vector<float> ker(2 * R + 1);
+    float ksum = 0.0f;
+    for (int i = -R; i <= R; ++i) { ker[i + R] = std::exp(-0.5f * i * i / (sigma * sigma)); ksum += ker[i + R]; }
+    for (float & v : ker) v /= ksum;
+    std::vector<float> tmp((size_t) w * h);
+    for (int c = 0; c < 3; ++c) {
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                float s = 0.0f;
+                for (int i = -R; i <= R; ++i) s += ker[i + R] * up[((size_t) y * w + std::min(w - 1, std::max(0, x + i))) * 3 + c];
+                tmp[(size_t) y * w + x] = s;
+            }
+        }
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                float s = 0.0f;
+                for (int i = -R; i <= R; ++i) s += ker[i + R] * tmp[(size_t) std::min(h - 1, std::max(0, y + i)) * w + x];
+                const size_t o = ((size_t) y * w + x) * 3 + c;
+                const float v = big[o] + k * (up[o] - s);
+                big[o] = (uint8_t) std::lround(std::min(255.0f, std::max(0.0f, v)));
+            }
+        }
+    }
+}
+
+// texture.txt in a model folder (written by the app for the photographic NPU XL models): the strength for add_detail (default 1.0 when the file is empty).
+float texture_strength(const std::string & model_dir) {
+    std::ifstream f(model_dir + "/texture.txt");
+    if (!f.good()) return 0.0f;
+    float k = 0.0f;
+    return (f >> k) && k > 0.0f ? std::min(k, 3.0f) : 1.0f;
+}
+
 }  // namespace
 
 std::string upscale_image(const std::string & lib_dir, const std::string & upscaler_model,
-                          std::vector<uint8_t> & rgb, int & width, int & height, int upscale_to) {
+                          std::vector<uint8_t> & rgb, int & width, int & height, int upscale_to, float texture) {
     if (upscaler_model.empty() || upscale_to <= width) return "";
     const double t0 = now_ms();
     Runtime rt;
@@ -593,10 +649,11 @@ std::string upscale_image(const std::string & lib_dir, const std::string & upsca
         err = upscale4x(rt, up, big, w, h);
         if (err.empty()) {
             if (upscale_to <= w / 2) halve(big, w, h);
+            if (texture > 0.0f) add_detail(big, w, h, rgb, width, height, texture);
             rgb.swap(big);
             width = w;
             height = h;
-            LOGI("NPU upscale to %dx%d in %.2fs", w, h, (now_ms() - t0) / 1000.0);
+            LOGI("NPU upscale to %dx%d in %.2fs (texture %.2f)", w, h, (now_ms() - t0) / 1000.0, texture);
         }
     }
     rt.free_graph(up);
@@ -919,8 +976,10 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
         // From a photo only the last part of the schedule runs (strength 0.6 of 6 steps = 4 steps): evenly spaced timesteps from the sigma
         // of that strength down to 0 (the range the binaries were calibrated on), from the photo's latent plus that much noise.
         const bool from_photo = !init_latent.empty();
-        const double photo_sigma = from_photo ? sigma_for_strength(strength) : 0.0;
         const int main_steps = from_photo ? std::max(1, std::min(steps, (int) std::lround(steps * strength))) : steps;
+        // A distilled model (LCM / Lightning) only knows its trained timestep grid: from a photo it runs the last k steps of that grid (t = 999 * k / steps down),
+        // not evenly spaced timesteps from the sigma of an arbitrary strength.
+        const double photo_sigma = from_photo ? ((lcm || euler) ? sigma_for_strength((float) main_steps / (float) std::max(1, steps)) : sigma_for_strength(strength)) : 0.0;
         latas_npu::SdeKarras sched(main_steps, /*uniform=*/from_photo || schedule == 2 || lcm || euler, photo_sigma, /*ays=*/!from_photo && schedule != 2 && !lcm && !euler);
         sched.lcm = lcm; sched.euler = euler;
         std::mt19937_64 rng(seed + (uint64_t) b);
@@ -935,7 +994,14 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
         // passes), denoised again in a few evenly spaced steps: cleans leftovers and sharpens fine detail. Counted in the progress.
         const int r_steps = refine_steps > 0 ? std::max(1, std::min(refine_steps, 6)) : 0;
         const int r_passes = refine_steps > 0 ? std::max(1, std::min(refine_passes, 4)) : 0;
-        const int total_steps = main_steps + r_steps * r_passes;
+        // A distilled model (LCM / Lightning) only knows the timesteps it was trained on (999, 874 ... 124 for 8 steps): a refine pass re-noises the picture to
+        // the start of the TAIL of that grid and runs its last k steps (k = 4, 3, 2, 1 for successive passes), instead of the generic evenly spaced restart from
+        // sigma 1.0 that left such a model over-sharp and over-saturated (4 passes at x5). Each pass is gentler than the one before.
+        const bool distilled = lcm || euler;
+        auto refine_k = [&](int pass) { return distilled ? std::max(1, std::min(r_steps, std::max(1, steps / 2)) - pass) : r_steps; };
+        int refine_total = 0;
+        for (int p = 0; p < r_passes; ++p) refine_total += refine_k(p);
+        const int total_steps = main_steps + refine_total;
         int done_steps = 0;
         auto denoise = [&](const latas_npu::SdeKarras & sc, int n_steps) {
         latas_npu::SdeKarras::State state;
@@ -972,13 +1038,15 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
         };
         denoise(sched, main_steps);
         for (int pass = 0; pass < r_passes && err.empty(); ++pass) {
-            const double hi = r_passes <= 1 ? 1.0 : 1.0 - 0.5 * pass / (r_passes - 1);
-            latas_npu::SdeKarras again(r_steps, /*uniform=*/true, hi);
+            const int k = refine_k(pass);
+            const double hi = distilled ? sigma_for_strength((float) k / (float) std::max(1, steps))
+                                        : (r_passes <= 1 ? 1.0 : 1.0 - 0.5 * pass / (r_passes - 1));
+            latas_npu::SdeKarras again(k, /*uniform=*/true, hi);
             again.lcm = lcm; again.euler = euler;
             for (auto & v : x) v += normal(rng) * again.init_sigma();
-            denoise(again, r_steps);
+            denoise(again, k);
         }
-        LOGI("SDXL: %d steps%s (+ %d refine) in %.1fs", main_steps, from_photo ? " from the photo" : "", r_steps * r_passes, (now_ms() - t_loop) / 1000.0);
+        LOGI("SDXL: %d steps%s (+ %d refine) in %.1fs", main_steps, from_photo ? " from the photo" : "", refine_total, (now_ms() - t_loop) / 1000.0);
         if (err.empty()) xs.push_back(std::move(x));
         }
         for (auto & g : u) rt.free_graph(g);
@@ -1060,7 +1128,7 @@ Image generate(const std::string & model_dir,
             latas_progress::set(latas_progress::UPSCALING);
             // x4 then one halving = x2 of the picture's own size: 768 -> 1536 px, 1024 -> 2048 px (the 1024 / 2048 targets of the
             // 512 px models do not fit).
-            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, img.width * 2);
+            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, img.width * 2, texture_strength(model_dir));
             if (!uerr.empty()) LOGW("upscale skipped: %s", uerr.c_str());
         }
         return img;
@@ -1336,7 +1404,7 @@ std::vector<Image> generate_many(const std::string & model_dir,
     for (Image & img : out) {
         if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
             latas_progress::set(latas_progress::UPSCALING);
-            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, img.width * 2);
+            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, img.width * 2, texture_strength(model_dir));
             if (!uerr.empty()) LOGW("upscale skipped: %s", uerr.c_str());
         }
     }

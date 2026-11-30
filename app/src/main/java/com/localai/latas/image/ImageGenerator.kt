@@ -148,8 +148,11 @@ class ImageGenerator {
             val rawInit = if (initImage != null && encoder != null) File(out.parentFile ?: File("."), "init_${System.nanoTime()}.rgb") else null
             try {
                 out.parentFile?.mkdirs()
-                if (initImage != null && rawInit != null && !prepareInit(initImage, initSize, rawInit, keepFaces)) {
-                    return@withLock Result.failure(IllegalStateException(tr("The starting photo could not be read.", "No se pudo leer la foto de partida.")))
+                // A wide or tall photo is fitted between blurred bands (loadSquare); the picture is cropped back to the photo's shape afterwards, so nothing is lost.
+                var cropRect: FloatArray? = null
+                if (initImage != null && rawInit != null) {
+                    cropRect = prepareInitFit(initImage, initSize, rawInit, keepFaces)
+                        ?: return@withLock Result.failure(IllegalStateException(tr("The starting photo could not be read.", "No se pudo leer la foto de partida.")))
                 }
                 syncLanguage()
                 val res = generateNpuNative(
@@ -179,6 +182,7 @@ class ImageGenerator {
                 )
                 val files = (0 until count.coerceAtLeast(1)).map { batchPath(out, it, count) }
                 if (res == "OK" && files.all { it.exists() && it.length() > 0 }) {
+                    cropRect?.takeIf { it[2] < 0.99f || it[3] < 0.99f }?.let { r -> files.forEach { cropToRect(it, r) } }
                     batchOut?.addAll(files)
                     Result.success(files.first())
                 } else {
@@ -360,6 +364,31 @@ class ImageGenerator {
             val cw = (w * scale).toInt(); val ch = (h * scale).toInt()
             val l = (size - cw) / 2; val t = (size - ch) / 2
             return android.graphics.Rect(l + 2, t + 2, l + cw - 2, t + ch - 2)
+        }
+
+        /** Like [prepareInit], and returns where the photo sits in the square picture as fractions (left, top, width, height); (0, 0, 1, 1) when it was cropped to a square. Null if it cannot be read. */
+        fun prepareInitFit(photo: File, size: Int, rawOut: File, keepFaces: Float = 0f): FloatArray? {
+            if (!prepareInit(photo, size, rawOut, keepFaces)) return null
+            val r = fittedRect(photo, size) ?: return floatArrayOf(0f, 0f, 1f, 1f)
+            return floatArrayOf(r.left.toFloat() / size, r.top.toFloat() / size, r.width().toFloat() / size, r.height().toFloat() / size)
+        }
+
+        /** Keeps the part [r] (left, top, width, height as fractions) of the picture in [file], same format (PNG, or JPEG for .jpg). */
+        private fun cropToRect(file: File, r: FloatArray) {
+            try {
+                val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return
+                val x = Math.round(r[0] * bmp.width).coerceIn(0, bmp.width - 1)
+                val y = Math.round(r[1] * bmp.height).coerceIn(0, bmp.height - 1)
+                val cw = Math.round(r[2] * bmp.width).coerceIn(1, bmp.width - x)
+                val ch = Math.round(r[3] * bmp.height).coerceIn(1, bmp.height - y)
+                val c = android.graphics.Bitmap.createBitmap(bmp, x, y, cw, ch)
+                java.io.FileOutputStream(file).use {
+                    if (file.name.endsWith(".jpg")) c.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)
+                    else c.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("ImageGenerator", "could not crop the picture back to the photo's shape", t)
+            }
         }
 
         fun loadSquare(photo: File, size: Int): android.graphics.Bitmap? = try {

@@ -262,8 +262,8 @@ enum class ImageVariant(
         licence = "CreativeML Open RAIL++-M (the nice-hands LoRA: MIT)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     ),
-    // EXPERIMENTAL: CyberRealistic XL v10 with the SDXL-Lightning 8-step LoRA merged in (both CreativeML Open RAIL++-M: commercial use allowed within its
-    // use restrictions). A distilled model: the zip's euler.txt makes the engine run exactly 8 Euler steps with CFG 1 (one UNet pass per step, no negative
+    // EXPERIMENTAL: CyberRealistic XL v10 with the SDXL-Lightning 8-step LoRA merged in (SDXL-Lightning: Open RAIL++-M; CyberRealistic XL: CreativeML Open RAIL-M, as its Hugging Face card says; both allow
+    // commercial use within their use restrictions). A distilled model: the zip's euler.txt makes the engine run exactly 8 Euler steps with CFG 1 (one UNet pass per step, no negative
     // prompt). Only the Snapdragon 8 Gen 2 (sm8550) zip exists; nothing was simulated or run on a phone yet (docs/npu-sdxl.md).
     NPUXLL(
         key = "npuxll",
@@ -281,7 +281,7 @@ enum class ImageVariant(
         stepRange = 8..8,
         npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-npu-{soc}.zip",
         npuSocs = setOf("sm8550"),
-        licence = "CreativeML Open RAIL++-M (CyberRealistic XL, SDXL-Lightning)",
+        licence = "CreativeML Open RAIL-M (CyberRealistic XL) and Open RAIL++-M (SDXL-Lightning)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     ),
     // The same model at 1024 px (SDXL's native size, sharper). Same caveats; nothing simulated or run at this size yet.
@@ -301,7 +301,7 @@ enum class ImageVariant(
         stepRange = 8..8,
         npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-1024-npu-{soc}.zip",
         npuSocs = setOf("sm8550"),
-        licence = "CreativeML Open RAIL++-M (CyberRealistic XL, SDXL-Lightning)",
+        licence = "CreativeML Open RAIL-M (CyberRealistic XL) and Open RAIL++-M (SDXL-Lightning)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )
 }
@@ -372,6 +372,8 @@ class ImageModelManager(context: Context) {
         // The engine runs a distilled (SDXL-Lightning) model with 8 Euler steps and CFG 1 when its folder has euler.txt. Written here too, so that a model
         // unpacked by a version of the app that skipped that file gets it.
         if ((v == ImageVariant.NPUXLL || v == ImageVariant.NPUXLL1K) && isDownloaded(v)) File(modelFile(v), "euler.txt").takeIf { !it.exists() }?.let { runCatching { it.writeText("SDXL-Lightning 8-step: Euler, CFG 1, evenly spaced timesteps\n") } }
+        // Photographic Cyber XL models: the x4 upscaler gets the original's pores / grain put back (texture.txt, see add_detail in npu_engine.cpp).
+        if ((v == ImageVariant.NPUXLL || v == ImageVariant.NPUXLL1K) && isDownloaded(v)) File(modelFile(v), "texture.txt").let { f -> runCatching { if (!f.exists() || f.readText().trim() != TEXTURE_STRENGTH) f.writeText("$TEXTURE_STRENGTH\n") } }
         if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext),
             upscaler = NpuSupport.upscalerModel(appContext))
         ensureDecoder(v)
@@ -755,6 +757,8 @@ class ImageModelManager(context: Context) {
         /** The SDXL VAE encoders (NPU XL photos): one per picture size (768 / 1024 px) and per NPU generation. */
         const val NPU_ENCODER_XL_URL = "https://huggingface.co/jaygensi/dreamshaper-xl-vae-encoder-npu/resolve/main/vae-encoder-{size}-{soc}.bin"
 
+        /** Strength of the fine-texture restoration after the x4 upscaler for the Cyber XL models (see add_detail in npu_engine.cpp). 1.3 looked closest to the original on a PC crop. */
+        private const val TEXTURE_STRENGTH = "1.3"
         private val extracting: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private val extractErrors = java.util.concurrent.ConcurrentHashMap<String, String>()
     }

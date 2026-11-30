@@ -551,3 +551,50 @@ on a phone or the simulator, and the mask shape was chosen by reasoning, not tun
 and composition, and the model adapts its details to the prompt (the same person, a bit different; e.g. a stronger-looking jaw). `--face keep` = 1 (to the end, exactly the
 photo's face), `--face free` = 0. The mask file carries the fraction as its first float. Without `--face`, a text such as "make him stronger" does not mention the face, so
 the face stays exact and the body changes; add `--face 0.5` to let the face follow a little. Not checked on a phone; the step fraction is a guess to be tuned.
+
+
+## CyberRealistic XL with a distillation LoRA: DMD2 (dropped) and SDXL-Lightning (2026-11-29/30, v73, 768 and 1024 px)
+
+Goal: a photorealistic SDXL model that is fast on the NPU. CyberRealistic XL v10 (Cyberdelia; CreativeML Open RAIL-M as declared on its Hugging Face card, whose text also says "Open RAIL++-M" and links the 2022 licence; Civitai's
+model API, read on 2026-11-30, has every permission on: `allowNoCredit`, `allowCommercialUse` Image / RentCivit / Rent / Sell / SellMerge, `allowDerivatives`, `allowDifferentLicense`) is not distilled, so a few-step distillation LoRA is fused into its UNet before the conversion. The recipe is the one of the other XL builds
+(calibration on the model's own runs, GPTQ, the 30 most sensitive convolutions at 16 bits, per-row 8-bit weights, 16-bit activations); the text encoders and the VAE are
+Cyber's own (the DreamShaper ones differ), rebuilt the same way. Distilled models run **without CFG**, one UNet pass per step, so the cost per step is half of the DreamShaper builds.
+
+**DMD2 first (dropped from the app).** `tianweiy/DMD2` 4-step LoRA, LCM sampling. Measured: UNet chain vs fp32 on the simulator 0.8 / 2.2 / 4.4 / 4.2 % at timesteps
+999 / 749 / 499 / 249 (mean 2.9 %, about five times the DreamShaper builds), text encoders cos 0.9986 / 0.9997, VAE 43.8 dB. Its licence is **CC BY-NC 4.0** (non-commercial),
+so the converted files are too; they stay on Hugging Face (`jaygensi/cyberrealistic-xl-dmd2-npu`, 768 and 1024 px) but are not in the app any more.
+Lesson: the first phone picture looked like a comic (saturated, outlined). It was **not** quantization: the app skipped `lcm.txt` when unpacking the zip, so the engine
+used the DreamShaper defaults (AYS + SDE sampler); the fp32 model with that sampler on the PC reproduces the picture, with LCM it is natural.
+
+**SDXL-Lightning 8-step (in the app).** ByteDance's LoRA (`sdxl_lightning_8step_lora`, CreativeML Open RAIL++-M: commercial use allowed within the use restrictions), fused at
+strength 1.0. Exactly 8 steps, CFG 1, plain Euler over the sigma table with "trailing" timesteps 999, 874 ... 124 (`x0 = x - sigma*eps`, `x_next = x0 + sigma_next*eps`); no
+negative prompt. The engine switches to this when the model folder has **`euler.txt`** (DMD2 builds: `lcm.txt`, fresh noise at every step); the app extracts those files and writes
+`euler.txt` if it is missing, and the variants fix the steps to 8. Chips "NPU Cyber XL" (768 px) and "NPU Cyber XL 1024" (`jaygensi/cyberrealistic-xl-lightning-npu`,
+SM8550 only so far). Not measured on the simulator: the Lightning binaries (expect about the DMD2 numbers); the text encoders are the checked ones.
+
+**Phone test (Galaxy Z Fold 5):** the 1024 px build made natural photographic pictures (woman with red hair in a forest, same seed, three prompts). With a plain prompt the skin
+is smooth ("retouched"); prompts with `visible skin pores, freckles, flyaway hair, fine film grain, natural skin texture, unretouched, RAW photo` fix most of it. Speed and
+memory were not recorded. The 768 px Lightning build and the v75 / v79 / v81 chips have not been tried.
+
+**Refine for distilled models.** The generic refine ("restart" from sigma 1.0, evenly spaced steps) left Lightning over-sharp and over-saturated at `--refine x5` (4 passes).
+For LCM / Euler models each pass now re-noises to the start of the *tail* of the trained timestep grid and runs its last k steps (k = 4, 3, 2, 1 for successive passes).
+Not tuned: the number of passes that looks best is open; one or two is the sensible start.
+
+**Texture after `--x4`.** Real-ESRGAN General x4v3 erases pores and fine skin texture (checked on a 1024 px fp32 picture: pores and fine freckles disappear, brows and lashes get
+sharper). For the Cyber XL variants the engine adds the original's fine detail back on top of the upscaled picture: `result += k * (original_up - blur(original_up))`, original_up
+= bilinear to the final size, blur sigma = the enlargement (2 px for x2), k = 1.3 (`texture.txt` in the model folder, written by the app; a number in it sets k, up to 3). On a PC
+crop k = 1.3 looked closest to the original's texture with the upscaler's sharp edges kept; 1.3 is the strength tried on the phone second (1.0 first). Not run on a phone.
+
+**Hyper-SD** (ByteDance, 8-step SDXL LoRA) was compared on the PC at 1024 px in fp32: more texture (jersey, freckles, hair strands) but more saturated and contrasty, hair very orange.
+Its licence file gives the Flux part a non-commercial licence and "other SD-related models" an OpenRAIL-style one, but the repository metadata declares no licence and a discussion
+asks about the CFG LoRAs; not used.
+
+**Photo input with the Cyber XL (Lightning) models (2026-11-30).** Reported on the phone: the photo was cut to a centred square (the sides lost) and faces drifted. Changes, not yet
+run on a phone: (1) NPU models now *fit* the photo instead of cutting it: scaled so its long side is the model's size, centred on the square, with the empty sides filled by a
+blurred, enlarged copy of the photo (`ImageGenerator.loadFit`); the result is cropped back to the photo's shape (`cropToRect`, after the upscaler if any), so the picture keeps
+the whole photo; a photo within 3 % of square is cut as before. The face detector sees the fitted square. (2) For distilled models (LCM / Euler) the photo run now starts on their trained
+timestep grid: the last k = round(steps x strength) steps, t = 999 k / steps down (strength 0.6 of 8 steps: k = 5, t = 624, 499, 374, 249, 124), instead of evenly spaced timesteps
+from the sigma of the strength (about 599, 479 ... 120), which the model never saw. Checked on the PC: encoding with DreamShaper's VAE encoder and decoding with Cyber's decoder
+costs nothing measurable (latents differ 2 %, same 32-35 dB round trip as Cyber's own encoder), so the encoder files of the DreamShaper repository serve Cyber too.
+Face keeping is unchanged: it needs `FaceDetector` to find a frontal face; with `--face keep` (the default without a face instruction) the face region is pinned to the photo.
+A lower `--strength` (0.4-0.5) keeps more of the photo, faces included.
