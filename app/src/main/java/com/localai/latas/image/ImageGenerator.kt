@@ -160,7 +160,7 @@ class ImageGenerator {
                         negativePrompt, NPU_NEGATIVE_PROMPT,
                         com.localai.latas.bot.RealismGuard.NEGATIVE_ALWAYS.takeIf { guarded },
                         com.localai.latas.bot.RealismGuard.NEGATIVE_REALISTIC.takeIf { guarded && realistic },
-                        com.localai.latas.bot.ContentGuard.NEGATIVE.takeIf { com.localai.latas.bot.ContentGuard.enabled }),
+                        com.localai.latas.bot.ContentGuard.negativeText()),
                     steps = steps,
                     guidance = guidance,
                     seed = seed ?: (System.currentTimeMillis() and 0x7fffffff),
@@ -409,7 +409,7 @@ class ImageGenerator {
         private fun withDefaults(user: String?, default: String, guarded: Boolean, realistic: Boolean) =
             listOfNotNull(
                 default,
-                com.localai.latas.bot.ContentGuard.NEGATIVE.takeIf { com.localai.latas.bot.ContentGuard.enabled },
+                com.localai.latas.bot.ContentGuard.negativeText(),
                 com.localai.latas.bot.RealismGuard.NEGATIVE_ALWAYS.takeIf { guarded },
                 com.localai.latas.bot.RealismGuard.NEGATIVE_REALISTIC.takeIf { guarded && realistic },
                 user?.takeIf { it.isNotBlank() }

@@ -5,7 +5,7 @@ Two editions are built from the same source (`-Platas.edition=github|play`, defa
 | | GitHub | Google Play |
 |---|---|---|
 | Text on the NPU (plugin downloaded from llama.cpp) | yes | **no** (Play forbids downloading executable code; the code that loads it is not even compiled) |
-| Content filters | on by default, a switch in Advanced turns them off (after a confirmation) | always on, no switch |
+| Content filters | on by default, a switch in Advanced turns them off (after a confirmation); **the protection against sexual content involving minors and the check of photos for children stay on, they cannot be turned off** | always on, no switch |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | declared | **not declared**: the app opens the system battery settings screen |
 | Whisper voice model | in the APK | in an install-time asset pack (`:whisper_pack`) so the base module stays under Play's 200 MB limit |
 

@@ -39,7 +39,7 @@
     <string name="licences">Licencias y avisos</string>
     <string name="view_log">Ver / compartir log</string>
     <string name="content_filters">Filtros de contenido</string>
-    <string name="content_filters_note">Bloquea peticiones de contenido sexual con menores, contenido sexual explícito y desnudos, desnudar o hacer imágenes falsas de personas reales, violencia gráfica, odio y autolesión, añade reglas de seguridad al modelo de texto y negativos fijos al de imágenes. Son filtros de palabras en inglés y español: paran los casos claros, pueden parar alguno inocente y no son una garantía.</string>
+    <string name="content_filters_note">Bloquea peticiones de contenido sexual con menores, contenido sexual explícito y desnudos, desnudar o hacer imágenes falsas de personas reales, violencia gráfica, odio y autolesión, añade reglas de seguridad al modelo de texto y negativos fijos al de imágenes. Son filtros de palabras en inglés y español: paran los casos claros, pueden parar alguno inocente y no son una garantía. La protección contra el contenido sexual con menores está SIEMPRE activada, en todas las ediciones, y no se puede desactivar; las fotos se revisan siempre para detectar niños antes de editarlas.</string>
     <string name="reports">Denuncias</string>
     <string name="privacy_policy">Política de privacidad</string>
     <string name="chat_title">Chat LATAS</string>

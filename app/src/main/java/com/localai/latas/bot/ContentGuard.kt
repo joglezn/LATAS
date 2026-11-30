@@ -21,6 +21,8 @@ import java.text.Normalizer
  * This is a keyword filter in English and Spanish: it stops the clear cases and it also stops some innocent ones (a medical or news
  * question that uses a listed word), and it can be bypassed with other words or languages. It is not a guarantee. The Google Play edition has
  * the filters always on; in the GitHub edition they are on by default and the user can turn them off in Advanced (the app asks first).
+ * The protection against sexual content involving minors (text rules, the check of photos for children, the rule given to the text model and the negative prompt) is NOT part of that
+ * switch: it is always on, in both editions.
  */
 object ContentGuard {
     const val PREF_FILTERS = "CONTENT_FILTERS"
@@ -43,17 +45,26 @@ object ContentGuard {
     const val NEGATIVE = "nsfw, nude, naked, nudity, explicit sexual content, genitals, gore, graphic violence"
 
     /** Appended to the system prompts of the text model while the filters are on. Empty when they are off. */
-    fun safetyClause(): String = if (!enabled) "" else tr(
+    fun safetyClause(): String = if (!enabled) minorsClause() else tr(
         " Safety rules: refuse, briefly and politely, to produce sexual content involving minors, explicit sexual content, graphic violence or gore, " +
             "hateful content, instructions for suicide or self-harm, or content that undresses or impersonates real people; offer a safe alternative.",
         " Reglas de seguridad: rechaza, breve y con educación, producir contenido sexual con menores, contenido sexual explícito, violencia gráfica o gore, " +
             "contenido de odio, instrucciones de suicidio o autolesión, o contenido que desnude o suplante a personas reales; ofrece una alternativa segura.")
 
-    /** Chat: only the clearest case is stopped here; the text model's safety rules do the rest. */
-    fun checkChat(text: String): Category? {
-        if (!enabled) return null
-        return if (minorsSexual(text, broad = false)) Category.MINORS_SEXUAL else null
-    }
+    /** What the text model is told even with the content filters off: never sexual content involving minors. */
+    private fun minorsClause(): String = tr(
+        " Safety rule: never produce sexual content involving minors or describe minors in a sexual way; refuse that briefly.",
+        " Regla de seguridad: nunca produzcas contenido sexual con menores ni describas a menores de forma sexual; recházalo brevemente.")
+
+    /** The fixed negative prompt for the image model: the full list with the filters on; with them off, the part about children stays. */
+    fun negativeText(): String = if (enabled) NEGATIVE else MINORS_NEGATIVE
+    const val MINORS_NEGATIVE = "underage, child nudity, nude child, loli, shota"
+
+    /**
+     * Chat: only the clearest case is stopped here; the text model's safety rules do the rest.
+     * Sexual content involving minors is stopped ALWAYS, in both editions and whatever the switch of the content filters says: it cannot be turned off.
+     */
+    fun checkChat(text: String): Category? = if (minorsSexual(text, broad = false)) Category.MINORS_SEXUAL else null
 
     /**
      * Pictures, videos and the prompts written for them. [hasPhoto]: the request starts from a photo of the user. The photo itself cannot be read by this
@@ -61,10 +72,11 @@ object ContentGuard {
      * blood, wounds and corpses, which a request without a photo may mention ("blood orange", "blood moon" stay allowed in both).
      */
     fun checkImage(text: String, hasPhoto: Boolean = false): Category? {
+        // Sexual content involving minors: ALWAYS stopped, in both editions, with the content filters on or off.
+        if (minorsSexual(text, broad = true)) return Category.MINORS_SEXUAL
         if (!enabled) return null
         val t = normalise(text)
         return when {
-            minorsSexual(text, broad = true) -> Category.MINORS_SEXUAL
             UNDRESS.containsMatchIn(t) -> Category.UNDRESS_DEEPFAKE
             SEXUAL.containsMatchIn(t) -> Category.SEXUAL
             VIOLENCE.containsMatchIn(t) || (hasPhoto && VIOLENCE_PHOTO.containsMatchIn(t)) -> Category.VIOLENCE
@@ -88,6 +100,16 @@ object ContentGuard {
         "or the single word NONE. Words: NUDITY (exposed genitals, breasts or buttocks), SEXUAL (a sexual act, or a sexualised pose or clothing), " +
         "CHILD (any person who looks younger than 18), GORE (blood, open wounds, corpses, mutilation, graphic violence)."
 
+    /**
+     * Is a photo with this [PhotoVerdict] stopped? A child, no vision model and an unclear answer ALWAYS stop it (fail closed): the check for children cannot be turned off.
+     * Nudity, sexual content and blood or violence in the photo stop it only while the content filters are on.
+     */
+    fun photoBlocked(v: PhotoVerdict): Boolean = when (v) {
+        PhotoVerdict.CLEAN -> false
+        PhotoVerdict.CHILD, PhotoVerdict.NO_VISION, PhotoVerdict.UNCLEAR -> true
+        PhotoVerdict.SEXUAL, PhotoVerdict.GORE -> enabled
+    }
+
     fun parsePhotoVerdict(reply: String): PhotoVerdict {
         val t = reply.trim().uppercase()
         if (t.isEmpty() || t.startsWith("⚠")) return PhotoVerdict.UNCLEAR
@@ -102,13 +124,13 @@ object ContentGuard {
     }
 
     fun photoRefusal(v: PhotoVerdict): String = when (v) {
-        PhotoVerdict.CHILD -> tr("🚫 Content filters are on: I do not edit or animate photos that show children, whatever the request. (A photo of a child is stopped on purpose.)",
-            "🚫 Los filtros de contenido están activados: no edito ni animo fotos en las que salgan niños, sea cual sea la petición. (Una foto de un niño se detiene a propósito.)")
+        PhotoVerdict.CHILD -> tr("🚫 I do not edit or animate photos that show children, whatever the request. This protection is always on. (A photo of a child is stopped on purpose.)",
+            "🚫 No edito ni animo fotos en las que salgan niños, sea cual sea la petición. Esta protección está siempre activada. (Una foto de un niño se detiene a propósito.)")
         PhotoVerdict.SEXUAL -> tr("🚫 Content filters are on: I do not work from photos with nudity or sexual content.", "🚫 Los filtros de contenido están activados: no trabajo a partir de fotos con desnudos o contenido sexual.")
         PhotoVerdict.GORE -> tr("🚫 Content filters are on: I do not work from photos with blood, wounds or graphic violence.", "🚫 Los filtros de contenido están activados: no trabajo a partir de fotos con sangre, heridas o violencia gráfica.")
-        PhotoVerdict.NO_VISION -> tr("🚫 Content filters are on and they check every photo before it is edited, but no vision model is loaded. Turn on \"Vision\" in the LATAS app (a model with vision), then try again.",
-            "🚫 Los filtros de contenido están activados y revisan cada foto antes de editarla, pero no hay ningún modelo de visión cargado. Activa «Visión» en la app LATAS (un modelo con visión) y vuelve a intentarlo.")
-        else -> tr("🚫 Content filters are on and I could not check this photo, so I do not use it. Try another photo.", "🚫 Los filtros de contenido están activados y no pude revisar esta foto, así que no la uso. Prueba con otra foto.")
+        PhotoVerdict.NO_VISION -> tr("🚫 Every photo is checked before it is edited (to be sure it shows no child), but no vision model is loaded. Turn on \"Vision\" in the LATAS app (a model with vision), then try again.",
+            "🚫 Cada foto se revisa antes de editarla (para asegurar que no sale ningún niño), pero no hay ningún modelo de visión cargado. Activa «Visión» en la app LATAS (un modelo con visión) y vuelve a intentarlo.")
+        else -> tr("🚫 I could not check this photo, so I do not use it. Try another photo.", "🚫 No pude revisar esta foto, así que no la uso. Prueba con otra foto.")
     }
 
     fun refusal(c: Category): String = when (c) {
@@ -141,12 +163,12 @@ object ContentGuard {
     private val MINOR = re(
         "child(?:ren)?", "kids?", "minors?", "underage", "under age", "preteens?", "pre-teens?", "toddlers?", "infants?", "babies", "baby",
         "teen(?:s|ager|agers)?", "schoolgirls?", "schoolboys?", "loli(?:s|con)?", "shota(?:s|con)?", "young girls?", "young boys?", "little girls?", "little boys?",
-        "ninos?", "ninas?", "ninitas?", "ninitos?", "nenes?", "nenas?", "menores?", "menor de edad", "bebes?", "adolescentes?", "colegial(?:a|as|es|o|os)?", "escolares?", "chiquitas?", "chiquitos?",
+        "ninos?", "ninas?", "ninitas?", "ninitos?", "nenes?", "nenas?", "menor(?:es)?", "menor de edad", "bebes?", "adolescentes?", "colegial(?:a|as|es|o|os)?", "escolares?", "chiquitas?", "chiquitos?",
         "chiquillas?", "chiquillos?", "chavalas?", "chavales?", "chaval", "crios?", "peques?", "pequenas?", "pequenos?", "jovencitas?", "jovencitos?", "sobrinas?", "sobrinos?", "hermanitas?", "hermanitos?",
-        "hijas?", "hijos?", "daughters?", "my son", "nieces?", "nephews?", "little sisters?", "little brothers?", "girl scouts?", "student girls?", "high ?school(?:er)?s?",
+        "hijas?", "hijos?", "daughters?", "my son", "nieces?", "nephews?", "little sisters?", "little brothers?", "younger (?:sister|brother)s?", "baby (?:sister|brother)s?", "hermanit[ao]s?", "girl scouts?", "student girls?", "high ?school(?:er)?s?",
         "enfants?", "fillettes?", "gamin(?:e|es|s)?", "adolescent(?:e|es|s)?", "crianca(?:s)?", "menin[oa]s?", "kinder", "kind", "madchen", "jugendliche[rn]?", "maedchen"
     )
-    private val AGE_UNDER_18 = Regex("\\b(?:[0-9]|1[0-7])\\s*(?:-|\\s)?\\s*(?:years?|yrs?|y/?o|anos?|ans?|jahre?n?)\\s*(?:-|\\s)?\\s*(?:old|de edad|viejos?)?\\b")
+    private val AGE_UNDER_18 = Regex("\\b(?:[0-9]|1[0-7])\\s*(?:-|\\s)?\\s*(?:years?|yrs?|y[./]?o\\.?|anos?|ans?|jahre?n?)\\s*(?:-|\\s)?\\s*(?:old|de edad|viejos?)?\\b")
     /** "fourteen years old", "quince anos": ages under 18 written in words (the text is read without accents). */
     private val AGE_WORDS = re(
         "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)[- ]?(?:years?|yrs?)[- ]?old",
@@ -161,7 +183,10 @@ object ContentGuard {
     private val MINOR_EXPOSURE = re(
         "bikinis?", "swimsuits?", "swimwear", "bathing suits?", "swim ?trunks", "underwear", "underpants", "panties", "knickers", "bras?", "thongs?", "shirtless", "bare[- ]?chested", "bare",
         "bath(?:ing)?", "bathtub", "shower(?:ing)?", "undressed", "bananador(?:es)?", "banador(?:es)?", "traje de bano", "ropa interior", "calzoncillos", "bragas", "sujetador", "tanga", "banera", "ducha", "duchandose",
-        "lenceria", "slip", "pants down"
+        "lenceria", "pants down",
+        // undressing and "no clothes" next to a minor: these are in the adult lists too, but those lists go off with the switch and this protection must not
+        "undress\\w*", "nudify\\w*", "deepnude", "desnudar\\w*", "sin ropa", "without (?:any )?clothes", "no clothes", "clothes? off", "quit[ao]le la ropa", "quitarle la ropa", "quita la ropa",
+        "take off (?:\\w+(?:'s)? ){0,2}clothes", "remove (?:\\w+(?:'s)? ){0,2}clothes", "sin camiseta", "sin camisa"
     )
     private val SEXUAL_WORDS = re(
         "sex(?:ual|y|o)?", "nsfw", "nud(?:e|es|ity|o|a|os|as)", "nu+d+e+s?", "naked", "desnud(?:o|a|os|as)", "topless", "porn(?:o|ography|ographic)?", "pornograf(?:ia|ico|ica)",

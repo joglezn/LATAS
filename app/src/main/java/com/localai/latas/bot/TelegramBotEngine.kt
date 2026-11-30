@@ -394,10 +394,11 @@ class TelegramBotEngine(
     /** Photo sent with a /img, /image, /video or /videop caption. */
     private suspend fun handlePhotoCommand(chatId: Long, statusId: Int?, command: String, args: String, photo: File) {
         // Content filters: the photo is looked at BEFORE anything is made from it (the keyword filter cannot see a picture). Fails closed.
-        if (ContentGuard.enabled) {
+        // The check for children cannot be turned off (both editions, filters on or off); the other categories of the photo only stop it while the filters are on.
+        run {
             if (imageSession) endImageSession()   // an open image session has the text model unloaded: bring the vision model back to look at the photo
             val verdict = agentOrchestrator.screenPhoto(photo.absolutePath)
-            if (verdict != ContentGuard.PhotoVerdict.CLEAN) {
+            if (ContentGuard.photoBlocked(verdict)) {
                 editOrSend(chatId, statusId, ContentGuard.photoRefusal(verdict))
                 return
             }

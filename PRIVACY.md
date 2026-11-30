@@ -38,7 +38,7 @@ Nothing goes to the author of LATAS.
 
 ## Content filters and reports
 
-- The content filters (see `NOTICE` and the app, Advanced) work on the phone: no request is sent anywhere to be checked.
+- The content filters (see `NOTICE` and the app, Advanced) work on the phone: no request is sent anywhere to be checked. The protection against sexual content involving minors (keyword rules, and the check of every photo sent to be edited, done by the vision model on the phone) is always on in both editions and cannot be turned off.
 - `/report` in the Telegram chat saves a report of the last answer, picture or video **on the phone only** (the text of your request, the answer or the prompt that was drawn, and your note;
   never the picture or the video). Nothing is sent by the app. In the app (Advanced → Reports) you can read it, delete it, or open a prefilled GitHub issue in your browser and decide whether to send it;
   if you send it, GitHub receives what you send (and your GitHub account), not LATAS's author's servers (there are none).
