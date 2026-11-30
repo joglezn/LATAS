@@ -27,6 +27,11 @@ No change to the image engines (CPU, GPU, NPU). A mask is a grey picture the siz
 - The kept object is erased from the picture the model starts from (filled from its surroundings), and its English name (car, person...) plus "duplicate, two copies, clone" goes into the negative prompt. Without this a prompt that names the object ("police car on a mountain") made the model draw a second car next to the pasted one. Turbo models ignore the negative prompt, so for them only the erased start helps.
 - Not solved: the kept object keeps its pose, size and perspective from the photo, so it may not fit the new scene (floating, wrong angle). Ideas: `--scale` / `--at` to place it, `--blend`, a lower strength so the scene follows the photo's layout.
 
+## Tested on a phone (Snapdragon 8 Gen 2, NPU XL, police-car photo)
+- `--keep` works: no second copy of the object (erased start + negative + the object's name cut out of the text; the result line shows each step), the bands of a wide photo are cut off, the second pass runs, the pasted object keeps its details. `--keep main` recognised the subject ("car") from a zoomed crop.
+- Still open: the object keeps its photo pose, size and position, so it can float (no ground under it) or sit across a lane. Describe a surface under it in the text (a road, a ledge), use a strength of 0.65-0.75, or wait for `--scale` / `--at`.
+- Quality was judged "similar" to before; subject handling "better". Nothing measured beyond that.
+
 ## Not promised
 - Pasting does not relight the object (shadows, reflections), so it can look cut out.
 - The mask says where the change happens, not whether the model draws it well.
