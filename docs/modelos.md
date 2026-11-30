@@ -42,6 +42,13 @@ generación de NPU para la que se compiló, por eso hay uno por chip; la app des
   modelo cuantizado.
 - Si el chip del móvil no está en la lista, la app no encuentra una descarga para él (`NpuSupport.modelUrl` devuelve null) y no ofrece la opción.
 
+### CyberRealistic XL + Lightning en el NPU (experimental)
+
+[`jaygensi/cyberrealistic-xl-lightning-npu`](https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu): CyberRealistic XL v10 (Cyberdelia) con la LoRA de 8 pasos
+de SDXL-Lightning (ByteDance) fusionada, a 768 y a 1024 px, solo para Snapdragon 8 Gen 2 (sm8550). **Licencias abiertas**: CreativeML Open RAIL-M (CyberRealistic XL, según
+su ficha de Hugging Face) y Open RAIL++-M (SDXL-Lightning y SDXL); uso comercial permitido dentro de sus restricciones de uso. En la app: **CyberRealistic XL + Lightning · NPU**
+(`ImageVariant.NPUXLL` y `NPUXLL1K`). Sin probar en un teléfono por quien lo documenta. La versión anterior con DMD2 (CC BY-NC 4.0, no comercial) se retiró de la app y de este repositorio.
+
 ### CyberRealistic v9 en el NPU (publicado el 2026-11-22)
 
 [`jaygensi/cyberrealistic-npu`](https://huggingface.co/jaygensi/cyberrealistic-npu): [CyberRealistic v9](https://huggingface.co/cyberdelia/CyberRealistic)

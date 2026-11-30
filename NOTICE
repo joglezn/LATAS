@@ -94,6 +94,13 @@ NOT in the repository, and not licensed by LATAS:
     huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-hands-npu (the plain "NPU XL" build, v4, has no LoRA). The MIT licence text
     travels inside that build's zip and repository (LICENSE-NTC-NICE-HANDS.txt, source: tools/npu_finetune/licences/) and must be
     kept with any copy. The base model's licence (CreativeML Open RAIL++-M) still applies to the merged file.
+  - "CyberRealistic XL + Lightning" NPU builds (huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu, experimental, Snapdragon 8 Gen 2;
+    768 and 1024 px): Derivatives of CyberRealistic XL v10 (Cyberdelia, CreativeML Open RAIL-M as its Hugging Face model card declares) with the
+    SDXL-Lightning 8-step LoRA merged in (ByteDance: Shanchuan Lin, Anran Wang, Xiao Yang, "SDXL-Lightning: Progressive Adversarial Diffusion
+    Distillation", 2024; CreativeML Open RAIL++-M), on Stable Diffusion XL base 1.0 (Stability AI, Open RAIL++-M). Both Open RAIL licences allow commercial
+    use within their use restrictions, which pass on to whoever receives the files; the texts are in tools/npu_finetune/licences/ and travel with the
+    zips. An earlier build of this model with the DMD2 LoRA (CC BY-NC 4.0, non-commercial) is no longer offered by the app and its files and cards
+    were removed from this repository.
 
 QUALCOMM NOTICES
 ----------------
