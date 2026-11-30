@@ -665,6 +665,7 @@ class TelegramBotEngine(
                         // What ran, so a test shows which step did or did not happen (added to the line with the timings).
                         val notes = mutableListOf<String>()
                         if (photoMask != null && photo != null && maskSpec != null) {
+                            if (maskSpec.targets.any { it.source == PhotoMask.Source.SUBJECT }) notes += tr("main subject: ${maskSubject ?: "not recognised"}", "sujeto principal: ${maskSubject ?: "no reconocido"}")
                             promptNote?.let { notes += it }
                             notes += if (maskInit != null) tr("start without the object ✓", "inicio sin el objeto ✓") else if (maskSpec.keep) tr("start NOT erased", "inicio SIN borrar") else ""
                             maskNegative?.let { notes += tr("negative: $it", "negativo: $it") }

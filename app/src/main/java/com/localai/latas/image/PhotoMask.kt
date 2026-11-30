@@ -300,27 +300,40 @@ object PhotoMask {
         return resize(low, m.inSize, MASK_SIZE)
     }
 
-    /** What the main subject is, by the DeepLab class most of the mask covers ("car", "dog"...), or null when it is none of the 20 classes. */
+    /**
+     * What the main subject is, by the DeepLab class that most of the mask covers ("car", "dog"...), or null when it is none of the 20 classes.
+     * DeepLab is run on a zoomed crop of the subject (its bounding box plus a margin): on the whole photo a small subject is mostly background to it.
+     */
     fun subjectClassName(dir: File, photo: File, mask: Mask): String? = try {
         val square = ImageGenerator.loadSquare(photo, MASK_SIZE) ?: throw IllegalStateException("decode")
+        val n = mask.size
+        var x0 = n; var x1 = -1; var y0 = n; var y1 = -1
+        for (y in 0 until n) for (x in 0 until n) if (mask.data[y * n + x] > 0.5f) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+        }
+        if (x1 < 0) throw IllegalStateException("empty")
+        val side = (maxOf(x1 - x0, y1 - y0) * 1.2f).toInt().coerceIn(48, n)
+        val left = ((x0 + x1) / 2 - side / 2).coerceIn(0, n - side); val top = ((y0 + y1) / 2 - side / 2).coerceIn(0, n - side)
+        val crop = Bitmap.createBitmap(square, left, top, side, side)
         val m = MODELS.getValue(Source.DEEPLAB)
-        val inp = input(square, m.inSize, 3) { (it - 127.5f) / 127.5f }
+        val inp = input(crop, m.inSize, 3) { (it - 127.5f) / 127.5f }
         val out = ByteBuffer.allocateDirect(m.inSize * m.inSize * 21 * 4).order(ByteOrder.nativeOrder())
         interpreter(dir, Source.DEEPLAB).use { it.run(inp, out) }
         out.rewind()
         val f = out.asFloatBuffer()
-        val inMask = resize(mask.data, mask.size, m.inSize)
         val counts = IntArray(21)
         var total = 0
-        for (i in 0 until m.inSize * m.inSize) {
-            if (inMask[i] <= 0.5f) continue
+        for (yy in 0 until m.inSize) for (xx in 0 until m.inSize) {
+            val mx = left + xx * side / m.inSize; val my = top + yy * side / m.inSize
+            if (mask.data[my * n + mx] <= 0.5f) continue
             total++
+            val i = yy * m.inSize + xx
             var best = 0; var bv = -Float.MAX_VALUE
             for (c in 0 until 21) { val v = f.get(i * 21 + c); if (v > bv) { bv = v; best = c } }
             counts[best]++
         }
-        var top = 1; for (c in 1 until 21) if (counts[c] > counts[top]) top = c
-        if (total > 0 && counts[top].toFloat() / total >= 0.25f) DEEPLAB_EN[top].takeIf { it.isNotEmpty() } else null
+        var topClass = 1; for (c in 1 until 21) if (counts[c] > counts[topClass]) topClass = c
+        if (total > 0 && counts[topClass].toFloat() / total >= 0.15f) DEEPLAB_EN[topClass].takeIf { it.isNotEmpty() } else null
     } catch (_: Throwable) { null }
 
     /** SUBJECT: 512x512, RGB in 0..1 plus a 4th channel with a disk at the point to select (the middle of the photo). */
