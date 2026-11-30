@@ -165,7 +165,7 @@ E.g.: <code>/sched uniform</code></blockquote>
 <b>Good to know</b>
 • The first time, three small models (≈ 25 MB in all) are downloaded from Google's public model storage; after that it works offline. Your photo never leaves the phone.
 • If X is not in the photo, or it covers all of it, the bot says so before drawing anything.
-• With --keep, describe the NEW SCENE, not the kept object ("mountain at sunset", not "police car on a mountain"): the bot erases the object from the picture it starts from and adds its name to the negative, but a text that names it can still make the model draw another one. The kept object keeps the pose and size it has in the photo.
+• With --keep, describe the NEW SCENE, not the kept object ("mountain at sunset", not "police car on a mountain"): the bot erases the object from the picture it starts from, adds its name to the negative and cuts its name out of your text (the result line shows the text it used). The kept object keeps the pose and size it has in the photo.
 • With --keep, a strength of 0.7-0.8 changes the surroundings while the scene still follows the layout of your photo (higher values lose the ground under the object); with --only, a middle one (0.5-0.7) changes the part without losing it.
 • It is not real relighting: the kept part can still look cut out. Try another seed or a prompt that names the light ("at sunset, warm light").
 • It works in the Telegram chat and in the in-app chat, in both editions, and with all the image models that accept a photo.</blockquote>
@@ -302,7 +302,7 @@ Ej: <code>/sched uniform</code></blockquote>
 <b>Conviene saber</b>
 • La primera vez se descargan tres modelos pequeños (≈ 25 MB en total) del almacén público de modelos de Google; después funciona sin conexión. Tu foto nunca sale del teléfono.
 • Si X no está en la foto, o la ocupa entera, el bot lo dice antes de dibujar nada.
-• Con --keep, describe la ESCENA NUEVA, no el objeto conservado («montaña al atardecer», no «coche de policía en una montaña»): el bot borra el objeto de la imagen de partida y añade su nombre al negativo, pero un texto que lo nombre aún puede hacer que el modelo dibuje otro. El objeto conservado mantiene la postura y el tamaño que tiene en la foto.
+• Con --keep, describe la ESCENA NUEVA, no el objeto conservado («montaña al atardecer», no «coche de policía en una montaña»): el bot borra el objeto de la imagen de partida, añade su nombre al negativo y quita su nombre de tu texto (la línea del resultado muestra el texto que usó). El objeto conservado mantiene la postura y el tamaño que tiene en la foto.
 • Con --keep, una fuerza de 0.7-0.8 cambia el entorno y la escena aún sigue la disposición de tu foto (con valores más altos se pierde el suelo bajo el objeto); con --only, una media (0.5-0.7) cambia la parte sin perderla.
 • No es reiluminar de verdad: la parte conservada aún puede verse recortada. Prueba otra semilla o un texto que nombre la luz («al atardecer, luz cálida»).
 • Funciona en el chat de Telegram y en el chat de la app, en las dos ediciones, y con todos los modelos de imagen que aceptan una foto.</blockquote>

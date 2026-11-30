@@ -445,6 +445,8 @@ class TelegramBotEngine(
         var maskSpec: PhotoMask.Spec? = null
         var maskInit: File? = null
         var maskNegative: String? = null
+        var maskSubject: String? = null
+        var promptNote: String? = null
         // After pasting with --keep a second, light pass lets the model settle the object into the scene (light, contact, shadow): --noblend skips it.
         val doBlend = direct != null && direct.maskText != null && photo != null && direct.noBlend != true && (direct.maskKeep || direct.blend != null)
         val blendStrength = direct?.blend ?: 0.4f
@@ -471,6 +473,7 @@ class TelegramBotEngine(
                     // The model starts from the photo WITHOUT the kept object, and its name goes into the negative: it must not draw a second one.
                     maskInit = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.erasedStart(photo, photoMask!!, cacheDir) }
                     val named = if (spec.targets.any { it.source == PhotoMask.Source.SUBJECT }) kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.subjectClassName(dir, photo, photoMask!!) } else null
+                    maskSubject = named
                     maskNegative = PhotoMask.keepNegative(spec, named)
                 }
                 editOrSend(chatId, maskStatus, tr("🎭 Mask ready: ${spec.label} (${if (spec.keep) "kept from the photo" else "the only part that changes"}).", "🎭 Máscara lista: ${spec.label} (${if (spec.keep) "se conserva de la foto" else "es lo único que cambia"})."))
@@ -516,7 +519,11 @@ class TelegramBotEngine(
         if (direct != null) {
             statusId = sendTelegramMessage(chatId, tr("🎨 Preparing…", "🎨 Preparando…"))
             // --vary adds random composition / light choices (a direct prompt is otherwise used as typed).
-            prompt = if (direct.vary == true) "${direct.prompt}, ${PromptVariety.pick(direct.prompt)}" else direct.prompt
+            // --keep: the text describes the new scene; the kept object's name is cut out so the model does not draw another one.
+            val spec0 = maskSpec
+            val directText = if (spec0 != null && spec0.keep) PhotoMask.scenePrompt(direct.prompt, spec0, maskSubject) else direct.prompt
+            if (directText != direct.prompt) promptNote = tr("text without the object's name: \"$directText\"", "texto sin el nombre del objeto: \"$directText\"")
+            prompt = if (direct.vary == true) "$directText, ${PromptVariety.pick(directText)}" else directText
         } else {
             statusId = sendTelegramMessage(chatId, tr("✍️ The text model is writing the prompt…", "✍️ El modelo de texto escribe el prompt…"))
             val t0 = System.currentTimeMillis()
@@ -658,6 +665,7 @@ class TelegramBotEngine(
                         // What ran, so a test shows which step did or did not happen (added to the line with the timings).
                         val notes = mutableListOf<String>()
                         if (photoMask != null && photo != null && maskSpec != null) {
+                            promptNote?.let { notes += it }
                             notes += if (maskInit != null) tr("start without the object ✓", "inicio sin el objeto ✓") else if (maskSpec.keep) tr("start NOT erased", "inicio SIN borrar") else ""
                             maskNegative?.let { notes += tr("negative: $it", "negativo: $it") }
                             val pasted = composeWithMask(file, photo, photoMask, maskSpec.keep, harmonise = direct?.maskRaw != true)

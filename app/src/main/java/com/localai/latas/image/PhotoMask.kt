@@ -122,6 +122,37 @@ object PhotoMask {
         return words.joinToString(", ")
     }
 
+    private val MODIFIERS = "police|policia|red|rojo|roja|blue|azul|white|blanco|blanca|black|negro|negra|old|viejo|vieja|new|nuevo|nueva|sports|deportivo|deportiva|" +
+        "big|grande|small|pequeno|pequena|yellow|amarillo|amarilla|green|verde|silver|plateado|plateada|gris|gray|grey|vintage|classic|clasico|clasica"
+
+    /**
+     * With --keep, the text of the request should describe the NEW SCENE. If it names the kept object ("coche de policia en una montana") the model draws
+     * one more of them (the negative prompt alone is too weak at guidance 2), so the object's name is cut out of the text: the noun with a leading article, a
+     * colour or type word before or after it ("police car", "coche rojo") and a "de/of X" just after it ("coche de policia"). Returns [prompt] unchanged
+     * when nothing matches. [subjectName] is what DeepLab found for `--keep main` (see [subjectClassName]).
+     */
+    fun scenePrompt(prompt: String, spec: Spec, subjectName: String?): String {
+        val words = mutableSetOf<String>()
+        fun addClass(idx: Int) { DEEPLAB_NAMES.filterValues { it == idx }.keys.forEach { words += it } }
+        for (t in spec.targets) when (t.source) {
+            Source.DEEPLAB -> t.classes.forEach { addClass(it) }
+            Source.SELFIE -> if (t.classes.size >= 5) words += PERSON else SELFIE_NAMES.filterValues { it.all { c -> c in t.classes } }.keys.forEach { words += it }
+            Source.SUBJECT -> {}
+        }
+        subjectName?.let { n -> val i = DEEPLAB_EN.indexOf(n); if (i > 0) addClass(i); if (n == "person") words += PERSON }
+        if (words.isEmpty()) return prompt
+        val plain = plain(prompt)
+        if (plain.length != prompt.length) return prompt   // decomposed accents: the indexes would not match
+        val alt = words.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
+        val rx = Regex("(?:\\b(?:a|an|the|un|una|el|la)\\s+)?(?:\\b(?:$MODIFIERS)\\s+)?\\b(?:$alt)s?\\b(?:\\s+(?:de|del|of)\\s+\\w+)?(?:\\s+(?:$MODIFIERS)\\b)?")
+        val found = rx.findAll(plain).toList()
+        if (found.isEmpty()) return prompt
+        val sb = StringBuilder(prompt)
+        for (m in found.reversed()) sb.delete(m.range.first, m.range.last + 1)
+        val cleaned = sb.toString().replace(Regex("\\s{2,}"), " ").replace(Regex("\\s+,"), ",").trim().trim(',').trim()
+        return if (cleaned.length < 3) "a landscape" else cleaned
+    }
+
     /**
      * The photo as a start for the generator with the kept part ERASED (filled from its surroundings): at a high strength the model otherwise
      * redraws that object (or keeps ghosts of it) next to the one that is pasted back. Returns a square JPEG in [dir], or null on failure.
