@@ -43,6 +43,6 @@ the release notes as "known problem" or the feature is hidden.
 
 ## Google Play (edition `play`)
 - [ ] `./gradlew :app:bundleRelease -Platas.edition=play -Platas.playPad=true` signed with the upload key; `docs/google-play.md` read.
-- [ ] The bundle has no `libggml-htp-*`, no `libggml-hexagon.so` and no `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`; the content filters cannot be turned off in the app.
+- [ ] The bundle has no `libggml-htp-*`, no `libggml-hexagon.so` and no `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`; the content filters cannot be turned off in the Play app, and in the GitHub app the minors protection (text rules, check of photos for children) cannot be turned off either: switch the filters off in Advanced, then try "/img a naked child" and a photo of a child (both must be refused); `python3 -I tools/content_guard_test.py` passes.
 - [ ] Installed from a Play internal-test track on a phone: voice notes work (the Whisper pack), the battery button opens the system screen, the filters refuse the test requests.
 - [ ] Play Console forms done (data safety, foreground service with video, generative AI, content rating, countries, privacy policy URL).

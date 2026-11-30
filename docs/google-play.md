@@ -5,7 +5,7 @@ Two editions are built from the same source (`-Platas.edition=github|play`, defa
 | | GitHub | Google Play |
 |---|---|---|
 | Text on the NPU (plugin downloaded from llama.cpp) | yes | **no** (Play forbids downloading executable code; the code that loads it is not even compiled) |
-| Content filters | on by default, a switch in Advanced turns them off (after a confirmation) | always on, no switch |
+| Content filters | on by default, a switch in Advanced turns them off (after a confirmation); **the protection against sexual content involving minors and the check of photos for children stay on, they cannot be turned off** | always on, no switch |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | declared | **not declared**: the app opens the system battery settings screen |
 | Whisper voice model | in the APK | in an install-time asset pack (`:whisper_pack`) so the base module stays under Play's 200 MB limit |
 
@@ -51,6 +51,7 @@ Then `./gradlew :app:bundleRelease` is enough. Anyone else who builds the code h
   explicit sexual content and nudity, undressing/deepfakes of real people, graphic violence, hate, self-harm; safety rules for the text model; fixed negative prompts for the image
   model) and that they are always on in this edition. Be honest that they are keyword filters (English and Spanish) and not a guarantee. Play also expects a way to report offensive
   generated content: `/report` in the chat saves a report on the phone (Advanced → Reports in the app lets the user read it, delete it or send it to the developer through a prefilled GitHub issue). Nothing is sent by the app itself.
+- **Input photos and the filters:** a photo sent to be edited, animated or masked is checked first by the vision model (nudity, sexual content, blood or violence, any child, no answer or no vision model = refused). See "Safety testing" in `play-listing.md` for what was tested (`tools/content_guard_test.py`) and what was not.
 - **Content rating questionnaire:** user-generated/AI content, no ads, no purchases.
 - **Closed testing:** a new personal developer account may need a closed test with a number of testers for some weeks before production (check the current rule in Play Console).
 - **Countries:** pick them in Play Console; exclude countries under comprehensive sanctions (see "AUTHOR'S STATEMENT" in `NOTICE`).

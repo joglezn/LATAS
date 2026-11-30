@@ -56,7 +56,7 @@
             android:exported="false">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Local AI LLM inference and Telegram bot polling" />
+                android:value="Local AI LLM inference and chat server (in-app chat or Telegram bot polling)" />
         </service>
     </application>
 </manifest>

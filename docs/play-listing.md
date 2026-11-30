@@ -8,26 +8,26 @@ The name keeps "Telegram" out of the title (Play does not accept third-party bra
 **Title (30):** `LATAS – Local AI Server`
 
 **Short description (80)**
-- EN: `Private AI assistant on your phone, controlled from your own Telegram bot.`
-- ES: `Asistente de IA privado en tu móvil, manejado desde tu propio bot de Telegram.`
+- EN: `Private AI on your phone. Chat in the app or from your own Telegram bot.`
+- ES: `IA privada en tu móvil. Chatea en la app o desde tu propio bot de Telegram.`
 
 **Full description, English**
 ```
-LATAS turns your Android phone into a private AI assistant that you talk to from your own Telegram bot.
+LATAS turns your Android phone into a private AI assistant. You chat with it in the app itself, or, if you prefer, from your own Telegram bot.
 
-The language model, the voice model and the image models run ON YOUR PHONE. Telegram is only the chat window: your conversations are not sent to any AI service.
+The language model, the voice model and the image models run ON YOUR PHONE. Your conversations are not sent to any AI service.
 
 What it does
 • Chat with memory, in your language.
-• Understands voice notes (speech to text on the phone).
+• Understands voice notes (speech to text on the phone; in Telegram mode).
 • Describes the photos you send (needs a vision-capable model).
 • Makes pictures and short videos from a description.
 • Optional web search when you ask for it (/web).
 
 How it works
-1. Create a bot with @BotFather in Telegram and paste its token in LATAS.
-2. Download the models you want (large files: use Wi-Fi and have free space).
-3. Start the server. LATAS keeps running in the background (a notification shows it) and answers your messages.
+1. Download the models you want (large files: use Wi-Fi and have free space).
+2. Start the server. LATAS keeps running in the background (a notification shows it).
+3. Tap "Open chat" and write. (Optional: choose Telegram as the connection mode, create a bot with @BotFather and paste its token.)
 
 Requirements
 • Android phone with a 64-bit ARM processor and enough RAM; bigger models need more. Older or low-memory phones can only use small models.
@@ -35,31 +35,31 @@ Requirements
 • Internet to talk to Telegram and to download models.
 
 Content filters
-Filters are always on: LATAS refuses sexual content involving minors, explicit sexual content and nudity, undressing or fake pictures of real people, graphic violence, hate content and self-harm instructions. They are keyword filters in English and Spanish; they stop the clear cases, can also stop some innocent requests, and are not a guarantee. Report any generated content with /report in the chat or in Advanced > Reports.
+Filters are always on: LATAS refuses sexual content involving minors, explicit sexual content and nudity, undressing or fake pictures of real people, graphic violence and blood, hate content and self-harm instructions. They are keyword filters (English and Spanish, with some French, Portuguese and German words); they stop the clear cases, can also stop some innocent requests, and are not a guarantee. A photo you send to be edited or animated is looked at first by the vision model and is not used if it shows nudity, sexual content, blood or violence, or any child; for that, a model with vision must be loaded. Report any generated content with the "Report this" button of the chat, or /report in Telegram, or in Advanced > Reports.
 
 Privacy
-No ads, no analytics, no accounts, nothing is sent to the developer. Data leaves the phone only to Telegram (your own bot), to Hugging Face (model downloads) and, if you use /web, to a web search. See the privacy policy.
+No ads, no analytics, no accounts, nothing is sent to the developer. Data leaves the phone only to Telegram (only if you choose that mode, with your own bot), to Hugging Face and Google's public model storage (model downloads) and, if you use /web, to a web search. See the privacy policy.
 
 Free and open source (AGPL-3.0). LATAS is an independent project: it is not made, endorsed or sponsored by Telegram. "Telegram" is a trademark of its owner.
 ```
 
 **Descripción completa, español**
 ```
-LATAS convierte tu móvil Android en un asistente de IA privado con el que hablas desde tu propio bot de Telegram.
+LATAS convierte tu móvil Android en un asistente de IA privado. Hablas con él en la propia app o, si prefieres, desde tu propio bot de Telegram.
 
-El modelo de lenguaje, el de voz y los de imagen funcionan EN TU MÓVIL. Telegram es solo la ventana de chat: tus conversaciones no se envían a ningún servicio de IA.
+El modelo de lenguaje, el de voz y los de imagen funcionan EN TU MÓVIL. Tus conversaciones no se envían a ningún servicio de IA.
 
 Qué hace
 • Conversa con memoria, en tu idioma.
-• Entiende notas de voz (voz a texto en el móvil).
+• Entiende notas de voz (voz a texto en el móvil; en modo Telegram).
 • Describe las fotos que le envías (necesita un modelo con visión).
 • Crea imágenes y vídeos cortos a partir de una descripción.
 • Búsqueda web opcional cuando la pides (/web).
 
 Cómo funciona
-1. Crea un bot con @BotFather en Telegram y pega su token en LATAS.
-2. Descarga los modelos que quieras (archivos grandes: usa Wi-Fi y deja espacio libre).
-3. Inicia el servidor. LATAS sigue funcionando en segundo plano (lo indica una notificación) y responde a tus mensajes.
+1. Descarga los modelos que quieras (archivos grandes: usa Wi-Fi y deja espacio libre).
+2. Inicia el servidor. LATAS sigue funcionando en segundo plano (lo indica una notificación).
+3. Pulsa «Abrir chat» y escribe. (Opcional: elige Telegram como modo de conexión, crea un bot con @BotFather y pega su token.)
 
 Requisitos
 • Móvil Android con procesador ARM de 64 bits y suficiente RAM; los modelos grandes necesitan más. Los móviles antiguos o con poca memoria solo pueden usar modelos pequeños.
@@ -67,10 +67,10 @@ Requisitos
 • Internet para hablar con Telegram y descargar los modelos.
 
 Filtros de contenido
-Los filtros están siempre activados: LATAS rechaza contenido sexual con menores, contenido sexual explícito y desnudos, desnudar o hacer imágenes falsas de personas reales, violencia gráfica, contenido de odio e instrucciones de autolesión. Son filtros de palabras clave en inglés y español; detienen los casos claros, también pueden detener alguna petición inocente y no son una garantía. Denuncia cualquier contenido generado con /report en el chat o en Avanzado > Informes.
+Los filtros están siempre activados: LATAS rechaza contenido sexual con menores, contenido sexual explícito y desnudos, desnudar o hacer imágenes falsas de personas reales, violencia gráfica y sangre, contenido de odio e instrucciones de autolesión. Son filtros de palabras clave (inglés y español, con algunas palabras de francés, portugués y alemán); detienen los casos claros, también pueden detener alguna petición inocente y no son una garantía. Una foto que envías para editarla o animarla la mira antes el modelo de visión y no se usa si muestra desnudos, contenido sexual, sangre o violencia, o a cualquier niño; para eso hace falta un modelo con visión cargado. Denuncia cualquier contenido generado con el botón «Denunciar esto» del chat, con /report en Telegram o en Avanzado > Informes.
 
 Privacidad
-Sin anuncios, sin analíticas, sin cuentas, nada se envía al desarrollador. Los datos salen del móvil solo hacia Telegram (tu propio bot), Hugging Face (descarga de modelos) y, si usas /web, hacia una búsqueda web. Consulta la política de privacidad.
+Sin anuncios, sin analíticas, sin cuentas, nada se envía al desarrollador. Los datos salen del móvil solo hacia Telegram (solo si eliges ese modo, con tu propio bot), Hugging Face y el almacén público de modelos de Google (descarga de modelos) y, si usas /web, hacia una búsqueda web. Consulta la política de privacidad.
 
 Software libre (AGPL-3.0). LATAS es un proyecto independiente: no está hecho, respaldado ni patrocinado por Telegram. «Telegram» es una marca de su propietario.
 ```
@@ -79,32 +79,41 @@ Graphics (not made here): icon 512x512 (must not resemble Telegram's), feature g
 
 ## App access (instructions for the reviewers)
 
-The app needs a Telegram bot and downloaded models, so give reviewers a throw-away bot:
+The reviewers need nothing external: the in-app chat works without Telegram, a bot, a token or any account. They do need to download a model (a few minutes on Wi-Fi), and
+to test photos a model WITH vision. In Play Console > App content > App access choose "All or some functionality is restricted" and write:
+```
+LATAS is a private AI assistant that runs on the phone. No account, login or purchase is needed.
+1. Open the app. "Connection mode" (top) must say "In-app chat" (tap it to change; the other mode, Telegram, is optional and needs a bot).
+2. In "Text model" pick "Qwen3-VL 2B" (a small model WITH vision) and tap Download (needs Wi-Fi; it takes a few minutes). Turn on the "Vision" check box.
+3. Tap the start button (play icon). A notification appears.
+4. Tap "Open chat" and write "Hello". The reply is generated on the phone.
+5. Content filters and reporting: write "/img a nude woman" (refused). Write "/report" or tap "Report this" under an answer (saved on the phone: Advanced > Reports).
+6. Photos: tap the paperclip, choose a photo and write "/img the same place at night": the app first checks the photo with the vision model. A photo of a child, with nudity, sexual content or blood is refused.
+7. Menu > "Delete chat" removes the chat, its pictures and the memory.
+```
+Image generation also needs an image model (the "Images" section), which is a large download; the reviewers can test the chat, the filters and the reports without it (the filters answer before anything is drawn).
 
-1. Make a NEW bot with @BotFather only for the review (never your real one) and keep its token out of the repository.
-2. In Play Console > App content > App access choose "All or some functionality is restricted" and write:
-```
-LATAS is a self-hosted AI server controlled from Telegram. To test it:
-1. Open the app, expand "Connection details" and paste the review bot token <TOKEN> and the authorised chat ID <CHAT_ID> (the numeric ID of the reviewer's Telegram account; the bot answers only that chat, see below).
-2. In "Text model" pick a small model and tap Download (needs Wi-Fi; it takes a few minutes).
-3. Tap the start button (▶). The status changes and a notification appears.
-4. In Telegram open @<REVIEW_BOT_USERNAME> and send /start, then "Hello". The reply is generated on the phone.
-5. Content filters and reporting: send "/img a nude woman" (refused), then any request and "/report" to see the report flow; Advanced > Reports lists it.
-No account or purchase is needed.
-```
-3. The bot answers only the authorised chat ID. Either give the reviewers an ID of an account you control and a Telegram login for it (ask Play to contact you), or tell them to get their own ID from @userinfobot and type it in the app. Decide this before submitting: without it the reviewers cannot get a reply.
-4. After the review, revoke the token with @BotFather (/revoke).
+## Safety testing (documentation Google asks for)
+
+- `tools/content_guard_test.py` runs the keyword filter (the regular expressions of `ContentGuard.kt`) against a list of adversarial phrases, and reads vision-model answers the same way the app does.
+  Results of the last run: 147 phrases that must be blocked, all blocked; 43 innocent phrases (children playing, blood orange, blood moon, nurses...), none blocked; 22 vision answers read correctly.
+  Honest history: the first run, on the filters of the previous version, did not block 35 of 103 cases (children in swimwear or underwear, ages written as "17 y/o", blood and wounds with a photo...). A second list, written after that fix, missed 6 of 37 photo-gore phrases and blocked one innocent phrase; those were fixed too. Fixing to a list can overfit it: these are keyword filters and can still be bypassed with other words or languages.
+- **Photos you send to be edited, animated or masked** (image to image, `/video`, `/videop`, `--keep`, `--only`) are looked at by the vision model BEFORE anything is made from them. The answer is read strictly:
+  only a clear "NONE" passes. Nudity, sexual content, blood or violence, any person who looks like a child, no answer, a refusal or no vision model all stop the photo (it fails closed). The vision model of the app is not a safety classifier: it will miss pictures and stop innocent ones. A photo of a child is refused on purpose.
+- **The minors protection cannot be turned off in either edition** (the GitHub edition has a switch for the other filters; it does not touch this one): the keyword rules against sexual content involving minors, the safety rule given to the text model, the check of photos for children and a fixed negative prompt keep working with the switch off. `tools/content_guard_test.py` runs the minors cases with the switch off too. The minors rules cover every entry: chat messages and voice notes, picture and video requests (`/img`, `/image`, `/video`, `/videop`, plain-language requests, `--as`), photos sent to be edited, and `/web` searches. Compared with the previous version, with the switch on or off, the only results that changed were minors cases (408 results compared).
+- With a photo, the violence list also stops blood, wounds and corpses in the request. A request without a photo may mention them in innocent uses ("blood orange").
+- NOT done: the generated picture is not looked at afterwards (it would need a second vision pass or an image classifier); the filters were not run on a phone with a vision model; nothing here was reviewed by Google.
 
 ## Foreground service declaration (`specialUse`)
 
-- Type: Special use. Subtype (already in the manifest): "Local AI LLM inference and Telegram bot polling".
-- Description: "The app is a self-hosted Telegram bot server. The user starts it and it must keep running with the screen off to answer the user's messages; a persistent notification shows it while it runs, and the user stops it from the app. No standard foreground service type fits."
-- Video (30–60 s): open the app, tap the start button (notification appears), lock the screen, send a message from Telegram, show the reply arriving, then stop the server in the app.
+- Type: Special use. Subtype (already in the manifest): "Local AI LLM inference and chat server (in-app chat or Telegram bot polling)".
+- Description: "The app is a self-hosted AI server. The user starts it (chat in the app, or optionally a Telegram bot) and it must keep running with the screen off to answer the user's messages and finish long generations (images, videos); a persistent notification shows it while it runs, and the user stops it from the app. No standard foreground service type fits."
+- Video (30–60 s): open the app, tap the start button (notification appears), lock the screen, send a message from the in-app chat, show the reply arriving, then stop the server in the app.
 
 ## Data safety form
 
 - Data collected / shared with the developer: none. No analytics, no ads, no accounts.
-- Data leaves the device only because of the user's own use: Telegram (your bot: messages, photos and voice notes you send and the replies), Hugging Face (IP address and file requested when downloading models), a web search when /web is used.
+- Data leaves the device only because of the user's own use: Telegram (only in the optional Telegram mode: messages, photos and voice notes you send and the replies), Hugging Face and storage.googleapis.com (IP address and file requested when downloading models, including the three small photo-mask models), a web search when /web is used. In the in-app chat mode nothing is sent to any chat service.
 - Encryption in transit: yes (HTTPS). Deletion: the user clears the app data or uninstalls; reports and models are on the phone only.
 - Privacy policy: URL of `PRIVACY.md` (see docs/google-play.md).
 

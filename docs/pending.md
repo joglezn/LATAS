@@ -12,6 +12,11 @@ Things decided or found but not done. Move a line out when it is done (and say i
 ## Web search
 - Automatic web search for stock prices often finds nothing (prices are loaded by JavaScript, DuckDuckGo sometimes fails and the fallback is Wikipedia). Look at the log or add a quotes source (changes PRIVACY.md and the Play data-safety form).
 
+## Safety (Google Play generative-AI policy)
+- Run the adversarial prompts on a phone with a vision model and keep the log as documentation (the keyword filter was only tested with `tools/content_guard_test.py`; the vision screen of input photos was never run).
+- The generated picture is not checked afterwards: add an image check (a vision pass, or a small open image classifier) before sending.
+- Photo editing now needs the Vision option on (Play and GitHub with filters on): decide whether that is acceptable for users.
+
 ## Google Play
 - Upload the first bundle (build it on your own computer with the QAIRT SDK: the one from CI has no NPU image generation) and finish the console forms (`play-listing.md`).
 - Graphics: icon 512x512 (not like Telegram's), feature graphic 1024x500, at least two screenshots.
