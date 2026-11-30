@@ -373,7 +373,7 @@ class ImageModelManager(context: Context) {
         // unpacked by a version of the app that skipped that file gets it.
         if ((v == ImageVariant.NPUXLL || v == ImageVariant.NPUXLL1K) && isDownloaded(v)) File(modelFile(v), "euler.txt").takeIf { !it.exists() }?.let { runCatching { it.writeText("SDXL-Lightning 8-step: Euler, CFG 1, evenly spaced timesteps\n") } }
         // Photographic Cyber XL models: the x4 upscaler gets the original's pores / grain put back (texture.txt, see add_detail in npu_engine.cpp).
-        if ((v == ImageVariant.NPUXLL || v == ImageVariant.NPUXLL1K) && isDownloaded(v)) File(modelFile(v), "texture.txt").takeIf { !it.exists() }?.let { runCatching { it.writeText("1.0\n") } }
+        if ((v == ImageVariant.NPUXLL || v == ImageVariant.NPUXLL1K) && isDownloaded(v)) File(modelFile(v), "texture.txt").let { f -> runCatching { if (!f.exists() || f.readText().trim() != TEXTURE_STRENGTH) f.writeText("$TEXTURE_STRENGTH\n") } }
         if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext),
             upscaler = NpuSupport.upscalerModel(appContext))
         ensureDecoder(v)
@@ -757,6 +757,8 @@ class ImageModelManager(context: Context) {
         /** The SDXL VAE encoders (NPU XL photos): one per picture size (768 / 1024 px) and per NPU generation. */
         const val NPU_ENCODER_XL_URL = "https://huggingface.co/jaygensi/dreamshaper-xl-vae-encoder-npu/resolve/main/vae-encoder-{size}-{soc}.bin"
 
+        /** Strength of the fine-texture restoration after the x4 upscaler for the Cyber XL models (see add_detail in npu_engine.cpp). 1.3 looked closest to the original on a PC crop. */
+        private const val TEXTURE_STRENGTH = "1.3"
         private val extracting: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private val extractErrors = java.util.concurrent.ConcurrentHashMap<String, String>()
     }

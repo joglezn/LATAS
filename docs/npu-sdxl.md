@@ -582,8 +582,8 @@ Not tuned: the number of passes that looks best is open; one or two is the sensi
 
 **Texture after `--x4`.** Real-ESRGAN General x4v3 erases pores and fine skin texture (checked on a 1024 px fp32 picture: pores and fine freckles disappear, brows and lashes get
 sharper). For the Cyber XL variants the engine adds the original's fine detail back on top of the upscaled picture: `result += k * (original_up - blur(original_up))`, original_up
-= bilinear to the final size, blur sigma = the enlargement (2 px for x2), k = 1.0 (`texture.txt` in the model folder, written by the app; a number in it sets k, up to 3). On a PC
-crop k = 1.3 looked closest to the original's texture with the upscaler's sharp edges kept; the default 1.0 is the cautious choice. Not run on a phone.
+= bilinear to the final size, blur sigma = the enlargement (2 px for x2), k = 1.3 (`texture.txt` in the model folder, written by the app; a number in it sets k, up to 3). On a PC
+crop k = 1.3 looked closest to the original's texture with the upscaler's sharp edges kept; 1.3 is the strength tried on the phone second (1.0 first). Not run on a phone.
 
 **Hyper-SD** (ByteDance, 8-step SDXL LoRA) was compared on the PC at 1024 px in fp32: more texture (jersey, freckles, hair strands) but more saturated and contrasty, hair very orange.
 Its licence file gives the Flux part a non-commercial licence and "other SD-related models" an OpenRAIL-style one, but the repository metadata declares no licence and a discussion
