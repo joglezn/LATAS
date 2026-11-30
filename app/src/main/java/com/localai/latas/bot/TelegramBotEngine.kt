@@ -1421,6 +1421,8 @@ class TelegramBotEngine(
         fallbackToChat: Boolean = false,
         existingStatusId: Int? = null
     ) {
+        // /web and the automatic search: a search for sexual content involving minors does not go out (always, filters on or off).
+        ContentGuard.checkChat(query)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
         val searching = tr("🔎 Searching the internet: «${query.take(120)}»…", "🔎 Buscando en internet: «${query.take(120)}»…")
         val statusId = if (existingStatusId != null) existingStatusId.also { editOrSend(chatId, it, searching) }
             else sendTelegramMessage(chatId, searching)
