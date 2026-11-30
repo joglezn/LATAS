@@ -36,6 +36,8 @@ def main():
                     help="uniform = evenly spaced ('trailing') timesteps 999, 749, 499, 249 for 4 steps: what the app uses since the "
                     "sgm_uniform fix; karras = the old schedule (999, 687, 146, 0)")
     ap.add_argument("--cfg", type=float, default=2.0)
+    ap.add_argument("--euler", action="store_true", help="Euler sampler with trailing timesteps (SDXL-Lightning; use with --cfg 0)")
+    ap.add_argument("--lcm", action="store_true", help="LCM sampler (DMD2-distilled models; use with --cfg 1)")
     ap.add_argument("--prompts-file", required=True)
     ap.add_argument("--max-prompts", type=int, default=6)
     ap.add_argument("--seed", type=int, default=1000)
@@ -65,7 +67,13 @@ def main():
         merge_loras(unet, parse_specs(a.loras))
     pipe = StableDiffusionXLPipeline.from_pretrained(a.model, unet=unet, vae=None, text_encoder=None,
                                                      text_encoder_2=None, torch_dtype=torch.float32)
-    if a.schedule == "karras":
+    if a.euler:     # SDXL-Lightning: Euler, "trailing" timesteps, CFG 0 (one UNet call per step)
+        from diffusers import EulerDiscreteScheduler
+        pipe.scheduler = EulerDiscreteScheduler.from_config(scheduler_cfg, timestep_spacing="trailing")
+    elif a.lcm:       # DMD2 / LCM distilled model: LCM sampler, CFG 1 (one UNet call per step)
+        from diffusers import LCMScheduler
+        pipe.scheduler = LCMScheduler.from_config(scheduler_cfg, original_inference_steps=1000)
+    elif a.schedule == "karras":
         pipe.scheduler = DPMSolverMultistepScheduler.from_config(scheduler_cfg, use_karras_sigmas=True,
                                                                  algorithm_type="sde-dpmsolver++", solver_order=2)
     else:

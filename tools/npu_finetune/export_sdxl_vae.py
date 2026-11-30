@@ -40,16 +40,19 @@ def sigma_of(t, alphas_cumprod):
     return float(np.exp(np.interp(t, np.arange(len(sig)), np.log(sig))))
 
 
-def denoised_latents(folder, cfg, ac, res):
+def denoised_latents(folder, cfg, ac, res, lcm=False):
     """x0 estimates (NHWC float32 [1, n, n, 4]) from the recorded calls of one folder (pairs: uncond, cond)."""
     n = res // 8
     calls = sorted({int(f[:3]) for f in os.listdir(folder) if f.endswith("_ref.raw")})
     out = []
-    for k in calls[::2]:
+    for k in (calls if lcm else calls[::2]):
         rd = lambda j, name: np.fromfile(os.path.join(folder, f"{j:03d}_{name}.raw"), np.float32)
         x_s, t = rd(k, "latent"), float(rd(k, "timestep")[0])
-        eu, ec = rd(k, "ref"), rd(k + 1, "ref")
         s = sigma_of(t, ac)
+        if lcm:      # one call per step, no CFG partner (DMD2 / LCM, CFG 1)
+            out.append((x_s * (s * s + 1) ** 0.5 - s * rd(k, "ref")).reshape(1, n, n, 4).astype(np.float32))
+            continue
+        eu, ec = rd(k, "ref"), rd(k + 1, "ref")
         x0 = x_s * (s * s + 1) ** 0.5 - s * (eu + cfg * (ec - eu))
         out.append(x0.reshape(1, n, n, 4).astype(np.float32))
     return out
@@ -64,6 +67,7 @@ def main():
     ap.add_argument("--cfg", type=float, default=2.0)
     ap.add_argument("--calib"); ap.add_argument("--from", dest="src", help="calibration folder of make_calibration_sdxl.py")
     ap.add_argument("--eval"); ap.add_argument("--eval-from")
+    ap.add_argument("--lcm", action="store_true", help="calibration folders recorded with --lcm (one call per step)")
     a = ap.parse_args()
     torch.set_grad_enabled(False)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
@@ -79,7 +83,7 @@ def main():
             continue
         os.makedirs(dst, exist_ok=True)
         lines = []
-        for i, lat in enumerate(denoised_latents(src, a.cfg, ac, a.res)):
+        for i, lat in enumerate(denoised_latents(src, a.cfg, ac, a.res, a.lcm)):
             lp = os.path.abspath(os.path.join(dst, f"{i:03d}_latent.raw"))
             lat.tofile(lp)
             model(torch.from_numpy(lat)).numpy().astype(np.float32).tofile(os.path.join(dst, f"{i:03d}_ref.raw"))
