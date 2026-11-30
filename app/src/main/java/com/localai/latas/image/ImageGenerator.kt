@@ -337,6 +337,31 @@ class ImageGenerator {
         }
 
         /** [photo] upright (EXIF), cut to a centred square and scaled to [size]; null if it cannot be read. */
+        /** Width and height of [photo] as it is shown (EXIF rotation applied), or null if it cannot be read. */
+        fun photoSize(photo: File): Pair<Int, Int>? = try {
+            val b = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(photo.absolutePath, b)
+            val turned = when (android.media.ExifInterface(photo.absolutePath).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90, android.media.ExifInterface.ORIENTATION_ROTATE_270 -> true
+                else -> false
+            }
+            if (b.outWidth <= 0) null else if (turned) b.outHeight to b.outWidth else b.outWidth to b.outHeight
+        } catch (_: Throwable) { null }
+
+        /**
+         * Where the whole photo sits inside a square picture of side [size] when [loadSquare] fitted it between blurred bands (a wide or tall photo):
+         * a rectangle inset by 2 px so no band shows. Null when the photo was cropped to a square instead (nearly square photos).
+         */
+        fun fittedRect(photo: File, size: Int): android.graphics.Rect? {
+            val (w, h) = photoSize(photo) ?: return null
+            val side = minOf(w, h); val long = maxOf(w, h)
+            if (long.toFloat() / side <= 1.12f) return null
+            val scale = size.toFloat() / long
+            val cw = (w * scale).toInt(); val ch = (h * scale).toInt()
+            val l = (size - cw) / 2; val t = (size - ch) / 2
+            return android.graphics.Rect(l + 2, t + 2, l + cw - 2, t + ch - 2)
+        }
+
         fun loadSquare(photo: File, size: Int): android.graphics.Bitmap? = try {
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeFile(photo.absolutePath, bounds)
@@ -356,8 +381,26 @@ class ImageGenerator {
                 bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
             }
             val side = minOf(bmp.width, bmp.height)
-            val square = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
-            android.graphics.Bitmap.createScaledBitmap(square, size, size, true)
+            val longSide = maxOf(bmp.width, bmp.height)
+            if (longSide.toFloat() / side <= 1.12f) {
+                // Nearly square: a centred crop loses almost nothing.
+                val square = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+                android.graphics.Bitmap.createScaledBitmap(square, size, size, true)
+            } else {
+                // A wide or tall photo: a centred crop would cut the sides and the subject with them. Keep the WHOLE photo and fill the
+                // two bands with a blurred, enlarged copy of itself (the model then redraws them like the rest of the picture).
+                val out = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(out)
+                val cover = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+                val tiny = android.graphics.Bitmap.createScaledBitmap(cover, 24, 24, true)
+                canvas.drawBitmap(android.graphics.Bitmap.createScaledBitmap(tiny, size, size, true), 0f, 0f, null)
+                val scale = size.toFloat() / longSide
+                val w = (bmp.width * scale).toInt().coerceAtLeast(1)
+                val h = (bmp.height * scale).toInt().coerceAtLeast(1)
+                canvas.drawBitmap(android.graphics.Bitmap.createScaledBitmap(bmp, w, h, true), ((size - w) / 2).toFloat(), ((size - h) / 2).toFloat(),
+                    android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                out
+            }
         } catch (_: Throwable) {
             null
         }

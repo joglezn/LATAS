@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import com.localai.latas.bot.AgentOrchestrator
 import com.localai.latas.bot.CommandProcessor
 import com.localai.latas.bot.TelegramBotEngine
+import com.localai.latas.bot.TelegramTransport
 import com.localai.latas.db.AppDatabase
 import com.localai.latas.llama.Accel
 import com.localai.latas.llama.LlamaApiClient
@@ -83,6 +84,10 @@ class TelegramLlamaService : Service() {
             ?: com.localai.latas.TokenStore.load(prefs)
         val chatId = intent?.getLongExtra("CHAT_ID", 0L)
             ?: prefs.getLong("CHAT_ID", 0L)
+        // One connection at a time: Telegram, or the chat screen of the app (no token, no chat ID). A restart without an intent uses the saved mode.
+        val inApp = (intent?.getStringExtra("MODE") ?: prefs.getString("CONNECTION_MODE", "telegram")) == "inapp"
+        val where = if (inApp) tr("in the app chat", "en el chat de la app") else "Telegram"
+        if (inApp) com.localai.latas.bot.InAppChat.init(this)
         // With a null intent (START_STICKY restart) fall back to the last saved selection.
         val modelPath = intent?.getStringExtra("MODEL_PATH")
             ?: prefs.getString(PREF_MODEL_PATH, null)
@@ -121,7 +126,7 @@ class TelegramLlamaService : Service() {
         updateLiveState(tr("⏳ Loading the model into memory…", "⏳ Cargando el modelo en memoria…"), true)
         startForegroundNotification(tr("Loading the GGUF model into memory...", "Cargando modelo GGUF en memoria..."))
 
-        if (botToken.isBlank() || chatId == 0L || modelPath.isBlank()) {
+        if ((!inApp && (botToken.isBlank() || chatId == 0L)) || modelPath.isBlank()) {
             val msg = tr("⚠️ The credentials or the model are not set.", "⚠️ Faltan credenciales o modelo configurado.")
             updateNotification(msg)
             updateLiveState(msg, false)
@@ -151,7 +156,7 @@ class TelegramLlamaService : Service() {
                 android.util.Log.e("TelegramLlamaService", errorMsg, err)
                 updateNotification(errorMsg)
                 updateLiveState(errorMsg, false)
-                notifyTelegram(botToken, chatId, errorMsg)
+                if (inApp) com.localai.latas.bot.InAppChat.addBot(errorMsg) else notifyTelegram(botToken, chatId, errorMsg)
                 stopSelf()
                 return@launch
             }
@@ -159,7 +164,7 @@ class TelegramLlamaService : Service() {
             val modelName = modelFile.name
             val visionTag = if (statusCode == "OK" && !mmprojPath.isNullOrBlank()) tr(" + Vision", " + Visión") else ""
             val device = llamaClient.backendInfo().substringBefore(' ').let { if (it == "GPU" || it == "NPU") it else "CPU" }
-            val activeText = tr("✅ ${modelFile.nameWithoutExtension}$visionTag · $device · listening on Telegram", "✅ ${modelFile.nameWithoutExtension}$visionTag · $device · escuchando Telegram")
+            val activeText = tr("✅ ${modelFile.nameWithoutExtension}$visionTag · $device · listening $where", "✅ ${modelFile.nameWithoutExtension}$visionTag · $device · escuchando $where")
             updateNotification(tr("Active: $modelName$visionTag", "Activo: $modelName$visionTag"))
             updateLiveState(activeText, true)
 
@@ -185,7 +190,7 @@ class TelegramLlamaService : Service() {
             }
 
             botEngine = TelegramBotEngine(
-                botToken = botToken,
+                transport = if (inApp) com.localai.latas.bot.InAppTransport(cacheDir) else TelegramTransport(botToken, cacheDir),
                 allowedChatId = chatId,
                 cacheDir = cacheDir,
                 agentOrchestrator = orchestrator,
@@ -207,6 +212,7 @@ class TelegramLlamaService : Service() {
                 downloadsActive = { downloadsRunning() },
                 setCpuBusy = { busy -> llamaClient.setCpuBusy(busy) },
                 reports = com.localai.latas.bot.ReportStore(File(filesDir, "reports")),
+                maskDir = File(filesDir, "masks"),
                 unloadLlm = { llamaClient.unload() },
                 reloadLlm = { loadLlm(modelPath, mmprojPath, chosenAccel, libDir) }
             )
@@ -214,10 +220,11 @@ class TelegramLlamaService : Service() {
             android.util.Log.i("LATAS_SVC", "Bot iniciado (chat $chatId, modelo $modelName$visionTag)")
             val backend = llamaClient.backendInfo()
             android.util.Log.i("LATAS_SVC", "Ejecución del modelo: $backend")
-            notifyTelegram(botToken, chatId, tr("✅ LATAS is active with $modelName$visionTag ($backend). You can write to me now.", "✅ LATAS activo con $modelName$visionTag ($backend). Ya puedes escribirme."))
+            val readyMsg = tr("✅ LATAS is active with $modelName$visionTag ($backend). You can write to me now.", "✅ LATAS activo con $modelName$visionTag ($backend). Ya puedes escribirme.")
+            if (inApp) com.localai.latas.bot.InAppChat.addBot(readyMsg) else notifyTelegram(botToken, chatId, readyMsg)
 
-            // 2) Voice-to-text: the Whisper model ships in the APK (copied out once).
-            launch {
+            // 2) Voice-to-text: the Whisper model ships in the APK (copied out once). Voice notes only come from Telegram, so the in-app chat skips it.
+            if (!inApp) launch {
                 try {
                     val install = whisperInstaller.ensureInstalled()
                     val whisperFile = install.getOrNull()
@@ -226,7 +233,7 @@ class TelegramLlamaService : Service() {
                     }
                     if (whisperFile != null && whisperEngine.loadModel(whisperFile.absolutePath)) {
                         updateNotification(tr("Active: $modelName$visionTag + Voice", "Activo: $modelName$visionTag + Voz"))
-                        updateLiveState(tr("✅ ${modelFile.nameWithoutExtension}$visionTag + Voice · listening on Telegram", "✅ ${modelFile.nameWithoutExtension}$visionTag + Voz · escuchando Telegram"), true)
+                        updateLiveState(tr("✅ ${modelFile.nameWithoutExtension}$visionTag + Voice · listening $where", "✅ ${modelFile.nameWithoutExtension}$visionTag + Voz · escuchando $where"), true)
                     } else {
                         updateNotification(tr("Active: $modelName$visionTag", "Activo: $modelName$visionTag"))
                     }

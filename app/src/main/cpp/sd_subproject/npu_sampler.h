@@ -19,6 +19,11 @@ namespace latas_npu {
 struct SdeKarras {
     std::vector<float> sigmas;     // steps + 1 values, descending, ending at 0
     std::vector<float> timesteps;  // fractional model timestep of each step (0..999)
+    // LCM / DMD2 consistency sampling (distilled few-step models, CFG 1): the denoised image x0 = x - sigma * eps, then fresh noise put back
+    // up to the next sigma (x = x0 + sigma_next * noise); the last step returns x0. Use with evenly spaced timesteps (uniform = true).
+    bool lcm = false;
+    // SDXL-Lightning: deterministic Euler, x = x0 + sigma_next * eps (the last step returns x0). Evenly spaced timesteps, CFG 1.
+    bool euler = false;
 
     struct State {
         std::vector<float> old;    // denoised image of the previous step (empty before the first)
@@ -104,6 +109,14 @@ struct SdeKarras {
         const double s0 = sigmas[i], s1 = sigmas[i + 1];
         std::vector<float> den(n);
         for (size_t j = 0; j < n; ++j) den[j] = (float) (x[j] - s0 * eps[j]);
+        if (euler) {
+            for (size_t j = 0; j < n; ++j) x[j] = s1 == 0.0 ? den[j] : (float) (den[j] + s1 * eps[j]);
+            return;
+        }
+        if (lcm) {
+            for (size_t j = 0; j < n; ++j) x[j] = s1 == 0.0 ? den[j] : (float) (den[j] + s1 * noise[j]);
+            return;
+        }
         if (s1 == 0.0) {
             for (size_t j = 0; j < n; ++j) x[j] = den[j];
         } else {

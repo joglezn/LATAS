@@ -68,6 +68,12 @@ NOT in the repository, and not licensed by LATAS:
     files built with it: whoever downloads the plugin accepts the terms of those files and of their authors, and is responsible for the
     use made of them, including the export-control and restricted-use rules of the sections below. The app asks you to confirm this
     before downloading. Delete the plugin at any time with the same button.
+  - LiteRT 1.4.1 (com.google.ai.edge.litert, formerly TensorFlow Lite), Apache License 2.0, Copyright Google LLC / The TensorFlow Authors:
+    the runtime of the photo-mask models (PhotoMask.kt). Its native library is libtensorflowlite_jni.so.
+  - Photo-mask models (selfie_multiclass_256x256, deeplab_v3, magic_touch), published by Google in the MediaPipe model storage
+    (https://storage.googleapis.com/mediapipe-models/). They are NOT in the repository or in the APK: the app downloads them when a
+    mask is first used and checks their SHA-256. The licence of each model file is to be confirmed from its model card before the first
+    release (docs/plan-masks.md); the MediaPipe Tasks library itself is not used (it sends usage metrics to Google).
   - Real-ESRGAN-General-x4v3 upscaler (app/src/main/assets/upscaler/esrgan_v*.bin): the weights are Real-ESRGAN's "realesr-general-x4v3"
     (BSD 3-Clause, Copyright (c) 2021, Xintao Wang, https://github.com/xinntao/Real-ESRGAN), exported by Qualcomm AI Hub
     (qualcomm/Real-ESRGAN-General-x4v3 on Hugging Face, BSD-3-Clause; the export tooling, qualcomm/ai-hub-models, is BSD-3-Clause,

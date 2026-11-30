@@ -130,6 +130,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etBotToken: TextInputEditText
     private lateinit var etChatId: TextInputEditText
     private lateinit var tvConnMode: TextView
+    private lateinit var btnOpenChat: MaterialButton
     private lateinit var tvConnConfigToggle: TextView
     private lateinit var llConnConfig: View
 
@@ -197,6 +198,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnImgNpuXlH).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXLH
         // The 1024 px build exists for all four supported chips: shown where a zip can be downloaded (or if it is the chosen model).
         findViewById<View>(R.id.btnImgNpuXl1k).isVisible = imageManager.downloadUrl(ImageVariant.NPUXL1K) != null || imageManager.selectedVariant() == ImageVariant.NPUXL1K
+        findViewById<View>(R.id.btnImgNpuXlL).isVisible = imageManager.downloadUrl(ImageVariant.NPUXLL) != null || imageManager.selectedVariant() == ImageVariant.NPUXLL
+        findViewById<View>(R.id.btnImgNpuXlL1k).isVisible = imageManager.downloadUrl(ImageVariant.NPUXLL1K) != null || imageManager.selectedVariant() == ImageVariant.NPUXLL1K
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
             ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -212,6 +215,8 @@ class MainActivity : AppCompatActivity() {
                 R.id.btnImgNpuXl -> ImageVariant.NPUXL
                 R.id.btnImgNpuXlH -> ImageVariant.NPUXLH
                 R.id.btnImgNpuXl1k -> ImageVariant.NPUXL1K
+                R.id.btnImgNpuXlL -> ImageVariant.NPUXLL
+                R.id.btnImgNpuXlL1k -> ImageVariant.NPUXLL1K
                 else -> ImageVariant.DSXL
             }
             imageManager.select(v)
@@ -498,6 +503,7 @@ class MainActivity : AppCompatActivity() {
         checkImage = findViewById(R.id.checkImage)
         cardImage = findViewById(R.id.cardImage)
         tvConnMode = findViewById(R.id.tvConnMode)
+        btnOpenChat = findViewById(R.id.btnOpenChat)
         tvConnConfigToggle = findViewById(R.id.tvConnConfigToggle)
         llConnConfig = findViewById(R.id.llConnConfig)
     }
@@ -805,6 +811,8 @@ class MainActivity : AppCompatActivity() {
         ImageVariant.NPUXL -> R.id.btnImgNpuXl
         ImageVariant.NPUXLH -> R.id.btnImgNpuXlH
         ImageVariant.NPUXL1K -> R.id.btnImgNpuXl1k
+        ImageVariant.NPUXLL -> R.id.btnImgNpuXlL
+        ImageVariant.NPUXLL1K -> R.id.btnImgNpuXlL1k
         else -> R.id.btnImgDs
     }
 
@@ -813,20 +821,41 @@ class MainActivity : AppCompatActivity() {
      * "Datos de conexión" shows or hides that mode's settings (bot token and chat ID).
      */
     private fun setupConnectionCard() {
-        tvConnMode.text = "Telegram ▾"
+        applyConnectionMode()
         tvConnMode.setOnClickListener {
+            val names = arrayOf("Telegram", getString(R.string.conn_mode_inapp))
             MaterialAlertDialogBuilder(this)
                 .setTitle(tr("Connection mode", "Modo de conexión"))
-                .setSingleChoiceItems(arrayOf("Telegram"), 0) { dialog, _ ->
-                    prefs.edit().putString(PREF_CONN_MODE, "telegram").apply()
+                .setSingleChoiceItems(names, if (inAppMode()) 1 else 0) { dialog, which ->
+                    val mode = if (which == 1) MODE_INAPP else MODE_TELEGRAM
+                    if (mode != prefs.getString(PREF_CONN_MODE, MODE_TELEGRAM)) {
+                        // One mode at a time: switching stops the server; start it again in the new mode.
+                        if (TelegramLlamaService.isRunning) {
+                            stopService(Intent(this, TelegramLlamaService::class.java))
+                            renderServerState(false, tr("Status: Off", "Estado: Apagado"))
+                        }
+                        prefs.edit().putString(PREF_CONN_MODE, mode).apply()
+                        applyConnectionMode()
+                    }
                     dialog.dismiss()
                 }
                 .setNegativeButton(tr("Close", "Cerrar"), null)
                 .show()
         }
+        btnOpenChat.setOnClickListener { startActivity(Intent(this, ChatActivity::class.java)) }
         tvConnConfigToggle.setOnClickListener { showConnConfig(!llConnConfig.isVisible) }
-        // Open the settings right away while they are missing.
-        showConnConfig(etBotToken.text.isNullOrBlank() || etChatId.text.isNullOrBlank())
+    }
+
+    private fun inAppMode() = prefs.getString(PREF_CONN_MODE, MODE_TELEGRAM) == MODE_INAPP
+
+    /** Shows the settings of the chosen mode: the bot token and chat ID for Telegram, only the chat button for the in-app chat. */
+    private fun applyConnectionMode() {
+        val inApp = inAppMode()
+        tvConnMode.text = (if (inApp) getString(R.string.conn_mode_inapp) else "Telegram") + " ▾"
+        btnOpenChat.isVisible = inApp
+        tvConnConfigToggle.isVisible = !inApp
+        if (inApp) llConnConfig.isVisible = false
+        else showConnConfig(etBotToken.text.isNullOrBlank() || etChatId.text.isNullOrBlank())
     }
 
     private fun showConnConfig(show: Boolean) {
@@ -854,19 +883,25 @@ class MainActivity : AppCompatActivity() {
     private fun showHelp() {
         val intro = tr("<b>What you can send the bot</b><br>", "<b>Qué puedes enviar al bot</b><br>") +
             tr("📝 Text: it answers, remembering the conversation.<br>", "📝 Texto: responde recordando la conversación.<br>") +
-            tr("🎤 Voice note: it is transcribed with Whisper and answered.<br>", "🎤 Nota de voz: se transcribe con Whisper y se responde.<br>") +
+            tr("🎤 Voice note (Telegram mode): it is transcribed with Whisper and answered.<br>", "🎤 Nota de voz (modo Telegram): se transcribe con Whisper y se responde.<br>") +
             tr("🖼️ Photo: it is analysed with vision (\"Vision\" check box); the caption is your question. With /img, /image or /video in the caption, the photo is the starting point of a picture or a video.<br>", "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta. Con /img, /image o /video en el pie, la foto es el punto de partida de una imagen o de un vídeo.<br>") +
+            tr("🎭 Masks: with a photo, <tt>--keep car</tt> keeps the car and redraws the rest (<tt>--keep main</tt> keeps the main thing in the photo); <tt>--only body</tt> changes only the body. Example: <tt>/img a red car on a mountain road --keep car --strength 0.75</tt>. Names, tips and limits in the \"Masks\" section below.<br>", "🎭 Máscaras: con una foto, <tt>--keep coche</tt> conserva el coche y redibuja el resto (<tt>--keep principal</tt> conserva lo principal de la foto; también <tt>--conservar</tt> y <tt>--solo</tt>); <tt>--only cuerpo</tt> cambia solo el cuerpo. Ejemplo: <tt>/img un coche rojo en una carretera de montaña --keep coche --strength 0.75</tt>. Nombres, consejos y límites en la sección «Máscaras» de más abajo.<br>") +
             tr("🎨 Draw: \"draw an astronaut cat\", /image or /img (\"Images\" check box and a downloaded model).<br>", "🎨 Dibujar: «dibuja un gato astronauta», /image o /img (casilla «Imágenes» y un modelo descargado).<br>") +
-            tr("🎬 Video: /video with a topic, with your slides already written, or with a photo.<br>", "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto.<br>") +
+            tr("🎬 Video: /video with a topic, with your slides already written, or with a photo; /videop makes a presentation.<br>", "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto; /videop crea una presentación.<br>") +
+            tr("🔎 Web: /web or a question about current events (\"Search the web when needed\").<br>", "🔎 Web: /web o una pregunta de actualidad (casilla «Buscar en la web cuando haga falta»).<br>") +
+            tr("🚩 /report reports the last answer, picture or video (kept on the phone: Advanced → Reports).<br>", "🚩 /report denuncia la última respuesta, imagen o vídeo (se guarda en el teléfono: Avanzado → Informes).<br>") +
             tr("⚙️ Setting by command: /sched ays|uniform changes the NPU XL schedule at once (same switch as in \"Images\").<br><br>", "⚙️ Ajuste por comando: /sched ays|uniform cambia el calendario de NPU XL al momento (el mismo interruptor que en «Imágenes»).<br><br>") +
+            tr("<b>Connection mode</b> (top of the screen): <i>Telegram</i> (you talk to your own bot; needs the bot token and your chat ID) or <i>In-app chat</i> (a chat screen in this app, with no Telegram and no accounts). One at a time: changing the mode stops the server; start it again with ▶.<br>", "<b>Modo de conexión</b> (arriba): <i>Telegram</i> (hablas con tu propio bot; hacen falta el token del bot y tu chat ID) o <i>Chat en la app</i> (una pantalla de chat en esta app, sin Telegram ni cuentas). Uno a la vez: al cambiar de modo se para el servidor; vuelve a iniciarlo con ▶.<br>") +
+            tr("<b>In-app chat</b>: start the server, tap \"Open chat\" and write. 📎 attaches a photo (the text you write is its caption). \"Report this\" under an answer saves a report on the phone. The menu → \"Delete chat\" erases every message, picture, video and document of the chat, the photos you attached and the conversation memory (reports are kept; delete them in Advanced → Reports). Voice notes are not available there yet.<br><br>", "<b>Chat en la app</b>: inicia el servidor, pulsa «Abrir chat» y escribe. 📎 adjunta una foto (el texto que escribas es su pie). «Denunciar esto» bajo una respuesta guarda una denuncia en el teléfono. El menú → «Borrar chat» elimina todos los mensajes, imágenes, vídeos y documentos del chat, las fotos que adjuntaste y la memoria de la conversación (las denuncias se conservan; bórralas en Avanzado → Informes). Las notas de voz aún no están disponibles ahí.<br><br>") +
+            tr("<b>Content filters</b>: on by default (Advanced); they refuse sexual content involving minors, explicit sexual content, undressing or fake pictures of real people, graphic violence, hate and self-harm. They are keyword filters: they stop the clear cases and are not a guarantee.<br><br>", "<b>Filtros de contenido</b>: activados por defecto (Avanzado); rechazan contenido sexual con menores, contenido sexual explícito, desnudar o hacer imágenes falsas de personas reales, violencia gráfica, odio y autolesión. Son filtros de palabras clave: detienen los casos claros y no son una garantía.<br><br>") +
             tr("Everything runs on the phone, without sending data to AI servers.<br><br>", "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>")
         // Android's Html has no <code> (<tt> is monospace) and ignores line breaks; Telegram's expandable blocks show open.
         val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")
         val text = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_COMPACT)
         MaterialAlertDialogBuilder(this)
-            .setTitle("Ayuda")
+            .setTitle(tr("Help", "Ayuda"))
             .setMessage(text)
-            .setPositiveButton("Entendido", null)
+            .setPositiveButton(tr("Got it", "Entendido"), null)
             .show()
     }
 
@@ -895,15 +930,18 @@ class MainActivity : AppCompatActivity() {
         }
         if (askForUnrestrictedBattery()) return
 
-        val token = etBotToken.text.toString().trim()
-        val chatId = etChatId.text.toString().trim().toLongOrNull() ?: 0L
-        if (token.isEmpty() || chatId == 0L) {
-            showConnConfig(true)
-            renderServerState(false, tr("⚠️ Enter your Bot Token and your numeric Chat ID.", "⚠️ Introduce tu Bot Token y tu Chat ID numérico."))
-            return
+        val inApp = inAppMode()
+        val token = if (inApp) "" else etBotToken.text.toString().trim()
+        val chatId = if (inApp) com.localai.latas.bot.InAppChat.CHAT_ID else etChatId.text.toString().trim().toLongOrNull() ?: 0L
+        if (!inApp) {
+            if (token.isEmpty() || chatId == 0L) {
+                showConnConfig(true)
+                renderServerState(false, tr("⚠️ Enter your Bot Token and your numeric Chat ID.", "⚠️ Introduce tu Bot Token y tu Chat ID numérico."))
+                return
+            }
+            TokenStore.save(prefs, token)
+            prefs.edit().putLong("CHAT_ID", chatId).apply()
         }
-        TokenStore.save(prefs, token)
-        prefs.edit().putLong("CHAT_ID", chatId).apply()
 
         val option = selected ?: return
         val modelFile: File
@@ -936,6 +974,7 @@ class MainActivity : AppCompatActivity() {
         val serviceIntent = Intent(this, TelegramLlamaService::class.java).apply {
             putExtra("BOT_TOKEN", token)
             putExtra("CHAT_ID", chatId)
+            putExtra("MODE", if (inApp) MODE_INAPP else MODE_TELEGRAM)
             putExtra("MODEL_PATH", modelFile.absolutePath)
             if (mmprojFile != null) putExtra("MMPROJ_PATH", mmprojFile.absolutePath)
         }
@@ -1436,6 +1475,8 @@ class MainActivity : AppCompatActivity() {
         private const val PREF_LAST_IMAGE = "LAST_IMAGE_MODEL"
         private const val PREF_BATTERY_ASKED = "BATTERY_UNRESTRICTED_ASKED"
         private const val PREF_CONN_MODE = "CONNECTION_MODE"
+        private const val MODE_TELEGRAM = "telegram"
+        private const val MODE_INAPP = "inapp"
         private const val PREF_ADVANCED_OPEN = "ADVANCED_OPEN"
         private const val PREF_LOCAL_MMPROJ = "LOCAL_MMPROJ"
         private const val NO_IMAGE_STATE = "image-off"

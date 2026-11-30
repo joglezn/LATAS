@@ -261,6 +261,48 @@ enum class ImageVariant(
         npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-1024-hands-npu/resolve/055057992c447878b74c20f70cf1bf02fa9e6bb3/dreamshaper-xl-1024-hands-npu-{soc}.zip",
         licence = "CreativeML Open RAIL++-M (the nice-hands LoRA: MIT)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
+    ),
+    // EXPERIMENTAL: CyberRealistic XL v10 with the SDXL-Lightning 8-step LoRA merged in (both CreativeML Open RAIL++-M: commercial use allowed within its
+    // use restrictions). A distilled model: the zip's euler.txt makes the engine run exactly 8 Euler steps with CFG 1 (one UNet pass per step, no negative
+    // prompt). Only the Snapdragon 8 Gen 2 (sm8550) zip exists; nothing was simulated or run on a phone yet (docs/npu-sdxl.md).
+    NPUXLL(
+        key = "npuxll",
+        label = "CyberRealistic XL + Lightning · NPU (experimental)",
+        fileName = "image-cyberrealistic-xl-lightning-npu",
+        url = "",
+        approxGb = 3.7,
+        steps = 8,
+        decoderFileName = "",
+        decoderUrl = "",
+        npu = true,
+        guidance = 1.0f,
+        sdVersion = 3,
+        size = 768,
+        stepRange = 8..8,
+        npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-npu-{soc}.zip",
+        npuSocs = setOf("sm8550"),
+        licence = "CreativeML Open RAIL++-M (CyberRealistic XL, SDXL-Lightning)",
+        modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
+    ),
+    // The same model at 1024 px (SDXL's native size, sharper). Same caveats; nothing simulated or run at this size yet.
+    NPUXLL1K(
+        key = "npuxll1k",
+        label = "CyberRealistic XL + Lightning 1024 · NPU (experimental)",
+        fileName = "image-cyberrealistic-xl-lightning-1024-npu",
+        url = "",
+        approxGb = 3.8,
+        steps = 8,
+        decoderFileName = "",
+        decoderUrl = "",
+        npu = true,
+        guidance = 1.0f,
+        sdVersion = 3,
+        size = 1024,
+        stepRange = 8..8,
+        npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-1024-npu-{soc}.zip",
+        npuSocs = setOf("sm8550"),
+        licence = "CreativeML Open RAIL++-M (CyberRealistic XL, SDXL-Lightning)",
+        modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )
 }
 
@@ -317,6 +359,8 @@ class ImageModelManager(context: Context) {
         "npuxl" -> ImageVariant.NPUXL
         "npuxlh" -> ImageVariant.NPUXLH
         "npuxl1k" -> ImageVariant.NPUXL1K
+        "npuxll", "npuxlc" -> ImageVariant.NPUXLL
+        "npuxll1k", "npuxlc1k" -> ImageVariant.NPUXLL1K
         else -> ImageVariant.DSXL   // also the old "lite" / "xl" choices (see README: Removed models)
     }
 
@@ -325,6 +369,9 @@ class ImageModelManager(context: Context) {
     }
 
     fun currentSelection(): ImageSelection? = selectedVariant()?.let { v ->
+        // The engine runs a distilled (SDXL-Lightning) model with 8 Euler steps and CFG 1 when its folder has euler.txt. Written here too, so that a model
+        // unpacked by a version of the app that skipped that file gets it.
+        if ((v == ImageVariant.NPUXLL || v == ImageVariant.NPUXLL1K) && isDownloaded(v)) File(modelFile(v), "euler.txt").takeIf { !it.exists() }?.let { runCatching { it.writeText("SDXL-Lightning 8-step: Euler, CFG 1, evenly spaced timesteps\n") } }
         if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext),
             upscaler = NpuSupport.upscalerModel(appContext))
         ensureDecoder(v)
@@ -681,7 +728,7 @@ class ImageModelManager(context: Context) {
             while (true) {
                 val entry = zin.nextEntry ?: break
                 val name = entry.name.substringAfterLast('/')
-                if (entry.isDirectory || (!name.endsWith(".bin") && name != "metadata.json")) continue
+                if (entry.isDirectory || (!name.endsWith(".bin") && name != "metadata.json" && name != "lcm.txt" && name != "euler.txt")) continue
                 File(tmp, name).outputStream().buffered(1 shl 20).use { zin.copyTo(it, 1 shl 20) }
             }
         }

@@ -225,6 +225,8 @@ android {
         versionCode = 6
         versionName = "6.0.0-beta.1"
         buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
+        // A label for test builds (-Platas.build=108), shown in /stats so it is clear which APK is installed.
+        buildConfigField("String", "TEST_BUILD", "\"" + ((findProperty("latas.build") as String?) ?: "dev") + "\"")
 
         ndk {
             abiFilters.add("arm64-v8a")
@@ -329,6 +331,8 @@ dependencies {
     implementation("com.google.android.material:material:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Segmentation models for photo masks (PhotoMask.kt). LiteRT is the TensorFlow Lite runtime; Apache-2.0. Pinned to 1.4.1 (2.x pulls Kotlin 2 libraries, Guava and Play AI delivery): one libtensorflowlite_jni.so for arm64 (4.3 MB), 16 KB aligned.
+    implementation("com.google.ai.edge.litert:litert:1.4.1")
 
     val roomVersion = "2.6.1"
     implementation("androidx.room:room-runtime:$roomVersion")
