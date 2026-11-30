@@ -112,10 +112,22 @@ Image generation also needs an image model (the "Images" section), which is a la
 
 ## Data safety form
 
-- Data collected / shared with the developer: none. No analytics, no ads, no accounts.
-- Data leaves the device only because of the user's own use: Telegram (only in the optional Telegram mode: messages, photos and voice notes you send and the replies), Hugging Face and storage.googleapis.com (IP address and file requested when downloading models, including the three small photo-mask models), a web search when /web is used. In the in-app chat mode nothing is sent to any chat service.
-- Encryption in transit: yes (HTTPS). Deletion: the user clears the app data or uninstalls; reports and models are on the phone only.
-- Privacy policy: URL of `PRIVACY.md` (see docs/google-play.md).
+Starting point for the form (the console's own examples decide the final answers: check each row against them before sending).
+
+- **Does the app collect or share any of the required user data types?** The developer receives nothing: no server, no analytics, no ads, no accounts, no crash reporting. What leaves the phone does so because of what the user does, to a third party the user chose or to a download host.
+- **Is all of the data encrypted in transit?** Yes (HTTPS everywhere).
+- **Can users request that their data is deleted?** Nothing is held by the developer. On the phone: Menu > "Delete chat" (messages, pictures, videos, documents, memory), Advanced > Reports, clear the app data or uninstall.
+
+| Play data type | What the app does with it | Leaves the phone? | Suggested answer |
+|---|---|---|---|
+| Messages (in-app messages) | the chat, processed on the phone | in-app chat: no. Optional Telegram mode: to Telegram (the user's own bot), at the user's initiative | not collected; if the console treats the Telegram transfer as sharing: shared, optional, user-initiated, purpose "app functionality" |
+| Photos and videos | photos the user attaches (checked and edited on the phone) and pictures the app makes | in-app chat: no. Telegram mode: to Telegram | same as messages |
+| Audio files (voice) | voice notes (Telegram mode) are transcribed on the phone; the app has NO microphone permission | the voice note comes FROM Telegram | not collected |
+| App activity / search history | `/web` and the automatic search: the query and the pages opened go to DuckDuckGo or Wikipedia, only when the user asks or the setting is on | yes, to the search engine | not collected by the developer; user-initiated, optional |
+| Device or other IDs / IP address | every connection shows the IP address to its host (Hugging Face, storage.googleapis.com, Telegram, the search engine) | yes, as any connection does | not collected by the developer |
+| Personal info, financial info, health, location, contacts, calendar, web browsing, files and docs, app info and performance | not used | no | not collected |
+
+- Privacy policy: URL of `PRIVACY.md` (needs a public URL: see docs/google-play.md).
 
 ## Content rating and policies
 

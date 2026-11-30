@@ -62,3 +62,25 @@ Then `./gradlew :app:bundleRelease` is enough. Anyone else who builds the code h
 - The Hexagon-architecture files `libQnnHtpV73.so` and `libQnnHtpV73Skel.so` (code for the NPU, not loaded by Android) have 4 KB ELF alignment; every ARM64 library that Android loads has 16 KB alignment.
   Play's 16 KB check may or may not flag the two Hexagon files.
 - Play's review of `specialUse`, of the generative-AI policy and of the RAM/size of the app can still reject the submission.
+
+## Readiness checklist (2026-11-30)
+
+Done in the repository:
+- [x] Edition `play`: no downloaded code, filters on, no battery permission, target API 36, minSdk 28, `allowBackup=false`, 16 KB alignment of every library Android loads (see "Not verified").
+- [x] In-app chat (reviewers need no Telegram), in-app privacy policy, report button, "Delete chat".
+- [x] Minors protection always on in both editions (`tools/content_guard_test.py` passes).
+- [x] Texts: title, short and full descriptions (EN/ES), reviewer instructions, foreground-service declaration, data-safety rows, safety-testing notes (`play-listing.md`).
+- [x] Graphics drafts in `docs/play-assets/`: `feature-1024x500.png` (ready to upload) and `icon-512-upscaled.png` (the original art is 192 px: the 512 px file is an enlargement, so replace it with the 512 px original if you have it). The launcher icon (two tin cans and a string, "LATAS") does not resemble Telegram's.
+- [x] Licences of the downloaded image models labelled exactly (PR #30), NOTICE entries.
+
+Needs you (cannot be done from here):
+- [ ] A public URL for the privacy policy (`PRIVACY.md` is not reachable while the repository is private): make the repository public, or host the text elsewhere.
+- [ ] At least two phone screenshots (the main screen and the chat). Real screens only.
+- [ ] Build the AAB on your computer with QAIRT and your upload key (`tools/make-upload-key.sh`, then `./gradlew :app:bundleRelease`), upload it to the internal testing track, test the Play edition on the phone (Vision on, photos, filters).
+- [ ] Console forms: content rating, target audience (not for children), data safety, foreground-service declaration with a 30-60 s video, app access (text in `play-listing.md`), contact email (public in the listing).
+- [ ] Closed test (12 testers for 14 days) if the account is personal and created after November 2023: check the current rule in the console.
+- [ ] Read the licences of the three photo-mask models (their model cards); they are not confirmed.
+- [ ] Run the adversarial prompts on the phone with a vision model and keep the log.
+- [ ] Make the repository public and apply the protections of `pending.md` after the first upload.
+
+Not verified: the bundle size with the latest libraries (the last measured one was 126 MB base + 57 MB pack, limit 200 MB for the base), the 4 KB alignment of the two Hexagon DSP files, whether Play flags it, and every behaviour on a phone with the Play edition.
