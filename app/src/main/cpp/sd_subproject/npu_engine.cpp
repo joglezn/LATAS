@@ -16,7 +16,7 @@
 namespace latas_npu {
 bool compiled_in() { return false; }
 void set_face_keep_mask(const std::vector<float> &, float) {}
-std::string upscale_image(const std::string &, const std::string &, std::vector<uint8_t> &, int &, int &, int) {
+std::string upscale_image(const std::string &, const std::string &, std::vector<uint8_t> &, int &, int &, int, float) {
     return lt("this build does not include NPU support", "esta compilación no incluye el soporte de NPU");
 }
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
@@ -576,10 +576,66 @@ void halve(std::vector<uint8_t> & rgb, int & w, int & h) {
     h = nh;
 }
 
+// Real-ESRGAN General smooths skin and fabric: pores, freckles' edges and grain disappear and the picture looks retouched. This puts the original's own
+// fine detail back on top of the upscaled picture: big += k * (orig_up - blur(orig_up)), where orig_up is the original (bilinear) at the final size and
+// the blur has sigma = the enlargement (2 px for x2). The upscaler keeps its sharper edges (lashes, brows); only the texture comes from the original.
+void add_detail(std::vector<uint8_t> & big, int w, int h, const std::vector<uint8_t> & orig, int ow, int oh, float k) {
+    if (k <= 0.0f || ow <= 0 || oh <= 0 || big.size() != (size_t) w * h * 3 || orig.size() != (size_t) ow * oh * 3) return;
+    std::vector<uint8_t> up((size_t) w * h * 3);
+    for (int y = 0; y < h; ++y) {
+        const float fy = std::min((float) (oh - 1), std::max(0.0f, (y + 0.5f) * oh / h - 0.5f));
+        const int y0 = (int) fy, y1 = std::min(oh - 1, y0 + 1);
+        const float ty = fy - y0;
+        for (int x = 0; x < w; ++x) {
+            const float fx = std::min((float) (ow - 1), std::max(0.0f, (x + 0.5f) * ow / w - 0.5f));
+            const int x0 = (int) fx, x1 = std::min(ow - 1, x0 + 1);
+            const float tx = fx - x0;
+            for (int c = 0; c < 3; ++c) {
+                const float a = orig[((size_t) y0 * ow + x0) * 3 + c] * (1 - tx) + orig[((size_t) y0 * ow + x1) * 3 + c] * tx;
+                const float b = orig[((size_t) y1 * ow + x0) * 3 + c] * (1 - tx) + orig[((size_t) y1 * ow + x1) * 3 + c] * tx;
+                up[((size_t) y * w + x) * 3 + c] = (uint8_t) std::lround(a * (1 - ty) + b * ty);
+            }
+        }
+    }
+    const float sigma = std::max(1.0f, (float) w / ow);
+    const int R = (int) std::ceil(3.0f * sigma);
+    std::vector<float> ker(2 * R + 1);
+    float ksum = 0.0f;
+    for (int i = -R; i <= R; ++i) { ker[i + R] = std::exp(-0.5f * i * i / (sigma * sigma)); ksum += ker[i + R]; }
+    for (float & v : ker) v /= ksum;
+    std::vector<float> tmp((size_t) w * h);
+    for (int c = 0; c < 3; ++c) {
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                float s = 0.0f;
+                for (int i = -R; i <= R; ++i) s += ker[i + R] * up[((size_t) y * w + std::min(w - 1, std::max(0, x + i))) * 3 + c];
+                tmp[(size_t) y * w + x] = s;
+            }
+        }
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                float s = 0.0f;
+                for (int i = -R; i <= R; ++i) s += ker[i + R] * tmp[(size_t) std::min(h - 1, std::max(0, y + i)) * w + x];
+                const size_t o = ((size_t) y * w + x) * 3 + c;
+                const float v = big[o] + k * (up[o] - s);
+                big[o] = (uint8_t) std::lround(std::min(255.0f, std::max(0.0f, v)));
+            }
+        }
+    }
+}
+
+// texture.txt in a model folder (written by the app for the photographic NPU XL models): the strength for add_detail (default 1.0 when the file is empty).
+float texture_strength(const std::string & model_dir) {
+    std::ifstream f(model_dir + "/texture.txt");
+    if (!f.good()) return 0.0f;
+    float k = 0.0f;
+    return (f >> k) && k > 0.0f ? std::min(k, 3.0f) : 1.0f;
+}
+
 }  // namespace
 
 std::string upscale_image(const std::string & lib_dir, const std::string & upscaler_model,
-                          std::vector<uint8_t> & rgb, int & width, int & height, int upscale_to) {
+                          std::vector<uint8_t> & rgb, int & width, int & height, int upscale_to, float texture) {
     if (upscaler_model.empty() || upscale_to <= width) return "";
     const double t0 = now_ms();
     Runtime rt;
@@ -593,10 +649,11 @@ std::string upscale_image(const std::string & lib_dir, const std::string & upsca
         err = upscale4x(rt, up, big, w, h);
         if (err.empty()) {
             if (upscale_to <= w / 2) halve(big, w, h);
+            if (texture > 0.0f) add_detail(big, w, h, rgb, width, height, texture);
             rgb.swap(big);
             width = w;
             height = h;
-            LOGI("NPU upscale to %dx%d in %.2fs", w, h, (now_ms() - t0) / 1000.0);
+            LOGI("NPU upscale to %dx%d in %.2fs (texture %.2f)", w, h, (now_ms() - t0) / 1000.0, texture);
         }
     }
     rt.free_graph(up);
@@ -1069,7 +1126,7 @@ Image generate(const std::string & model_dir,
             latas_progress::set(latas_progress::UPSCALING);
             // x4 then one halving = x2 of the picture's own size: 768 -> 1536 px, 1024 -> 2048 px (the 1024 / 2048 targets of the
             // 512 px models do not fit).
-            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, img.width * 2);
+            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, img.width * 2, texture_strength(model_dir));
             if (!uerr.empty()) LOGW("upscale skipped: %s", uerr.c_str());
         }
         return img;
@@ -1345,7 +1402,7 @@ std::vector<Image> generate_many(const std::string & model_dir,
     for (Image & img : out) {
         if (img.error.empty() && !upscaler_model.empty() && upscale_to > img.width) {
             latas_progress::set(latas_progress::UPSCALING);
-            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, img.width * 2);
+            const std::string uerr = upscale_image(lib_dir, upscaler_model, img.rgb, img.width, img.height, img.width * 2, texture_strength(model_dir));
             if (!uerr.empty()) LOGW("upscale skipped: %s", uerr.c_str());
         }
     }

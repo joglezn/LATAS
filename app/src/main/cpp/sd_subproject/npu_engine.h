@@ -75,7 +75,8 @@ std::vector<Image> generate_many(const std::string & model_dir,
 
 // Real-ESRGAN x4 on the NPU for any RGB picture (e.g. the CPU models' output): replaces rgb/w/h
 // with a picture of upscale_to px per side (x4, or x4 averaged down to x2). Returns "" on success.
+// `texture` > 0 puts back the fine texture Real-ESRGAN General smooths away (pores, grain): result += texture * (original upscaled - its blur).
 std::string upscale_image(const std::string & lib_dir, const std::string & upscaler_model,
-                          std::vector<uint8_t> & rgb, int & width, int & height, int upscale_to);
+                          std::vector<uint8_t> & rgb, int & width, int & height, int upscale_to, float texture = 0.0f);
 
 }  // namespace latas_npu

@@ -372,6 +372,8 @@ class ImageModelManager(context: Context) {
         // The engine runs a distilled (SDXL-Lightning) model with 8 Euler steps and CFG 1 when its folder has euler.txt. Written here too, so that a model
         // unpacked by a version of the app that skipped that file gets it.
         if ((v == ImageVariant.NPUXLL || v == ImageVariant.NPUXLL1K) && isDownloaded(v)) File(modelFile(v), "euler.txt").takeIf { !it.exists() }?.let { runCatching { it.writeText("SDXL-Lightning 8-step: Euler, CFG 1, evenly spaced timesteps\n") } }
+        // Photographic Cyber XL models: the x4 upscaler gets the original's pores / grain put back (texture.txt, see add_detail in npu_engine.cpp).
+        if ((v == ImageVariant.NPUXLL || v == ImageVariant.NPUXLL1K) && isDownloaded(v)) File(modelFile(v), "texture.txt").takeIf { !it.exists() }?.let { runCatching { it.writeText("1.0\n") } }
         if (v.npu) return@let ImageSelection(v, modelFile(v), ready = isDownloaded(v), libDir = NpuSupport.nativeLibDir(appContext),
             upscaler = NpuSupport.upscalerModel(appContext))
         ensureDecoder(v)

@@ -23,8 +23,8 @@ follows the contract below can run them the same way. **All the licences involve
 the use restrictions of Open RAIL++-M.**
 
 **This is a distilled model: it must run with exactly 8 steps, CFG 1 (one UNet pass per step, no negative prompt) and plain Euler sampling.** In the zip,
-the file `euler.txt` tells the LATAS engine to do that. **v73 only for now, EXPERIMENTAL: not run on a phone, no complete picture made with the
-quantized binaries** (see "Changes made" for what was measured).
+the file `euler.txt` tells the LATAS engine to do that. **v73 only for now, EXPERIMENTAL: pictures from the 1024 px binaries were made on a Galaxy Z Fold 5 (see
+"Phone test" in the repository card); nothing was simulated on x86 for these binaries** (see "Changes made" for what was measured).
 
 A context binary only loads on the NPU generation it was compiled for, so there is **one zip per chip**:
 
@@ -77,7 +77,7 @@ These files are **modified** versions of CyberRealistic XL v10 (UNet, both text 
   sensitive convolutions are 16-bit; in the text encoders the embedding tables are 16-bit;
 - compiled into HTP context binaries (see the table above).
 
-The outputs therefore differ from the original fp32 model. **Nothing was simulated or run on a phone for these binaries.** The text encoders are the ones
+The outputs therefore differ from the original fp32 model. **Nothing was simulated on x86 for these binaries; the 1024 px build was run on a phone (see the repository card).** The text encoders are the ones
 checked for an earlier build of the same model with a different distillation LoRA (simulator: CLIP-L mean cosine 0.9986, bigG 0.9997; the LoRA does not touch them). For that earlier build of the same
 UNet at 768 px the simulator gave a relative error against fp32 of 0.8 / 2.2 / 4.4 / 4.2 % at timesteps 999 / 749 / 499 / 249 (mean 2.9 %) and the VAE decoder
 43.8 dB PSNR; expect something similar here, not better. The fp32 model with this LoRA, run on a PC with 8 steps, makes natural photographic pictures
