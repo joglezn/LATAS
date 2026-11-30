@@ -466,20 +466,20 @@
                         android:text="NPU XL 1024 (exp.)" />
 
                     <com.google.android.material.chip.Chip
-                        android:id="@+id/btnImgNpuXlC"
+                        android:id="@+id/btnImgNpuXlL"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checkable="true"
-                        android:text="NPU Cyber XL (exp., non-comm.)" />
+                        android:text="NPU Cyber XL (exp.)" />
 
                     <com.google.android.material.chip.Chip
-                        android:id="@+id/btnImgNpuXlC1k"
+                        android:id="@+id/btnImgNpuXlL1k"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checkable="true"
-                        android:text="NPU Cyber XL 1024 (exp., non-comm.)" />
+                        android:text="NPU Cyber XL 1024 (exp.)" />
 
                 </com.google.android.material.chip.ChipGroup>
 
