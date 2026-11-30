@@ -451,6 +451,8 @@ class TelegramBotEngine(
         var viewWords: String? = null
         var viewPending = false
         var viewNote: String? = null
+        var ghostPending = false
+        var ghostNote: String? = null
         // After pasting with --keep a second, light pass lets the model settle the object into the scene (light, contact, shadow): --noblend skips it.
         val doBlend = direct != null && direct.maskText != null && photo != null && direct.noBlend != true && (direct.maskKeep || direct.blend != null)
         val blendStrength = direct?.blend ?: 0.4f
@@ -482,6 +484,7 @@ class TelegramBotEngine(
                     sendTelegramMessage(chatId, tr("ℹ️ --scale, --at, --flip and --view only work with --keep; ignored.", "ℹ️ --scale, --at, --flip y --view solo funcionan con --keep; se ignoran."))
                 }
                 if (spec.keep && direct.viewText != null) { viewWords = PhotoMask.viewPhrase(direct.viewText); viewPending = true }
+                if (spec.keep && direct.ghost) ghostPending = true
                 if (spec.keep) {
                     // The model starts from the photo WITHOUT the kept object, and its name goes into the negative: it must not draw a second one.
                     maskInit = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.erasedStart(photo, photoMask!!, cacheDir) }
@@ -638,6 +641,13 @@ class TelegramBotEngine(
                     if (swapped != null) { photoMask = swapped; viewNote = tr("new view: ${direct?.viewText} ✓", "vista nueva: ${direct?.viewText} ✓") }
                     else viewNote = tr("new view FAILED (the object keeps its pose)", "vista nueva FALLÓ (el objeto conserva su postura)")
                 }
+                // --ghost: the scene is drawn from a start that already has a soft silhouette of the object in its final place and size.
+                if (ghostPending && photoMask != null && photo != null && maskInit != null) {
+                    ghostPending = false
+                    val ghost = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.ghostStart(photo, photoMask!!, maskInit!!, cacheDir) }
+                    if (ghost != null) { maskInit?.delete(); maskInit = ghost; ghostNote = tr("ghost silhouette ✓", "silueta guía ✓") }
+                    else ghostNote = tr("ghost silhouette FAILED", "silueta guía FALLÓ")
+                }
                 val out = File(cacheDir, "gen_${System.currentTimeMillis()}_$k.${if (upscaleTo >= 2048) "jpg" else "png"}")
                 try {
                     val result = if (batch && k > 0) {
@@ -689,14 +699,36 @@ class TelegramBotEngine(
                             promptNote?.let { notes += it }
                             placeNote?.let { notes += it }
                             viewNote?.let { notes += it }
+                            ghostNote?.let { notes += it }
                             notes += if (maskInit != null) tr("start without the object ✓", "inicio sin el objeto ✓") else if (maskSpec.keep) tr("start NOT erased", "inicio SIN borrar") else ""
                             maskNegative?.let { notes += tr("negative: $it", "negativo: $it") }
-                            val pasted = composeWithMask(file, photo, photoMask, maskSpec.keep, harmonise = direct?.maskRaw != true)
+                            val judging = direct?.judge == true && maskSpec.keep
+                            val sceneCopy = if (judging) File(file.path + ".scene").also { file.copyTo(it, overwrite = true) } else null
+                            val pasted = composeWithMask(file, photo, photoMask!!, maskSpec.keep, harmonise = direct?.maskRaw != true)
                             notes += if (pasted) tr("pasted ✓", "pegado ✓") else tr("paste FAILED", "pegado FALLÓ")
+                            if (judging && sceneCopy != null) {
+                                if (llmUnloaded) notes += tr("size judge skipped (the text model is not loaded: little memory)", "juicio de tamaño omitido (el modelo de texto no está cargado: poca memoria)")
+                                else {
+                                    var cur = photoMask!!
+                                    val what = maskSubject ?: direct?.asText ?: maskSpec.label
+                                    for (round in 1..2) {
+                                        val verdict = agentOrchestrator.judgeSize(file.absolutePath, what)
+                                        if (verdict == null) { notes += tr("size judge: no answer (is vision on?)", "juicio de tamaño: sin respuesta (¿hay visión?)"); break }
+                                        if (verdict == "ok") { notes += tr("size judge: ok", "juicio de tamaño: bien"); break }
+                                        val factor = if (verdict == "big") 0.75f else 1.3f
+                                        cur = cur.placed((cur.scale * factor).coerceIn(0.2f, 1.5f), cur.atX, cur.atY, cur.flip)
+                                        notes += tr("size judge: $verdict → scale ${"%.2f".format(java.util.Locale.US, cur.scale)}", "juicio de tamaño: $verdict → escala ${"%.2f".format(java.util.Locale.US, cur.scale)}")
+                                        sceneCopy.copyTo(file, overwrite = true)
+                                        composeWithMask(file, photo, cur, maskSpec.keep, harmonise = direct?.maskRaw != true)
+                                    }
+                                    photoMask = cur
+                                }
+                                sceneCopy.delete()
+                            }
                         }
                         if (k == count - 1) maskInit?.delete()   // the start picture serves every variant
                         if (doBlend && photoMask != null && photo != null && maskSpec != null && File(file.path).exists()) {
-                            val blended = blendPass(chatId, statusId, header, picLabel, file, photo, photoMask, maskSpec, direct, sel, imageModelFile, prompt, steps, seed, upscaleTo,
+                            val blended = blendPass(chatId, statusId, header, picLabel, file, photo, photoMask!!, maskSpec, direct, sel, imageModelFile, prompt, steps, seed, upscaleTo,
                                 npuEncoder, decoderFile, guarded, realistic, llmNegative, maskNegative, blendStrength, keepSession || (!batch && k < count - 1), k)
                             notes += if (blended) tr("second pass ✓", "segunda pasada ✓") else tr("second pass FAILED (composite kept)", "segunda pasada FALLÓ (se queda el pegado)")
                         }

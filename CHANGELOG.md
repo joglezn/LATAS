@@ -5,6 +5,7 @@
 First version meant to be published. Beta: a lot of it has not been run on a phone yet (see "Status" in the README).
 
 - **Photos that are not square** are drawn whole between blurred bands, which are cut off at the end: the picture keeps the shape of the photo (before, the sides were cut off, and in a first version the bands stayed visible). With `--keep main`, what the main subject is (car, dog, person...) is found and added to the negative prompt, so a text that names it does not draw a second one.
+- **`--ghost` and `--judge` (experimental).** `--ghost` puts a soft silhouette of the kept object (final size and place) in the picture the scene is drawn from; `--judge` has the vision model say if the object looks too big or small and rescales it (twice at most).
 - **`--flip` and `--view` (experimental).** With `--keep`, `--flip` mirrors the object; `--view front|back|left|right|3/4|top` (+ `--as "white police SUV"`) draws it again from that side with the image model, cuts the new drawing out and pastes it where the old one was. A new drawing, not a 3D reconstruction.
 - **Placing the kept object.** With `--keep`, `--scale 0.6` sets its size and `--at right near` (or `--at 0.3,0.8`) says where its feet go.
 - **Options in view.** A bare `/img`, `/video` or `/videop` now also sends all its options as snippets to copy (in Telegram a tap copies each one; in the in-app chat a tap puts it in the message box), plus ready templates. The in-app chat has a 🧩 button that lists the commands.

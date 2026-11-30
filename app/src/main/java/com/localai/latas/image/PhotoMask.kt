@@ -361,6 +361,35 @@ object PhotoMask {
         return mask.withObject(outM, Bitmap.createBitmap(outPx, n, n, Bitmap.Config.ARGB_8888))
     }
 
+    /**
+     * `--ghost`: the picture the scene is drawn from, with a soft blurred silhouette of the object (at its final size and place, new view and
+     * `--scale` / `--at` / `--flip` included) pasted over the erased start. The model then builds the road, the perspective and the shadows around a
+     * mass of the right size and colour instead of inventing the scene blind. Returns a JPEG in [dir], or null on failure.
+     */
+    fun ghostStart(photo: File, mask: Mask, start: File, dir: File): File? = try {
+        val base = android.graphics.BitmapFactory.decodeFile(start.absolutePath) ?: throw IllegalStateException("decode")
+        val w = base.width; val h = base.height
+        val orig = originalFor(photo, mask, w) ?: throw IllegalStateException("original")
+        var m = resize(mask.data, mask.size, w)
+        var a = IntArray(w * h); orig.getPixels(a, 0, w, 0, 0, w, h)
+        if (mask.moves) { val moved = placeObject(a, m, w, h, mask); a = moved.first; m = moved.second }
+        val r = (w / 28).coerceAtLeast(4)
+        val weight = boxBlur(boxBlur(m, w, h, r), w, h, r)
+        val chans = Array(3) { c -> boxBlur(boxBlur(FloatArray(a.size) { ((a[it] shr (16 - 8 * c)) and 0xFF) * m[it] }, w, h, r), w, h, r) }
+        val px = IntArray(w * h); base.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in px.indices) {
+            val wgt = weight[i]
+            if (wgt < 0.02f) continue
+            val alpha = (wgt * 1.4f).coerceIn(0f, 0.9f)
+            fun mix(sh: Int, c: Int): Int { val soft = chans[c][i] / wgt; val old = (px[i] shr sh) and 0xFF; return (old * (1 - alpha) + soft * alpha + 0.5f).toInt().coerceIn(0, 255) }
+            px[i] = (0xFF shl 24) or (mix(16, 0) shl 16) or (mix(8, 1) shl 8) or mix(0, 2)
+        }
+        dir.mkdirs()
+        val f = File(dir, "ghostinit_${System.currentTimeMillis()}.jpg")
+        Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).let { b -> f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
+        f
+    } catch (_: Throwable) { null }
+
     // ------------------------------------------------------------------ models
 
     /** Downloads the models [spec] needs that are not in [dir] yet (checking their SHA-256). Returns false if one could not be had. */

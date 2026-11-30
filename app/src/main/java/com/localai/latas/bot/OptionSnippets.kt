@@ -37,6 +37,8 @@ object OptionSnippets {
 <code>--flip</code> (with --keep) mirror the object
 <code>--view front</code> (with --keep, experimental) draw the object again from the front: front, back, left, right, 3/4, top
 <code>--as "white police SUV"</code> (with --view) what the object is
+<code>--ghost</code> (with --keep, experimental) blurred silhouette of the object in the start picture, so the scene forms around it
+<code>--judge</code> (with --keep, experimental) the vision model says if the object is too big or small and the bot rescales it
 <code>--noblend</code> (with --keep) skip the second pass that settles the object (faster); <code>--blend 0.3</code> sets its strength
 Names for keep/only: person, face, hair, head, skin, body, clothes, car, bus, bicycle, motorbike, boat, aeroplane, train, cat, dog, horse, cow, sheep, bird, bottle, chair, sofa, table, plant, tv, main (or subject). Join with +.
 
@@ -72,6 +74,8 @@ Names for keep/only: person, face, hair, head, skin, body, clothes, car, bus, bi
 <code>--flip</code> (con --keep) voltea el objeto
 <code>--view frente</code> (con --keep, experimental) dibuja el objeto de nuevo de frente: frente, atrás, izquierda, derecha, 3/4, arriba
 <code>--as "SUV de policía blanco"</code> (con --view) qué es el objeto
+<code>--ghost</code> (con --keep, experimental) silueta borrosa del objeto en la imagen de partida, para que la escena se forme alrededor
+<code>--judge</code> (con --keep, experimental) el modelo de visión dice si el objeto es grande o pequeño y el bot lo reescala
 <code>--noblend</code> (con --keep) omite la segunda pasada que asienta el objeto (más rápido); <code>--blend 0.3</code> fija su fuerza
 Nombres para keep/only: persona, cara, pelo, cabeza, piel, cuerpo, ropa, coche, autobús, bicicleta, moto, barco, avión, tren, gato, perro, caballo, vaca, oveja, pájaro, botella, silla, sofá, mesa, planta, tv, principal (o sujeto). Une con +.
 

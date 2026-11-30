@@ -59,7 +59,11 @@ data class DirectImage(
     /** `--view front|back|left|right|3/4|top` with --keep: draw the kept object again from that side (experimental). */
     val viewText: String? = null,
     /** `--as "white police SUV"` with --view: what the object is, for the new drawing. */
-    val asText: String? = null
+    val asText: String? = null,
+    /** `--ghost` with --keep: a blurred silhouette of the object (at its final size and place) is in the picture the scene is drawn from. */
+    val ghost: Boolean = false,
+    /** `--judge` with --keep: the vision model looks at the result and says if the object is too big or too small; the app rescales it (up to twice). */
+    val judge: Boolean = false
 ) {
     companion object {
         private val gpuOpt = Regex("--(gpu|cpu)\\b", RegexOption.IGNORE_CASE)
@@ -77,6 +81,8 @@ data class DirectImage(
         private val seedOpt = Regex("--seed\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val varyOpt = Regex("--(no)?vary\\b", RegexOption.IGNORE_CASE)
         private val maskOpt = Regex("--(keep|only|conservar|mantener|solo|solamente)\\s+([^|]*?)(?=\\s--|\\||$)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        private val ghostOpt = Regex("--ghost\\b", RegexOption.IGNORE_CASE)
+        private val judgeOpt = Regex("--judge\\b", RegexOption.IGNORE_CASE)
         private val flipOpt = Regex("--flip\\b", RegexOption.IGNORE_CASE)
         private val viewOpt = Regex("--view\\b[\\s=]+([^|]*?)(?=\\s--|\\||$)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
         private val asOpt = Regex("--as\\b\\s+([^|]*?)(?=\\s--|\\||$)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
@@ -123,6 +129,10 @@ data class DirectImage(
                 when (it) { "keep" -> 1f; "free" -> 0f; else -> it.replace(',', '.').toFloatOrNull()?.coerceIn(0f, 1f) ?: -1f }
             } ?: -1f
             rest = faceOpt.replace(rest, " ")
+            val ghost = ghostOpt.containsMatchIn(rest)
+            rest = ghostOpt.replace(rest, " ")
+            val judge = judgeOpt.containsMatchIn(rest)
+            rest = judgeOpt.replace(rest, " ")
             val maskFlip = flipOpt.containsMatchIn(rest)
             rest = flipOpt.replace(rest, " ")
             val viewText = viewOpt.find(rest)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
@@ -150,7 +160,7 @@ data class DirectImage(
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength, vary, schedule, face, maskText, maskKeep, maskRaw, blend, noBlend, maskScale, maskAt, maskFlip, viewText, asText)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength, vary, schedule, face, maskText, maskKeep, maskRaw, blend, noBlend, maskScale, maskAt, maskFlip, viewText, asText, ghost, judge)
         }
     }
 }

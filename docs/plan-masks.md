@@ -36,6 +36,9 @@ No change to the image engines (CPU, GPU, NPU). A mask is a grey picture the siz
 - `--flip`: the object is mirrored around its vertical axis when pasted.
 - `--view`: experimental. The object alone (cut out, centred on grey) is the start of a new drawing at strength 0.9 with a prompt like "front view of <--as>, ... plain grey background"; the new drawing is cut out with the main-subject model and placed with its feet where the old object's feet were, scaled to the old height. It is a NEW object, not a reconstruction: lettering, lights and plates will differ. True novel-view synthesis (Zero123, SV3D) needs models of several GB without a phone build. Geometry checked in a Python simulation; not run on a phone.
 
+## Scale that makes sense (`--ghost`, `--judge`)
+The pasted object keeps its photo height while the scene is invented separately, so its size can be wrong for the new perspective. Two experimental, optional helps: `--ghost` (blurred silhouette of the object in the start picture) and `--judge` (the vision model says big/small/ok, the object is rescaled x0.75 or x1.3, up to twice; needs the text model loaded). Neither is checked on a phone. A more reliable fix (segmenting the ground to compute a plausible size) would need a scene-segmentation model.
+
 ## Not promised
 - Pasting does not relight the object (shadows, reflections), so it can look cut out.
 - The mask says where the change happens, not whether the model draws it well.
