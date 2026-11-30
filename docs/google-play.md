@@ -83,4 +83,11 @@ Needs you (cannot be done from here):
 - [ ] Run the adversarial prompts on the phone with a vision model and keep the log.
 - [ ] Make the repository public and apply the protections of `pending.md` after the first upload.
 
-Not verified: the bundle size with the latest libraries (the last measured one was 126 MB base + 57 MB pack, limit 200 MB for the base), the 4 KB alignment of the two Hexagon DSP files, whether Play flags it, and every behaviour on a phone with the Play edition.
+Measured on 2026-11-30 (unsigned `bundleRelease -Platas.edition=play -Platas.playPad=true` of `main` 3a6c21a, built with QAIRT, so it includes the NPU libraries; not installed anywhere):
+- the AAB is 184.9 MB; the base module is 128.0 MB compressed (limit 200 MB) and the Whisper install-time pack 56.7 MB;
+- no `libggml-htp-*` and no `libggml-hexagon.so`; the generated Play manifest has no `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`;
+- 13 native libraries for arm64: the 11 AArch64 ones have 16 KB alignment (`0x4000`), including `libtensorflowlite_jni.so`; the two Hexagon files `libQnnHtpV73.so` and `libQnnHtpV73Skel.so` are
+  "QUALCOMM DSP6" (not ARM) code with 4 KB alignment. They are run by the NPU, not loaded by Android. Whether Play's 16 KB check flags them is unknown; moving them out of `lib/` would change how the
+  NPU finds them and could break it, and it cannot be tested from here, so it was not done.
+
+Not verified: any behaviour of the Play edition on a phone, how Play treats the two DSP files, and the signing (the bundle above is unsigned).
