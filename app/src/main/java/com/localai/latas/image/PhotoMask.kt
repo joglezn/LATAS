@@ -31,7 +31,11 @@ object PhotoMask {
     data class Spec(val targets: List<Target>, val keep: Boolean, val label: String)
 
     /** A probability (0..1) per pixel of the square the photo became ([ImageGenerator.loadSquare]); [size] x [size]. */
-    class Mask(val size: Int, val data: FloatArray)
+    class Mask(val size: Int, val data: FloatArray, val scale: Float = 1f, val atX: Float? = null, val atY: Float? = null) {
+        /** The same mask with the kept object moved/scaled when it is pasted (`--scale`, `--at`). */
+        fun placed(scale: Float, atX: Float?, atY: Float?) = Mask(size, data, scale, atX, atY)
+        val moves: Boolean get() = scale != 1f || atX != null || atY != null
+    }
 
     /** Why a mask could not be made (the text is for the user). */
     class MaskException(message: String) : Exception(message)
@@ -202,6 +206,56 @@ object PhotoMask {
         val chans = Array(3) { c -> FloatArray(px.size) { ((px[it] shr (16 - 8 * c)) and 0xFF).toFloat() } }
         val b = chans.map { boxBlur(boxBlur(it, w, h, r), w, h, r) }
         return IntArray(px.size) { (0xFF shl 24) or (b[0][it].toInt().coerceIn(0, 255) shl 16) or (b[1][it].toInt().coerceIn(0, 255) shl 8) or b[2][it].toInt().coerceIn(0, 255) }
+    }
+
+    /** `--at`: "left", "right", "center", "far", "near", combinations ("left near"), or "0.3,0.8" (x, y of the object's feet as fractions of the picture). Returns x, y (null = unchanged). */
+    fun parseAt(text: String): Pair<Float?, Float?> {
+        val t = plain(text)
+        Regex("(\\d*[.,]?\\d+)\\s*[,;\\s]\\s*(\\d*[.,]?\\d+)").find(t)?.let { m ->
+            fun f(v: String) = v.replace(',', '.').toFloatOrNull()?.let { if (it > 1f) it / 100f else it }?.coerceIn(0.05f, 0.95f)
+            val x = f(m.groupValues[1]); val y = f(m.groupValues[2])
+            if (x != null && y != null) return x to y
+        }
+        val words = t.split(Regex("[^a-z]+")).filter { it.isNotEmpty() }.toSet()
+        var x: Float? = null; var y: Float? = null
+        if (words.any { it in setOf("left", "izquierda", "izquierdo") }) x = 0.25f
+        if (words.any { it in setOf("right", "derecha", "derecho") }) x = 0.75f
+        if (words.any { it in setOf("center", "centre", "centro", "medio", "middle") }) x = 0.5f
+        if (words.any { it in setOf("far", "lejos", "arriba", "top", "back", "fondo") }) y = 0.58f
+        if (words.any { it in setOf("near", "cerca", "abajo", "bottom", "front", "frente") }) y = 0.9f
+        if (x == null && y == null) throw MaskException(tr("I do not understand --at \"$text\". Use left, center, right, far, near (for example \"left near\") or two numbers: --at 0.3,0.8", "No entiendo --at \"$text\". Usa izquierda, centro, derecha, lejos, cerca (por ejemplo «izquierda cerca») o dos números: --at 0.3,0.8"))
+        return x to y
+    }
+
+    /**
+     * Moves and scales the kept object for the paste: [px] (the photo's pixels) and [m] (the mask) are re-sampled so that the feet of the object (bottom
+     * middle of the mask) go to the `--at` point and the object is [Mask.scale] times its size. Returns the new pixels and mask.
+     */
+    private fun placeObject(px: IntArray, m: FloatArray, w: Int, h: Int, mask: Mask): Pair<IntArray, FloatArray> {
+        var x0 = w; var x1 = -1; var y1 = -1
+        for (y in 0 until h) for (x in 0 until w) if (m[y * w + x] > 0.5f) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y > y1) y1 = y }
+        if (x1 < 0) return px to m
+        val ax = (x0 + x1) / 2f; val ay = y1.toFloat()
+        val tx = (mask.atX ?: (ax / w)) * w; val ty = (mask.atY ?: (ay / h)) * h
+        val s = mask.scale
+        val outPx = IntArray(w * h); val outM = FloatArray(w * h)
+        for (y in 0 until h) {
+            val sy = ay + (y - ty) / s
+            if (sy < 0f || sy > h - 1f) continue
+            val y0i = sy.toInt(); val y1i = (y0i + 1).coerceAtMost(h - 1); val fy = sy - y0i
+            for (x in 0 until w) {
+                val sx = ax + (x - tx) / s
+                if (sx < 0f || sx > w - 1f) continue
+                val x0i = sx.toInt(); val x1i = (x0i + 1).coerceAtMost(w - 1); val fx = sx - x0i
+                val w00 = (1 - fx) * (1 - fy); val w10 = fx * (1 - fy); val w01 = (1 - fx) * fy; val w11 = fx * fy
+                val i00 = y0i * w + x0i; val i10 = y0i * w + x1i; val i01 = y1i * w + x0i; val i11 = y1i * w + x1i
+                val o = y * w + x
+                outM[o] = m[i00] * w00 + m[i10] * w10 + m[i01] * w01 + m[i11] * w11
+                fun ch(sh: Int) = (((px[i00] shr sh) and 0xFF) * w00 + ((px[i10] shr sh) and 0xFF) * w10 + ((px[i01] shr sh) and 0xFF) * w01 + ((px[i11] shr sh) and 0xFF) * w11 + 0.5f).toInt().coerceIn(0, 255)
+                outPx[o] = (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+            }
+        }
+        return outPx to outM
     }
 
     // ------------------------------------------------------------------ models
@@ -375,9 +429,10 @@ object PhotoMask {
             for (i in m.indices) m[i] = ((m[i] - 0.05f) / 0.9f).coerceIn(0f, 1f)
         }
         if (amount < 1f) for (i in m.indices) m[i] *= amount   // after a blend pass: only part of the original comes back
-        val a = IntArray(w * h); val b = IntArray(w * h)
+        var a = IntArray(w * h); val b = IntArray(w * h)
         orig.getPixels(a, 0, w, 0, 0, w, h)
         generated.getPixels(b, 0, w, 0, 0, w, h)
+        if (keep && mask.moves) { val moved = placeObject(a, m, w, h, mask); a = moved.first; m = moved.second }
         if (keep && harmonise) {
             matchColour(a, b, m)
             shadowMap(m, w, h)?.let { sh ->

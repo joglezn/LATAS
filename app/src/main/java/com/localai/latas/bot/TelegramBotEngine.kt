@@ -447,6 +447,7 @@ class TelegramBotEngine(
         var maskNegative: String? = null
         var maskSubject: String? = null
         var promptNote: String? = null
+        var placeNote: String? = null
         // After pasting with --keep a second, light pass lets the model settle the object into the scene (light, contact, shadow): --noblend skips it.
         val doBlend = direct != null && direct.maskText != null && photo != null && direct.noBlend != true && (direct.maskKeep || direct.blend != null)
         val blendStrength = direct?.blend ?: 0.4f
@@ -469,6 +470,13 @@ class TelegramBotEngine(
                 }
                 photoMask = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.build(dir, photo, spec) }
                 maskSpec = spec
+                if (spec.keep && (direct.maskScale != null || direct.maskAt != null)) {
+                    val at = direct.maskAt?.let { PhotoMask.parseAt(it) }
+                    photoMask = photoMask!!.placed(direct.maskScale ?: 1f, at?.first, at?.second)
+                    placeNote = tr("object placed: scale ${direct.maskScale ?: 1f}, at ${direct.maskAt ?: "same place"}", "objeto colocado: escala ${direct.maskScale ?: 1f}, en ${direct.maskAt ?: "el mismo sitio"}")
+                } else if (!spec.keep && (direct.maskScale != null || direct.maskAt != null)) {
+                    sendTelegramMessage(chatId, tr("ℹ️ --scale and --at only work with --keep; ignored.", "ℹ️ --scale y --at solo funcionan con --keep; se ignoran."))
+                }
                 if (spec.keep) {
                     // The model starts from the photo WITHOUT the kept object, and its name goes into the negative: it must not draw a second one.
                     maskInit = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.erasedStart(photo, photoMask!!, cacheDir) }
@@ -667,6 +675,7 @@ class TelegramBotEngine(
                         if (photoMask != null && photo != null && maskSpec != null) {
                             if (maskSpec.targets.any { it.source == PhotoMask.Source.SUBJECT }) notes += tr("main subject: ${maskSubject ?: "not recognised"}", "sujeto principal: ${maskSubject ?: "no reconocido"}")
                             promptNote?.let { notes += it }
+                            placeNote?.let { notes += it }
                             notes += if (maskInit != null) tr("start without the object ✓", "inicio sin el objeto ✓") else if (maskSpec.keep) tr("start NOT erased", "inicio SIN borrar") else ""
                             maskNegative?.let { notes += tr("negative: $it", "negativo: $it") }
                             val pasted = composeWithMask(file, photo, photoMask, maskSpec.keep, harmonise = direct?.maskRaw != true)

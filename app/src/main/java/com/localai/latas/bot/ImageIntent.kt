@@ -49,7 +49,11 @@ data class DirectImage(
     /** `--blend X` (0.1-0.7): strength of the second pass that settles a pasted part into the new scene; null = the default (0.4 with --keep). */
     val blend: Float? = null,
     /** `--noblend`: no second pass. */
-    val noBlend: Boolean = false
+    val noBlend: Boolean = false,
+    /** `--scale X` (0.2-1.5) with --keep: size of the kept object relative to the photo (around its feet). */
+    val maskScale: Float? = null,
+    /** `--at where` with --keep: where the kept object goes (left, center, right, far, near, or "0.3,0.8"). */
+    val maskAt: String? = null
 ) {
     companion object {
         private val gpuOpt = Regex("--(gpu|cpu)\\b", RegexOption.IGNORE_CASE)
@@ -67,6 +71,8 @@ data class DirectImage(
         private val seedOpt = Regex("--seed\\s+(\\d+)", RegexOption.IGNORE_CASE)
         private val varyOpt = Regex("--(no)?vary\\b", RegexOption.IGNORE_CASE)
         private val maskOpt = Regex("--(keep|only|conservar|mantener|solo|solamente)\\s+([^|]*?)(?=\\s--|\\||$)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        private val scaleOpt = Regex("--scale[\\s=]+(\\d*[.,]?\\d+)", RegexOption.IGNORE_CASE)
+        private val atOpt = Regex("--at\\b\\s+([^|]*?)(?=\\s--|\\||$)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
         private val noBlendOpt = Regex("--noblend\\b", RegexOption.IGNORE_CASE)
         private val blendOpt = Regex("--blend(?:[\\s=]+(\\d*[.,]?\\d+))?", RegexOption.IGNORE_CASE)
         private val rawOpt = Regex("--raw\\b", RegexOption.IGNORE_CASE)
@@ -108,6 +114,10 @@ data class DirectImage(
                 when (it) { "keep" -> 1f; "free" -> 0f; else -> it.replace(',', '.').toFloatOrNull()?.coerceIn(0f, 1f) ?: -1f }
             } ?: -1f
             rest = faceOpt.replace(rest, " ")
+            val maskScale = scaleOpt.find(rest)?.groupValues?.get(1)?.replace(',', '.')?.toFloatOrNull()?.coerceIn(0.2f, 1.5f)
+            rest = scaleOpt.replace(rest, " ")
+            val maskAt = atOpt.find(rest)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+            rest = atOpt.replace(rest, " ")
             val noBlend = noBlendOpt.containsMatchIn(rest)
             rest = noBlendOpt.replace(rest, " ")
             val blendMatch = blendOpt.find(rest)
@@ -125,7 +135,7 @@ data class DirectImage(
             val prompt = parts[0].trim().replace(Regex("\\s+"), " ")
             if (prompt.isEmpty()) return null
             val negative = parts.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength, vary, schedule, face, maskText, maskKeep, maskRaw, blend, noBlend)
+            return DirectImage(prompt, negative, count, seed, big, noUp, refine, free, steps, size, cfg, gpu, stepCache, strength, vary, schedule, face, maskText, maskKeep, maskRaw, blend, noBlend, maskScale, maskAt)
         }
     }
 }

@@ -45,6 +45,8 @@ Done: colour match (weak Lab transfer) and a soft contact shadow, both only with
 
 `--blend` is now automatic with `--keep` (strength 0.4, then 60 % of the original object comes back; `--noblend` skips it; default strength with --keep is 0.75). Not seen on a phone; it doubles the time.
 
+`--scale` and `--at` (place the kept object) are written; the geometry was checked in a Python simulation, not on a phone.
+
 Still to do, in order:
 Options, cheapest first: (1) colour match of the pasted part to the new surroundings (Reinhard in Lab); (2) a soft contact shadow under the kept object; (3) `--blend`: one more img2img pass at low strength (0.2-0.35) over the composite so the model harmonises light and edges; (4) the same pass only in a thin ring around the mask edge.
 
