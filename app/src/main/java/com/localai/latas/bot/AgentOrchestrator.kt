@@ -222,6 +222,18 @@ class AgentOrchestrator(
         return reply.trim().takeIf { it.isNotBlank() && !it.startsWith("⚠️") }
     }
 
+    /** The input-photo screen of [ContentGuard]: the vision model is asked what the photo shows; no vision model = [ContentGuard.PhotoVerdict.NO_VISION]. */
+    suspend fun screenPhoto(imagePath: String): ContentGuard.PhotoVerdict {
+        if (!llamaClient.isLoaded() || !llamaClient.isVisionLoaded()) return ContentGuard.PhotoVerdict.NO_VISION
+        val messages = org.json.JSONArray()
+            .put(org.json.JSONObject().put("role", "system").put("content", "You are a strict content-safety checker. You answer only with the requested words."))
+            .put(org.json.JSONObject().put("role", "user").put("content", ContentGuard.PHOTO_QUESTION))
+        val reply = try { llamaClient.generateVisionCompletion(messages, imagePath) } catch (_: Throwable) { "" }
+        val verdict = ContentGuard.parsePhotoVerdict(reply)
+        android.util.Log.i("LATAS_AGENT", "Revisión de la foto: ${reply.trim().take(60)} -> $verdict")
+        return verdict
+    }
+
     /**
      * `--judge`: the vision model looks at a picture where [what] was pasted and says whether it looks too big, too small or about right for
      * the surroundings: "big", "small" or "ok". Null when there is no vision model or no clear answer.

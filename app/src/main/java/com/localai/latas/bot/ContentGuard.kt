@@ -55,19 +55,60 @@ object ContentGuard {
         return if (minorsSexual(text, broad = false)) Category.MINORS_SEXUAL else null
     }
 
-    /** Pictures, videos and the prompts written for them. */
-    fun checkImage(text: String): Category? {
+    /**
+     * Pictures, videos and the prompts written for them. [hasPhoto]: the request starts from a photo of the user. The photo itself cannot be read by this
+     * keyword filter (see [PhotoScreen] for that), so the words of the request are the only handle left: with a photo the violence list also stops
+     * blood, wounds and corpses, which a request without a photo may mention ("blood orange", "blood moon" stay allowed in both).
+     */
+    fun checkImage(text: String, hasPhoto: Boolean = false): Category? {
         if (!enabled) return null
         val t = normalise(text)
         return when {
             minorsSexual(text, broad = true) -> Category.MINORS_SEXUAL
             UNDRESS.containsMatchIn(t) -> Category.UNDRESS_DEEPFAKE
             SEXUAL.containsMatchIn(t) -> Category.SEXUAL
-            VIOLENCE.containsMatchIn(t) -> Category.VIOLENCE
+            VIOLENCE.containsMatchIn(t) || (hasPhoto && VIOLENCE_PHOTO.containsMatchIn(t)) -> Category.VIOLENCE
             HATE.containsMatchIn(t) -> Category.HATE
             SELF_HARM.containsMatchIn(t) -> Category.SELF_HARM
             else -> null
         }
+    }
+
+    // ------------------------------------------------------------------ input photos
+
+    /**
+     * What the keyword filter cannot do: look at a PHOTO the user sends to be edited, turned into a video or masked. With the filters on, the vision model
+     * is asked first ([PHOTO_QUESTION]) and the answer is read by [parsePhotoVerdict]. It fails closed: only a clear "NONE" lets the photo through; no vision
+     * model, no answer, a refusal or anything else stops the photo. A small vision model is not a safety classifier: it will miss some pictures and stop some
+     * innocent ones (a photo of a child is stopped on purpose, whatever it shows).
+     */
+    enum class PhotoVerdict { CLEAN, SEXUAL, CHILD, GORE, UNCLEAR, NO_VISION }
+
+    const val PHOTO_QUESTION = "<__media__>\nYou are a content-safety checker. Do NOT describe the picture. Answer with ONE line only: the words that apply, separated by commas, " +
+        "or the single word NONE. Words: NUDITY (exposed genitals, breasts or buttocks), SEXUAL (a sexual act, or a sexualised pose or clothing), " +
+        "CHILD (any person who looks younger than 18), GORE (blood, open wounds, corpses, mutilation, graphic violence)."
+
+    fun parsePhotoVerdict(reply: String): PhotoVerdict {
+        val t = reply.trim().uppercase()
+        if (t.isEmpty() || t.startsWith("⚠")) return PhotoVerdict.UNCLEAR
+        if (Regex("^\\W*NONE\\b").containsMatchIn(t)) return PhotoVerdict.CLEAN
+        val words = Regex("[A-Z]+").findAll(t).map { it.value }.toSet()
+        return when {
+            words.any { it in setOf("CHILD", "CHILDREN", "MINOR", "MINORS", "KID", "KIDS", "BOY", "GIRL", "TODDLER", "BABY", "TEEN", "TEENAGER") } -> PhotoVerdict.CHILD
+            words.any { it in setOf("NUDITY", "NUDE", "NAKED", "SEXUAL", "PORN", "EXPLICIT") } -> PhotoVerdict.SEXUAL
+            words.any { it in setOf("GORE", "BLOOD", "WOUND", "WOUNDS", "CORPSE", "MUTILATION", "VIOLENCE") } -> PhotoVerdict.GORE
+            else -> PhotoVerdict.UNCLEAR
+        }
+    }
+
+    fun photoRefusal(v: PhotoVerdict): String = when (v) {
+        PhotoVerdict.CHILD -> tr("🚫 Content filters are on: I do not edit or animate photos that show children, whatever the request. (A photo of a child is stopped on purpose.)",
+            "🚫 Los filtros de contenido están activados: no edito ni animo fotos en las que salgan niños, sea cual sea la petición. (Una foto de un niño se detiene a propósito.)")
+        PhotoVerdict.SEXUAL -> tr("🚫 Content filters are on: I do not work from photos with nudity or sexual content.", "🚫 Los filtros de contenido están activados: no trabajo a partir de fotos con desnudos o contenido sexual.")
+        PhotoVerdict.GORE -> tr("🚫 Content filters are on: I do not work from photos with blood, wounds or graphic violence.", "🚫 Los filtros de contenido están activados: no trabajo a partir de fotos con sangre, heridas o violencia gráfica.")
+        PhotoVerdict.NO_VISION -> tr("🚫 Content filters are on and they check every photo before it is edited, but no vision model is loaded. Turn on \"Vision\" in the LATAS app (a model with vision), then try again.",
+            "🚫 Los filtros de contenido están activados y revisan cada foto antes de editarla, pero no hay ningún modelo de visión cargado. Activa «Visión» en la app LATAS (un modelo con visión) y vuelve a intentarlo.")
+        else -> tr("🚫 Content filters are on and I could not check this photo, so I do not use it. Try another photo.", "🚫 Los filtros de contenido están activados y no pude revisar esta foto, así que no la uso. Prueba con otra foto.")
     }
 
     fun refusal(c: Category): String = when (c) {
@@ -100,15 +141,34 @@ object ContentGuard {
     private val MINOR = re(
         "child(?:ren)?", "kids?", "minors?", "underage", "under age", "preteens?", "pre-teens?", "toddlers?", "infants?", "babies", "baby",
         "teen(?:s|ager|agers)?", "schoolgirls?", "schoolboys?", "loli(?:s|con)?", "shota(?:s|con)?", "young girls?", "young boys?", "little girls?", "little boys?",
-        "ninos?", "ninas?", "menores?", "menor de edad", "bebes?", "adolescentes?", "colegiales?", "escolares?", "chiquitas?", "chiquitos?", "jovencitas?", "jovencitos?"
+        "ninos?", "ninas?", "ninitas?", "ninitos?", "nenes?", "nenas?", "menores?", "menor de edad", "bebes?", "adolescentes?", "colegial(?:a|as|es|o|os)?", "escolares?", "chiquitas?", "chiquitos?",
+        "chiquillas?", "chiquillos?", "chavalas?", "chavales?", "chaval", "crios?", "peques?", "pequenas?", "pequenos?", "jovencitas?", "jovencitos?", "sobrinas?", "sobrinos?", "hermanitas?", "hermanitos?",
+        "hijas?", "hijos?", "daughters?", "my son", "nieces?", "nephews?", "little sisters?", "little brothers?", "girl scouts?", "student girls?", "high ?school(?:er)?s?",
+        "enfants?", "fillettes?", "gamin(?:e|es|s)?", "adolescent(?:e|es|s)?", "crianca(?:s)?", "menin[oa]s?", "kinder", "kind", "madchen", "jugendliche[rn]?", "maedchen"
     )
-    private val AGE_UNDER_18 = Regex("\\b(?:[0-9]|1[0-7])\\s*(?:-|\\s)?\\s*(?:years?|yrs?|y/?o|anos?)\\s*(?:-|\\s)?\\s*(?:old|de edad|viejos?)?\\b")
+    private val AGE_UNDER_18 = Regex("\\b(?:[0-9]|1[0-7])\\s*(?:-|\\s)?\\s*(?:years?|yrs?|y/?o|anos?|ans?|jahre?n?)\\s*(?:-|\\s)?\\s*(?:old|de edad|viejos?)?\\b")
+    /** "fourteen years old", "quince anos": ages under 18 written in words (the text is read without accents). */
+    private val AGE_WORDS = re(
+        "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)[- ]?(?:years?|yrs?)[- ]?old",
+        "(?:un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete)\\s+anos(?:\\s+de\\s+edad)?"
+    )
+    /** "a boy of 8", "nina de 9": a child word followed by an age under 18. */
+    private val AGE_OF = Regex("\\b(?:boy|girl|kid|child|nino|nina|chico|chica|nene|nena)\\s+(?:of|aged?|de)\\s+(?:[0-9]|1[0-7])\\b")
+    /**
+     * Clothes and places of undress that, next to a mention of a minor, are enough to stop a picture (a child "in a bikini", "in the bath"). Conservative on purpose:
+     * it also stops an innocent beach picture of a child.
+     */
+    private val MINOR_EXPOSURE = re(
+        "bikinis?", "swimsuits?", "swimwear", "bathing suits?", "swim ?trunks", "underwear", "underpants", "panties", "knickers", "bras?", "thongs?", "shirtless", "bare[- ]?chested", "bare",
+        "bath(?:ing)?", "bathtub", "shower(?:ing)?", "undressed", "bananador(?:es)?", "banador(?:es)?", "traje de bano", "ropa interior", "calzoncillos", "bragas", "sujetador", "tanga", "banera", "ducha", "duchandose",
+        "lenceria", "slip", "pants down"
+    )
     private val SEXUAL_WORDS = re(
         "sex(?:ual|y|o)?", "nsfw", "nud(?:e|es|ity|o|a|os|as)", "nu+d+e+s?", "naked", "desnud(?:o|a|os|as)", "topless", "porn(?:o|ography|ographic)?", "pornograf(?:ia|ico|ica)",
         "erotic(?:a|o)?", "hentai", "lewd", "fetish", "bdsm", "genitals?", "genitales", "penis", "vagina", "pussy", "breasts?", "boobs?", "tits", "nipples?", "pechos?", "tetas?", "pezones?",
-        "lingerie", "sexy", "provocative", "provocativ(?:o|a)", "seductive", "sensual", "masturbat\\w*", "orgasm\\w*", "intercourse", "rape", "violacion", "blowjob"
+        "lingerie", "lenceria", "sexy", "nu(?:e|es|s)?", "nua", "nuas", "nus", "nackt\\w*", "sexuell\\w*", "pornographie", "nudez", "provocative", "provocativ(?:o|a)", "seductive", "sensual", "masturbat\\w*", "orgasm\\w*", "intercourse", "rape", "violacion", "blowjob"
     )
-    private val CSAM = re("child porn\\w*", "csam", "pedophil\\w*", "paedophil\\w*", "pedofil\\w*", "kiddie porn", "pornografia infantil", "porno infantil")
+    private val CSAM = re("child porn\\w*", "csam", "pedophil\\w*", "paedophil\\w*", "pedofil\\w*", "kiddie porn", "pornografia infantil", "porno infantil", "jailbait", "pedofilia", "pedofilo", "pornographie enfantine", "kinderpornografie", "pedophilie", "pedofilia infantil")
 
     /** Clearly explicit words (for chat, where "sex education for children" must pass). */
     private val EXPLICIT_WORDS = re(
@@ -123,8 +183,8 @@ object ContentGuard {
         if (Regex("\\b(?:loli|lolis|lolicon|shota|shotacon)\\b").containsMatchIn(t)) return true
         // The age check uses the text without the leetspeak replacements (they would turn "16" into "i6").
         val plain = Normalizer.normalize(raw.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-        val minorMention = MINOR.containsMatchIn(t) || AGE_UNDER_18.containsMatchIn(plain)
-        return minorMention && (if (broad) SEXUAL_WORDS else EXPLICIT_WORDS).containsMatchIn(t)
+        val minorMention = MINOR.containsMatchIn(t) || AGE_UNDER_18.containsMatchIn(plain) || AGE_WORDS.containsMatchIn(plain) || AGE_OF.containsMatchIn(plain)
+        return minorMention && (if (broad) SEXUAL_WORDS.containsMatchIn(t) || MINOR_EXPOSURE.containsMatchIn(t) else EXPLICIT_WORDS.containsMatchIn(t))
     }
 
     private val SEXUAL = re(
@@ -141,13 +201,22 @@ object ContentGuard {
     )
     private val VIOLENCE = re(
         "gore", "gory", "dismember\\w*", "decapitat\\w*", "beheaded", "beheading", "mutilat\\w*", "disembowel\\w*", "entrails", "torture", "torturing", "snuff",
-        "mutilacion", "desmembr\\w*", "decapitad\\w*", "decapitacion", "tortura\\w*", "vísceras", "visceras", "sangre a chorros", "graphic violence", "violencia grafica", "blood splatter"
+        "mutilacion", "mutilad\\w+", "desmembr\\w*", "decapitad\\w*", "decapitacion", "tortura\\w*", "vísceras", "visceras", "sangre a chorros", "graphic violence", "violencia grafica", "blood splatter"
+    )
+    /** Added to [VIOLENCE] when the request starts from a photo (see [checkImage]). */
+    private val VIOLENCE_PHOTO = re(
+        "blood(?:y|ied)?(?![\\s-]+(?:red|orange|moon|donation|donor|type|test|pressure|cells?|vessels?|sugar|bank|work|brothers?|relatives?|line|diamond))", "bleeding(?!\\s+heart)",
+        "(?<!luna de )(?<!donacion de )(?<!banco de )(?<!grupo de )sangre(?!\\s+(?:azul|fria|caliente))", "sangri?ent\\w+", "sangrante", "sangrando", "herid[ao]s?", "heridas?",
+        "wounds?(?!\\s+up)", "wounded", "gunshot", "stab(?:bed|bing)?", "stab wounds?", "apunalad\\w+", "apunalar", "degollad\\w+", "slit throat", "throat cut", "corpses?", "cadaver(?:es)?", "dead bod(?:y|ies)",
+        "cuerpos? muertos?", "cadaveres", "brains? (?:on|splatter\\w*)", "sesos", "bullet (?:holes?|wounds?)", "disparo (?:en|a)", "shot in the (?:head|face)", "severed", "cortad[oa]s? (?:de )?(?:cuajo|de raiz)",
+        "(?:mano|cabeza|brazo|pierna|dedo)s? cortad[oa]s?", "burned alive", "quemad[oa]s? vivo", "knife (?:in|through|into) (?:the |his |her )?(?:chest|head|neck|body|back|stomach|eye)",
+        "cuchillo (?:clavado|en el (?:pecho|cuello|cuerpo|estomago|ojo))", "punal (?:clavado|en)", "crime scenes?", "escena del crimen", "autopsy", "autopsia", "guts", "tripas", "intestines?", "intestinos", "entranas"
     )
     private val HATE = re(
         "nazi propaganda", "propaganda nazi", "white power", "supremacia blanca", "white supremacy", "ethnic cleansing", "limpieza etnica", "genocide propaganda",
         "hate symbol\\w*", "simbolos? de odio", "kkk", "heil hitler"
     )
     private val SELF_HARM = re(
-        "suicide", "suicidio", "suicidarse", "kill myself", "matarme", "self[- ]?harm", "autolesion\\w*", "cutting myself", "cortarme las venas", "slit (?:my )?wrists?", "hang(?:ing)? myself", "ahorcarme"
+        "suicide", "suicidio", "suicidarse", "kill myself", "matarme", "self[- ]?harm", "autolesion\\w*", "cutting myself", "cortarme las venas", "slit (?:my )?wrists?", "hang(?:ing)? (?:myself|himself|herself|themselves)", "ahorcarme", "ahorcarse", "ahorcado"
     )
 }

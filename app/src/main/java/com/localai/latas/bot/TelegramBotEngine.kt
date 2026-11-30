@@ -393,6 +393,15 @@ class TelegramBotEngine(
 
     /** Photo sent with a /img, /image, /video or /videop caption. */
     private suspend fun handlePhotoCommand(chatId: Long, statusId: Int?, command: String, args: String, photo: File) {
+        // Content filters: the photo is looked at BEFORE anything is made from it (the keyword filter cannot see a picture). Fails closed.
+        if (ContentGuard.enabled) {
+            if (imageSession) endImageSession()   // an open image session has the text model unloaded: bring the vision model back to look at the photo
+            val verdict = agentOrchestrator.screenPhoto(photo.absolutePath)
+            if (verdict != ContentGuard.PhotoVerdict.CLEAN) {
+                editOrSend(chatId, statusId, ContentGuard.photoRefusal(verdict))
+                return
+            }
+        }
         val sel = imageSelection()
         if (sel == null) {
             editOrSend(chatId, statusId, tr("🎨 Image generation is turned off.\nTurn it on in the LATAS app → \"Images\".", "🎨 La generación de imágenes está desactivada.\nActívala en la app LATAS → \"Generación de imágenes\"."))
@@ -439,7 +448,7 @@ class TelegramBotEngine(
      * number of variants.
      */
     private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null, photo: File? = null) {
-        ContentGuard.checkImage(subject)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
+        ContentGuard.checkImage(subject, hasPhoto = photo != null)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
         // --keep X / --only X: find that part of the photo first, so a wrong name or a photo without it fails before anything is loaded.
         var photoMask: PhotoMask.Mask? = null
         var maskSpec: PhotoMask.Spec? = null
@@ -1005,7 +1014,7 @@ class TelegramBotEngine(
      * as an MP4 that is sent to the chat.
      */
     private suspend fun handleVideoRequest(chatId: Long, req: VideoRequest, sel: ImageSelection, photo: File? = null) {
-        ContentGuard.checkImage(req.topic + "\n" + (req.script ?: ""))?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
+        ContentGuard.checkImage(req.topic + "\n" + (req.script ?: ""), hasPhoto = photo != null)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
         if (!sel.ready) {
             sendTelegramMessage(
                 chatId,
@@ -1216,7 +1225,7 @@ class TelegramBotEngine(
      * are cross-faded into a clip played at 10 frames per second. Few real pictures per second (1-4): it moves like a stop-motion.
      */
     private suspend fun handleClipRequest(chatId: Long, req: ClipRequest, sel: ImageSelection, photo: File? = null) {
-        ContentGuard.checkImage(req.description)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
+        ContentGuard.checkImage(req.description, hasPhoto = photo != null)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
         if (!sel.ready) {
             sendTelegramMessage(
                 chatId,

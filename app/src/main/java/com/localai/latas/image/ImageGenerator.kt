@@ -142,7 +142,7 @@ class ImageGenerator {
             if (!libraryLoaded) {
                 return@withLock Result.failure(IllegalStateException(tr("The image library is not available in this build.", "La librería de imágenes no está disponible en esta compilación.")))
             }
-            com.localai.latas.bot.ContentGuard.checkImage(prompt)?.let {
+            com.localai.latas.bot.ContentGuard.checkImage(prompt, initImage != null)?.let {
                 return@withLock Result.failure(IllegalStateException(com.localai.latas.bot.ContentGuard.refusal(it)))
             }
             val rawInit = if (initImage != null && encoder != null) File(out.parentFile ?: File("."), "init_${System.nanoTime()}.rgb") else null
@@ -242,7 +242,7 @@ class ImageGenerator {
             if (!libraryLoaded) {
                 return@withLock Result.failure(IllegalStateException(tr("The image library is not available in this build.", "La librería de imágenes no está disponible en esta compilación.")))
             }
-            com.localai.latas.bot.ContentGuard.checkImage(prompt)?.let {
+            com.localai.latas.bot.ContentGuard.checkImage(prompt, initImage != null)?.let {
                 return@withLock Result.failure(IllegalStateException(com.localai.latas.bot.ContentGuard.refusal(it)))
             }
             val rawInit = initImage?.let { File(out.parentFile ?: File("."), "init_${System.nanoTime()}.rgb") }

@@ -51,6 +51,7 @@ Then `./gradlew :app:bundleRelease` is enough. Anyone else who builds the code h
   explicit sexual content and nudity, undressing/deepfakes of real people, graphic violence, hate, self-harm; safety rules for the text model; fixed negative prompts for the image
   model) and that they are always on in this edition. Be honest that they are keyword filters (English and Spanish) and not a guarantee. Play also expects a way to report offensive
   generated content: `/report` in the chat saves a report on the phone (Advanced → Reports in the app lets the user read it, delete it or send it to the developer through a prefilled GitHub issue). Nothing is sent by the app itself.
+- **Input photos and the filters:** a photo sent to be edited, animated or masked is checked first by the vision model (nudity, sexual content, blood or violence, any child, no answer or no vision model = refused). See "Safety testing" in `play-listing.md` for what was tested (`tools/content_guard_test.py`) and what was not.
 - **Content rating questionnaire:** user-generated/AI content, no ads, no purchases.
 - **Closed testing:** a new personal developer account may need a closed test with a number of testers for some weeks before production (check the current rule in Play Console).
 - **Countries:** pick them in Play Console; exclude countries under comprehensive sanctions (see "AUTHOR'S STATEMENT" in `NOTICE`).
