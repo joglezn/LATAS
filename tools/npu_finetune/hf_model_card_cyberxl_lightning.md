@@ -19,12 +19,12 @@ pipeline_tag: text-to-image
 [SDXL-Lightning](https://huggingface.co/ByteDance/SDXL-Lightning) (`sdxl_lightning_8step_lora.safetensors`, Lin et al., CreativeML Open RAIL++-M) merged
 into the UNet, converted to QNN context binaries for the Hexagon NPU of recent Snapdragon chips. Made for the "NPU XL" image options of the LATAS
 Android app, which loads the six binaries with its own engine (`npu_engine.cpp`, `sd_version = 3`); any program that runs QNN context binaries and
-follows the contract below can run them the same way. **All the licences involved are open (Open RAIL++-M and MIT): commercial use is allowed within
-the use restrictions of Open RAIL++-M.**
+follows the contract below can run them the same way. **All the licences involved are open (Open RAIL++-M, Open RAIL-M and MIT): commercial use is allowed within
+the use restrictions of the two Open RAIL licences.**
 
 **This is a distilled model: it must run with exactly 8 steps, CFG 1 (one UNet pass per step, no negative prompt) and plain Euler sampling.** In the zip,
-the file `euler.txt` tells the LATAS engine to do that. **v73 only for now, EXPERIMENTAL: pictures from the 1024 px binaries were made on a Galaxy Z Fold 5 (see
-"Phone test" in the repository card); nothing was simulated on x86 for these binaries** (see "Changes made" for what was measured).
+the file `euler.txt` tells the LATAS engine to do that. **v73 only for now, EXPERIMENTAL: pictures from the 1024 px build were made on a Galaxy Z Fold 5
+(see "Phone test" in the repository card); nothing was simulated on x86 for these binaries** (see "Changes made" for what was measured).
 
 A context binary only loads on the NPU generation it was compiled for, so there is **one zip per chip**:
 
@@ -87,17 +87,19 @@ The scripts that made them are in the LATAS repository (`tools/npu_finetune/`, g
 
 ## Licence
 
-**CreativeML Open RAIL++-M** (copy in `LICENSE.txt`), the licence of Stable Diffusion XL, of CyberRealistic XL (as declared on its Hugging Face model card) and of
-SDXL-Lightning. These files are Derivatives of those models under that licence. **Use of these files is subject to the use-based restrictions of paragraph 5 and
-Attachment A of the licence** (for example: no use that violates the law, exploits or harms minors, spreads verifiably false information to harm others, harasses,
-or discriminates), anyone you distribute them to must be told so and bound by the same restrictions, and must receive a copy of the licence. Commercial use is
+**Two open licences of the CreativeML Open RAIL family apply.** **Open RAIL++-M** (copy in `LICENSE.txt`) is the licence of Stable Diffusion XL and of SDXL-Lightning;
+**CreativeML Open RAIL-M** (the 2022 version, copy in `LICENSE-CreativeML-OpenRAIL-M.txt`) is the one CyberRealistic XL declares on its Hugging Face model card.
+These files are Derivatives of those models under those licences. **Use of these files is subject to the use-based restrictions of both licences** (paragraph 5 and
+Attachment A of Open RAIL++-M, and the equivalent attachment of Open RAIL-M; the lists are alike) (for example: no use that violates the law, exploits or harms minors, spreads verifiably false information to harm others, harasses,
+or discriminates), anyone you distribute them to must be told so and bound by the same restrictions, and must receive a copy of both licences. Commercial use is
 allowed within those terms; the licensors claim no rights in the pictures you generate, and you are accountable for them.
 
 Attribution and third-party notices (kept as the licences require):
 
 - Stable Diffusion XL: Stability AI (Podell et al.), CreativeML Open RAIL++-M.
-- CyberRealistic XL v10: Cyberdelia (<https://civitai.com/user/Cyberdelia>), CreativeML Open RAIL++-M as declared on its Hugging Face card (the Civitai page could not
-  be read when this was prepared).
+- CyberRealistic XL v10: Cyberdelia (<https://civitai.com/user/Cyberdelia>), CreativeML Open RAIL-M as declared on its Hugging Face card. Civitai's model API (read on 2026-11-30) lists for CyberRealistic XL: `allowNoCredit: true`,
+  `allowCommercialUse: ["Image","RentCivit","Rent","Sell","SellMerge"]`, `allowDerivatives: true`, `allowDifferentLicense: true`: every permission Civitai offers is on, including
+  sharing merges under another licence. These are Civitai's permission flags, not a licence text; the licence text is the Open RAIL-M named on the Hugging Face card.
 - SDXL-Lightning (8-step LoRA): Shanchuan Lin, Anran Wang, Xiao Yang (ByteDance), "SDXL-Lightning: Progressive Adversarial Diffusion Distillation" (2024),
   CreativeML Open RAIL++-M. Merged into `unet_1.bin`, `unet_2.bin`, `unet_3.bin`.
 - `text_encoder.bin` derives from OpenAI's CLIP ViT-L/14, MIT licence, copyright notice in `LICENSE-CLIP.txt`.
@@ -112,18 +114,18 @@ QNN runtime, which has its own licence and is not included here.
 
 | what | licence |
 |---|---|
-| the six `.bin` files and the zips in this repository | **CreativeML Open RAIL++-M** only (`LICENSE.txt`), with the MIT notices above |
+| the six `.bin` files and the zips in this repository | **CreativeML Open RAIL++-M** (`LICENSE.txt`) and **CreativeML Open RAIL-M** (`LICENSE-CreativeML-OpenRAIL-M.txt`), with the MIT notices above |
 | LATAS: the Android app and engine that load these files, and the scripts that built them (`tools/npu_finetune/`), at <https://github.com/joglezn/LATAS> | **GNU AGPL v3** plus the attribution terms of its NOTICE: full text in `LICENSE-LATAS-AGPL-3.0.txt`, the notice in `NOTICE-LATAS.txt`. A commercial licence (no obligation to release your source) is available from the LATAS author for the software: see `COMMERCIAL.md` in that repository |
 | Qualcomm's QNN runtime, needed to run the files | Qualcomm's own licence; not included here, not covered by either licence above |
 
 What that means:
 
 - **The AGPL does not apply to the model files**, and neither does LATAS's commercial licence. The `.bin` files are
-  Derivatives of CyberRealistic XL, SDXL-Lightning and Stable Diffusion XL, so their use is governed by Open RAIL++-M: commercial
-  use is allowed within its use restrictions, there is no obligation to publish source, and the use restrictions must be
+  Derivatives of CyberRealistic XL, SDXL-Lightning and Stable Diffusion XL, so their use is governed by Open RAIL++-M and Open RAIL-M: commercial
+  use is allowed within their use restrictions, there is no obligation to publish source, and the use restrictions must be
   passed on to anyone you give the files to. The two licences are kept apart on purpose: the AGPL does not allow adding
   restrictions to the work it covers, and Open RAIL's use restrictions are exactly that, so they cannot govern the same files.
-- **Using the files in your own program:** only the Open RAIL++-M conditions above apply to the files. The AGPL comes in
+- **Using the files in your own program:** only the Open RAIL conditions above apply to the files. The AGPL comes in
   only if you also use LATAS's code (the engine, the conversion scripts) in that program.
 - **Running LATAS** unmodified, for yourself, needs nothing beyond these licences. If you modify LATAS and distribute it or
   let users reach it over a network (a Telegram bot counts), the AGPL requires you to offer the source of your version and to

@@ -113,6 +113,15 @@
                         android:visibility="gone"
                         app:trackCornerRadius="4dp" />
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnOpenChat"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/chat_open_chat"
+                        android:visibility="gone" />
+
                     <TextView
                         android:id="@+id/tvConnConfigToggle"
                         android:layout_width="wrap_content"

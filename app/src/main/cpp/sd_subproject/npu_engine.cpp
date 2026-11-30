@@ -21,7 +21,7 @@ std::string upscale_image(const std::string &, const std::string &, std::vector<
 }
 Image generate(const std::string &, const std::string &, const std::string &, const std::string &,
                int, float, uint64_t, int, const std::string &, int, int, int, const std::string &,
-               const std::vector<uint8_t> &, float, bool) {
+               const std::vector<uint8_t> &, float, bool, int) {
     Image img;
     img.error = lt("this build does not include NPU support (the QAIRT SDK was missing when it was built)", "esta compilación no incluye el soporte de NPU (falta el SDK QAIRT al compilar)");
     return img;

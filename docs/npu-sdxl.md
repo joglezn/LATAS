@@ -555,8 +555,8 @@ the face stays exact and the body changes; add `--face 0.5` to let the face foll
 
 ## CyberRealistic XL with a distillation LoRA: DMD2 (dropped) and SDXL-Lightning (2026-11-29/30, v73, 768 and 1024 px)
 
-Goal: a photorealistic SDXL model that is fast on the NPU. CyberRealistic XL v10 (Cyberdelia, CreativeML Open RAIL++-M as declared on its Hugging Face card; the Civitai
-page could not be read) is not distilled, so a few-step distillation LoRA is fused into its UNet before the conversion. The recipe is the one of the other XL builds
+Goal: a photorealistic SDXL model that is fast on the NPU. CyberRealistic XL v10 (Cyberdelia; CreativeML Open RAIL-M as declared on its Hugging Face card, whose text also says "Open RAIL++-M" and links the 2022 licence; Civitai's
+model API, read on 2026-11-30, has every permission on: `allowNoCredit`, `allowCommercialUse` Image / RentCivit / Rent / Sell / SellMerge, `allowDerivatives`, `allowDifferentLicense`) is not distilled, so a few-step distillation LoRA is fused into its UNet before the conversion. The recipe is the one of the other XL builds
 (calibration on the model's own runs, GPTQ, the 30 most sensitive convolutions at 16 bits, per-row 8-bit weights, 16-bit activations); the text encoders and the VAE are
 Cyber's own (the DreamShaper ones differ), rebuilt the same way. Distilled models run **without CFG**, one UNet pass per step, so the cost per step is half of the DreamShaper builds.
 

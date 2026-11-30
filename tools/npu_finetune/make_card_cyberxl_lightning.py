@@ -24,12 +24,12 @@ def make(size):
 [SDXL-Lightning](https://huggingface.co/ByteDance/SDXL-Lightning) (`sdxl_lightning_8step_lora.safetensors`, Lin et al., CreativeML Open RAIL++-M) merged
 into the UNet, converted to QNN context binaries for the Hexagon NPU of recent Snapdragon chips. Made for the "NPU XL" image options of the LATAS
 Android app, which loads the six binaries with its own engine (`npu_engine.cpp`, `sd_version = 3`); any program that runs QNN context binaries and
-follows the contract below can run them the same way. **All the licences involved are open (Open RAIL++-M and MIT): commercial use is allowed within
-the use restrictions of Open RAIL++-M.**
+follows the contract below can run them the same way. **All the licences involved are open (Open RAIL++-M, Open RAIL-M and MIT): commercial use is allowed within
+the use restrictions of the two Open RAIL licences.**
 
 **This is a distilled model: it must run with exactly 8 steps, CFG 1 (one UNet pass per step, no negative prompt) and plain Euler sampling.** In the zip,
-the file `euler.txt` tells the LATAS engine to do that. **v73 only for now, EXPERIMENTAL: pictures from the 1024 px binaries were made on a Galaxy Z Fold 5 (see
-"Phone test" in the repository card); nothing was simulated on x86 for these binaries** (see "Changes made" for what was measured).
+the file `euler.txt` tells the LATAS engine to do that. **v73 only for now, EXPERIMENTAL: pictures from the 1024 px build were made on a Galaxy Z Fold 5
+(see "Phone test" in the repository card); nothing was simulated on x86 for these binaries** (see "Changes made" for what was measured).
 
 """ + s[b:]
     sub("""- Recommended: 4 to 8 steps (the app uses 6), CFG 2 (the UNet runs twice per step, prompt and negative prompt),""", "@@SAMPLER@@")
@@ -56,17 +56,19 @@ UNet at 768 px the simulator gave a relative error against fp32 of 0.8 / 2.2 / 4
     b = s.index("This is not an official release")
     s = s[:a] + """## Licence
 
-**CreativeML Open RAIL++-M** (copy in `LICENSE.txt`), the licence of Stable Diffusion XL, of CyberRealistic XL (as declared on its Hugging Face model card) and of
-SDXL-Lightning. These files are Derivatives of those models under that licence. **Use of these files is subject to the use-based restrictions of paragraph 5 and
-Attachment A of the licence** (for example: no use that violates the law, exploits or harms minors, spreads verifiably false information to harm others, harasses,
-or discriminates), anyone you distribute them to must be told so and bound by the same restrictions, and must receive a copy of the licence. Commercial use is
+**Two open licences of the CreativeML Open RAIL family apply.** **Open RAIL++-M** (copy in `LICENSE.txt`) is the licence of Stable Diffusion XL and of SDXL-Lightning;
+**CreativeML Open RAIL-M** (the 2022 version, copy in `LICENSE-CreativeML-OpenRAIL-M.txt`) is the one CyberRealistic XL declares on its Hugging Face model card.
+These files are Derivatives of those models under those licences. **Use of these files is subject to the use-based restrictions of both licences** (paragraph 5 and
+Attachment A of Open RAIL++-M, and the equivalent attachment of Open RAIL-M; the lists are alike) (for example: no use that violates the law, exploits or harms minors, spreads verifiably false information to harm others, harasses,
+or discriminates), anyone you distribute them to must be told so and bound by the same restrictions, and must receive a copy of both licences. Commercial use is
 allowed within those terms; the licensors claim no rights in the pictures you generate, and you are accountable for them.
 
 Attribution and third-party notices (kept as the licences require):
 
 - Stable Diffusion XL: Stability AI (Podell et al.), CreativeML Open RAIL++-M.
-- CyberRealistic XL v10: Cyberdelia (<https://civitai.com/user/Cyberdelia>), CreativeML Open RAIL++-M as declared on its Hugging Face card (the Civitai page could not
-  be read when this was prepared).
+- CyberRealistic XL v10: Cyberdelia (<https://civitai.com/user/Cyberdelia>), CreativeML Open RAIL-M as declared on its Hugging Face card. Civitai's model API (read on 2026-11-30) lists for CyberRealistic XL: `allowNoCredit: true`,
+  `allowCommercialUse: ["Image","RentCivit","Rent","Sell","SellMerge"]`, `allowDerivatives: true`, `allowDifferentLicense: true`: every permission Civitai offers is on, including
+  sharing merges under another licence. These are Civitai's permission flags, not a licence text; the licence text is the Open RAIL-M named on the Hugging Face card.
 - SDXL-Lightning (8-step LoRA): Shanchuan Lin, Anran Wang, Xiao Yang (ByteDance), "SDXL-Lightning: Progressive Adversarial Diffusion Distillation" (2024),
   CreativeML Open RAIL++-M. Merged into `unet_1.bin`, `unet_2.bin`, `unet_3.bin`.
 - `text_encoder.bin` derives from OpenAI's CLIP ViT-L/14, MIT licence, copyright notice in `LICENSE-CLIP.txt`.
@@ -79,6 +81,12 @@ Attribution and third-party notices (kept as the licences require):
         s = s.replace("`[768, 768, 0, 0, 768, 768]`", f"`[{size}, {size}, 0, 0, {size}, {size}]`")
     # the "Which licence applies" table is the base one (Open RAIL++-M + MIT notices): only the nice-hands row mentions need removing
     s = s.replace(" (the nice-hands LoRA: MIT)", "")
+    for old, new in (
+        ("**CreativeML Open RAIL++-M** only (`LICENSE.txt`), with the MIT notices above", "**CreativeML Open RAIL++-M** (`LICENSE.txt`) and **CreativeML Open RAIL-M** (`LICENSE-CreativeML-OpenRAIL-M.txt`), with the MIT notices above"),
+        ("so their use is governed by Open RAIL++-M: commercial\n  use is allowed within its use restrictions,", "so their use is governed by Open RAIL++-M and Open RAIL-M: commercial\n  use is allowed within their use restrictions,"),
+        ("only the Open RAIL++-M conditions above apply", "only the Open RAIL conditions above apply"),
+    ):
+        s = s.replace(old, new)
     return s
 
 

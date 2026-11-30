@@ -222,6 +222,27 @@ class AgentOrchestrator(
         return reply.trim().takeIf { it.isNotBlank() && !it.startsWith("⚠️") }
     }
 
+    /**
+     * `--judge`: the vision model looks at a picture where [what] was pasted and says whether it looks too big, too small or about right for
+     * the surroundings: "big", "small" or "ok". Null when there is no vision model or no clear answer.
+     */
+    suspend fun judgeSize(imagePath: String, what: String): String? {
+        val messages = org.json.JSONArray()
+            .put(org.json.JSONObject().put("role", "system").put("content", "You judge the scale of objects in pictures."))
+            .put(org.json.JSONObject().put("role", "user").put("content",
+                "<__media__>\nA $what was added to this picture. Judging by the road, the buildings, the trees and the perspective, is the $what too big, too small, or the right size for where it stands? Answer with exactly one word: big, small or ok."))
+        val reply = try { llamaClient.generateVisionCompletion(messages, imagePath) } catch (_: Throwable) { "" }
+        android.util.Log.i("LATAS_AGENT", "Juicio de tamaño: ${reply.trim().take(80)}")
+        val t = reply.lowercase()
+        return when {
+            t.startsWith("⚠️") || t.isBlank() -> null
+            Regex("\\b(too big|big|large|huge|grande|enorme)\\b").containsMatchIn(t) -> "big"
+            Regex("\\b(too small|small|tiny|peque[nñ]o)\\b").containsMatchIn(t) -> "small"
+            Regex("\\b(ok|right|fine|correct|well|bien|correcto)\\b").containsMatchIn(t) -> "ok"
+            else -> null
+        }
+    }
+
     suspend fun processImagePrompt(sessionId: String, userPrompt: String, imagePath: String): String {
         ContentGuard.checkChat(userPrompt)?.let { pendingTurn = null; return ContentGuard.refusal(it) }
         val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)

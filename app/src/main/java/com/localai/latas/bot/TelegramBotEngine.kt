@@ -7,6 +7,7 @@ import com.localai.latas.tr
 import android.util.Log
 import com.localai.latas.image.ImageGenerator
 import com.localai.latas.image.ImageSelection
+import com.localai.latas.image.PhotoMask
 import com.localai.latas.voice.VoiceManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,7 @@ import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
 
 class TelegramBotEngine(
-    private val botToken: String,
+    private val transport: ChatTransport,
     private val allowedChatId: Long,
     private val cacheDir: File,
     private val agentOrchestrator: AgentOrchestrator,
@@ -51,6 +52,8 @@ class TelegramBotEngine(
     private val setCpuBusy: (Boolean) -> Unit = {},
     /** Where /report keeps its reports (null = the command is not available). */
     private val reports: ReportStore? = null,
+    /** Where the segmentation models for `--keep` / `--only` live (null = masks are not available). */
+    private val maskDir: File? = null,
     private val unloadLlm: () -> Unit,
     private val reloadLlm: suspend () -> Result<String>
 ) {
@@ -157,46 +160,8 @@ class TelegramBotEngine(
         }
 
         pollingJob = scope.launch(Dispatchers.IO) {
-            registerCommandMenu()
-            var offset = 0L
-            var loggedOk = false
-            Log.i(TAG, "Polling de Telegram iniciado (chat permitido: $allowedChatId)")
-            while (isActive) {
-                try {
-                    val url = "https://api.telegram.org/bot$botToken/getUpdates?offset=$offset&timeout=25"
-                    val request = Request.Builder().url(url).build()
-
-                    var failed = false
-                    client.newCall(request).execute().use { response ->
-                        if (response.isSuccessful) {
-                            val body = response.body?.string() ?: ""
-                            val json = JSONObject(body)
-                            if (json.optBoolean("ok", false)) {
-                                val results = json.getJSONArray("result")
-                                if (!loggedOk) {
-                                    loggedOk = true
-                                    Log.i(TAG, "Conexión con Telegram correcta (getUpdates OK)")
-                                }
-                                for (i in 0 until results.length()) {
-                                    val update = results.getJSONObject(i)
-                                    offset = update.getLong("update_id") + 1
-                                    queue.trySend(update)
-                                }
-                            }
-                        } else {
-                            // 401 = bad token, 409 = another client is polling the same bot.
-                            Log.e(TAG, "getUpdates devolvió HTTP ${response.code}: ${response.body?.string()?.take(200)}")
-                            failed = true
-                        }
-                    }
-                    if (failed) delay(5000)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "Fallo de red al consultar Telegram: ${e.message}")
-                    delay(3000)
-                }
-            }
+            Log.i(TAG, "Chat iniciado (chat permitido: $allowedChatId)")
+            transport.poll { queue.trySend(it) }
         }
     }
 
@@ -308,9 +273,10 @@ class TelegramBotEngine(
                                 tr("anime, cartoon or photo come out as you write.\n", "anime, cartoon o foto salen según lo que escribas.\n") +
                                 tr("• Best in English and with short tags.\n", "• Mejor en inglés y con etiquetas cortas.\n") +
                                 tr("• Useful options: <code>--n 4</code> variants (up to 10), <code>--seed 42</code>, <code>--steps 30</code>, ", "• Opciones útiles: <code>--n 4</code> variantes (hasta 10), <code>--seed 42</code>, <code>--steps 30</code>, ") +
-                                tr("<code>--refine x3</code> (NPU), <code>--vary</code>. With a PHOTO and this command in the caption: <code>--strength 0.6</code>.\n", "<code>--refine x3</code> (NPU), <code>--vary</code>. Con una FOTO y este comando en el pie: <code>--strength 0.6</code>.\n") +
+                                tr("<code>--refine x3</code> (NPU), <code>--vary</code>. With a PHOTO and this command in the caption: <code>--strength 0.6</code>, and the masks <code>--keep car</code> (keep it, redraw the rest) or <code>--only body</code> (change only that).\n", "<code>--refine x3</code> (NPU), <code>--vary</code>. Con una FOTO y este comando en el pie: <code>--strength 0.6</code>, y las máscaras <code>--keep coche</code> (conservarlo, redibujar el resto) o <code>--only cuerpo</code> (cambiar solo eso).\n") +
                                 tr("• All the options: /help", "• Todas las opciones: /help")
                         )
+                        sendTelegramHtml(chatId, OptionSnippets.img())
                     } else {
                         handleImageRequest(chatId, direct.prompt, imageSel, direct)
                     }
@@ -346,6 +312,7 @@ class TelegramBotEngine(
                                 tr("With a photo and /video in the caption, the photo is the first frame and it is animated.\n", "Con una foto y /video en el pie, la foto es el primer fotograma y se anima.\n") +
                                 tr("For presentations with slides and text use /videop.", "Para presentaciones con diapositivas y texto usa /videop.")
                         )
+                        sendTelegramHtml(chatId, OptionSnippets.video())
                     } else {
                         handleClipRequest(chatId, req, imageSel)
                     }
@@ -371,6 +338,7 @@ class TelegramBotEngine(
                                 tr("(VISUAL_STYLE and IMAGE are optional: if IMAGE is missing the text model writes it from the title and the text)\n\n", "(ESTILO_VISUAL e IMAGEN son opcionales: si falta IMAGEN el modelo de texto la escribe a partir del título y el texto)\n\n") +
                                 tr("With an NPU model it takes a few minutes; with the CPU ones, several minutes per slide.", "Con un modelo NPU tarda pocos minutos; con los de CPU, varios minutos por diapositiva.")
                         )
+                        sendTelegramHtml(chatId, OptionSnippets.videop())
                     } else {
                         handleVideoRequest(chatId, req, imageSel)
                     }
@@ -472,6 +440,66 @@ class TelegramBotEngine(
      */
     private suspend fun handleImageRequest(chatId: Long, subject: String, sel: ImageSelection, direct: DirectImage? = null, photo: File? = null) {
         ContentGuard.checkImage(subject)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
+        // --keep X / --only X: find that part of the photo first, so a wrong name or a photo without it fails before anything is loaded.
+        var photoMask: PhotoMask.Mask? = null
+        var maskSpec: PhotoMask.Spec? = null
+        var maskInit: File? = null
+        var maskNegative: String? = null
+        var maskSubject: String? = null
+        var promptNote: String? = null
+        var placeNote: String? = null
+        var viewWords: String? = null
+        var viewPending = false
+        var viewNote: String? = null
+        var ghostPending = false
+        var ghostNote: String? = null
+        // After pasting with --keep a second, light pass lets the model settle the object into the scene (light, contact, shadow): --noblend skips it.
+        val doBlend = direct != null && direct.maskText != null && photo != null && direct.noBlend != true && (direct.maskKeep || direct.blend != null)
+        val blendStrength = direct?.blend ?: 0.4f
+        // Start files of earlier --keep runs that were cut short.
+        cacheDir.listFiles { f -> f.name.startsWith("maskinit_") && System.currentTimeMillis() - f.lastModified() > 10 * 60 * 1000 }?.forEach { it.delete() }
+        if (direct?.maskText != null) {
+            val dir = maskDir
+            if (photo == null) {
+                sendTelegramMessage(chatId, tr("🎭 --keep and --only work on a photo: send the photo with the command in its caption.", "🎭 --keep y --only trabajan sobre una foto: envía la foto con la orden en el pie.")); return
+            }
+            if (dir == null) {
+                sendTelegramMessage(chatId, tr("🎭 Masks are not available in this build.", "🎭 Las máscaras no están disponibles en esta compilación.")); return
+            }
+            val maskStatus = sendTelegramMessage(chatId, tr("🎭 Looking for \"${direct.maskText}\" in the photo…", "🎭 Buscando \"${direct.maskText}\" en la foto…"))
+            try {
+                val spec = PhotoMask.parse(direct.maskText, direct.maskKeep)
+                val ok = kotlinx.coroutines.withContext(Dispatchers.IO) { PhotoMask.ensureModels(dir, spec) }
+                if (!ok) {
+                    editOrSend(chatId, maskStatus, tr("🎭 I could not download the mask models (no connection?). Try again later.", "🎭 No pude descargar los modelos de máscara (¿sin conexión?). Inténtalo más tarde.")); return
+                }
+                photoMask = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.build(dir, photo, spec) }
+                maskSpec = spec
+                if (spec.keep && (direct.maskScale != null || direct.maskAt != null || direct.maskFlip)) {
+                    val at = direct.maskAt?.let { PhotoMask.parseAt(it) }
+                    photoMask = photoMask!!.placed(direct.maskScale ?: 1f, at?.first, at?.second, direct.maskFlip)
+                    placeNote = tr("object placed: scale ${direct.maskScale ?: 1f}, at ${direct.maskAt ?: "same place"}${if (direct.maskFlip) ", mirrored" else ""}",
+                        "objeto colocado: escala ${direct.maskScale ?: 1f}, en ${direct.maskAt ?: "el mismo sitio"}${if (direct.maskFlip) ", volteado" else ""}")
+                } else if (!spec.keep && (direct.maskScale != null || direct.maskAt != null || direct.maskFlip || direct.viewText != null)) {
+                    sendTelegramMessage(chatId, tr("ℹ️ --scale, --at, --flip and --view only work with --keep; ignored.", "ℹ️ --scale, --at, --flip y --view solo funcionan con --keep; se ignoran."))
+                }
+                if (spec.keep && direct.viewText != null) { viewWords = PhotoMask.viewPhrase(direct.viewText); viewPending = true }
+                if (spec.keep && direct.ghost) ghostPending = true
+                if (spec.keep) {
+                    // The model starts from the photo WITHOUT the kept object, and its name goes into the negative: it must not draw a second one.
+                    maskInit = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.erasedStart(photo, photoMask!!, cacheDir) }
+                    val named = if (spec.targets.any { it.source == PhotoMask.Source.SUBJECT }) kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.subjectClassName(dir, photo, photoMask!!) } else null
+                    maskSubject = named
+                    maskNegative = PhotoMask.keepNegative(spec, named)
+                }
+                editOrSend(chatId, maskStatus, tr("🎭 Mask ready: ${spec.label} (${if (spec.keep) "kept from the photo" else "the only part that changes"}).", "🎭 Máscara lista: ${spec.label} (${if (spec.keep) "se conserva de la foto" else "es lo único que cambia"})."))
+            } catch (e: PhotoMask.MaskException) {
+                editOrSend(chatId, maskStatus, "🎭 ${e.message}"); return
+            } catch (t: Throwable) {
+                Log.w(TAG, "Máscara fallida", t)
+                editOrSend(chatId, maskStatus, tr("🎭 The mask could not be made: ${t.message}", "🎭 No se pudo hacer la máscara: ${t.message}")); return
+            }
+        }
         val imageModelFile = sel.file
         // A photo with an NPU model needs the NPU's VAE encoder (a small separate download, loaded only for this).
         var npuEncoder: File? = null
@@ -507,7 +535,11 @@ class TelegramBotEngine(
         if (direct != null) {
             statusId = sendTelegramMessage(chatId, tr("🎨 Preparing…", "🎨 Preparando…"))
             // --vary adds random composition / light choices (a direct prompt is otherwise used as typed).
-            prompt = if (direct.vary == true) "${direct.prompt}, ${PromptVariety.pick(direct.prompt)}" else direct.prompt
+            // --keep: the text describes the new scene; the kept object's name is cut out so the model does not draw another one.
+            val spec0 = maskSpec
+            val directText = if (spec0 != null && spec0.keep) PhotoMask.scenePrompt(direct.prompt, spec0, maskSubject) else direct.prompt
+            if (directText != direct.prompt) promptNote = tr("text without the object's name: \"$directText\"", "texto sin el nombre del objeto: \"$directText\"")
+            prompt = if (direct.vary == true) "$directText, ${PromptVariety.pick(directText)}" else directText
         } else {
             statusId = sendTelegramMessage(chatId, tr("✍️ The text model is writing the prompt…", "✍️ El modelo de texto escribe el prompt…"))
             val t0 = System.currentTimeMillis()
@@ -544,7 +576,7 @@ class TelegramBotEngine(
                 tr("several minutes per picture", "varios minutos por imagen")
             else -> tr("1-3 minutes per picture", "1-3 minutos por imagen")
         }
-        val photoStrength = direct?.strength ?: 0.6f
+        val photoStrength = direct?.strength ?: (if (maskSpec?.keep == true) 0.75f else 0.6f)
         val header = tr("🎨 ${if (count > 1) "$count pictures" else "Picture"} with ${sel.variant.label} (may take $eta)", "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)") +
             (if (photo != null) tr("\n📷 From your photo, strength ${"%.2f".format(java.util.Locale.US, photoStrength)}", "\n📷 A partir de tu foto, fuerza ${"%.2f".format(java.util.Locale.US, photoStrength)}") +
                 (if (sel.variant.npu && com.localai.latas.image.FaceKeep.amount(direct?.face ?: -1f, direct?.prompt ?: subject) > 0f) tr(" · faces kept if found", " · caras conservadas si las encuentra") else "") else "") + "\n«$prompt»"
@@ -604,6 +636,20 @@ class TelegramBotEngine(
                     direct?.big == true -> 2048
                     else -> 1024
                 }
+                // --view: draw the kept object again from another side, once, before the scene (the model is loaded for both).
+                if (viewPending && photoMask != null && photo != null && maskSpec != null && viewWords != null) {
+                    viewPending = false
+                    val swapped = viewPass(chatId, statusId, header, picLabel, photo, photoMask, viewWords, direct, maskSubject, sel, imageModelFile, steps, seed, npuEncoder, decoderFile)
+                    if (swapped != null) { photoMask = swapped; viewNote = tr("new view: ${direct?.viewText} ✓", "vista nueva: ${direct?.viewText} ✓") }
+                    else viewNote = tr("new view FAILED (the object keeps its pose)", "vista nueva FALLÓ (el objeto conserva su postura)")
+                }
+                // --ghost: the scene is drawn from a start that already has a soft silhouette of the object in its final place and size.
+                if (ghostPending && photoMask != null && photo != null && maskInit != null) {
+                    ghostPending = false
+                    val ghost = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.ghostStart(photo, photoMask!!, maskInit!!, cacheDir) }
+                    if (ghost != null) { maskInit?.delete(); maskInit = ghost; ghostNote = tr("ghost silhouette ✓", "silueta guía ✓") }
+                    else ghostNote = tr("ghost silhouette FAILED", "silueta guía FALLÓ")
+                }
                 val out = File(cacheDir, "gen_${System.currentTimeMillis()}_$k.${if (upscaleTo >= 2048) "jpg" else "png"}")
                 try {
                     val result = if (batch && k > 0) {
@@ -614,14 +660,14 @@ class TelegramBotEngine(
                         // a direct (/img) one is used as typed (the CLIP encoder cuts anything past 77 tokens).
                         imageGenerator.generateNpu(
                             imageModelFile, sel.libDir, prompt, out, steps, sel.variant.guidance,
-                            sel.variant.sdVersion, seed = seed, negativePrompt = direct?.negative ?: llmNegative,
+                            sel.variant.sdVersion, seed = seed, negativePrompt = listOfNotNull(direct?.negative ?: llmNegative, maskNegative).joinToString(", ").ifBlank { null },
                             upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
                             refineSteps = if ((direct?.refine ?: 0) > 0) 10 else 0, refinePasses = direct?.refine ?: 1,
                             guarded = guarded, realistic = realistic,
-                            initImage = photo, encoder = npuEncoder, initSize = if (sel.variant.sdVersion == 3) sel.variant.size else 512,
+                            initImage = maskInit ?: photo, encoder = npuEncoder, initSize = if (sel.variant.sdVersion == 3) sel.variant.size else 512,
                             keepFaces = com.localai.latas.image.FaceKeep.amount(direct?.face ?: -1f, direct?.prompt ?: subject), strength = photoStrength,
                             schedule = direct?.schedule?.takeIf { it != 0 } ?: imageSchedule(),
-                            keepLoaded = keepSession || (!batch && k < count - 1),
+                            keepLoaded = keepSession || (!batch && k < count - 1) || doBlend,
                             count = if (batch) count else 1, batchOut = if (batch) batchFiles else null
                         )
                     } else {
@@ -638,15 +684,60 @@ class TelegramBotEngine(
                             textEncoder = sel.textEncoder, vae = if (decoderFile != null) null else sel.vae,
                             gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
                             stepCache = direct?.stepCache ?: sel.variant.stepCache,
-                            keepLoaded = keepSession || (!batch && k < count - 1),
-                            seed = seed, negativePrompt = direct?.negative, guarded = guarded, realistic = realistic,
+                            keepLoaded = keepSession || (!batch && k < count - 1) || doBlend,
+                            seed = seed, negativePrompt = listOfNotNull(direct?.negative, maskNegative).joinToString(", ").ifBlank { null }, guarded = guarded, realistic = realistic,
                             libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
-                            initImage = photo, strength = photoStrength,
+                            initImage = maskInit ?: photo, strength = photoStrength,
                             count = if (batch) count else 1, batchOut = if (batch) batchFiles else null
                         )
                     } }
                     var failed = false
                     result.onSuccess { file ->
+                        // --keep / --only: paste the photo's part (or the generated part) with the mask before sending.
+                        // What ran, so a test shows which step did or did not happen (added to the line with the timings).
+                        val notes = mutableListOf<String>()
+                        if (photoMask != null && photo != null && maskSpec != null) {
+                            if (maskSpec.targets.any { it.source == PhotoMask.Source.SUBJECT }) notes += tr("main subject: ${maskSubject ?: "not recognised"}", "sujeto principal: ${maskSubject ?: "no reconocido"}")
+                            promptNote?.let { notes += it }
+                            placeNote?.let { notes += it }
+                            viewNote?.let { notes += it }
+                            ghostNote?.let { notes += it }
+                            notes += if (maskInit != null) tr("start without the object ✓", "inicio sin el objeto ✓") else if (maskSpec.keep) tr("start NOT erased", "inicio SIN borrar") else ""
+                            maskNegative?.let { notes += tr("negative: $it", "negativo: $it") }
+                            val judging = direct?.judge == true && maskSpec.keep
+                            val sceneCopy = if (judging) File(file.path + ".scene").also { file.copyTo(it, overwrite = true) } else null
+                            val pasted = composeWithMask(file, photo, photoMask!!, maskSpec.keep, harmonise = direct?.maskRaw != true)
+                            notes += if (pasted) tr("pasted ✓", "pegado ✓") else tr("paste FAILED", "pegado FALLÓ")
+                            if (judging && sceneCopy != null) {
+                                if (llmUnloaded) notes += tr("size judge skipped (the text model is not loaded: little memory)", "juicio de tamaño omitido (el modelo de texto no está cargado: poca memoria)")
+                                else {
+                                    var cur = photoMask!!
+                                    val what = maskSubject ?: direct?.asText ?: maskSpec.label
+                                    for (round in 1..2) {
+                                        val verdict = agentOrchestrator.judgeSize(file.absolutePath, what)
+                                        if (verdict == null) { notes += tr("size judge: no answer (is vision on?)", "juicio de tamaño: sin respuesta (¿hay visión?)"); break }
+                                        if (verdict == "ok") { notes += tr("size judge: ok", "juicio de tamaño: bien"); break }
+                                        val factor = if (verdict == "big") 0.75f else 1.3f
+                                        cur = cur.placed((cur.scale * factor).coerceIn(0.2f, 1.5f), cur.atX, cur.atY, cur.flip)
+                                        notes += tr("size judge: $verdict → scale ${"%.2f".format(java.util.Locale.US, cur.scale)}", "juicio de tamaño: $verdict → escala ${"%.2f".format(java.util.Locale.US, cur.scale)}")
+                                        sceneCopy.copyTo(file, overwrite = true)
+                                        composeWithMask(file, photo, cur, maskSpec.keep, harmonise = direct?.maskRaw != true)
+                                    }
+                                    photoMask = cur
+                                }
+                                sceneCopy.delete()
+                            }
+                        }
+                        if (k == count - 1) maskInit?.delete()   // the start picture serves every variant
+                        if (doBlend && photoMask != null && photo != null && maskSpec != null && File(file.path).exists()) {
+                            val blended = blendPass(chatId, statusId, header, picLabel, file, photo, photoMask!!, maskSpec, direct, sel, imageModelFile, prompt, steps, seed, upscaleTo,
+                                npuEncoder, decoderFile, guarded, realistic, llmNegative, maskNegative, blendStrength, keepSession || (!batch && k < count - 1), k)
+                            notes += if (blended) tr("second pass ✓", "segunda pasada ✓") else tr("second pass FAILED (composite kept)", "segunda pasada FALLÓ (se queda el pegado)")
+                        }
+                        // A wide or tall photo was fitted between blurred bands to be drawn as a square: give the picture back the photo's own shape.
+                        if (photo != null) cropToPhotoShape(file, photo)?.let { notes += it }
+                        val noteLine = notes.filter { it.isNotBlank() }.joinToString(" · ")
+                        if (noteLine.isNotEmpty() && k == 0) phases += "🎭 $noteLine"
                         val caption = tr("🎨 $prompt · seed $seed", "🎨 $prompt · semilla $seed").take(1000)
                         // 2048 px goes as a file: Telegram shrinks and recompresses photos.
                         val ok = if (upscaleTo >= 2048) sendTelegramDocument(chatId, file, caption) else sendTelegramPhoto(chatId, file, caption)
@@ -715,6 +806,173 @@ class TelegramBotEngine(
                 if (llmUnloaded) reloadLlm()
             }
             throw t
+        }
+    }
+
+    /**
+     * `--view` (experimental): draws the kept object again from another side with the image model, starting from the object alone on grey (strong
+     * strength, so the pose can change), cuts it out and swaps it in for the photo's object. Null on any failure (the original object is kept).
+     */
+    private suspend fun viewPass(
+        chatId: Long, statusId: Int?, header: String, picLabel: String, photo: File, mask: PhotoMask.Mask, viewWords: String,
+        direct: DirectImage?, subjectName: String?, sel: ImageSelection, imageModelFile: File, steps: Int, seed: Long, npuEncoder: File?, decoderFile: File?
+    ): PhotoMask.Mask? {
+        val dir = maskDir ?: return null
+        editOrSend(chatId, statusId, tr("🎭 Drawing the object again (${direct?.viewText})…", "🎭 Dibujando el objeto de nuevo (${direct?.viewText})…"))
+        val start = PhotoMask.objectStart(photo, mask, cacheDir) ?: return null
+        val out = File(cacheDir, "viewobj_${System.currentTimeMillis()}.png")
+        try {
+            val what = direct?.asText ?: subjectName ?: tr("the object", "the object")
+            val prompt = "$viewWords of $what, full object visible, centered, studio photo, plain neutral grey background"
+            val negative = "cropped, cut off, several objects, duplicate, text, watermark, cluttered background, people"
+            val r = genPass(chatId, statusId, header, picLabel, sel, imageModelFile, prompt, negative, steps, seed, npuEncoder, decoderFile, start, 0.9f, out, direct)
+            val file = r.getOrNull() ?: return null
+            val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return null
+            val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, PhotoMask.MASK_SIZE, PhotoMask.MASK_SIZE, true)
+            val m = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.centreSubject(dir, scaled) } ?: return null
+            return kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.swapObject(photo, mask, scaled, m) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Log.w(TAG, "Vista nueva fallida", t)
+            return null
+        } finally {
+            start.delete(); if (out.exists()) out.delete()
+        }
+    }
+
+    /** One drawing with the loaded image model, from [init] at [strength]; no upscaling, the model stays loaded for the next pass. */
+    private suspend fun genPass(
+        chatId: Long, statusId: Int?, header: String, picLabel: String, sel: ImageSelection, imageModelFile: File, prompt: String, negative: String?,
+        steps: Int, seed: Long, npuEncoder: File?, decoderFile: File?, init: File, strength: Float, out: File, direct: DirectImage?
+    ): Result<File> = withProgress(chatId, statusId, header, picLabel, null) {
+        if (sel.variant.npu) {
+            imageGenerator.generateNpu(
+                imageModelFile, sel.libDir, prompt, out, steps, sel.variant.guidance,
+                sel.variant.sdVersion, seed = seed, negativePrompt = negative,
+                upscaler = null, upscaleTo = 0, refineSteps = 0, refinePasses = 1,
+                guarded = false, realistic = false,
+                initImage = init, encoder = npuEncoder, initSize = if (sel.variant.sdVersion == 3) sel.variant.size else 512,
+                keepFaces = 0f, strength = strength,
+                schedule = direct?.schedule?.takeIf { it != 0 } ?: imageSchedule(),
+                keepLoaded = true, count = 1, batchOut = null
+            )
+        } else {
+            val size = direct?.size?.let { (it.coerceIn(512, 1024) / 64) * 64 } ?: sel.variant.size
+            val cfg = direct?.cfg?.coerceIn(1f, 4f) ?: sel.variant.guidance
+            imageGenerator.generate(
+                imageModelFile, prompt, out, size = size, steps = steps, decoder = decoderFile,
+                guidance = cfg, sampler = sel.variant.sampler, scheduler = sel.variant.scheduler,
+                textEncoder = sel.textEncoder, vae = if (decoderFile != null) null else sel.vae,
+                gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
+                stepCache = direct?.stepCache ?: sel.variant.stepCache,
+                keepLoaded = true,
+                seed = seed, negativePrompt = negative, guarded = false, realistic = false,
+                libDir = sel.libDir, upscaler = null, upscaleTo = 0,
+                initImage = init, strength = strength,
+                count = 1, batchOut = null
+            )
+        }
+    }
+
+    /**
+     * Second, light pass of `--keep` (also `--blend X`): the pasted composite goes through the image model again at a low strength so that it settles the
+     * object into the scene (light, contact, shadow), then part of the original object is put back so its details (plate, lettering) survive.
+     * On any failure the composite stays as it is.
+     */
+    private suspend fun blendPass(
+        chatId: Long, statusId: Int?, header: String, picLabel: String, file: File, photo: File, mask: PhotoMask.Mask, spec: PhotoMask.Spec,
+        direct: DirectImage?, sel: ImageSelection, imageModelFile: File, prompt: String, steps: Int, seed: Long, upscaleTo: Int,
+        npuEncoder: File?, decoderFile: File?, guarded: Boolean, realistic: Boolean, llmNegative: String?, maskNegative: String?,
+        strength: Float, keepLoaded: Boolean, k: Int
+    ): Boolean {
+        var applied = false
+        editOrSend(chatId, statusId, tr("🎭 Settling the object into the scene (second pass)…", "🎭 Asentando el objeto en la escena (segunda pasada)…"))
+        val out2 = File(cacheDir, "gen_${System.currentTimeMillis()}_${k}b.${file.extension}")
+        try {
+            val negative = listOfNotNull(if (sel.variant.npu) (direct?.negative ?: llmNegative) else direct?.negative, maskNegative).joinToString(", ").ifBlank { null }
+            val r2 = withProgress(chatId, statusId, header, picLabel, null) {
+                if (sel.variant.npu) {
+                    imageGenerator.generateNpu(
+                        imageModelFile, sel.libDir, prompt, out2, steps, sel.variant.guidance,
+                        sel.variant.sdVersion, seed = seed, negativePrompt = negative,
+                        upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
+                        refineSteps = 0, refinePasses = 1,
+                        guarded = guarded, realistic = realistic,
+                        initImage = file, encoder = npuEncoder, initSize = if (sel.variant.sdVersion == 3) sel.variant.size else 512,
+                        keepFaces = com.localai.latas.image.FaceKeep.amount(direct?.face ?: -1f, direct?.prompt ?: prompt), strength = strength,
+                        schedule = direct?.schedule?.takeIf { it != 0 } ?: imageSchedule(),
+                        keepLoaded = keepLoaded, count = 1, batchOut = null
+                    )
+                } else {
+                    val cpuPrompt = if (direct != null || !guarded) prompt
+                        else "$prompt, " + if (realistic) RealismGuard.POSITIVE_REALISTIC else RealismGuard.POSITIVE_STYLED
+                    val size = direct?.size?.let { (it.coerceIn(512, 1024) / 64) * 64 } ?: sel.variant.size
+                    val cfg = direct?.cfg?.coerceIn(1f, 4f) ?: sel.variant.guidance
+                    imageGenerator.generate(
+                        imageModelFile, cpuPrompt, out2, size = size, steps = steps, decoder = decoderFile,
+                        guidance = cfg, sampler = sel.variant.sampler, scheduler = sel.variant.scheduler,
+                        textEncoder = sel.textEncoder, vae = if (decoderFile != null) null else sel.vae,
+                        gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
+                        stepCache = direct?.stepCache ?: sel.variant.stepCache,
+                        keepLoaded = keepLoaded,
+                        seed = seed, negativePrompt = negative, guarded = guarded, realistic = realistic,
+                        libDir = sel.libDir, upscaler = sel.upscaler.takeIf { upscaleTo > 0 }, upscaleTo = upscaleTo,
+                        initImage = file, strength = strength,
+                        count = 1, batchOut = null
+                    )
+                }
+            }
+            r2.onSuccess { f2 ->
+                val blended = android.graphics.BitmapFactory.decodeFile(f2.absolutePath)
+                val orig = blended?.let { PhotoMask.originalFor(photo, mask, it.width) }
+                if (blended != null && orig != null) {
+                    // Most of the object comes back from the photo (details), the rest of the picture keeps what the second pass did.
+                    val out = PhotoMask.compose(orig, blended, mask, spec.keep, harmonise = false, amount = 0.6f)
+                    val jpg = file.extension.equals("jpg", ignoreCase = true)
+                    file.outputStream().use { out.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
+                    applied = true
+                }
+            }.onFailure { err -> Log.w(TAG, "Segunda pasada fallida: ${err.message}") }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Log.w(TAG, "Segunda pasada fallida", t)
+        } finally {
+            if (out2.exists()) out2.delete()
+        }
+        return applied
+    }
+
+    /** Cuts the blurred bands off [file] (a square) when [photo] was wide or tall, so the picture has the photo's shape. */
+    private fun cropToPhotoShape(file: File, photo: File): String? {
+        return try {
+            val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return tr("crop FAILED (cannot read the picture)", "recorte FALLÓ (no se lee la imagen)")
+            val r = com.localai.latas.image.ImageGenerator.fittedRect(photo, bmp.width)
+                ?: return tr("photo ${com.localai.latas.image.ImageGenerator.photoSize(photo)?.let { "${it.first}x${it.second}" } ?: "?"}: nearly square, no bands", "foto ${com.localai.latas.image.ImageGenerator.photoSize(photo)?.let { "${it.first}x${it.second}" } ?: "?"}: casi cuadrada, sin bandas")
+            if (r.width() <= 0 || r.height() <= 0 || r.right > bmp.width || r.bottom > bmp.height) return tr("crop FAILED (bad size)", "recorte FALLÓ (tamaño)")
+            val cut = android.graphics.Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
+            val jpg = file.extension.equals("jpg", ignoreCase = true)
+            file.outputStream().use { cut.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
+            tr("bands cut off → ${cut.width}x${cut.height}", "bandas recortadas → ${cut.width}x${cut.height}")
+        } catch (t: Throwable) {
+            Log.w(TAG, "No se pudo recortar a la forma de la foto", t)
+            tr("crop FAILED", "recorte FALLÓ")
+        }
+    }
+
+    /** Replaces the generated picture [file] by the composition of it with [photo] through [mask] (same file, same format). */
+    private fun composeWithMask(file: File, photo: File, mask: PhotoMask.Mask, keep: Boolean, harmonise: Boolean = true): Boolean {
+        return try {
+            val gen = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return false
+            val orig = PhotoMask.originalFor(photo, mask, gen.width) ?: return false
+            val out = PhotoMask.compose(orig, gen, mask, keep, harmonise)
+            val jpg = file.extension.equals("jpg", ignoreCase = true)
+            file.outputStream().use { out.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "No se pudo componer con la máscara", t)
+            false
         }
     }
 
@@ -1124,27 +1382,6 @@ class TelegramBotEngine(
         }
     }
 
-    private fun sendTelegramVideo(
-        chatId: Long, file: File, caption: String, durationSec: Int,
-        width: Int = com.localai.latas.video.SlideRenderer.WIDTH, height: Int = com.localai.latas.video.SlideRenderer.HEIGHT
-    ): Boolean {
-        return try {
-            val body = okhttp3.MultipartBody.Builder()
-                .setType(okhttp3.MultipartBody.FORM)
-                .addFormDataPart("chat_id", chatId.toString())
-                .addFormDataPart("caption", caption)
-                .addFormDataPart("supports_streaming", "true")
-                .addFormDataPart("width", width.toString())
-                .addFormDataPart("height", height.toString())
-                .addFormDataPart("duration", durationSec.toString())
-                .addFormDataPart("video", file.name, file.asRequestBody("video/mp4".toMediaType()))
-                .build()
-            val req = Request.Builder().url("https://api.telegram.org/bot$botToken/sendVideo").post(body).build()
-            client.newBuilder().writeTimeout(300, TimeUnit.SECONDS).build().newCall(req).execute().use { it.isSuccessful }
-        } catch (_: Exception) {
-            false
-        }
-    }
 
     /** Free RAM in MiB (MemAvailable), or 0 if it cannot be read. */
     private fun freeRamMib(): Long = try {
@@ -1280,58 +1517,8 @@ class TelegramBotEngine(
         }
     }
 
-    private fun sendTelegramDocument(chatId: Long, file: File, caption: String): Boolean {
-        return try {
-            val body = okhttp3.MultipartBody.Builder()
-                .setType(okhttp3.MultipartBody.FORM)
-                .addFormDataPart("chat_id", chatId.toString())
-                .addFormDataPart("caption", caption)
-                .addFormDataPart("document", file.name, file.asRequestBody("image/jpeg".toMediaType()))
-                .build()
-            val req = Request.Builder().url("https://api.telegram.org/bot$botToken/sendDocument").post(body).build()
-            client.newBuilder().writeTimeout(180, TimeUnit.SECONDS).build().newCall(req).execute().use { it.isSuccessful }
-        } catch (_: Exception) {
-            false
-        }
-    }
 
-    private fun sendTelegramPhoto(chatId: Long, file: File, caption: String): Boolean {
-        return try {
-            val body = okhttp3.MultipartBody.Builder()
-                .setType(okhttp3.MultipartBody.FORM)
-                .addFormDataPart("chat_id", chatId.toString())
-                .addFormDataPart("caption", caption)
-                .addFormDataPart("photo", file.name, file.asRequestBody("image/png".toMediaType()))
-                .build()
-            val req = Request.Builder()
-                .url("https://api.telegram.org/bot$botToken/sendPhoto")
-                .post(body)
-                .build()
-            client.newBuilder().writeTimeout(120, TimeUnit.SECONDS).build().newCall(req).execute().use { it.isSuccessful }
-        } catch (_: Exception) {
-            false
-        }
-    }
 
-    private fun downloadTelegramFile(fileId: String, localName: String): File? {
-        return try {
-            val pathUrl = "https://api.telegram.org/bot$botToken/getFile?file_id=$fileId"
-            val filePath = client.newCall(Request.Builder().url(pathUrl).build()).execute().use { resp ->
-                val json = JSONObject(resp.body?.string() ?: "{}")
-                json.getJSONObject("result").getString("file_path")
-            }
-            val downloadUrl = "https://api.telegram.org/file/bot$botToken/$filePath"
-            val dest = File(cacheDir, localName)
-            client.newCall(Request.Builder().url(downloadUrl).build()).execute().use { resp ->
-                resp.body?.byteStream()?.use { input ->
-                    FileOutputStream(dest).use { output -> input.copyTo(output) }
-                }
-            }
-            if (dest.exists() && dest.length() > 0) dest else null
-        } catch (_: Exception) {
-            null
-        }
-    }
 
     /** "\n\n⏱ …" with the speed of the last answer when the setting is on, otherwise "". */
     private fun speedFooter(): String {
@@ -1372,55 +1559,7 @@ class TelegramBotEngine(
         return out
     }
 
-    private fun sendTelegramHtml(chatId: Long, html: String) {
-        try {
-            val payload = JSONObject().apply {
-                put("chat_id", chatId)
-                put("text", html)
-                put("parse_mode", "HTML")
-            }
-            val body = payload.toString().toRequestBody("application/json".toMediaType())
-            val req = Request.Builder().url("https://api.telegram.org/bot$botToken/sendMessage").post(body).build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    Log.w(TAG, "sendMessage (HTML) HTTP ${resp.code}: ${resp.body?.string()?.take(200)}")
-                    // Fall back to plain text so /help never comes back empty.
-                    sendTelegramMessage(chatId, android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY).toString())
-                }
-            }
-        } catch (t: Throwable) {
-            Log.w(TAG, "sendMessage (HTML) falló: ${t.message}")
-        }
-    }
 
-    /** Fills Telegram's "/" menu so /image and /img are one tap away. */
-    private fun registerCommandMenu() {
-        try {
-            val cmds = org.json.JSONArray()
-            fun add(c: String, d: String) = cmds.put(JSONObject().put("command", c).put("description", d))
-            add("image", tr("Draw: the model improves your description", "Dibujar: el modelo mejora tu descripción"))
-            add("video", tr("Short video: pictures that change little, few fps (accepts a photo)", "Vídeo corto: imágenes que cambian poco, pocos fps (admite una foto)"))
-            add("videop", tr("Video presentation: slides with text and pictures", "Presentación en vídeo: diapositivas con texto e imágenes"))
-            add("web", tr("Search the internet and answer with sources", "Buscar en internet y responder con fuentes"))
-            add("sched", tr("NPU XL schedule: ays or uniform", "Calendario de NPU XL: ays o uniform"))
-            add("img", tr("Draw: your text as is; with no text it gives you the template with a negative", "Dibujar: tu texto tal cual; sin texto te da la plantilla con negativo"))
-            add("help", tr("Explanation of all the commands", "Explicación de todos los comandos"))
-            add("stats", tr("Model, where it runs (CPU/GPU/NPU) and memory", "Modelo, dónde corre (CPU/GPU/NPU) y memoria"))
-            add("bench", tr("Measure the text model\'s speed", "Medir la velocidad del modelo de texto"))
-            add("reset", tr("Delete history and summary", "Borrar historial y resumen"))
-            add("clear", tr("Delete recent messages, keep the summary", "Borrar mensajes recientes, conservar resumen"))
-            add("compact", tr("Summarise the conversation now", "Resumir ahora la conversación"))
-            add("recommend", tr("Recommended models for your phone", "Modelos recomendados para tu teléfono"))
-            add("ls_models", tr("Downloaded models", "Modelos descargados"))
-            add("report", tr("Report the last answer, picture or video", "Denunciar la última respuesta, imagen o vídeo"))
-            add("stop", tr("Shut down the LATAS server", "Apagar el servidor LATAS"))
-            val body = JSONObject().put("commands", cmds).toString().toRequestBody("application/json".toMediaType())
-            val req = Request.Builder().url("https://api.telegram.org/bot$botToken/setMyCommands").post(body).build()
-            client.newCall(req).execute().use { }
-        } catch (t: Throwable) {
-            Log.w(TAG, "No se pudo registrar el menú de comandos: ${t.message}")
-        }
-    }
 
     /**
      * Cuts [text] into parts of at most [max] characters for Telegram (its limit is 4096 per message), preferably at a blank line,
@@ -1447,57 +1586,29 @@ class TelegramBotEngine(
         return parts
     }
 
-    /** Sends [text] (split into several messages when it is longer than Telegram allows); returns the id of the first one. */
+
+
+
+    // The chat itself (Telegram or the app's chat screen) is behind [transport]; these keep the names the handlers use.
+    /** Sends [text] (split into several messages when it is longer than the chat allows); returns the id of the first one. */
     private fun sendTelegramMessage(chatId: Long, text: String): Int? {
         var first: Int? = null
-        splitForTelegram(text).forEachIndexed { i, part ->
-            val id = sendOneMessage(chatId, part)
+        splitForTelegram(text, transport.maxMessageChars).forEachIndexed { i, part ->
+            val id = transport.sendText(chatId, part)
             if (i == 0) first = id
         }
         return first
     }
-
-    private fun sendOneMessage(chatId: Long, text: String): Int? {
-        return try {
-            val payload = JSONObject().apply {
-                put("chat_id", chatId)
-                put("text", text.take(4000))
-            }
-            val body = payload.toString().toRequestBody("application/json".toMediaType())
-            val req = Request.Builder()
-                .url("https://api.telegram.org/bot$botToken/sendMessage")
-                .post(body)
-                .build()
-            client.newCall(req).execute().use { resp ->
-                val json = JSONObject(resp.body?.string() ?: "{}")
-                if (json.optBoolean("ok", false)) {
-                    json.getJSONObject("result").getInt("message_id")
-                } else null
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun editTelegramMessage(chatId: Long, messageId: Int, text: String): Boolean {
-        return try {
-            val payload = JSONObject().apply {
-                put("chat_id", chatId)
-                put("message_id", messageId)
-                put("text", text.take(4000))
-            }
-            val body = payload.toString().toRequestBody("application/json".toMediaType())
-            val req = Request.Builder()
-                .url("https://api.telegram.org/bot$botToken/editMessageText")
-                .post(body)
-                .build()
-            client.newCall(req).execute().use { resp ->
-                resp.isSuccessful
-            }
-        } catch (_: Exception) {
-            false
-        }
-    }
+    private fun sendOneMessage(chatId: Long, text: String): Int? = transport.sendText(chatId, text)
+    private fun editTelegramMessage(chatId: Long, messageId: Int, text: String): Boolean = transport.editText(chatId, messageId, text)
+    private fun sendTelegramHtml(chatId: Long, html: String) = transport.sendHtml(chatId, html)
+    private fun sendTelegramPhoto(chatId: Long, file: File, caption: String): Boolean = transport.sendPhoto(chatId, file, caption)
+    private fun sendTelegramDocument(chatId: Long, file: File, caption: String): Boolean = transport.sendDocument(chatId, file, caption)
+    private fun sendTelegramVideo(
+        chatId: Long, file: File, caption: String, durationSec: Int,
+        width: Int = com.localai.latas.video.SlideRenderer.WIDTH, height: Int = com.localai.latas.video.SlideRenderer.HEIGHT
+    ): Boolean = transport.sendVideo(chatId, file, caption, durationSec, width, height)
+    private fun downloadTelegramFile(fileId: String, localName: String): File? = transport.downloadFile(fileId, localName)
 
     fun stop() {
         pollingJob?.cancel()

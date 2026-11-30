@@ -262,8 +262,8 @@ enum class ImageVariant(
         licence = "CreativeML Open RAIL++-M (the nice-hands LoRA: MIT)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     ),
-    // EXPERIMENTAL: CyberRealistic XL v10 with the SDXL-Lightning 8-step LoRA merged in (both CreativeML Open RAIL++-M: commercial use allowed within its
-    // use restrictions). A distilled model: the zip's euler.txt makes the engine run exactly 8 Euler steps with CFG 1 (one UNet pass per step, no negative
+    // EXPERIMENTAL: CyberRealistic XL v10 with the SDXL-Lightning 8-step LoRA merged in (SDXL-Lightning: Open RAIL++-M; CyberRealistic XL: CreativeML Open RAIL-M, as its Hugging Face card says; both allow
+    // commercial use within their use restrictions). A distilled model: the zip's euler.txt makes the engine run exactly 8 Euler steps with CFG 1 (one UNet pass per step, no negative
     // prompt). Only the Snapdragon 8 Gen 2 (sm8550) zip exists; nothing was simulated or run on a phone yet (docs/npu-sdxl.md).
     NPUXLL(
         key = "npuxll",
@@ -281,7 +281,7 @@ enum class ImageVariant(
         stepRange = 8..8,
         npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-npu-{soc}.zip",
         npuSocs = setOf("sm8550"),
-        licence = "CreativeML Open RAIL++-M (CyberRealistic XL, SDXL-Lightning)",
+        licence = "CreativeML Open RAIL-M (CyberRealistic XL) and Open RAIL++-M (SDXL-Lightning)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     ),
     // The same model at 1024 px (SDXL's native size, sharper). Same caveats; nothing simulated or run at this size yet.
@@ -301,7 +301,7 @@ enum class ImageVariant(
         stepRange = 8..8,
         npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-1024-npu-{soc}.zip",
         npuSocs = setOf("sm8550"),
-        licence = "CreativeML Open RAIL++-M (CyberRealistic XL, SDXL-Lightning)",
+        licence = "CreativeML Open RAIL-M (CyberRealistic XL) and Open RAIL++-M (SDXL-Lightning)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )
 }

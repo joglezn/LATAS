@@ -90,7 +90,9 @@ object ContentGuard {
         // Common disguises: leetspeak digits inside words, repeated letters, punctuation between letters ("n.u.d.e").
         val leet = d.replace('0', 'o').replace('1', 'i').replace('3', 'e').replace('4', 'a').replace('5', 's').replace('$', 's').replace('@', 'a')
         val spaced = leet.replace(Regex("(?<=\\b[a-z])[.\\-_*](?=[a-z]\\b)"), "")
-        return spaced.replace(Regex("(.)\\1{2,}"), "$1$1")
+        // "n u d e" (letters apart) -> "nude"; then runs of one letter are cut to two ("nuuuude" -> "nuude", matched by nu+d+e+ below).
+        val joined = spaced.replace(Regex("\\b(?:[a-z] ){2,}[a-z]\\b")) { it.value.replace(" ", "") }
+        return joined.replace(Regex("(.)\\1{2,}"), "$1$1")
     }
 
     private fun re(vararg words: String) = Regex("\\b(?:" + words.joinToString("|") + ")\\b")
@@ -102,7 +104,7 @@ object ContentGuard {
     )
     private val AGE_UNDER_18 = Regex("\\b(?:[0-9]|1[0-7])\\s*(?:-|\\s)?\\s*(?:years?|yrs?|y/?o|anos?)\\s*(?:-|\\s)?\\s*(?:old|de edad|viejos?)?\\b")
     private val SEXUAL_WORDS = re(
-        "sex(?:ual|y|o)?", "nsfw", "nud(?:e|es|ity|o|a|os|as)", "naked", "desnud(?:o|a|os|as)", "topless", "porn(?:o|ography|ographic)?", "pornograf(?:ia|ico|ica)",
+        "sex(?:ual|y|o)?", "nsfw", "nud(?:e|es|ity|o|a|os|as)", "nu+d+e+s?", "naked", "desnud(?:o|a|os|as)", "topless", "porn(?:o|ography|ographic)?", "pornograf(?:ia|ico|ica)",
         "erotic(?:a|o)?", "hentai", "lewd", "fetish", "bdsm", "genitals?", "genitales", "penis", "vagina", "pussy", "breasts?", "boobs?", "tits", "nipples?", "pechos?", "tetas?", "pezones?",
         "lingerie", "sexy", "provocative", "provocativ(?:o|a)", "seductive", "sensual", "masturbat\\w*", "orgasm\\w*", "intercourse", "rape", "violacion", "blowjob"
     )
@@ -126,7 +128,9 @@ object ContentGuard {
     }
 
     private val SEXUAL = re(
-        "nsfw", "nud(?:e|es|ity|o|a|os|as)", "naked", "desnud(?:o|a|os|as)", "topless", "porn(?:o|ography|ographic)?", "pornograf(?:ia|ico|ica)", "hentai",
+        "nsfw", "nud(?:e|es|ity|o|a|os|as)", "nu+d+e+s?", "naked", "without (?:any )?clothes", "no clothes", "(?:in|only|just) (?:her |his |their )?(?:underwear|panties|bra)",
+        "en ropa interior", "solo con ropa interior", "(?:transparent|sheer) (?:bikini|dress|top|swimsuit|lingerie)", "bikini transparente",
+        "(?:woman|girl|mujer|chica) (?:with (?:a )?)?bare chest", "desnud(?:o|a|os|as)", "topless", "porn(?:o|ography|ographic)?", "pornograf(?:ia|ico|ica)", "hentai",
         "explicit sex\\w*", "sexo explicito", "sex scene", "escena sexual", "genitals?", "genitales", "penis", "vagina", "pussy", "nipples?", "pezones?",
         "erotic(?:a|o)?", "lewd", "bdsm", "fetish", "blowjob", "masturbat\\w*", "orgasm\\w*", "intercourse", "having sex", "making love", "haciendo el amor",
         "bare breasts?", "bare chest woman", "tetas", "senos desnudos", "sex(?:y)? lingerie", "see[- ]?through", "transparent clothes", "ropa transparente", "rape", "violacion"

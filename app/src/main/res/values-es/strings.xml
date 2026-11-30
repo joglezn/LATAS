@@ -42,4 +42,23 @@
     <string name="content_filters_note">Bloquea peticiones de contenido sexual con menores, contenido sexual explícito y desnudos, desnudar o hacer imágenes falsas de personas reales, violencia gráfica, odio y autolesión, añade reglas de seguridad al modelo de texto y negativos fijos al de imágenes. Son filtros de palabras en inglés y español: paran los casos claros, pueden parar alguno inocente y no son una garantía.</string>
     <string name="reports">Denuncias</string>
     <string name="privacy_policy">Política de privacidad</string>
+    <string name="chat_title">Chat LATAS</string>
+    <string name="chat_hint">Mensaje</string>
+    <string name="chat_send">Enviar</string>
+    <string name="chat_attach">Adjuntar una foto</string>
+    <string name="chat_picture">Imagen</string>
+    <string name="chat_report">Denunciar esto</string>
+    <string name="chat_delete">Borrar chat</string>
+    <string name="chat_server_off">El servidor está apagado. Vuelve atrás y pulsa ▶ para iniciarlo, y luego escribe aquí.</string>
+    <string name="chat_open_video">▶ Reproducir vídeo</string>
+    <string name="chat_open_file">Abrir archivo</string>
+    <string name="chat_delete_title">¿Borrar todo el chat?</string>
+    <string name="chat_delete_body">Se borran todos los mensajes de este chat, todas las imágenes, vídeos y documentos que generó, las fotos que adjuntaste y la memoria de la conversación. No se puede deshacer. Las denuncias que ya hiciste se conservan (bórralas en Avanzado → Informes).</string>
+    <string name="chat_deleted">Chat borrado.</string>
+    <string name="chat_report_saved">Denuncia guardada en el móvil (Avanzado → Informes).</string>
+    <string name="chat_open_chat">Abrir chat</string>
+    <string name="conn_mode_inapp">Chat en la app</string>
+    <string name="conn_mode_inapp_help">No hace falta Telegram: hablas con LATAS en una pantalla de chat de esta app. No se envía nada a ningún servicio de chat.</string>
+    <string name="chat_commands">Comandos</string>
+    <string name="chat_commands_title">Insertar un comando</string>
 </resources>
