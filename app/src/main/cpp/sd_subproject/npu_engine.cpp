@@ -935,7 +935,14 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
         // passes), denoised again in a few evenly spaced steps: cleans leftovers and sharpens fine detail. Counted in the progress.
         const int r_steps = refine_steps > 0 ? std::max(1, std::min(refine_steps, 6)) : 0;
         const int r_passes = refine_steps > 0 ? std::max(1, std::min(refine_passes, 4)) : 0;
-        const int total_steps = main_steps + r_steps * r_passes;
+        // A distilled model (LCM / Lightning) only knows the timesteps it was trained on (999, 874 ... 124 for 8 steps): a refine pass re-noises the picture to
+        // the start of the TAIL of that grid and runs its last k steps (k = 4, 3, 2, 1 for successive passes), instead of the generic evenly spaced restart from
+        // sigma 1.0 that left such a model over-sharp and over-saturated (4 passes at x5). Each pass is gentler than the one before.
+        const bool distilled = lcm || euler;
+        auto refine_k = [&](int pass) { return distilled ? std::max(1, std::min(r_steps, std::max(1, steps / 2)) - pass) : r_steps; };
+        int refine_total = 0;
+        for (int p = 0; p < r_passes; ++p) refine_total += refine_k(p);
+        const int total_steps = main_steps + refine_total;
         int done_steps = 0;
         auto denoise = [&](const latas_npu::SdeKarras & sc, int n_steps) {
         latas_npu::SdeKarras::State state;
@@ -972,13 +979,15 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
         };
         denoise(sched, main_steps);
         for (int pass = 0; pass < r_passes && err.empty(); ++pass) {
-            const double hi = r_passes <= 1 ? 1.0 : 1.0 - 0.5 * pass / (r_passes - 1);
-            latas_npu::SdeKarras again(r_steps, /*uniform=*/true, hi);
+            const int k = refine_k(pass);
+            const double hi = distilled ? sigma_for_strength((float) k / (float) std::max(1, steps))
+                                        : (r_passes <= 1 ? 1.0 : 1.0 - 0.5 * pass / (r_passes - 1));
+            latas_npu::SdeKarras again(k, /*uniform=*/true, hi);
             again.lcm = lcm; again.euler = euler;
             for (auto & v : x) v += normal(rng) * again.init_sigma();
-            denoise(again, r_steps);
+            denoise(again, k);
         }
-        LOGI("SDXL: %d steps%s (+ %d refine) in %.1fs", main_steps, from_photo ? " from the photo" : "", r_steps * r_passes, (now_ms() - t_loop) / 1000.0);
+        LOGI("SDXL: %d steps%s (+ %d refine) in %.1fs", main_steps, from_photo ? " from the photo" : "", refine_total, (now_ms() - t_loop) / 1000.0);
         if (err.empty()) xs.push_back(std::move(x));
         }
         for (auto & g : u) rt.free_graph(g);
