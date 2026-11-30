@@ -588,3 +588,13 @@ crop k = 1.3 looked closest to the original's texture with the upscaler's sharp 
 **Hyper-SD** (ByteDance, 8-step SDXL LoRA) was compared on the PC at 1024 px in fp32: more texture (jersey, freckles, hair strands) but more saturated and contrasty, hair very orange.
 Its licence file gives the Flux part a non-commercial licence and "other SD-related models" an OpenRAIL-style one, but the repository metadata declares no licence and a discussion
 asks about the CFG LoRAs; not used.
+
+**Photo input with the Cyber XL (Lightning) models (2026-11-30).** Reported on the phone: the photo was cut to a centred square (the sides lost) and faces drifted. Changes, not yet
+run on a phone: (1) NPU models now *fit* the photo instead of cutting it: scaled so its long side is the model's size, centred on the square, with the empty sides filled by a
+blurred, enlarged copy of the photo (`ImageGenerator.loadFit`); the result is cropped back to the photo's shape (`cropToRect`, after the upscaler if any), so the picture keeps
+the whole photo; a photo within 3 % of square is cut as before. The face detector sees the fitted square. (2) For distilled models (LCM / Euler) the photo run now starts on their trained
+timestep grid: the last k = round(steps x strength) steps, t = 999 k / steps down (strength 0.6 of 8 steps: k = 5, t = 624, 499, 374, 249, 124), instead of evenly spaced timesteps
+from the sigma of the strength (about 599, 479 ... 120), which the model never saw. Checked on the PC: encoding with DreamShaper's VAE encoder and decoding with Cyber's decoder
+costs nothing measurable (latents differ 2 %, same 32-35 dB round trip as Cyber's own encoder), so the encoder files of the DreamShaper repository serve Cyber too.
+Face keeping is unchanged: it needs `FaceDetector` to find a frontal face; with `--face keep` (the default without a face instruction) the face region is pinned to the photo.
+A lower `--strength` (0.4-0.5) keeps more of the photo, faces included.

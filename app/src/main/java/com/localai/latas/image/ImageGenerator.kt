@@ -148,8 +148,12 @@ class ImageGenerator {
             val rawInit = if (initImage != null && encoder != null) File(out.parentFile ?: File("."), "init_${System.nanoTime()}.rgb") else null
             try {
                 out.parentFile?.mkdirs()
-                if (initImage != null && rawInit != null && !prepareInit(initImage, initSize, rawInit, keepFaces)) {
-                    return@withLock Result.failure(IllegalStateException(tr("The starting photo could not be read.", "No se pudo leer la foto de partida.")))
+                var cropRect: FloatArray? = null
+                if (initImage != null && rawInit != null) {
+                    // The photo is fitted into the square (the missing sides are filled with a blurred copy) instead of cut to a centred square;
+                    // the picture is cropped back to the photo's shape afterwards, so nothing of the photo is lost.
+                    cropRect = prepareInitFit(initImage, initSize, rawInit, keepFaces)
+                        ?: return@withLock Result.failure(IllegalStateException(tr("The starting photo could not be read.", "No se pudo leer la foto de partida.")))
                 }
                 syncLanguage()
                 val res = generateNpuNative(
@@ -179,6 +183,7 @@ class ImageGenerator {
                 )
                 val files = (0 until count.coerceAtLeast(1)).map { batchPath(out, it, count) }
                 if (res == "OK" && files.all { it.exists() && it.length() > 0 }) {
+                    cropRect?.takeIf { it[2] < 0.99f || it[3] < 0.99f }?.let { r -> files.forEach { cropToRect(it, r) } }
                     batchOut?.addAll(files)
                     Result.success(files.first())
                 } else {
@@ -311,8 +316,12 @@ class ImageGenerator {
          * Writes [photo] as raw RGB ([size] x [size] x 3 bytes) for the image engine: turned upright by its EXIF
          * orientation, cut to a centred square and scaled. False if it cannot be read.
          */
-        fun prepareInit(photo: File, size: Int, rawOut: File, keepFaces: Float = 0f): Boolean = try {
-            val scaled = loadSquare(photo, size) ?: throw IllegalStateException("decode")
+        fun prepareInit(photo: File, size: Int, rawOut: File, keepFaces: Float = 0f): Boolean = prepareInitFit(photo, size, rawOut, keepFaces, fit = false) != null
+
+        /** Like [prepareInit]; with [fit] the whole photo is kept (see [loadFit]). Returns where the photo sits in the square (fractions), null if it cannot be read. */
+        fun prepareInitFit(photo: File, size: Int, rawOut: File, keepFaces: Float = 0f, fit: Boolean = true): FloatArray? = try {
+            val (scaled, rect) = (if (fit) loadFit(photo, size) else loadSquare(photo, size)?.let { it to floatArrayOf(0f, 0f, 1f, 1f) })
+                ?: throw IllegalStateException("decode")
             File(rawOut.path + ".mask").delete()
             if (keepFaces > 0f) {
                 // faces of the photo to leave alone (NPU engine: pinned in latent space); none found = nothing written
@@ -331,19 +340,30 @@ class ImageGenerator {
             }
             rawOut.writeBytes(rgb)
             scaled.recycle()
-            true
+            rect
         } catch (_: Throwable) {
-            false
+            null
         }
 
         /** [photo] upright (EXIF), cut to a centred square and scaled to [size]; null if it cannot be read. */
         fun loadSquare(photo: File, size: Int): android.graphics.Bitmap? = try {
+            val bmp = loadUpright(photo, size, byShortSide = true) ?: throw IllegalStateException("decode")
+            val side = minOf(bmp.width, bmp.height)
+            val square = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+            android.graphics.Bitmap.createScaledBitmap(square, size, size, true)
+        } catch (_: Throwable) {
+            null
+        }
+
+        /** The photo decoded and turned upright by its EXIF orientation, subsampled so that its short (or long) side stays >= [target]. */
+        private fun loadUpright(photo: File, target: Int, byShortSide: Boolean): android.graphics.Bitmap? {
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeFile(photo.absolutePath, bounds)
             var sample = 1
-            while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= size) sample *= 2
+            fun ref() = if (byShortSide) minOf(bounds.outWidth, bounds.outHeight) else maxOf(bounds.outWidth, bounds.outHeight)
+            while (ref() / (sample * 2) >= target) sample *= 2
             val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
-            var bmp = android.graphics.BitmapFactory.decodeFile(photo.absolutePath, opts) ?: throw IllegalStateException("decode")
+            var bmp = android.graphics.BitmapFactory.decodeFile(photo.absolutePath, opts) ?: return null
             val rotation = when (android.media.ExifInterface(photo.absolutePath)
                 .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
                 android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
@@ -355,11 +375,56 @@ class ImageGenerator {
                 val m = android.graphics.Matrix().apply { postRotate(rotation) }
                 bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
             }
-            val side = minOf(bmp.width, bmp.height)
-            val square = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
-            android.graphics.Bitmap.createScaledBitmap(square, size, size, true)
+            return bmp
+        }
+
+        /**
+         * [photo] upright, scaled so that its long side is [size] and centred on a [size] x [size] canvas whose empty sides are a blurred, enlarged copy of the photo
+         * itself. Also returns where the photo sits as fractions of the square (left, top, width, height) so the result can be cropped back. A photo that is
+         * nearly square (within 3 %) is cut to a square as before: rect = (0, 0, 1, 1). Null if it cannot be read.
+         */
+        fun loadFit(photo: File, size: Int): Pair<android.graphics.Bitmap, FloatArray>? = try {
+            val bmp = loadUpright(photo, size, byShortSide = false) ?: throw IllegalStateException("decode")
+            val w = bmp.width
+            val h = bmp.height
+            if (kotlin.math.abs(w - h) <= 0.03f * maxOf(w, h)) {
+                loadSquare(photo, size)?.let { it to floatArrayOf(0f, 0f, 1f, 1f) }
+            } else {
+                val k = size.toFloat() / maxOf(w, h)
+                val cw = Math.round(w * k).coerceIn(1, size)
+                val ch = Math.round(h * k).coerceIn(1, size)
+                val content = android.graphics.Bitmap.createScaledBitmap(bmp, cw, ch, true)
+                val cover = maxOf(size.toFloat() / w, size.toFloat() / h)
+                val bw = Math.round(w * cover).coerceAtLeast(size)
+                val bh = Math.round(h * cover).coerceAtLeast(size)
+                val tiny = android.graphics.Bitmap.createScaledBitmap(bmp, maxOf(1, bw / 24), maxOf(1, bh / 24), true)
+                val bg = android.graphics.Bitmap.createScaledBitmap(tiny, bw, bh, true)
+                val out = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(out)
+                canvas.drawBitmap(bg, (size - bw) / 2f, (size - bh) / 2f, null)
+                canvas.drawBitmap(content, (size - cw) / 2f, (size - ch) / 2f, null)
+                out to floatArrayOf((size - cw) / 2f / size, (size - ch) / 2f / size, cw.toFloat() / size, ch.toFloat() / size)
+            }
         } catch (_: Throwable) {
             null
+        }
+
+        /** Keeps the part [r] (left, top, width, height as fractions) of the picture in [file], same format (PNG, or JPEG for .jpg). */
+        private fun cropToRect(file: File, r: FloatArray) {
+            try {
+                val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return
+                val x = Math.round(r[0] * bmp.width).coerceIn(0, bmp.width - 1)
+                val y = Math.round(r[1] * bmp.height).coerceIn(0, bmp.height - 1)
+                val cw = Math.round(r[2] * bmp.width).coerceIn(1, bmp.width - x)
+                val ch = Math.round(r[3] * bmp.height).coerceIn(1, bmp.height - y)
+                val c = android.graphics.Bitmap.createBitmap(bmp, x, y, cw, ch)
+                java.io.FileOutputStream(file).use {
+                    if (file.name.endsWith(".jpg")) c.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)
+                    else c.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("ImageGenerator", "could not crop the picture back to the photo's shape", t)
+            }
         }
 
         /** The user's negative prompt is added to the default one, so hands/faces protection is never lost. */

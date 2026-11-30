@@ -976,8 +976,10 @@ std::vector<Image> generate_xl_many(const std::string & model_dir, const std::st
         // From a photo only the last part of the schedule runs (strength 0.6 of 6 steps = 4 steps): evenly spaced timesteps from the sigma
         // of that strength down to 0 (the range the binaries were calibrated on), from the photo's latent plus that much noise.
         const bool from_photo = !init_latent.empty();
-        const double photo_sigma = from_photo ? sigma_for_strength(strength) : 0.0;
         const int main_steps = from_photo ? std::max(1, std::min(steps, (int) std::lround(steps * strength))) : steps;
+        // A distilled model (LCM / Lightning) only knows its trained timestep grid: from a photo it runs the last k steps of that grid (t = 999 * k / steps down),
+        // not evenly spaced timesteps from the sigma of an arbitrary strength.
+        const double photo_sigma = from_photo ? ((lcm || euler) ? sigma_for_strength((float) main_steps / (float) std::max(1, steps)) : sigma_for_strength(strength)) : 0.0;
         latas_npu::SdeKarras sched(main_steps, /*uniform=*/from_photo || schedule == 2 || lcm || euler, photo_sigma, /*ays=*/!from_photo && schedule != 2 && !lcm && !euler);
         sched.lcm = lcm; sched.euler = euler;
         std::mt19937_64 rng(seed + (uint64_t) b);
