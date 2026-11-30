@@ -31,10 +31,16 @@ object PhotoMask {
     data class Spec(val targets: List<Target>, val keep: Boolean, val label: String)
 
     /** A probability (0..1) per pixel of the square the photo became ([ImageGenerator.loadSquare]); [size] x [size]. */
-    class Mask(val size: Int, val data: FloatArray, val scale: Float = 1f, val atX: Float? = null, val atY: Float? = null) {
-        /** The same mask with the kept object moved/scaled when it is pasted (`--scale`, `--at`). */
-        fun placed(scale: Float, atX: Float?, atY: Float?) = Mask(size, data, scale, atX, atY)
-        val moves: Boolean get() = scale != 1f || atX != null || atY != null
+    class Mask(
+        val size: Int, val data: FloatArray, val scale: Float = 1f, val atX: Float? = null, val atY: Float? = null, val flip: Boolean = false,
+        /** `--view`: a picture (square, like the photo) with the object drawn again; used instead of the photo when the object is pasted. */
+        val source: Bitmap? = null
+    ) {
+        /** The same mask with the kept object moved, scaled or mirrored when it is pasted (`--scale`, `--at`, `--flip`). */
+        fun placed(scale: Float, atX: Float?, atY: Float?, flip: Boolean = false) = Mask(size, data, scale, atX, atY, flip, source)
+        /** The same placement with another object (the new view) and its mask. */
+        fun withObject(newData: FloatArray, bitmap: Bitmap) = Mask(size, newData, scale, atX, atY, flip, bitmap)
+        val moves: Boolean get() = scale != 1f || atX != null || atY != null || flip
     }
 
     /** Why a mask could not be made (the text is for the user). */
@@ -244,7 +250,8 @@ object PhotoMask {
             if (sy < 0f || sy > h - 1f) continue
             val y0i = sy.toInt(); val y1i = (y0i + 1).coerceAtMost(h - 1); val fy = sy - y0i
             for (x in 0 until w) {
-                val sx = ax + (x - tx) / s
+                val sx0 = ax + (x - tx) / s
+                val sx = if (mask.flip) 2f * ax - sx0 else sx0   // --flip: mirror around the object's vertical axis
                 if (sx < 0f || sx > w - 1f) continue
                 val x0i = sx.toInt(); val x1i = (x0i + 1).coerceAtMost(w - 1); val fx = sx - x0i
                 val w00 = (1 - fx) * (1 - fy); val w10 = fx * (1 - fy); val w01 = (1 - fx) * fy; val w11 = fx * fy
@@ -256,6 +263,102 @@ object PhotoMask {
             }
         }
         return outPx to outM
+    }
+
+    /** The picture to start from when the object is pasted: the new view if there is one, else the photo (as [ImageGenerator.loadSquare] shows it). */
+    fun originalFor(photo: File, mask: Mask, size: Int): Bitmap? =
+        mask.source?.let { if (it.width == size) it else Bitmap.createScaledBitmap(it, size, size, true) } ?: ImageGenerator.loadSquare(photo, size)
+
+    /** `--view`: the words for the drawing prompt, or throws [MaskException] with the list of views. */
+    fun viewPhrase(view: String): String {
+        val t = plain(view).trim()
+        return when {
+            t in setOf("front", "frente", "frontal", "delante") -> "front view, facing the camera"
+            t in setOf("back", "rear", "atras", "detras", "trasera", "espalda") -> "rear view, seen from behind"
+            t in setOf("left", "izquierda") -> "side view, facing left"
+            t in setOf("right", "derecha") -> "side view, facing right"
+            t in setOf("3/4", "3-4", "three-quarter", "three quarter", "tres cuartos", "diagonal") -> "three-quarter front view"
+            t in setOf("top", "arriba", "aerial", "aerea", "cenital") -> "top-down view from above"
+            else -> throw MaskException(tr("I do not know the view \"$view\". Use front, back, left, right, 3/4 or top.", "No conozco la vista \"$view\". Usa frente, atrás, izquierda, derecha, 3/4 o arriba."))
+        }
+    }
+
+    /**
+     * The object alone, centred on neutral grey (a square JPEG in [dir]): the start for drawing it again from another side. The object's bounding
+     * box plus a margin fills the picture, so the model draws it large and in detail. Null on failure.
+     */
+    fun objectStart(photo: File, mask: Mask, dir: File): File? = try {
+        val size = 768
+        val sq = ImageGenerator.loadSquare(photo, size) ?: throw IllegalStateException("decode")
+        val mk = resize(mask.data, mask.size, size)
+        var x0 = size; var x1 = -1; var y0 = size; var y1 = -1
+        for (y in 0 until size) for (x in 0 until size) if (mk[y * size + x] > 0.5f) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+        if (x1 < 0) throw IllegalStateException("empty")
+        val side = (maxOf(x1 - x0, y1 - y0) * 1.3f).toInt().coerceAtLeast(64)
+        val left = (x0 + x1) / 2 - side / 2; val top = (y0 + y1) / 2 - side / 2
+        val px = IntArray(size * size); sq.getPixels(px, 0, size, 0, 0, size, size)
+        val out = IntArray(size * size) { 0xFF808080.toInt() }
+        for (y in 0 until size) for (x in 0 until size) {
+            val sx = left + x * side / size; val sy = top + y * side / size
+            if (sx < 0 || sy < 0 || sx >= size || sy >= size) continue
+            if (mk[sy * size + sx] > 0.4f) out[y * size + x] = px[sy * size + sx]
+        }
+        dir.mkdirs()
+        val f = File(dir, "viewinit_${System.currentTimeMillis()}.jpg")
+        Bitmap.createBitmap(out, size, size, Bitmap.Config.ARGB_8888).let { b -> f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
+        f
+    } catch (_: Throwable) { null }
+
+    /** The mask (512x512) of the thing in the middle of [bmp], with the same model as `--keep main`; null when it is empty or covers everything. */
+    fun centreSubject(dir: File, bmp: Bitmap): FloatArray? = try {
+        val sq = if (bmp.width == MASK_SIZE && bmp.height == MASK_SIZE) bmp else Bitmap.createScaledBitmap(bmp, MASK_SIZE, MASK_SIZE, true)
+        val m = subject(dir, sq)
+        val cov = m.count { it > 0.5f }.toFloat() / m.size
+        if (cov < 0.02f || cov > 0.9f) null else m
+    } catch (_: Throwable) { null }
+
+    /**
+     * Puts a freshly drawn object ([objBmp], with its mask [objMask], both 512x512) where the photo's object was: its feet at the old feet and
+     * the same height. Returns the mask to use from now on, carrying the new picture as the source of the pasted pixels (so `--scale`, `--at`
+     * and `--flip` apply to the new object). Null if the two shapes make no sense.
+     */
+    fun swapObject(photo: File, mask: Mask, objBmp: Bitmap, objMask: FloatArray): Mask? {
+        val n = MASK_SIZE
+        fun box(m: FloatArray, size: Int): IntArray? {
+            var x0 = size; var x1 = -1; var y0 = size; var y1 = -1
+            for (y in 0 until size) for (x in 0 until size) if (m[y * size + x] > 0.5f) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+            return if (x1 < 0) null else intArrayOf(x0, x1, y0, y1)
+        }
+        val a = box(mask.data, mask.size) ?: return null
+        val b = box(objMask, n) ?: return null
+        val oldH = (a[3] - a[2] + 1).toFloat(); val newH = (b[3] - b[2] + 1).toFloat()
+        val s = (oldH / newH).coerceIn(0.25f, 4f)
+        val tx = (a[0] + a[1]) / 2f; val ty = a[3].toFloat()          // the old feet
+        val cx = (b[0] + b[1]) / 2f; val cy = b[3].toFloat()          // the new feet
+        val scene = ImageGenerator.loadSquare(photo, n) ?: return null
+        val sceneIdx = IntArray(n * n); scene.getPixels(sceneIdx, 0, n, 0, 0, n, n)
+        val obj = IntArray(n * n); objBmp.let { if (it.width == n) it else Bitmap.createScaledBitmap(it, n, n, true) }.getPixels(obj, 0, n, 0, 0, n, n)
+        val outPx = sceneIdx.copyOf(); val outM = FloatArray(n * n)
+        for (y in 0 until n) {
+            val sy = cy + (y - ty) / s
+            if (sy < 0f || sy > n - 1f) continue
+            val y0i = sy.toInt(); val y1i = (y0i + 1).coerceAtMost(n - 1); val fy = sy - y0i
+            for (x in 0 until n) {
+                val sx = cx + (x - tx) / s
+                if (sx < 0f || sx > n - 1f) continue
+                val x0i = sx.toInt(); val x1i = (x0i + 1).coerceAtMost(n - 1); val fx = sx - x0i
+                val w00 = (1 - fx) * (1 - fy); val w10 = fx * (1 - fy); val w01 = (1 - fx) * fy; val w11 = fx * fy
+                val i00 = y0i * n + x0i; val i10 = y0i * n + x1i; val i01 = y1i * n + x0i; val i11 = y1i * n + x1i
+                val o = y * n + x
+                val mv = objMask[i00] * w00 + objMask[i10] * w10 + objMask[i01] * w01 + objMask[i11] * w11
+                outM[o] = mv
+                if (mv > 0.01f) {
+                    fun ch(sh: Int) = (((obj[i00] shr sh) and 0xFF) * w00 + ((obj[i10] shr sh) and 0xFF) * w10 + ((obj[i01] shr sh) and 0xFF) * w01 + ((obj[i11] shr sh) and 0xFF) * w11 + 0.5f).toInt().coerceIn(0, 255)
+                    outPx[o] = (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+                }
+            }
+        }
+        return mask.withObject(outM, Bitmap.createBitmap(outPx, n, n, Bitmap.Config.ARGB_8888))
     }
 
     // ------------------------------------------------------------------ models

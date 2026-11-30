@@ -32,6 +32,10 @@ No change to the image engines (CPU, GPU, NPU). A mask is a grey picture the siz
 - Still open: the object keeps its photo pose, size and position, so it can float (no ground under it) or sit across a lane. Describe a surface under it in the text (a road, a ledge), use a strength of 0.65-0.75, or wait for `--scale` / `--at`.
 - Quality was judged "similar" to before; subject handling "better". Nothing measured beyond that.
 
+## Other views (`--view`) and mirror (`--flip`)
+- `--flip`: the object is mirrored around its vertical axis when pasted.
+- `--view`: experimental. The object alone (cut out, centred on grey) is the start of a new drawing at strength 0.9 with a prompt like "front view of <--as>, ... plain grey background"; the new drawing is cut out with the main-subject model and placed with its feet where the old object's feet were, scaled to the old height. It is a NEW object, not a reconstruction: lettering, lights and plates will differ. True novel-view synthesis (Zero123, SV3D) needs models of several GB without a phone build. Geometry checked in a Python simulation; not run on a phone.
+
 ## Not promised
 - Pasting does not relight the object (shadows, reflections), so it can look cut out.
 - The mask says where the change happens, not whether the model draws it well.

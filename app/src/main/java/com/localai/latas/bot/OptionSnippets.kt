@@ -34,6 +34,9 @@ object OptionSnippets {
 <code>--raw</code> (with --keep) no colour match or shadow
 <code>--scale 0.6</code> (with --keep) size of the object (0.2-1.5)
 <code>--at right near</code> (with --keep) where its feet go: left, center, right, far, near, or <code>--at 0.3,0.8</code>
+<code>--flip</code> (with --keep) mirror the object
+<code>--view front</code> (with --keep, experimental) draw the object again from the front: front, back, left, right, 3/4, top
+<code>--as "white police SUV"</code> (with --view) what the object is
 <code>--noblend</code> (with --keep) skip the second pass that settles the object (faster); <code>--blend 0.3</code> sets its strength
 Names for keep/only: person, face, hair, head, skin, body, clothes, car, bus, bicycle, motorbike, boat, aeroplane, train, cat, dog, horse, cow, sheep, bird, bottle, chair, sofa, table, plant, tv, main (or subject). Join with +.
 
@@ -41,6 +44,7 @@ Names for keep/only: person, face, hair, head, skin, body, clothes, car, bus, bi
 <pre>/img red fox in the snow, 85mm photo | blurry, deformed --n 2 --seed 42</pre>
 <pre>/img a red car on a mountain road at sunset --keep car --strength 0.75</pre>
 <pre>/img snowy mountain road at sunset --keep main --scale 0.6 --at right near</pre>
+<pre>/img snowy mountain road at sunset --keep main --view front --as "white police SUV"</pre>
 <pre>/img muscular athletic body --only body --strength 0.6</pre>""",
         """⚙️ <b>Opciones de /img</b> (toca una para copiarla y añádela al final de tu orden)
 <code>--n 4</code> variantes (1-10)
@@ -65,6 +69,9 @@ Names for keep/only: person, face, hair, head, skin, body, clothes, car, bus, bi
 <code>--raw</code> (con --keep) sin ajuste de color ni sombra
 <code>--scale 0.6</code> (con --keep) tamaño del objeto (0.2-1.5)
 <code>--at derecha cerca</code> (con --keep) dónde van sus pies: izquierda, centro, derecha, lejos, cerca, o <code>--at 0.3,0.8</code>
+<code>--flip</code> (con --keep) voltea el objeto
+<code>--view frente</code> (con --keep, experimental) dibuja el objeto de nuevo de frente: frente, atrás, izquierda, derecha, 3/4, arriba
+<code>--as "SUV de policía blanco"</code> (con --view) qué es el objeto
 <code>--noblend</code> (con --keep) omite la segunda pasada que asienta el objeto (más rápido); <code>--blend 0.3</code> fija su fuerza
 Nombres para keep/only: persona, cara, pelo, cabeza, piel, cuerpo, ropa, coche, autobús, bicicleta, moto, barco, avión, tren, gato, perro, caballo, vaca, oveja, pájaro, botella, silla, sofá, mesa, planta, tv, principal (o sujeto). Une con +.
 
@@ -72,6 +79,7 @@ Nombres para keep/only: persona, cara, pelo, cabeza, piel, cuerpo, ropa, coche, 
 <pre>/img zorro rojo en la nieve, foto 85mm | borroso, deforme --n 2 --seed 42</pre>
 <pre>/img un coche rojo en una carretera de montaña al atardecer --keep coche --strength 0.75</pre>
 <pre>/img carretera de montaña con nieve al atardecer --keep principal --scale 0.6 --at derecha cerca</pre>
+<pre>/img carretera de montaña con nieve al atardecer --keep principal --view frente --as "SUV de policía blanco"</pre>
 <pre>/img cuerpo musculoso y atlético --only cuerpo --strength 0.6</pre>"""
     )
 

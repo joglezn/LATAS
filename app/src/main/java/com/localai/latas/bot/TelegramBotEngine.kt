@@ -448,6 +448,9 @@ class TelegramBotEngine(
         var maskSubject: String? = null
         var promptNote: String? = null
         var placeNote: String? = null
+        var viewWords: String? = null
+        var viewPending = false
+        var viewNote: String? = null
         // After pasting with --keep a second, light pass lets the model settle the object into the scene (light, contact, shadow): --noblend skips it.
         val doBlend = direct != null && direct.maskText != null && photo != null && direct.noBlend != true && (direct.maskKeep || direct.blend != null)
         val blendStrength = direct?.blend ?: 0.4f
@@ -470,13 +473,15 @@ class TelegramBotEngine(
                 }
                 photoMask = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.build(dir, photo, spec) }
                 maskSpec = spec
-                if (spec.keep && (direct.maskScale != null || direct.maskAt != null)) {
+                if (spec.keep && (direct.maskScale != null || direct.maskAt != null || direct.maskFlip)) {
                     val at = direct.maskAt?.let { PhotoMask.parseAt(it) }
-                    photoMask = photoMask!!.placed(direct.maskScale ?: 1f, at?.first, at?.second)
-                    placeNote = tr("object placed: scale ${direct.maskScale ?: 1f}, at ${direct.maskAt ?: "same place"}", "objeto colocado: escala ${direct.maskScale ?: 1f}, en ${direct.maskAt ?: "el mismo sitio"}")
-                } else if (!spec.keep && (direct.maskScale != null || direct.maskAt != null)) {
-                    sendTelegramMessage(chatId, tr("ℹ️ --scale and --at only work with --keep; ignored.", "ℹ️ --scale y --at solo funcionan con --keep; se ignoran."))
+                    photoMask = photoMask!!.placed(direct.maskScale ?: 1f, at?.first, at?.second, direct.maskFlip)
+                    placeNote = tr("object placed: scale ${direct.maskScale ?: 1f}, at ${direct.maskAt ?: "same place"}${if (direct.maskFlip) ", mirrored" else ""}",
+                        "objeto colocado: escala ${direct.maskScale ?: 1f}, en ${direct.maskAt ?: "el mismo sitio"}${if (direct.maskFlip) ", volteado" else ""}")
+                } else if (!spec.keep && (direct.maskScale != null || direct.maskAt != null || direct.maskFlip || direct.viewText != null)) {
+                    sendTelegramMessage(chatId, tr("ℹ️ --scale, --at, --flip and --view only work with --keep; ignored.", "ℹ️ --scale, --at, --flip y --view solo funcionan con --keep; se ignoran."))
                 }
+                if (spec.keep && direct.viewText != null) { viewWords = PhotoMask.viewPhrase(direct.viewText); viewPending = true }
                 if (spec.keep) {
                     // The model starts from the photo WITHOUT the kept object, and its name goes into the negative: it must not draw a second one.
                     maskInit = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.erasedStart(photo, photoMask!!, cacheDir) }
@@ -626,6 +631,13 @@ class TelegramBotEngine(
                     direct?.big == true -> 2048
                     else -> 1024
                 }
+                // --view: draw the kept object again from another side, once, before the scene (the model is loaded for both).
+                if (viewPending && photoMask != null && photo != null && maskSpec != null && viewWords != null) {
+                    viewPending = false
+                    val swapped = viewPass(chatId, statusId, header, picLabel, photo, photoMask, viewWords, direct, maskSubject, sel, imageModelFile, steps, seed, npuEncoder, decoderFile)
+                    if (swapped != null) { photoMask = swapped; viewNote = tr("new view: ${direct?.viewText} ✓", "vista nueva: ${direct?.viewText} ✓") }
+                    else viewNote = tr("new view FAILED (the object keeps its pose)", "vista nueva FALLÓ (el objeto conserva su postura)")
+                }
                 val out = File(cacheDir, "gen_${System.currentTimeMillis()}_$k.${if (upscaleTo >= 2048) "jpg" else "png"}")
                 try {
                     val result = if (batch && k > 0) {
@@ -676,12 +688,13 @@ class TelegramBotEngine(
                             if (maskSpec.targets.any { it.source == PhotoMask.Source.SUBJECT }) notes += tr("main subject: ${maskSubject ?: "not recognised"}", "sujeto principal: ${maskSubject ?: "no reconocido"}")
                             promptNote?.let { notes += it }
                             placeNote?.let { notes += it }
+                            viewNote?.let { notes += it }
                             notes += if (maskInit != null) tr("start without the object ✓", "inicio sin el objeto ✓") else if (maskSpec.keep) tr("start NOT erased", "inicio SIN borrar") else ""
                             maskNegative?.let { notes += tr("negative: $it", "negativo: $it") }
                             val pasted = composeWithMask(file, photo, photoMask, maskSpec.keep, harmonise = direct?.maskRaw != true)
                             notes += if (pasted) tr("pasted ✓", "pegado ✓") else tr("paste FAILED", "pegado FALLÓ")
                         }
-                        maskInit?.delete()
+                        if (k == count - 1) maskInit?.delete()   // the start picture serves every variant
                         if (doBlend && photoMask != null && photo != null && maskSpec != null && File(file.path).exists()) {
                             val blended = blendPass(chatId, statusId, header, picLabel, file, photo, photoMask, maskSpec, direct, sel, imageModelFile, prompt, steps, seed, upscaleTo,
                                 npuEncoder, decoderFile, guarded, realistic, llmNegative, maskNegative, blendStrength, keepSession || (!batch && k < count - 1), k)
@@ -763,6 +776,72 @@ class TelegramBotEngine(
     }
 
     /**
+     * `--view` (experimental): draws the kept object again from another side with the image model, starting from the object alone on grey (strong
+     * strength, so the pose can change), cuts it out and swaps it in for the photo's object. Null on any failure (the original object is kept).
+     */
+    private suspend fun viewPass(
+        chatId: Long, statusId: Int?, header: String, picLabel: String, photo: File, mask: PhotoMask.Mask, viewWords: String,
+        direct: DirectImage?, subjectName: String?, sel: ImageSelection, imageModelFile: File, steps: Int, seed: Long, npuEncoder: File?, decoderFile: File?
+    ): PhotoMask.Mask? {
+        val dir = maskDir ?: return null
+        editOrSend(chatId, statusId, tr("🎭 Drawing the object again (${direct?.viewText})…", "🎭 Dibujando el objeto de nuevo (${direct?.viewText})…"))
+        val start = PhotoMask.objectStart(photo, mask, cacheDir) ?: return null
+        val out = File(cacheDir, "viewobj_${System.currentTimeMillis()}.png")
+        try {
+            val what = direct?.asText ?: subjectName ?: tr("the object", "the object")
+            val prompt = "$viewWords of $what, full object visible, centered, studio photo, plain neutral grey background"
+            val negative = "cropped, cut off, several objects, duplicate, text, watermark, cluttered background, people"
+            val r = genPass(chatId, statusId, header, picLabel, sel, imageModelFile, prompt, negative, steps, seed, npuEncoder, decoderFile, start, 0.9f, out, direct)
+            val file = r.getOrNull() ?: return null
+            val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return null
+            val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, PhotoMask.MASK_SIZE, PhotoMask.MASK_SIZE, true)
+            val m = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.centreSubject(dir, scaled) } ?: return null
+            return kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.swapObject(photo, mask, scaled, m) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Log.w(TAG, "Vista nueva fallida", t)
+            return null
+        } finally {
+            start.delete(); if (out.exists()) out.delete()
+        }
+    }
+
+    /** One drawing with the loaded image model, from [init] at [strength]; no upscaling, the model stays loaded for the next pass. */
+    private suspend fun genPass(
+        chatId: Long, statusId: Int?, header: String, picLabel: String, sel: ImageSelection, imageModelFile: File, prompt: String, negative: String?,
+        steps: Int, seed: Long, npuEncoder: File?, decoderFile: File?, init: File, strength: Float, out: File, direct: DirectImage?
+    ): Result<File> = withProgress(chatId, statusId, header, picLabel, null) {
+        if (sel.variant.npu) {
+            imageGenerator.generateNpu(
+                imageModelFile, sel.libDir, prompt, out, steps, sel.variant.guidance,
+                sel.variant.sdVersion, seed = seed, negativePrompt = negative,
+                upscaler = null, upscaleTo = 0, refineSteps = 0, refinePasses = 1,
+                guarded = false, realistic = false,
+                initImage = init, encoder = npuEncoder, initSize = if (sel.variant.sdVersion == 3) sel.variant.size else 512,
+                keepFaces = 0f, strength = strength,
+                schedule = direct?.schedule?.takeIf { it != 0 } ?: imageSchedule(),
+                keepLoaded = true, count = 1, batchOut = null
+            )
+        } else {
+            val size = direct?.size?.let { (it.coerceIn(512, 1024) / 64) * 64 } ?: sel.variant.size
+            val cfg = direct?.cfg?.coerceIn(1f, 4f) ?: sel.variant.guidance
+            imageGenerator.generate(
+                imageModelFile, prompt, out, size = size, steps = steps, decoder = decoderFile,
+                guidance = cfg, sampler = sel.variant.sampler, scheduler = sel.variant.scheduler,
+                textEncoder = sel.textEncoder, vae = if (decoderFile != null) null else sel.vae,
+                gpu = direct?.gpu ?: (sel.variant.gpuByDefault || imageGpu()),
+                stepCache = direct?.stepCache ?: sel.variant.stepCache,
+                keepLoaded = true,
+                seed = seed, negativePrompt = negative, guarded = false, realistic = false,
+                libDir = sel.libDir, upscaler = null, upscaleTo = 0,
+                initImage = init, strength = strength,
+                count = 1, batchOut = null
+            )
+        }
+    }
+
+    /**
      * Second, light pass of `--keep` (also `--blend X`): the pasted composite goes through the image model again at a low strength so that it settles the
      * object into the scene (light, contact, shadow), then part of the original object is put back so its details (plate, lettering) survive.
      * On any failure the composite stays as it is.
@@ -812,7 +891,7 @@ class TelegramBotEngine(
             }
             r2.onSuccess { f2 ->
                 val blended = android.graphics.BitmapFactory.decodeFile(f2.absolutePath)
-                val orig = blended?.let { com.localai.latas.image.ImageGenerator.loadSquare(photo, it.width) }
+                val orig = blended?.let { PhotoMask.originalFor(photo, mask, it.width) }
                 if (blended != null && orig != null) {
                     // Most of the object comes back from the photo (details), the rest of the picture keeps what the second pass did.
                     val out = PhotoMask.compose(orig, blended, mask, spec.keep, harmonise = false, amount = 0.6f)
@@ -852,7 +931,7 @@ class TelegramBotEngine(
     private fun composeWithMask(file: File, photo: File, mask: PhotoMask.Mask, keep: Boolean, harmonise: Boolean = true): Boolean {
         return try {
             val gen = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return false
-            val orig = com.localai.latas.image.ImageGenerator.loadSquare(photo, gen.width) ?: return false
+            val orig = PhotoMask.originalFor(photo, mask, gen.width) ?: return false
             val out = PhotoMask.compose(orig, gen, mask, keep, harmonise)
             val jpg = file.extension.equals("jpg", ignoreCase = true)
             file.outputStream().use { out.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
