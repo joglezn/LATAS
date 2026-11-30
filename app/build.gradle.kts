@@ -225,6 +225,8 @@ android {
         versionCode = 6
         versionName = "6.0.0-beta.1"
         buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
+        // A label for test builds (-Platas.build=108), shown in /stats so it is clear which APK is installed.
+        buildConfigField("String", "TEST_BUILD", "\"" + ((findProperty("latas.build") as String?) ?: "dev") + "\"")
 
         ndk {
             abiFilters.add("arm64-v8a")

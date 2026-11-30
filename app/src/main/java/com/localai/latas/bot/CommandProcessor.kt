@@ -52,8 +52,8 @@ class CommandProcessor(
                 val loaded = if (llamaClient.isLoaded()) tr("Yes (active in RAM)", "Sí (Activo en RAM)") else tr("No", "No")
                 val vision = if (llamaClient.isVisionLoaded()) tr("Active (mmproj loaded)", "Activa (mmproj cargado)") else tr("Inactive", "Inactiva")
                 val voice = if (whisperEngine.isLoaded()) tr("Active (Whisper loaded)", "Activo (Whisper cargado)") else tr("Inactive", "Inactivo")
-                tr("📊 LATAS status:\n- LLM model: $loaded\n- Running on: ${llamaClient.backendInfo()}\n- Memory: ${memoryManager.describe(sessionId)}\n- Vision: $vision\n- Voice: $voice\n- Context: ${llamaClient.contextSize()} tokens (2 GB reserve)",
-                    "📊 Estado LATAS:\n- Modelo LLM: $loaded\n- Ejecución: ${llamaClient.backendInfo()}\n- Memoria: ${memoryManager.describe(sessionId)}\n- Visión: $vision\n- Voz: $voice\n- Contexto: ${llamaClient.contextSize()} tokens (Reserva 2 GB)")
+                tr("📊 LATAS status:\n- Build: ${com.localai.latas.BuildConfig.TEST_BUILD} (${if (com.localai.latas.BuildConfig.EDITION_PLAY) "play" else "github"})\n- LLM model: $loaded\n- Running on: ${llamaClient.backendInfo()}\n- Memory: ${memoryManager.describe(sessionId)}\n- Vision: $vision\n- Voice: $voice\n- Context: ${llamaClient.contextSize()} tokens (2 GB reserve)",
+                    "📊 Estado LATAS:\n- Versión: ${com.localai.latas.BuildConfig.TEST_BUILD} (${if (com.localai.latas.BuildConfig.EDITION_PLAY) "play" else "github"})\n- Modelo LLM: $loaded\n- Ejecución: ${llamaClient.backendInfo()}\n- Memoria: ${memoryManager.describe(sessionId)}\n- Visión: $vision\n- Voz: $voice\n- Contexto: ${llamaClient.contextSize()} tokens (Reserva 2 GB)")
             }
             command.startsWith("/bench") -> {
                 if (!llamaClient.isLoaded()) return tr("⚠️ No model is loaded.", "⚠️ No hay ningún modelo cargado.")

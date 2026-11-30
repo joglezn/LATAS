@@ -655,14 +655,24 @@ class TelegramBotEngine(
                     var failed = false
                     result.onSuccess { file ->
                         // --keep / --only: paste the photo's part (or the generated part) with the mask before sending.
-                        if (photoMask != null && photo != null && maskSpec != null) composeWithMask(file, photo, photoMask, maskSpec.keep, harmonise = direct?.maskRaw != true)
+                        // What ran, so a test shows which step did or did not happen (added to the line with the timings).
+                        val notes = mutableListOf<String>()
+                        if (photoMask != null && photo != null && maskSpec != null) {
+                            notes += if (maskInit != null) tr("start without the object ✓", "inicio sin el objeto ✓") else if (maskSpec.keep) tr("start NOT erased", "inicio SIN borrar") else ""
+                            maskNegative?.let { notes += tr("negative: $it", "negativo: $it") }
+                            val pasted = composeWithMask(file, photo, photoMask, maskSpec.keep, harmonise = direct?.maskRaw != true)
+                            notes += if (pasted) tr("pasted ✓", "pegado ✓") else tr("paste FAILED", "pegado FALLÓ")
+                        }
                         maskInit?.delete()
                         if (doBlend && photoMask != null && photo != null && maskSpec != null && File(file.path).exists()) {
-                            blendPass(chatId, statusId, header, picLabel, file, photo, photoMask, maskSpec, direct, sel, imageModelFile, prompt, steps, seed, upscaleTo,
+                            val blended = blendPass(chatId, statusId, header, picLabel, file, photo, photoMask, maskSpec, direct, sel, imageModelFile, prompt, steps, seed, upscaleTo,
                                 npuEncoder, decoderFile, guarded, realistic, llmNegative, maskNegative, blendStrength, keepSession || (!batch && k < count - 1), k)
+                            notes += if (blended) tr("second pass ✓", "segunda pasada ✓") else tr("second pass FAILED (composite kept)", "segunda pasada FALLÓ (se queda el pegado)")
                         }
                         // A wide or tall photo was fitted between blurred bands to be drawn as a square: give the picture back the photo's own shape.
-                        if (photo != null) cropToPhotoShape(file, photo)
+                        if (photo != null) cropToPhotoShape(file, photo)?.let { notes += it }
+                        val noteLine = notes.filter { it.isNotBlank() }.joinToString(" · ")
+                        if (noteLine.isNotEmpty() && k == 0) phases += "🎭 $noteLine"
                         val caption = tr("🎨 $prompt · seed $seed", "🎨 $prompt · semilla $seed").take(1000)
                         // 2048 px goes as a file: Telegram shrinks and recompresses photos.
                         val ok = if (upscaleTo >= 2048) sendTelegramDocument(chatId, file, caption) else sendTelegramPhoto(chatId, file, caption)
@@ -744,7 +754,8 @@ class TelegramBotEngine(
         direct: DirectImage?, sel: ImageSelection, imageModelFile: File, prompt: String, steps: Int, seed: Long, upscaleTo: Int,
         npuEncoder: File?, decoderFile: File?, guarded: Boolean, realistic: Boolean, llmNegative: String?, maskNegative: String?,
         strength: Float, keepLoaded: Boolean, k: Int
-    ) {
+    ): Boolean {
+        var applied = false
         editOrSend(chatId, statusId, tr("🎭 Settling the object into the scene (second pass)…", "🎭 Asentando el objeto en la escena (segunda pasada)…"))
         val out2 = File(cacheDir, "gen_${System.currentTimeMillis()}_${k}b.${file.extension}")
         try {
@@ -789,6 +800,7 @@ class TelegramBotEngine(
                     val out = PhotoMask.compose(orig, blended, mask, spec.keep, harmonise = false, amount = 0.6f)
                     val jpg = file.extension.equals("jpg", ignoreCase = true)
                     file.outputStream().use { out.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
+                    applied = true
                 }
             }.onFailure { err -> Log.w(TAG, "Segunda pasada fallida: ${err.message}") }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -798,32 +810,38 @@ class TelegramBotEngine(
         } finally {
             if (out2.exists()) out2.delete()
         }
+        return applied
     }
 
     /** Cuts the blurred bands off [file] (a square) when [photo] was wide or tall, so the picture has the photo's shape. */
-    private fun cropToPhotoShape(file: File, photo: File) {
-        try {
-            val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return
-            val r = com.localai.latas.image.ImageGenerator.fittedRect(photo, bmp.width) ?: return
-            if (r.width() <= 0 || r.height() <= 0 || r.right > bmp.width || r.bottom > bmp.height) return
+    private fun cropToPhotoShape(file: File, photo: File): String? {
+        return try {
+            val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return tr("crop FAILED (cannot read the picture)", "recorte FALLÓ (no se lee la imagen)")
+            val r = com.localai.latas.image.ImageGenerator.fittedRect(photo, bmp.width)
+                ?: return tr("photo ${com.localai.latas.image.ImageGenerator.photoSize(photo)?.let { "${it.first}x${it.second}" } ?: "?"}: nearly square, no bands", "foto ${com.localai.latas.image.ImageGenerator.photoSize(photo)?.let { "${it.first}x${it.second}" } ?: "?"}: casi cuadrada, sin bandas")
+            if (r.width() <= 0 || r.height() <= 0 || r.right > bmp.width || r.bottom > bmp.height) return tr("crop FAILED (bad size)", "recorte FALLÓ (tamaño)")
             val cut = android.graphics.Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
             val jpg = file.extension.equals("jpg", ignoreCase = true)
             file.outputStream().use { cut.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
+            tr("bands cut off → ${cut.width}x${cut.height}", "bandas recortadas → ${cut.width}x${cut.height}")
         } catch (t: Throwable) {
             Log.w(TAG, "No se pudo recortar a la forma de la foto", t)
+            tr("crop FAILED", "recorte FALLÓ")
         }
     }
 
     /** Replaces the generated picture [file] by the composition of it with [photo] through [mask] (same file, same format). */
-    private fun composeWithMask(file: File, photo: File, mask: PhotoMask.Mask, keep: Boolean, harmonise: Boolean = true) {
-        try {
-            val gen = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return
-            val orig = com.localai.latas.image.ImageGenerator.loadSquare(photo, gen.width) ?: return
+    private fun composeWithMask(file: File, photo: File, mask: PhotoMask.Mask, keep: Boolean, harmonise: Boolean = true): Boolean {
+        return try {
+            val gen = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return false
+            val orig = com.localai.latas.image.ImageGenerator.loadSquare(photo, gen.width) ?: return false
             val out = PhotoMask.compose(orig, gen, mask, keep, harmonise)
             val jpg = file.extension.equals("jpg", ignoreCase = true)
             file.outputStream().use { out.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
+            true
         } catch (t: Throwable) {
             Log.w(TAG, "No se pudo componer con la máscara", t)
+            false
         }
     }
 
