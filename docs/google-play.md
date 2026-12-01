@@ -79,7 +79,8 @@ Needs you (cannot be done from here):
 - [ ] Build the AAB on your computer with QAIRT and your upload key (`tools/make-upload-key.sh`, then `./gradlew :app:bundleRelease`), upload it to the internal testing track, test the Play edition on the phone (Vision on, photos, filters).
 - [ ] Console forms: content rating, target audience (not for children), data safety, foreground-service declaration with a 30-60 s video, app access (text in `play-listing.md`), contact email (public in the listing).
 - [ ] Closed test (12 testers for 14 days) if the account is personal and created after November 2023: check the current rule in the console.
-- [ ] Read the licences of the three photo-mask models (their model cards); they are not confirmed.
+- [x] Licences of the photo-mask models, read on 2026-12-01: `selfie_multiclass_256x256` (Google model card "Multiclass Segmentation", 10 May 2023) and `magic_touch` (card "MagicTouch", 13 Mar 2023) both say "Licensed under Apache License, Version 2.0".
+- [ ] `deeplab_v3.tflite`: Google publishes no model card for it in `mediapipe-assets`; the MediaPipe code and the original DeepLab code are Apache-2.0, but the licence of this exact file is not stated. Decide whether to keep it.
 - [ ] Run the adversarial prompts on the phone with a vision model and keep the log.
 - [ ] Make the repository public and apply the protections of `pending.md` after the first upload.
 
