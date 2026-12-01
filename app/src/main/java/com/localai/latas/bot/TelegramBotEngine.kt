@@ -502,6 +502,8 @@ class TelegramBotEngine(
                     val named = if (spec.targets.any { it.source == PhotoMask.Source.SUBJECT }) kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.subjectClassName(dir, photo, photoMask!!) } else null
                     maskSubject = named
                     maskNegative = PhotoMask.keepNegative(spec, named)
+                } else {
+                    maskNegative = PhotoMask.onlyNegative(spec)   // --only body/clothes: no second head inside the area that changes
                 }
                 editOrSend(chatId, maskStatus, tr("🎭 Mask ready: ${spec.label} (${if (spec.keep) "kept from the photo" else "the only part that changes"}).", "🎭 Máscara lista: ${spec.label} (${if (spec.keep) "se conserva de la foto" else "es lo único que cambia"})."))
             } catch (e: PhotoMask.MaskException) {
@@ -548,8 +550,9 @@ class TelegramBotEngine(
             // --vary adds random composition / light choices (a direct prompt is otherwise used as typed).
             // --keep: the text describes the new scene; the kept object's name is cut out so the model does not draw another one.
             val spec0 = maskSpec
-            val directText = if (spec0 != null && spec0.keep) PhotoMask.scenePrompt(direct.prompt, spec0, maskSubject) else direct.prompt
-            if (directText != direct.prompt) promptNote = tr("text without the object's name: \"$directText\"", "texto sin el nombre del objeto: \"$directText\"")
+            val directText = if (spec0 != null && spec0.keep) PhotoMask.scenePrompt(direct.prompt, spec0, maskSubject)
+                else if (spec0 != null) PhotoMask.onlyPrompt(direct.prompt, spec0) else direct.prompt
+            if (directText != direct.prompt) promptNote = tr("text without the object's or person's name: \"$directText\"", "texto sin el nombre del objeto o la persona: \"$directText\"")
             prompt = if (direct.vary == true) "$directText, ${PromptVariety.pick(directText)}" else directText
         } else {
             statusId = sendTelegramMessage(chatId, tr("✍️ The text model is writing the prompt…", "✍️ El modelo de texto escribe el prompt…"))

@@ -132,6 +132,31 @@ object PhotoMask {
         return words.joinToString(", ")
     }
 
+    /** `--only` on the body or the clothes (the face and the hair are NOT selected): the model must not draw a second head inside that area. */
+    fun onlyKeepsHead(spec: Spec): Boolean =
+        !spec.keep && spec.targets.isNotEmpty() && spec.targets.all { it.source == Source.SELFIE && it.classes.none { c -> c == 1 || c == 3 } }
+
+    fun onlyNegative(spec: Spec): String? =
+        if (onlyKeepsHead(spec)) "face, head, portrait, second person, extra head, duplicate person, deformed face" else null
+
+    private val ONLY_PERSON = Regex("(?:\\b(?:a|an|the|un|una|el|la)\\s+)?\\b(?:man|men|woman|women|person|people|guy|lady|boy|girl|hombre|mujer|persona|gente|chico|chica|senor|senora)\\b")
+
+    /**
+     * With --only on the body or the clothes, the person is already in the photo: naming one in the text ("man wearing a suit") makes the model
+     * draw a whole man, face included, inside the area it may change. The person's name is cut out and only the look is left. Unchanged when nothing matches.
+     */
+    fun onlyPrompt(prompt: String, spec: Spec): String {
+        if (!onlyKeepsHead(spec)) return prompt
+        val plain = plain(prompt)
+        if (plain.length != prompt.length) return prompt   // decomposed accents: the indexes would not match
+        val found = ONLY_PERSON.findAll(plain).toList()
+        if (found.isEmpty()) return prompt
+        val sb = StringBuilder(prompt)
+        for (m in found.reversed()) sb.delete(m.range.first, m.range.last + 1)
+        val cleaned = sb.toString().replace(Regex("\\s{2,}"), " ").replace(Regex("\\s+,"), ",").trim().trim(',').trim()
+        return if (cleaned.length < 3) prompt else cleaned
+    }
+
     private val MODIFIERS = "police|policia|red|rojo|roja|blue|azul|white|blanco|blanca|black|negro|negra|old|viejo|vieja|new|nuevo|nueva|sports|deportivo|deportiva|" +
         "big|grande|small|pequeno|pequena|yellow|amarillo|amarilla|green|verde|silver|plateado|plateada|gris|gray|grey|vintage|classic|clasico|clasica"
 
