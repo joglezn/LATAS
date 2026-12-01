@@ -43,6 +43,12 @@ Status: **text on the NPU: experimental support in the code (untested); images o
   from the soc 87 one: 103 821 312 against 104 001 536 bytes). Left to do: compile the 8 Cyber XL zips (and the DreamShaper ones if wanted) as `sm8845`, the Real-ESRGAN `esrgan_v81` for soc 97 as
   its own asset, add `"snapdragon_8_gen5" to "sm8845"` in `SOC_FAMILY` and a build choice by SoC for the upscaler (today by Hexagon arch), then run it on a device. Estimated chance that it works: about 40 %
   (compile 90 %, the runtime accepts it 55 %, correct and usable speed 85 %); it rises to 70-75 % if anyone shows a soc 97 binary loading on an SM8845. Do not publish zips before a device has loaded one.
+- **More evidence (2026-12-01):** (1) LiteRT's `litert/vendors/qualcomm/supported_soc.csv` on main has `Qualcomm,SM8845,v81,97,` and `Qualcomm,SM8845P,v81,97,` next to `Qualcomm,SM8850,v81,87,v6`
+  (soc model 97 = SM8845 with the v81 runtime library; SM8850 is 87 and has an LPAI hardware version, SM8845 has none), and its Python `SocModel` enum has `SM8845`; added after March 2026 (commit not identified).
+  So Qualcomm's own stack, as packaged by Google, does know SM8845 as a v81 target: the "docs list 8 Elite Gen 5 but not 8 Gen 5" gap is documentation lag. (2) The QAIRT 2.51 SDK we use has no `SM8845` in its converter chip table
+  (`htp_v2.json`: SM8850 v81, SM8750 v79, SM8650 v75, SM8550 / SM8635 / SM8735 v73) yet `qnn-context-binary-generator` accepts soc id 97 with `dsp_arch v81`. (3) Qualcomm AI Hub's chipset filter lists "Snapdragon 8 Elite Gen 5 For Galaxy"
+  and no "8 Gen 5", and llama.cpp's Snapdragon doc names no chip, only the v73 / v75 / v79 / v81 kernel libraries: neither is exhaustive. Not read: LiteRT's `soc_table.cc` (per-SoC properties), QAIRT's own supported-SoC page.
+  With this the odds for images on SM8845 are about 55 % (compile 95 %, the runtime accepts a soc 97 binary about 70 %, correct and usable 85 %); text stays at about 65 %.
 - **Fallback to think about:** prepare the graph on the device from the DLC (QNN online prepare): no soc id problem, but lots of RAM and a long first load for the 2.6 B parameter UNet, and the APK has no prepare library.
 
 ## Testing on the phone
