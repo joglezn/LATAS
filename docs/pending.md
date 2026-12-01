@@ -54,6 +54,8 @@ Status: **text on the NPU: experimental support in the code (untested); images o
   (5) `qnn-context-binary-utility` on the same VAE compiled for soc 87 and for soc 97: both `dspArch` 81, `vtcmSize` 4, `numHvxThreads` 0; they differ only in `socModel` (87 / 97, stored in the binary) and in the sizes of the memory plan
   (`contextBlobSize` 103 997 440 / 103 817 216, `spillFillBufferSize` 559 415 296 / 553 123 840, `opDataSize` 64 807 424 / 65 314 048). A binary therefore carries its SoC model: a likely reason why the DSP rejects an SM8850 binary on SM8845
   (an inference, not verified). Of the chips LATAS has built, only SM8550 (v73) has run on real hardware (Galaxy Z Fold 5); SM8650, SM8750 and SM8850 are compiled, and only some v75 / v79 / v81 text encoders ran on the x86 simulator.
+  (6) x86 simulator, both text encoders compiled for soc 97 and for soc 87 (v81) and the SM8550 (v73) ones, two prompts: the outputs are identical (cosine 1.000000, relative difference 0.000 %). It shows the soc 97 binaries are valid and load in the
+  simulator; it says nothing about the real DSP, because the simulator does not model the SoC (it also gives bit-identical results for v73 and v81). Same level of evidence as the SM8650 / SM8750 / SM8850 builds.
   With this the odds for images on SM8845 are about 60 % (compile 95 %, the runtime accepts a soc 97 binary about 75 %, correct and usable 85 %); text stays at about 65 %.
 - **Fallback to think about:** prepare the graph on the device from the DLC (QNN online prepare): no soc id problem, but lots of RAM and a long first load for the 2.6 B parameter UNet, and the APK has no prepare library.
 
