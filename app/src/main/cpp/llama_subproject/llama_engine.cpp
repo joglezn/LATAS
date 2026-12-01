@@ -1153,6 +1153,32 @@ std::string generate_with_image(
     int32_t tok_res = mtmd_tokenize(g_mtmd_ctx, chunks, &inp_txt, bitmaps, 1);
     mtmd_bitmap_free(bmp);
 
+    std::string probes;
+    if (tok_res != 0) {
+        // Diagnostic probes (what fails: the text, any picture, or this size?). Each one tokenizes again and reports the result code.
+        auto probe = [&](const std::string & txt, uint32_t w, uint32_t h) -> int {
+            mtmd_input_text t; t.text = txt.c_str(); t.add_special = true; t.parse_special = true;
+            mtmd_input_chunks * c = mtmd_input_chunks_init();
+            int r;
+            if (w == 0) {
+                r = mtmd_tokenize(g_mtmd_ctx, c, &t, nullptr, 0);
+            } else {
+                std::vector<unsigned char> buf((size_t) w * h * 3, 128);
+                mtmd_bitmap * b = mtmd_bitmap_init(w, h, buf.data());
+                const mtmd_bitmap * bs[1] = { b };
+                r = mtmd_tokenize(g_mtmd_ctx, c, &t, bs, 1);
+                mtmd_bitmap_free(b);
+            }
+            mtmd_input_chunks_free(c);
+            return r;
+        };
+        std::string no_marker = prompt;
+        for (size_t pos = no_marker.find(marker); pos != std::string::npos; pos = no_marker.find(marker)) no_marker.erase(pos, strlen(marker));
+        const std::string only_marker = std::string(marker);
+        probes = std::string(" probes: text=") + std::to_string(probe(no_marker, 0, 0)) + " tiny64=" + std::to_string(probe(only_marker, 64, 64)) +
+                 " tiny64+prompt=" + std::to_string(probe(prompt, 64, 64)) + " same_size=" + std::to_string(probe(only_marker, bmp_w, bmp_h)) +
+                 " same_size+prompt=" + std::to_string(probe(prompt, bmp_w, bmp_h));
+    }
     if (tok_res != 0) {
         mtmd_input_chunks_free(chunks);
         // 1 = the number of media markers in the prompt differs from the number of images; 2 = the picture could not be prepared.
@@ -1160,7 +1186,7 @@ std::string generate_with_image(
              (int) tok_res, bmp_w, bmp_h, markers, prompt.size(), (int) llama_n_ctx(g_ctx));
         return lt("⚠️ Error processing the image's visual tokens (code ", "⚠️ Error al procesar tokens visuales de la imagen (código ") +
                std::to_string(tok_res) + ", " + std::to_string(markers) + lt(" media marker(s) in the prompt; picture ", " marcador(es) en el prompt; imagen ") +
-               std::to_string(bmp_w) + "x" + std::to_string(bmp_h) + lt(", vision ", ", visión ") + (mtmd_support_vision(g_mtmd_ctx) ? "1" : "0") + lt(", free RAM ", ", RAM libre ") + std::to_string((long) read_meminfo().avail) + " MiB; " + g_last_error_line.substr(0, 220) + ").";
+               std::to_string(bmp_w) + "x" + std::to_string(bmp_h) + lt(", vision ", ", visión ") + (mtmd_support_vision(g_mtmd_ctx) ? "1" : "0") + lt(", free RAM ", ", RAM libre ") + std::to_string((long) read_meminfo().avail) + " MiB;" + probes + "; " + g_last_error_line.substr(0, 160) + ").";
     }
 
     llama_pos new_n_past = 0;
