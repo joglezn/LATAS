@@ -80,7 +80,7 @@ Needs you (cannot be done from here):
 - [ ] Console forms: content rating, target audience (not for children), data safety, foreground-service declaration with a 30-60 s video, app access (text in `play-listing.md`), contact email (public in the listing).
 - [ ] Closed test (12 testers for 14 days) if the account is personal and created after November 2023: check the current rule in the console.
 - [x] Licences of the photo-mask models, read on 2026-12-01: `selfie_multiclass_256x256` (Google model card "Multiclass Segmentation", 10 May 2023) and `magic_touch` (card "MagicTouch", 13 Mar 2023) both say "Licensed under Apache License, Version 2.0".
-- [ ] `deeplab_v3.tflite`: Google publishes no model card for it in `mediapipe-assets`; the MediaPipe code and the original DeepLab code are Apache-2.0, but the licence of this exact file is not stated. Decide whether to keep it.
+- [x] `deeplab_v3.tflite` (MobileNetV2 DeepLab-v3, 21 Pascal VOC classes): Google publishes no PDF card, but its `litert-community` Hugging Face repo (`MediaPipe-ImageSegmenter-DeepLab-V3`) declares `license: apache-2.0` for this exact file (same SHA-256 as the pinned download), and the MediaPipe and TensorFlow-models code are Apache-2.0. Weaker evidence than the two PDF cards: a repository label, not a signed model card.
 - [ ] Run the adversarial prompts on the phone with a vision model and keep the log.
 - [ ] Make the repository public and apply the protections of `pending.md` after the first upload.
 
