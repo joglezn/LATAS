@@ -56,6 +56,11 @@ Status: **text on the NPU: experimental support in the code (untested); images o
   (an inference, not verified). Of the chips LATAS has built, only SM8550 (v73) has run on real hardware (Galaxy Z Fold 5); SM8650, SM8750 and SM8850 are compiled, and only some v75 / v79 / v81 text encoders ran on the x86 simulator.
   (6) x86 simulator, both text encoders compiled for soc 97 and for soc 87 (v81) and the SM8550 (v73) ones, two prompts: the outputs are identical (cosine 1.000000, relative difference 0.000 %). It shows the soc 97 binaries are valid and load in the
   simulator; it says nothing about the real DSP, because the simulator does not model the SoC (it also gives bit-identical results for v73 and v81). Same level of evidence as the SM8650 / SM8750 / SM8850 builds.
+  (7) Done for images (2026-12-01), nothing published and nothing active: all four Cyber XL 768 px pieces (`part1`-`part3`, VAE) compile for soc 97 / v81 with QAIRT 2.51 (858 714 112 / 826 761 216 / 1 010 348 032 / 103 833 600 bytes, a little
+  smaller than the soc 87 ones); against soc 87 only `socModel`, `contextBlobSize`, `spillFillBufferSize` and `opDataSize` differ (spill / fill buffers within a few MB, the VAE's 553 MB against 555 MB); `dspArch` 81 and `vtcmSize` 4 are equal.
+  The Real-ESRGAN recipe of the README reproduces the bundled `esrgan_v81.bin` (same size, 2 744 320 bytes; not byte-identical, the compiler is not deterministic) and for soc 97 gives `app/src/main/assets/upscaler/esrgan_sm8845.bin`
+  (2 727 936 bytes, `socModel` 97; a test tile in the simulator gives the same output as the soc 87 one). `NpuSupport.upscalerModel()` picks that asset for the 8 Gen 5 once `SOC_FAMILY` lists it. Left: `"snapdragon_8_gen5" to "sm8845"` in
+  `SOC_FAMILY`, the two Cyber XL zips (768 and 1024 px) compiled for soc 97 and uploaded as `...-sm8845.zip` (not done: nobody has loaded one), the 1024 px VAE and parts for 97 not compiled yet, then a run on a device.
   With this the odds for images on SM8845 are about 60 % (compile 95 %, the runtime accepts a soc 97 binary about 75 %, correct and usable 85 %); text stays at about 65 %.
 - **Fallback to think about:** prepare the graph on the device from the DLC (QNN online prepare): no soc id problem, but lots of RAM and a long first load for the 2.6 B parameter UNet, and the APK has no prepare library.
 

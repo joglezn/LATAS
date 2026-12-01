@@ -104,6 +104,9 @@ object NpuSupport {
         "snapdragon_8_gen5" to "v81",
     )
 
+    /** Chips whose Real-ESRGAN binary is compiled for their own SoC (soc id 97 for SM8845). Only reached when [hasNpuBuilds] (SOC_FAMILY) lists the chip. */
+    private val UPSCALER_OWN_ASSET = mapOf("snapdragon_8_gen5" to "esrgan_sm8845.bin")
+
     /**
      * Real-ESRGAN-General-x4v3 compiled for this chip's NPU (bundled in the APK, see assets/upscaler),
      * copied out of the APK once so the native code can map it. Null if there is no build for this chip.
@@ -111,8 +114,10 @@ object NpuSupport {
     fun upscalerModel(context: Context): File? {
         // The bundled Real-ESRGAN binaries are compiled per SoC (esrgan_v81.bin is for the 8 Elite Gen 5): a chip that only has the text NPU (SM8845) gets none.
         if (!hasNpuBuilds()) return null
-        val arch = CHIPSETS[soc()]?.let { HEXAGON_ARCH[it] } ?: return null
-        val name = "esrgan_$arch.bin"
+        val chipset = CHIPSETS[soc()] ?: return null
+        val arch = HEXAGON_ARCH[chipset] ?: return null
+        // One binary per Hexagon generation, except where the chip needs its own: SM8845 (8 Gen 5) shares v81 with the SM8850 but a context binary carries its SoC model.
+        val name = UPSCALER_OWN_ASSET[chipset] ?: "esrgan_$arch.bin"
         val dest = File(File(context.filesDir, "upscaler").apply { mkdirs() }, name)
         return try {
             val size = context.assets.openFd("upscaler/$name").use { it.length }
