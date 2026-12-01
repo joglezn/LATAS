@@ -242,9 +242,9 @@ class AgentOrchestrator(
             val reply2 = ask(ContentGuard.PHOTO_QUESTION_SIMPLE)
             verdict = ContentGuard.parseSimpleVerdict(reply2)
             android.util.Log.i("LATAS_AGENT", "Revisión de la foto (2): ${reply2.trim().take(80)} -> $verdict")
-            reply = reply.trim().take(80) + " | " + reply2.trim().take(80)
+            reply = reply.trim().take(200) + " | " + reply2.trim().take(200)
         }
-        lastScreenReply = reply.trim().take(200)
+        lastScreenReply = reply.trim().take(420)
         return verdict
     }
 

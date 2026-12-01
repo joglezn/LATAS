@@ -1149,7 +1149,8 @@ std::string generate_with_image(
         LOGE("mtmd_tokenize failed: code %d, picture %ux%u, %d media marker(s) in the prompt, prompt %zu characters, n_ctx %d",
              (int) tok_res, bmp_w, bmp_h, markers, prompt.size(), (int) llama_n_ctx(g_ctx));
         return lt("⚠️ Error processing the image's visual tokens (code ", "⚠️ Error al procesar tokens visuales de la imagen (código ") +
-               std::to_string(tok_res) + ", " + std::to_string(markers) + lt(" media marker(s) in the prompt).", " marcador(es) de imagen en el prompt).");
+               std::to_string(tok_res) + ", " + std::to_string(markers) + lt(" media marker(s) in the prompt; picture ", " marcador(es) en el prompt; imagen ") +
+               std::to_string(bmp_w) + "x" + std::to_string(bmp_h) + lt(", vision ", ", visión ") + (mtmd_support_vision(g_mtmd_ctx) ? "1" : "0") + ").";
     }
 
     llama_pos new_n_past = 0;
