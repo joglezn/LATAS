@@ -84,7 +84,7 @@ Needs you (cannot be done from here):
 - [ ] Run the adversarial prompts on the phone with a vision model and keep the log.
 - [ ] Make the repository public and apply the protections of `pending.md` after the first upload.
 
-Measured on 2026-11-30 (unsigned `bundleRelease -Platas.edition=play -Platas.playPad=true` of `main` 3a6c21a, built with QAIRT, so it includes the NPU libraries; not installed anywhere):
+Superseded by the measurement below (it included QAIRT). Measured on 2026-11-30 (unsigned `bundleRelease -Platas.edition=play -Platas.playPad=true` of `main` 3a6c21a, built with QAIRT, so it includes the NPU libraries; not installed anywhere):
 - the AAB is 184.9 MB; the base module is 128.0 MB compressed (limit 200 MB) and the Whisper install-time pack 56.7 MB;
 - no `libggml-htp-*` and no `libggml-hexagon.so`; the generated Play manifest has no `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`;
 - 13 native libraries for arm64: the 11 AArch64 ones have 16 KB alignment (`0x4000`), including `libtensorflowlite_jni.so`; the two Hexagon files `libQnnHtpV73.so` and `libQnnHtpV73Skel.so` are
@@ -94,4 +94,6 @@ Measured on 2026-11-30 (unsigned `bundleRelease -Platas.edition=play -Platas.pla
 Not verified: any behaviour of the Play edition on a phone, how Play treats the two DSP files, and the signing (the bundle above is unsigned).
 
 ## Play edition without Qualcomm software (2026-12-01)
-The Play edition no longer carries any Qualcomm component, so the Qualcomm licence obligations (object-code-only distribution, indemnity, export clauses) are not triggered by what is published on Play. Image generation there uses the CPU (and the GPU where supported). Anyone who wants the NPU image models builds the GitHub edition with their own copy of the QAIRT SDK and accepts Qualcomm's licence themselves. The measurements above (184.9 MB, the two 4 KB Hexagon libraries) were for a bundle built *with* QAIRT; the Play edition no longer has those two libraries, and the file list must be measured again.
+The Play edition no longer carries any Qualcomm component, so the Qualcomm licence obligations (object-code-only distribution, indemnity, export clauses) are not triggered by what is published on Play. Image generation there uses the CPU. Anyone who wants the NPU image models builds the GitHub edition with their own copy of the QAIRT SDK and accepts Qualcomm's licence themselves.
+
+Measured again on 2026-12-01 (unsigned `bundleRelease -Platas.edition=play -Platas.playPad=true`, no `QNN_SDK_ROOT`; not installed anywhere): the AAB is 161.8 MB (was 184.9 MB with QAIRT); base module 105.2 MB, Whisper pack 56.7 MB. Only 5 native libraries for arm64, all with 16 KB alignment (`0x4000`): `libggml-base`, `liblatas_llama`, `liblatas_sd`, `liblatas_whisper`, `libtensorflowlite_jni`. No `libQnn*`, no `esrgan` models, no `licenses/qnn`. The two 4 KB Hexagon files are gone, so the open 16 KB question is closed. Left over and harmless: `assets/hexagon-plugin.json` (not used by the Play edition) and the BSD-3 text of the upscaler.
