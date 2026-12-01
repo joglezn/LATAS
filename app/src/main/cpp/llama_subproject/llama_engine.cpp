@@ -1160,7 +1160,7 @@ std::string generate_with_image(
              (int) tok_res, bmp_w, bmp_h, markers, prompt.size(), (int) llama_n_ctx(g_ctx));
         return lt("⚠️ Error processing the image's visual tokens (code ", "⚠️ Error al procesar tokens visuales de la imagen (código ") +
                std::to_string(tok_res) + ", " + std::to_string(markers) + lt(" media marker(s) in the prompt; picture ", " marcador(es) en el prompt; imagen ") +
-               std::to_string(bmp_w) + "x" + std::to_string(bmp_h) + lt(", vision ", ", visión ") + (mtmd_support_vision(g_mtmd_ctx) ? "1" : "0") + "; " + g_last_error_line.substr(0, 220) + ").";
+               std::to_string(bmp_w) + "x" + std::to_string(bmp_h) + lt(", vision ", ", visión ") + (mtmd_support_vision(g_mtmd_ctx) ? "1" : "0") + lt(", free RAM ", ", RAM libre ") + std::to_string((long) read_meminfo().avail) + " MiB; " + g_last_error_line.substr(0, 220) + ").";
     }
 
     llama_pos new_n_past = 0;
