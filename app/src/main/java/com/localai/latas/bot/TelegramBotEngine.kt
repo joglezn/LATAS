@@ -747,6 +747,7 @@ class TelegramBotEngine(
                         }
                         // A wide or tall photo was fitted between blurred bands to be drawn as a square: give the picture back the photo's own shape.
                         if (photo != null) cropToPhotoShape(file, photo)?.let { notes += it }
+                        if (photo != null && photoMask != null && maskSpec != null && !maskSpec.keep) PhotoMask.restoreOriginalDetail(file, photo, photoMask!!)?.let { notes += it }
                         val noteLine = notes.filter { it.isNotBlank() }.joinToString(" · ")
                         if (noteLine.isNotEmpty() && k == 0) phases += "🎭 $noteLine"
                         val caption = tr("🎨 $prompt · seed $seed", "🎨 $prompt · semilla $seed").take(1000)

@@ -588,6 +588,62 @@ object PhotoMask {
         return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
     }
 
+    /**
+     * `--only`: the picture was drawn and composed at 512-1024 px, so everything outside the mask is a blurry copy of the photo. This puts the
+     * photo's own pixels back: it takes the photo at its real resolution (long side up to 2048), stretches the composed picture [file] to that
+     * size and blends the two with the same mask, so the part that must stay as it is stays sharp and at the photo's own size and framing.
+     * Returns a short note for the result line, or null when nothing was done (the photo is not larger than the picture, or it failed).
+     */
+    fun restoreOriginalDetail(file: File, photo: File, mask: Mask): String? {
+        if (mask.moves || mask.source != null) return null
+        return try {
+            val gen = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return null
+            val up = ImageGenerator.loadUpright(photo, 2048) ?: return null
+            val rect = ImageGenerator.fittedRect(photo, mask.size)   // null: the photo was cut to a centred square
+            val (ox, oy, rw, rh) = if (rect != null) listOf(0, 0, up.width, up.height) else {
+                val side = minOf(up.width, up.height)
+                listOf((up.width - side) / 2, (up.height - side) / 2, side, side)
+            }
+            if (rw <= gen.width && rh <= gen.height) return null
+            val region = Bitmap.createBitmap(up, ox, oy, rw, rh)
+            val genUp = Bitmap.createScaledBitmap(gen, rw, rh, true)
+            // The mask part that belongs to the photo, stretched to the region (bilinear).
+            val mx0 = rect?.left ?: 0; val my0 = rect?.top ?: 0
+            val mw = rect?.width() ?: mask.size; val mh = rect?.height() ?: mask.size
+            var m = FloatArray(rw * rh)
+            for (y in 0 until rh) {
+                val fy = (my0 + (y + 0.5f) * mh / rh - 0.5f).coerceIn(0f, mask.size - 1f)
+                val y0 = fy.toInt(); val y1 = minOf(y0 + 1, mask.size - 1); val ty = fy - y0
+                for (x in 0 until rw) {
+                    val fx = (mx0 + (x + 0.5f) * mw / rw - 0.5f).coerceIn(0f, mask.size - 1f)
+                    val x0 = fx.toInt(); val x1 = minOf(x0 + 1, mask.size - 1); val tx = fx - x0
+                    val top = mask.data[y0 * mask.size + x0] * (1 - tx) + mask.data[y0 * mask.size + x1] * tx
+                    val bot = mask.data[y1 * mask.size + x0] * (1 - tx) + mask.data[y1 * mask.size + x1] * tx
+                    m[y * rw + x] = top * (1 - ty) + bot * ty
+                }
+            }
+            val r = (rw / 140).coerceAtLeast(2)
+            m = boxBlur(boxBlur(m, rw, rh, r), rw, rh, r)
+            for (i in m.indices) m[i] = ((m[i] - 0.05f) / 0.9f).coerceIn(0f, 1f)
+            val a = IntArray(rw * rh); val b = IntArray(rw * rh)
+            region.getPixels(a, 0, rw, 0, 0, rw, rh)
+            genUp.getPixels(b, 0, rw, 0, 0, rw, rh)
+            val out = IntArray(rw * rh)
+            for (i in out.indices) {
+                val k = m[i]
+                fun ch(shift: Int): Int = (((b[i] shr shift) and 0xFF) * k + ((a[i] shr shift) and 0xFF) * (1f - k) + 0.5f).toInt().coerceIn(0, 255)
+                out[i] = (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+            }
+            val result = Bitmap.createBitmap(out, rw, rh, Bitmap.Config.ARGB_8888)
+            val jpg = file.extension.equals("jpg", ignoreCase = true)
+            file.outputStream().use { result.compress(if (jpg) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG, 95, it) }
+            tr("original detail restored → ${rw}x$rh", "detalle original recuperado → ${rw}x$rh")
+        } catch (t: Throwable) {
+            android.util.Log.w("PhotoMask", "could not restore the photo's detail", t)
+            null
+        }
+    }
+
     // ------------------------------------------------------------------ light: colour match and shadow
 
     /**
