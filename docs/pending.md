@@ -29,8 +29,24 @@ Things decided or found but not done. Move a line out when it is done (and say i
 - Run the release workflow once from a v* tag to check it (it has never run): JDK 21 in the APK job may fail like `jlink` did locally.
 - Five Dependabot branches for the pinned actions.
 
+## Snapdragon 8 Gen 5 (SM8845, Hexagon V81, QNN soc id 97): Honor MagicPad 4 and others
+Status: **text on the NPU: experimental support in the code (untested); images on the NPU: not done.** Nobody has run either on an SM8845 yet.
+- **Why SM8850 files do not do** (it is a different chip from the 8 Elite Gen 5, same Hexagon V81): a QNN context binary is compiled for one SoC (memory plan, VTCM, units).
+  Compiled for SM8850 and run on SM8845, the DSP rejects it ("Skel failed to process context binary", err 5005, then 1002 MEM_ALLOC_FAIL):
+  https://github.com/google-ai-edge/LiteRT/issues/7516 (closed in October with "SM8845 has been added", no confirmation that it works). The SNPE device table
+  (docs.qualcomm.com 80-63442-10) lists SM8850 as V81 and no SM8845 (read through a summary, not verbatim). The app's SoC filter (`NpuSupport.kt`) did not know SM8845, so such a phone got neither.
+- **Text (done in code, untested):** `SM8845` is now in `CHIPSETS` with V81. llama.cpp's Hexagon backend (`ggml-hexagon.cpp`) detects the DSP architecture at run time
+  (`htpdrv_get_arch`, v73 to v85) and the VTCM size from the hardware, then loads `libggml-htp-v81.so`, which LATAS downloads from the llama.cpp release with the plugin. Not in `SOC_FAMILY`
+  (no image builds), and `upscalerModel()` returns null without image builds (the bundled `esrgan_v81.bin` is for soc 87). To test on the device: NPU text option on, look for
+  `Hexagon Arch version v81` and the `hwinfo` line in the log (tag `ggml-hex`). Estimated chance that it works: about 65 %. Risks: DSP / PD limits of this chip, the vendor's firmware (FastRPC unsigned PD), sessions (`npuSessions()` = 4).
+- **Images (not done):** the quantized DLCs are chip independent, so the zips can be compiled for soc 97 (`compile_chip.sh <q.dlc> <name> 97 v81 <dir>`; QAIRT 2.51 accepted it on the VAE, a different binary
+  from the soc 87 one: 103 821 312 against 104 001 536 bytes). Left to do: compile the 8 Cyber XL zips (and the DreamShaper ones if wanted) as `sm8845`, the Real-ESRGAN `esrgan_v81` for soc 97 as
+  its own asset, add `"snapdragon_8_gen5" to "sm8845"` in `SOC_FAMILY` and a build choice by SoC for the upscaler (today by Hexagon arch), then run it on a device. Estimated chance that it works: about 40 %
+  (compile 90 %, the runtime accepts it 55 %, correct and usable speed 85 %); it rises to 70-75 % if anyone shows a soc 97 binary loading on an SM8845. Do not publish zips before a device has loaded one.
+- **Fallback to think about:** prepare the graph on the device from the DLC (QNN online prepare): no soc id problem, but lots of RAM and a long first load for the 2.6 B parameter UNet, and the APK has no prepare library.
+
 ## Testing on the phone
-- GPU/NPU switches on a Snapdragon (they must stay enabled; if disabled, detection failed: note the SoC model). Other Snapdragon generations (V75, V79, V81) untested.
+- GPU/NPU switches on a Snapdragon (they must stay enabled; if disabled, detection failed: note the SoC model). Other Snapdragon generations (V75, V79, V81) untested; SM8845 (8 Gen 5) text NPU: see the section above.
 - Vision error "Error al procesar tokens visuales" (cause unknown).
 - Nothing in the content filters has been run on a phone; they were checked with a Python copy of the patterns.
 

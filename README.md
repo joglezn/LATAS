@@ -38,6 +38,8 @@ it yet.**
 - Android 9 or newer, **arm64**, a recent chip (the native code needs `armv8.2-a` with dot-product and fp16; older CPUs get a clear error).
 - RAM decides the models: 8 GB for 2-4B models, **12 GB recommended** for 8B and the larger image models. The NPU options need a Snapdragon 8 Gen 2, 8 Gen 3,
   8 Elite or 8 Elite Gen 5.
+  The Snapdragon 8 Gen 5 (SM8845, Hexagon V81) is **experimental and text only**: the NPU text model may work (llama.cpp's Hexagon backend picks its kernels by the DSP's
+  architecture), the NPU image models do not exist for it yet (they are compiled per SoC; `docs/pending.md`).
 - Storage: 2-7 GB per text model, 1-4 GB per image model, downloaded from Hugging Face (not included in the app).
 - A Telegram bot (`@BotFather`) and your numeric chat id (`@userinfobot`).
 
