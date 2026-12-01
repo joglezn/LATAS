@@ -28,7 +28,7 @@ follows the contract below can run them the same way. **All the licences involve
 the use restrictions of the two Open RAIL licences.**
 
 **This is a distilled model: it must run with exactly 8 steps, CFG 1 (one UNet pass per step, no negative prompt) and plain Euler sampling.** In the zip,
-the file `euler.txt` tells the LATAS engine to do that. **v73 only for now, EXPERIMENTAL: pictures from the 1024 px build were made on a Galaxy Z Fold 5
+the file `euler.txt` tells the LATAS engine to do that. **EXPERIMENTAL (SM8550 / v73 is the chip it was tested on; SM8650, SM8750 and SM8850 are compiled from the same quantized models, not run): pictures from the 1024 px build were made on a Galaxy Z Fold 5
 (see "Phone test" in the repository card); nothing was simulated on x86 for these binaries** (see "Changes made" for what was measured).
 
 """ + s[b:]

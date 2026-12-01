@@ -264,7 +264,7 @@ enum class ImageVariant(
     ),
     // EXPERIMENTAL: CyberRealistic XL v10 with the SDXL-Lightning 8-step LoRA merged in (SDXL-Lightning: Open RAIL++-M; CyberRealistic XL: CreativeML Open RAIL-M, as its Hugging Face card says; both allow
     // commercial use within their use restrictions). A distilled model: the zip's euler.txt makes the engine run exactly 8 Euler steps with CFG 1 (one UNet pass per step, no negative
-    // prompt). Only the Snapdragon 8 Gen 2 (sm8550) zip exists; nothing was simulated or run on a phone yet (docs/npu-sdxl.md).
+    // prompt). Zips for all four chips (sm8550, sm8650, sm8750, sm8850); run on a phone only on the Snapdragon 8 Gen 2 at 1024 px, the other chips are compiled from the same quantized models and not tested (docs/npu-sdxl.md).
     NPUXLL(
         key = "npuxll",
         label = "CyberRealistic XL + Lightning · NPU (experimental)",
@@ -280,7 +280,6 @@ enum class ImageVariant(
         size = 768,
         stepRange = 8..8,
         npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-npu-{soc}.zip",
-        npuSocs = setOf("sm8550"),
         licence = "CreativeML Open RAIL-M (CyberRealistic XL) and Open RAIL++-M (SDXL-Lightning)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     ),
@@ -300,7 +299,6 @@ enum class ImageVariant(
         size = 1024,
         stepRange = 8..8,
         npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-1024-npu-{soc}.zip",
-        npuSocs = setOf("sm8550"),
         licence = "CreativeML Open RAIL-M (CyberRealistic XL) and Open RAIL++-M (SDXL-Lightning)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )
