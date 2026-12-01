@@ -504,6 +504,9 @@ class TelegramBotEngine(
                     maskNegative = PhotoMask.keepNegative(spec, named)
                 } else {
                     maskNegative = PhotoMask.onlyNegative(spec)   // --only body/clothes: no second head inside the area that changes
+                    // The area that changes is ERASED in the picture the model starts from (filled from its surroundings), so it draws the new clothes there
+                    // instead of redrawing the old ones (or a person with a face) from what it sees.
+                    if (PhotoMask.onlyKeepsHead(spec)) maskInit = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.erasedStart(photo, photoMask!!, cacheDir) }
                 }
                 editOrSend(chatId, maskStatus, tr("🎭 Mask ready: ${spec.label} (${if (spec.keep) "kept from the photo" else "the only part that changes"}).", "🎭 Máscara lista: ${spec.label} (${if (spec.keep) "se conserva de la foto" else "es lo único que cambia"})."))
             } catch (e: PhotoMask.MaskException) {
@@ -590,7 +593,7 @@ class TelegramBotEngine(
                 tr("several minutes per picture", "varios minutos por imagen")
             else -> tr("1-3 minutes per picture", "1-3 minutos por imagen")
         }
-        val photoStrength = direct?.strength ?: (if (maskSpec?.keep == true) 0.75f else 0.6f)
+        val photoStrength = direct?.strength ?: (if (maskSpec?.keep == true) 0.75f else if (maskSpec != null && PhotoMask.onlyKeepsHead(maskSpec)) 0.8f else 0.6f)
         val header = tr("🎨 ${if (count > 1) "$count pictures" else "Picture"} with ${sel.variant.label} (may take $eta)", "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)") +
             (if (photo != null) tr("\n📷 From your photo, strength ${"%.2f".format(java.util.Locale.US, photoStrength)}", "\n📷 A partir de tu foto, fuerza ${"%.2f".format(java.util.Locale.US, photoStrength)}") +
                 (if (sel.variant.npu && com.localai.latas.image.FaceKeep.amount(direct?.face ?: -1f, direct?.prompt ?: subject) > 0f) tr(" · faces kept if found", " · caras conservadas si las encuentra") else "") else "") + "\n«$prompt»"
@@ -716,12 +719,12 @@ class TelegramBotEngine(
                             placeNote?.let { notes += it }
                             viewNote?.let { notes += it }
                             ghostNote?.let { notes += it }
-                            notes += if (maskInit != null) tr("start without the object ✓", "inicio sin el objeto ✓") else if (maskSpec.keep) tr("start NOT erased", "inicio SIN borrar") else ""
+                            notes += if (maskInit != null) tr("start with the area erased ✓", "inicio con la zona borrada ✓") else if (maskSpec.keep) tr("start NOT erased", "inicio SIN borrar") else ""
                             maskNegative?.let { notes += tr("negative: $it", "negativo: $it") }
                             val judging = direct?.judge == true && maskSpec.keep
                             val sceneCopy = if (judging) File(file.path + ".scene").also { file.copyTo(it, overwrite = true) } else null
                             val pasted = composeWithMask(file, photo, photoMask!!, maskSpec.keep, harmonise = direct?.maskRaw != true)
-                            notes += if (pasted) tr("pasted ✓", "pegado ✓") else tr("paste FAILED", "pegado FALLÓ")
+                            notes += if (pasted) tr("pasted ✓", "pegado ✓") else tr("paste FAILED ($lastComposeError)", "pegado FALLÓ ($lastComposeError)")
                             if (judging && sceneCopy != null) {
                                 if (llmUnloaded) notes += tr("size judge skipped (the text model is not loaded: little memory)", "juicio de tamaño omitido (el modelo de texto no está cargado: poca memoria)")
                                 else {
@@ -977,16 +980,20 @@ class TelegramBotEngine(
     }
 
     /** Replaces the generated picture [file] by the composition of it with [photo] through [mask] (same file, same format). */
+    @Volatile private var lastComposeError: String = ""
+
     private fun composeWithMask(file: File, photo: File, mask: PhotoMask.Mask, keep: Boolean, harmonise: Boolean = true): Boolean {
+        lastComposeError = ""
         return try {
-            val gen = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return false
-            val orig = PhotoMask.originalFor(photo, mask, gen.width) ?: return false
+            val gen = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: run { lastComposeError = "cannot read ${file.name}"; return false }
+            val orig = PhotoMask.originalFor(photo, mask, gen.width) ?: run { lastComposeError = "cannot read the photo at ${gen.width} px"; return false }
             val out = PhotoMask.compose(orig, gen, mask, keep, harmonise)
             val jpg = file.extension.equals("jpg", ignoreCase = true)
             file.outputStream().use { out.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
             true
         } catch (t: Throwable) {
             Log.w(TAG, "No se pudo componer con la máscara", t)
+            lastComposeError = (t::class.java.simpleName + ": " + (t.message ?: "")).take(160)
             false
         }
     }
