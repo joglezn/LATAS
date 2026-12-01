@@ -623,7 +623,7 @@ object PhotoMask {
         if (mask.moves || mask.source != null) return null
         return try {
             val gen = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return null
-            val up = ImageGenerator.loadUpright(photo, 2048) ?: return null
+            val up = ImageGenerator.loadUpright(photo, 1600) ?: return null
             val rect = ImageGenerator.fittedRect(photo, mask.size)   // null: the photo was cut to a centred square
             val (ox, oy, rw, rh) = if (rect != null) listOf(0, 0, up.width, up.height) else {
                 val side = minOf(up.width, up.height)
