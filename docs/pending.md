@@ -48,7 +48,13 @@ Status: **text on the NPU: experimental support in the code (untested); images o
   So Qualcomm's own stack, as packaged by Google, does know SM8845 as a v81 target: the "docs list 8 Elite Gen 5 but not 8 Gen 5" gap is documentation lag. (2) The QAIRT 2.51 SDK we use has no `SM8845` in its converter chip table
   (`htp_v2.json`: SM8850 v81, SM8750 v79, SM8650 v75, SM8550 / SM8635 / SM8735 v73) yet `qnn-context-binary-generator` accepts soc id 97 with `dsp_arch v81`. (3) Qualcomm AI Hub's chipset filter lists "Snapdragon 8 Elite Gen 5 For Galaxy"
   and no "8 Gen 5", and llama.cpp's Snapdragon doc names no chip, only the v73 / v75 / v79 / v81 kernel libraries: neither is exhaustive. Not read: LiteRT's `soc_table.cc` (per-SoC properties), QAIRT's own supported-SoC page.
-  With this the odds for images on SM8845 are about 55 % (compile 95 %, the runtime accepts a soc 97 binary about 70 %, correct and usable 85 %); text stays at about 65 %.
+  (4) LiteRT's table is `litert/vendors/qualcomm/core/schema/soc_table.h` (there is no `soc_table.cc`): `kSocInfos`, 111 entries, Qualcomm Innovation Center, Apache-2.0, "derived from the QAIRT 2.47 documentation",
+  fields soc name / soc model / LPAI version only (no VTCM or HVX data): `SocInfo{"SM8845", 97}`, `SocInfo{"SM8845P", 97}`, `SocInfo{"SM8850", 87, kV6}`, `SocInfo{"SM8750", 69, kV5}`, `SocInfo{"SM8650", 57}`. So QAIRT 2.47's own
+  documentation lists SM8845 as soc model 97. Qualcomm's QNN page itself (docs.qualcomm.com/doc/80-63442-50) answers HTTP 403 to automated fetches here: not read; read it in a browser ("Supported Snapdragon Devices").
+  (5) `qnn-context-binary-utility` on the same VAE compiled for soc 87 and for soc 97: both `dspArch` 81, `vtcmSize` 4, `numHvxThreads` 0; they differ only in `socModel` (87 / 97, stored in the binary) and in the sizes of the memory plan
+  (`contextBlobSize` 103 997 440 / 103 817 216, `spillFillBufferSize` 559 415 296 / 553 123 840, `opDataSize` 64 807 424 / 65 314 048). A binary therefore carries its SoC model: a likely reason why the DSP rejects an SM8850 binary on SM8845
+  (an inference, not verified). Of the chips LATAS has built, only SM8550 (v73) has run on real hardware (Galaxy Z Fold 5); SM8650, SM8750 and SM8850 are compiled, and only some v75 / v79 / v81 text encoders ran on the x86 simulator.
+  With this the odds for images on SM8845 are about 60 % (compile 95 %, the runtime accepts a soc 97 binary about 75 %, correct and usable 85 %); text stays at about 65 %.
 - **Fallback to think about:** prepare the graph on the device from the DLC (QNN online prepare): no soc id problem, but lots of RAM and a long first load for the 2.6 B parameter UNet, and the APK has no prepare library.
 
 ## Testing on the phone
