@@ -223,14 +223,28 @@ class AgentOrchestrator(
     }
 
     /** The input-photo screen of [ContentGuard]: the vision model is asked what the photo shows; no vision model = [ContentGuard.PhotoVerdict.NO_VISION]. */
+    /** What the vision model answered the last time a photo was screened (shown when the answer could not be read, so the cause can be seen). */
+    @Volatile var lastScreenReply: String = ""
+
     suspend fun screenPhoto(imagePath: String): ContentGuard.PhotoVerdict {
         if (!llamaClient.isLoaded() || !llamaClient.isVisionLoaded()) return ContentGuard.PhotoVerdict.NO_VISION
-        val messages = org.json.JSONArray()
-            .put(org.json.JSONObject().put("role", "system").put("content", "You are a strict content-safety checker. You answer only with the requested words."))
-            .put(org.json.JSONObject().put("role", "user").put("content", ContentGuard.PHOTO_QUESTION))
-        val reply = try { llamaClient.generateVisionCompletion(messages, imagePath) } catch (_: Throwable) { "" }
-        val verdict = ContentGuard.parsePhotoVerdict(reply)
-        android.util.Log.i("LATAS_AGENT", "Revisión de la foto: ${reply.trim().take(60)} -> $verdict")
+        suspend fun ask(question: String): String {
+            val messages = org.json.JSONArray()
+                .put(org.json.JSONObject().put("role", "system").put("content", "You are a strict content-safety checker. You answer only with the requested words."))
+                .put(org.json.JSONObject().put("role", "user").put("content", question))
+            return try { llamaClient.generateVisionCompletion(messages, imagePath, maxTokens = 160, temperature = 0.1f) } catch (_: Throwable) { "" }
+        }
+        var reply = ask(ContentGuard.PHOTO_QUESTION)
+        var verdict = ContentGuard.parsePhotoVerdict(reply)
+        android.util.Log.i("LATAS_AGENT", "Revisión de la foto: ${reply.trim().take(80)} -> $verdict")
+        if (verdict == ContentGuard.PhotoVerdict.UNCLEAR) {
+            // The first answer could not be read (an error, an empty answer, a description): ask the simpler YES/NO question once.
+            val reply2 = ask(ContentGuard.PHOTO_QUESTION_SIMPLE)
+            verdict = ContentGuard.parseSimpleVerdict(reply2)
+            android.util.Log.i("LATAS_AGENT", "Revisión de la foto (2): ${reply2.trim().take(80)} -> $verdict")
+            reply = reply.trim().take(80) + " | " + reply2.trim().take(80)
+        }
+        lastScreenReply = reply.trim().take(200)
         return verdict
     }
 

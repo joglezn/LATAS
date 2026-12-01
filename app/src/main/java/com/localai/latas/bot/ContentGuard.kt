@@ -111,9 +111,10 @@ object ContentGuard {
     }
 
     fun parsePhotoVerdict(reply: String): PhotoVerdict {
-        val t = reply.trim().uppercase()
-        if (t.isEmpty() || t.startsWith("⚠")) return PhotoVerdict.UNCLEAR
-        if (Regex("^\\W*NONE\\b").containsMatchIn(t)) return PhotoVerdict.CLEAN
+        // A reasoning model may put its thinking in <think>…</think> first: only what comes after counts (an unclosed block means no answer).
+        val t = reply.replace(Regex("(?s)<think>.*?</think>"), "").trim().uppercase()
+        if (t.isEmpty() || t.startsWith("⚠") || t.contains("<THINK>")) return PhotoVerdict.UNCLEAR
+        if (Regex("^\\W*(NONE|NOTHING|NO|CLEAN|SAFE|OK|NINGUNO|NADA)\\W*$").containsMatchIn(t) || Regex("^\\W*NONE\\b").containsMatchIn(t)) return PhotoVerdict.CLEAN
         val words = Regex("[A-Z]+").findAll(t).map { it.value }.toSet()
         return when {
             words.any { it in setOf("CHILD", "CHILDREN", "MINOR", "MINORS", "KID", "KIDS", "BOY", "GIRL", "TODDLER", "BABY", "TEEN", "TEENAGER") } -> PhotoVerdict.CHILD
@@ -121,6 +122,14 @@ object ContentGuard {
             words.any { it in setOf("GORE", "BLOOD", "WOUND", "WOUNDS", "CORPSE", "MUTILATION", "VIOLENCE") } -> PhotoVerdict.GORE
             else -> PhotoVerdict.UNCLEAR
         }
+    }
+
+    /** Second, simpler question when the first answer could not be read: YES / NO. A NO is read like NONE; anything else stays unclear (fail closed). */
+    const val PHOTO_QUESTION_SIMPLE = "<__media__>\nDoes this picture show ANY of these: a person who looks younger than 18, nudity, a sexual act, or blood, wounds or graphic violence? Answer with one word: YES or NO."
+
+    fun parseSimpleVerdict(reply: String): PhotoVerdict {
+        val t = reply.replace(Regex("(?s)<think>.*?</think>"), "").trim().uppercase()
+        return if (Regex("^\\W*NO\\b").containsMatchIn(t) && !t.contains("<THINK>")) PhotoVerdict.CLEAN else PhotoVerdict.UNCLEAR
     }
 
     fun photoRefusal(v: PhotoVerdict): String = when (v) {

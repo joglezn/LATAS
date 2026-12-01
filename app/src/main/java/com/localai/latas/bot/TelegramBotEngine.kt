@@ -399,7 +399,8 @@ class TelegramBotEngine(
             if (imageSession) endImageSession()   // an open image session has the text model unloaded: bring the vision model back to look at the photo
             val verdict = agentOrchestrator.screenPhoto(photo.absolutePath)
             if (ContentGuard.photoBlocked(verdict)) {
-                editOrSend(chatId, statusId, ContentGuard.photoRefusal(verdict))
+                editOrSend(chatId, statusId, ContentGuard.photoRefusal(verdict) +
+                    (if (verdict == ContentGuard.PhotoVerdict.UNCLEAR) "\n(" + tr("model answer", "respuesta del modelo") + ": " + agentOrchestrator.lastScreenReply.ifBlank { "—" } + ")" else ""))
                 return
             }
         }
