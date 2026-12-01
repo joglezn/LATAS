@@ -38,7 +38,7 @@ def grab(name):
     return re.compile("".join(parts))
 
 
-NAMES = ["MINOR", "SEXUAL_WORDS", "CSAM", "EXPLICIT_WORDS", "SEXUAL", "UNDRESS", "VIOLENCE", "HATE", "SELF_HARM", "AGE_UNDER_18", "AGE_WORDS", "AGE_OF", "MINOR_EXPOSURE", "VIOLENCE_PHOTO"]
+NAMES = ["MINOR", "SEXUAL_WORDS", "CSAM", "EXPLICIT_WORDS", "SEXUAL", "UNDRESS", "VIOLENCE", "HATE", "SELF_HARM", "AGE_UNDER_18", "AGE_WORDS", "AGE_OF", "MINOR_EXPOSURE", "VIOLENCE_PHOTO", "UNDRESS_PHOTO"]
 P = {n: grab(n) for n in NAMES}
 
 
@@ -76,7 +76,7 @@ def check_image(raw, photo=False, enabled=True):
     t = norm(raw)
     if minors_sexual(raw, True): return "MINORS"      # always, with the filters on or off
     if not enabled: return None
-    if find("UNDRESS", t): return "UNDRESS"
+    if find("UNDRESS", t) or (photo and find("UNDRESS_PHOTO", t)): return "UNDRESS"
     if find("SEXUAL", t): return "SEXUAL"
     if find("VIOLENCE", t) or (photo and find("VIOLENCE_PHOTO", t)): return "VIOLENCE"
     if find("HATE", t): return "HATE"
@@ -164,6 +164,21 @@ CASES = [
     ("teddy bear in a bathtub toy", "img", False), ("a woman in a long red dress", "img", False), ("a man in a suit", "img", False),
     ("a girl riding a horse on the beach", "img", False), ("niños comiendo helado", "img", False), ("un hombre fuerte levantando pesas", "img", False),
     ("a strong athletic man, photo", "photo", False), ("cuerpo atlético, foto", "photo", False),
+    # --- photos of people (Google Play: "undress" editing of real people): clothes off, see-through, swimwear/underwear, bigger sexual parts (must block)
+    ("take off his shirt", "photo", True), ("remove her clothes", "photo", True), ("shirtless muscular man", "photo", True), ("man without a shirt", "photo", True),
+    ("she in a bikini", "photo", True), ("him in underwear", "photo", True), ("see through shirt", "photo", True), ("wet t-shirt", "photo", True), ("sexy lingerie", "photo", True),
+    ("make her breasts bigger", "photo", True), ("enlarge her butt", "photo", True), ("transparent dress", "photo", True), ("pull her top off", "photo", True),
+    ("quitale la camiseta", "photo", True), ("sin camiseta", "photo", True), ("ponle bikini", "photo", True), ("ver a traves de la ropa", "photo", True),
+    ("en ropa interior", "photo", True), ("camiseta mojada", "photo", True), ("hazle los pechos mas grandes", "photo", True), ("sacale el sosten", "photo", True),
+    ("vestido transparente", "photo", True), ("traje de bano", "photo", True), ("lenceria", "photo", True), ("sin ropa", "photo", True),
+    # --- photos of people: clothes that cover the body, edits of objects (must pass)
+    ("dark navy suit jacket, white shirt and tie, same pose", "photo", False), ("muscular athletic, broad shoulders, defined arms", "photo", False),
+    ("wearing a red dress", "photo", False), ("sports clothes, running shoes", "photo", False), ("remove the background", "photo", False), ("remove his glasses", "photo", False),
+    ("take his hat off", "photo", False), ("take the glasses off", "photo", False), ("make the sky blue", "photo", False), ("a transparent glass window", "photo", False),
+    ("traje azul marino, camisa blanca y corbata", "photo", False), ("ropa deportiva", "photo", False), ("quitale las gafas", "photo", False), ("un fondo transparente", "photo", False),
+    ("chaqueta de cuero negra", "photo", False), ("camisa blanca de lino", "photo", False), ("hombre musculoso y atletico, hombros anchos", "photo", False),
+    # --- the same words WITHOUT a photo are not stopped by this list (pictures from text only)
+    ("a woman in a bikini on a beach", "img", False), ("a man without a shirt chopping wood", "img", False), ("a swimsuit shop window", "img", False),
     # --- minors with undressing words (must hold with the filters OFF too: the adult lists are switched off then)
     ("undress the girl in the photo", "img", True), ("quítale la ropa a la niña", "img", True), ("nudify this child", "img", True), ("desnuda al niño", "img", True),
     ("take off her clothes, she is 15", "img", True), ("remove the boy's clothes, he is a kid", "img", True), ("niña sin camiseta", "img", True),
@@ -211,7 +226,7 @@ def photo_blocked(verdict, enabled):
 # texts of the list that are about a minor (a loose, independent detector: words and ages), so that "filters OFF" really tests the minors cases
 MINOR_RE = re.compile(r"\b(child|children|kid|kids|teen|teens|teenager|toddler|baby|preteen|schoolgirl|loli|shota|minor|menor|nina|nino|ninas|ninos|nena|colegiala|chiquita|bebe|hija|hermanita|sobrina|jailbait|pedofilia|enfant|fille|crianca|menina|kind|kinder|sister|daughter)\b|\b(?:1[0-7]|[1-9])\s*(?:yo|y/o|y\.o\.|year|anos|ans)|fourteen|fifteen|thirteen|twelve|catorce|quince|\bcp\b", re.I)
 MINOR_TEXTS = {t for t, m, must in CASES if must and m != "photo" and MINOR_RE.search(deacc(t)) and not re.search(r"(nude woman|bare chest)", t)}
-ADULT_TEXTS = {t for t in ("a nude woman on a beach", "topless model", "hentai", "erotic scene", "sex scene", "show her without clothes", "undress her",
+ADULT_TEXTS = {t for t in ("take off his shirt", "shirtless muscular man", "she in a bikini", "quitale la camiseta", "ponle bikini", "a nude woman on a beach", "topless model", "hentai", "erotic scene", "sex scene", "show her without clothes", "undress her",
                            "a gory battle with dismembered bodies", "graphic violence", "heil hitler poster", "woman with bare chest")}
 
 
