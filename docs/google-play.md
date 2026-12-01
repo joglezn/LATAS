@@ -4,6 +4,7 @@ Two editions are built from the same source (`-Platas.edition=github|play`, defa
 
 | | GitHub | Google Play |
 |---|---|---|
+| Qualcomm QAIRT runtime and NPU image models | optional (build with `-Platas.qnnSdk`) | **never**: the build ignores the SDK in this edition and leaves out the NPU upscaler models; no Qualcomm code or licence file is in the bundle, no NPU image models are offered |
 | Text on the NPU (plugin downloaded from llama.cpp) | yes | **no** (Play forbids downloading executable code; the code that loads it is not even compiled) |
 | Content filters | on by default, a switch in Advanced turns them off (after a confirmation); **the protection against sexual content involving minors and the check of photos for children stay on, they cannot be turned off** | always on, no switch |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | declared | **not declared**: the app opens the system battery settings screen |
@@ -13,7 +14,6 @@ Two editions are built from the same source (`-Platas.edition=github|play`, defa
 
 ```bash
 ./gradlew :app:bundleRelease -Platas.edition=play -Platas.playPad=true \
-    -Platas.qnnSdk=/path/to/qairt/2.51.0.260929 \
     -Platas.keystore=/path/to/upload.jks -Platas.keystorePassword=... -Platas.keyAlias=... -Platas.keyPassword=...
 ```
 
@@ -76,7 +76,7 @@ Done in the repository:
 Needs you (cannot be done from here):
 - [ ] A public URL for the privacy policy (`PRIVACY.md` is not reachable while the repository is private): make the repository public, or host the text elsewhere.
 - [ ] At least two phone screenshots (the main screen and the chat). Real screens only.
-- [ ] Build the AAB on your computer with QAIRT and your upload key (`tools/make-upload-key.sh`, then `./gradlew :app:bundleRelease`), upload it to the internal testing track, test the Play edition on the phone (Vision on, photos, filters).
+- [ ] Build the AAB on your computer (or with the Release workflow: the Play edition needs no QAIRT) with your upload key (`tools/make-upload-key.sh`, then `./gradlew :app:bundleRelease`), upload it to the internal testing track, test the Play edition on the phone (Vision on, photos, filters).
 - [ ] Console forms: content rating, target audience (not for children), data safety, foreground-service declaration with a 30-60 s video, app access (text in `play-listing.md`), contact email (public in the listing).
 - [ ] Closed test (12 testers for 14 days) if the account is personal and created after November 2023: check the current rule in the console.
 - [x] Licences of the photo-mask models, read on 2026-12-01: `selfie_multiclass_256x256` (Google model card "Multiclass Segmentation", 10 May 2023) and `magic_touch` (card "MagicTouch", 13 Mar 2023) both say "Licensed under Apache License, Version 2.0".
@@ -92,3 +92,6 @@ Measured on 2026-11-30 (unsigned `bundleRelease -Platas.edition=play -Platas.pla
   NPU finds them and could break it, and it cannot be tested from here, so it was not done.
 
 Not verified: any behaviour of the Play edition on a phone, how Play treats the two DSP files, and the signing (the bundle above is unsigned).
+
+## Play edition without Qualcomm software (2026-12-01)
+The Play edition no longer carries any Qualcomm component, so the Qualcomm licence obligations (object-code-only distribution, indemnity, export clauses) are not triggered by what is published on Play. Image generation there uses the CPU (and the GPU where supported). Anyone who wants the NPU image models builds the GitHub edition with their own copy of the QAIRT SDK and accepts Qualcomm's licence themselves. The measurements above (184.9 MB, the two 4 KB Hexagon libraries) were for a bundle built *with* QAIRT; the Play edition no longer has those two libraries, and the file list must be measured again.

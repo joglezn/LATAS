@@ -31,7 +31,7 @@ How it works
 
 Requirements
 • Android phone with a 64-bit ARM processor and enough RAM; bigger models need more. Older or low-memory phones can only use small models.
-• Faster image generation on recent Snapdragon chips (GPU/NPU); other chips run on the CPU, which is slower.
+• Images are generated on the phone's CPU (slower than a PC; the first image takes the longest).
 • Internet to talk to Telegram and to download models.
 
 Content filters
@@ -63,7 +63,7 @@ Cómo funciona
 
 Requisitos
 • Móvil Android con procesador ARM de 64 bits y suficiente RAM; los modelos grandes necesitan más. Los móviles antiguos o con poca memoria solo pueden usar modelos pequeños.
-• Generación de imágenes más rápida en chips Snapdragon recientes (GPU/NPU); el resto de chips usa la CPU, que es más lenta.
+• Las imágenes se generan en la CPU del teléfono (más lento que un PC; la primera tarda más).
 • Internet para hablar con Telegram y descargar los modelos.
 
 Filtros de contenido
