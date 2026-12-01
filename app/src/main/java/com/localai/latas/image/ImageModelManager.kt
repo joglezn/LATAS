@@ -280,6 +280,7 @@ enum class ImageVariant(
         size = 768,
         stepRange = 8..8,
         npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-npu-{soc}.zip",
+        npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, compiled for soc 97, not run on a device
         licence = "CreativeML Open RAIL-M (CyberRealistic XL) and Open RAIL++-M (SDXL-Lightning)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     ),
@@ -299,6 +300,7 @@ enum class ImageVariant(
         size = 1024,
         stepRange = 8..8,
         npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-1024-npu-{soc}.zip",
+        npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, compiled for soc 97, not run on a device
         licence = "CreativeML Open RAIL-M (CyberRealistic XL) and Open RAIL++-M (SDXL-Lightning)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )

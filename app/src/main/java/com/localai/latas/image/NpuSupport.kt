@@ -81,11 +81,22 @@ object NpuSupport {
     /** LATAS publishes NPU builds for this phone's chip (a Snapdragon 8 Gen 2 / 8 Gen 3 / 8 Elite / 8 Elite Gen 5). */
     fun hasNpuBuilds(): Boolean = soc()?.let { CHIPSETS[it] }?.let { SOC_FAMILY.containsKey(it) } == true
 
+    /**
+     * EXPERIMENTAL families: chips that only some image models have a build for. A model offers them only when it lists the family in its `npuSocs` (ImageVariant), so the
+     * DreamShaper models never get a download link for a chip they have no zip for. SM8845 (8 Gen 5): the Cyber XL (SDXL-Lightning) zips compiled for QNN soc id 97, not yet
+     * run on a device (docs/pending.md).
+     */
+    private val EXPERIMENTAL_FAMILY = mapOf("snapdragon_8_gen5" to "sm8845")
+
+    /** The phone's chip has an image build of at least one model (a [SOC_FAMILY] chip, or an experimental one). */
+    fun hasAnyImageBuilds(): Boolean = soc()?.let { CHIPSETS[it] }?.let { SOC_FAMILY.containsKey(it) || EXPERIMENTAL_FAMILY.containsKey(it) } == true
+
     /** Download URL of LATAS's own build for this phone's NPU: [template] is a URL containing "{soc}"; null if there is none. */
     fun modelUrl(template: String, only: Set<String> = emptySet()): String? {
         val chipset = soc()?.let { CHIPSETS[it] } ?: return null
         // `only`: the SoC families this model has a build for (empty = all four); another chip gets no URL, so no download is offered.
-        return SOC_FAMILY[chipset]?.takeIf { only.isEmpty() || it in only }?.let { template.replace("{soc}", it) }
+        val family = SOC_FAMILY[chipset] ?: EXPERIMENTAL_FAMILY[chipset]?.takeIf { it in only }   // experimental chips: only for models that list them
+        return family?.takeIf { only.isEmpty() || it in only }?.let { template.replace("{soc}", it) }
     }
 
     /**
@@ -104,7 +115,7 @@ object NpuSupport {
         "snapdragon_8_gen5" to "v81",
     )
 
-    /** Chips whose Real-ESRGAN binary is compiled for their own SoC (soc id 97 for SM8845). Only reached when [hasNpuBuilds] (SOC_FAMILY) lists the chip. */
+    /** Chips whose Real-ESRGAN binary is compiled for their own SoC (soc id 97 for SM8845). Only reached when [hasAnyImageBuilds]. */
     private val UPSCALER_OWN_ASSET = mapOf("snapdragon_8_gen5" to "esrgan_sm8845.bin")
 
     /**
@@ -112,8 +123,8 @@ object NpuSupport {
      * copied out of the APK once so the native code can map it. Null if there is no build for this chip.
      */
     fun upscalerModel(context: Context): File? {
-        // The bundled Real-ESRGAN binaries are compiled per SoC (esrgan_v81.bin is for the 8 Elite Gen 5): a chip that only has the text NPU (SM8845) gets none.
-        if (!hasNpuBuilds()) return null
+        // The bundled Real-ESRGAN binaries are compiled per SoC (esrgan_v81.bin is for the 8 Elite Gen 5, esrgan_sm8845.bin for the 8 Gen 5): a chip with only the text NPU gets none.
+        if (!hasAnyImageBuilds()) return null
         val chipset = CHIPSETS[soc()] ?: return null
         val arch = HEXAGON_ARCH[chipset] ?: return null
         // One binary per Hexagon generation, except where the chip needs its own: SM8845 (8 Gen 5) shares v81 with the SM8850 but a context binary carries its SoC model.
@@ -142,8 +153,8 @@ object NpuSupport {
 
     /** Null when the NPU can be used, otherwise why not (shown in the app). */
     fun unsupportedReason(context: Context): String? = when {
-        !hasNpuBuilds() && textChipSupported() -> tr("There are no NPU image builds for this phone's chip (${soc() ?: "unknown SoC"}) yet; the NPU can still be used for the text model.", "Todavía no hay modelos de imagen para el NPU de este chip (${soc() ?: "SoC desconocido"}); el NPU sí se puede usar para el modelo de texto.")
-        !hasNpuBuilds() -> tr("This phone (${soc() ?: "unknown SoC"}) has no compatible Snapdragon NPU.", "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible.")
+        !hasAnyImageBuilds() && textChipSupported() -> tr("There are no NPU image builds for this phone's chip (${soc() ?: "unknown SoC"}) yet; the NPU can still be used for the text model.", "Todavía no hay modelos de imagen para el NPU de este chip (${soc() ?: "SoC desconocido"}); el NPU sí se puede usar para el modelo de texto.")
+        !hasAnyImageBuilds() -> tr("This phone (${soc() ?: "unknown SoC"}) has no compatible Snapdragon NPU.", "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible.")
         !runtimeInstalled(context) -> tr("This build of LATAS does not include the NPU engine (it is built with Qualcomm's QAIRT SDK).", "Esta compilación de LATAS no incluye el motor NPU (se compila con el SDK QAIRT de Qualcomm).")
         else -> null
     }

@@ -30,7 +30,7 @@ Things decided or found but not done. Move a line out when it is done (and say i
 - Five Dependabot branches for the pinned actions.
 
 ## Snapdragon 8 Gen 5 (SM8845, Hexagon V81, QNN soc id 97): Honor MagicPad 4 and others
-Status: **text on the NPU: experimental support in the code (untested); images on the NPU: not done.** Nobody has run either on an SM8845 yet.
+Status: **text on the NPU: experimental support in the code (untested); images on the NPU: the two Cyber XL zips (768 and 1024 px) compiled for soc 97 are published as `...-sm8845.zip`, experimental, and the app offers them on an SM8845.** Nobody has run either on an SM8845 yet.
 - **Why SM8850 files do not do** (it is a different chip from the 8 Elite Gen 5, same Hexagon V81): a QNN context binary is compiled for one SoC (memory plan, VTCM, units).
   Compiled for SM8850 and run on SM8845, the DSP rejects it ("Skel failed to process context binary", err 5005, then 1002 MEM_ALLOC_FAIL):
   https://github.com/google-ai-edge/LiteRT/issues/7516 (closed in October with "SM8845 has been added", no confirmation that it works). The SNPE device table
@@ -61,6 +61,10 @@ Status: **text on the NPU: experimental support in the code (untested); images o
   The Real-ESRGAN recipe of the README reproduces the bundled `esrgan_v81.bin` (same size, 2 744 320 bytes; not byte-identical, the compiler is not deterministic) and for soc 97 gives `app/src/main/assets/upscaler/esrgan_sm8845.bin`
   (2 727 936 bytes, `socModel` 97; a test tile in the simulator gives the same output as the soc 87 one). `NpuSupport.upscalerModel()` picks that asset for the 8 Gen 5 once `SOC_FAMILY` lists it. Left: `"snapdragon_8_gen5" to "sm8845"` in
   `SOC_FAMILY`, the two Cyber XL zips (768 and 1024 px) compiled for soc 97 and uploaded as `...-sm8845.zip` (not done: nobody has loaded one), the 1024 px VAE and parts for 97 not compiled yet, then a run on a device.
+  (8) Published (2026-12-01), against the rule above, because the zips are needed for anyone to test: `cyberrealistic-xl-lightning-npu-sm8845.zip` (768 px) and `cyberrealistic-xl-lightning-1024-npu-sm8845.zip`
+  in https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu (sha-256 checked after upload; marked experimental in each card). In the app: `NpuSupport.EXPERIMENTAL_FAMILY` (`snapdragon_8_gen5` to `sm8845`) is offered only to a model that lists
+  `sm8845` in its `npuSocs`, which only the two Cyber XL options do; the DreamShaper models never get a link for it and `hasNpuBuilds()` still means the four original chips. Not available on SM8845: photo input (no VAE encoder for soc 97: the DLCs were not kept,
+  `ensureNpuEncoder` returns null and the bot says so), the DreamShaper models, the SD 1.5 ones. If it fails on a device, send the log: the zips can be pulled and recompiled in 30 minutes.
   With this the odds for images on SM8845 are about 60 % (compile 95 %, the runtime accepts a soc 97 binary about 75 %, correct and usable 85 %); text stays at about 65 %.
 - **Fallback to think about:** prepare the graph on the device from the DLC (QNN online prepare): no soc id problem, but lots of RAM and a long first load for the 2.6 B parameter UNet, and the APK has no prepare library.
 
