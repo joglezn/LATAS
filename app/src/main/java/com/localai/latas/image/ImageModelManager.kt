@@ -402,7 +402,9 @@ class ImageModelManager(context: Context) {
     suspend fun ensureNpuEncoder(size: Int = 512): File? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val f = npuEncoderFile(size)
         if (f.exists() && f.length() > 1_000_000) return@withContext f
-        val url = NpuSupport.modelUrl(if (size == 512) NPU_ENCODER_URL else NPU_ENCODER_XL_URL.replace("{size}", size.toString())) ?: return@withContext null
+        // The SDXL encoders (768 / 1024 px) also exist for the experimental SM8845 (soc id 97); the SD 1.x encoder does not.
+        val url = (if (size == 512) NpuSupport.modelUrl(NPU_ENCODER_URL) else NpuSupport.modelUrl(NPU_ENCODER_XL_URL.replace("{size}", size.toString()), ENCODER_XL_SOCS))
+            ?: return@withContext null
         try {
             val part = File(f.path + ".part")
             part.parentFile?.mkdirs()
@@ -754,6 +756,8 @@ class ImageModelManager(context: Context) {
 
         /** NPU VAE encoder per chip ("{soc}" = sm8550, sm8650, sm8750, sm8850), hosted next to the other NPU builds. */
         const val NPU_ENCODER_URL = "https://huggingface.co/jaygensi/sd-vae-encoder-npu/resolve/main/vae-encoder-{soc}.bin"
+        /** Chips with an SDXL VAE encoder build: the four original ones and the experimental SM8845. */
+        private val ENCODER_XL_SOCS = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845")
         /** The SDXL VAE encoders (NPU XL photos): one per picture size (768 / 1024 px) and per NPU generation. */
         const val NPU_ENCODER_XL_URL = "https://huggingface.co/jaygensi/dreamshaper-xl-vae-encoder-npu/resolve/main/vae-encoder-{size}-{soc}.bin"
 

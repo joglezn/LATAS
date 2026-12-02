@@ -39,7 +39,7 @@ it yet.**
 - RAM decides the models: 8 GB for 2-4B models, **12 GB recommended** for 8B and the larger image models. The NPU options need a Snapdragon 8 Gen 2, 8 Gen 3,
   8 Elite or 8 Elite Gen 5.
   The Snapdragon 8 Gen 5 (SM8845, Hexagon V81) is **experimental**: the NPU text model may work (llama.cpp's Hexagon backend picks its kernels by the DSP's architecture) and
-  the two Cyber XL image models have zips compiled for it (QNN soc id 97; the other image models do not, and photo input needs an encoder build it does not have yet); none of it was run on a device (`docs/pending.md`).
+  the two Cyber XL image models have zips and photo-input encoders compiled for it (QNN soc id 97; the other image models do not); none of it was run on a device (`docs/pending.md`).
 - Storage: 2-7 GB per text model, 1-4 GB per image model, downloaded from Hugging Face (not included in the app).
 - A Telegram bot (`@BotFather`) and your numeric chat id (`@userinfobot`).
 
