@@ -24,8 +24,8 @@ object ReportUi {
         val pad = (16 * activity.resources.displayMetrics.density).toInt()
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
         col.addView(TextView(activity).apply {
-            text = tr("This sends ONE report to the developer's form (Google Forms). It contains: what you choose below, the app version and edition, whether the content filters were on, and — if you leave the box ticked — the text of your request and of the answer (never pictures or videos). Nothing else leaves the phone.",
-                "Esto envía UNA denuncia al formulario del desarrollador (Google Forms). Contiene: lo que elijas abajo, la versión y edición de la app, si los filtros de contenido estaban activos y, si dejas la casilla marcada, el texto de tu petición y de la respuesta (nunca imágenes ni vídeos). Nada más sale del teléfono.")
+            text = tr("This sends ONE report to the developer's form (Google Forms). It contains: what you choose below, the app version and edition, whether the content filters were on, the name of the model, and — if you leave the box ticked — the text of your request and of the answer (never pictures or videos). Nothing else leaves the phone.",
+                "Esto envía UNA denuncia al formulario del desarrollador (Google Forms). Contiene: lo que elijas abajo, la versión y edición de la app, si los filtros de contenido estaban activos, el nombre del modelo y, si dejas la casilla marcada, el texto de tu petición y de la respuesta (nunca imágenes ni vídeos). Nada más sale del teléfono.")
             textSize = 13f
         })
         val spinner = Spinner(activity).apply {
@@ -58,10 +58,11 @@ object ReportUi {
             .setView(ScrollView(activity).apply { addView(col) })
             .setPositiveButton(tr("Send", "Enviar")) { _, _ ->
                 val reason = ReportSender.REASONS[spinner.selectedItemPosition.coerceIn(0, ReportSender.REASONS.size - 1)].first
+                val model = java.io.File(activity.getSharedPreferences("latas_prefs", android.content.Context.MODE_PRIVATE).getString("MODEL_PATH", "").orEmpty()).nameWithoutExtension
                 val noteText = note.text.toString(); val contactText = contact.text.toString(); val withText = include.isChecked
                 Toast.makeText(activity, tr("Sending…", "Enviando…"), Toast.LENGTH_SHORT).show()
                 Thread {
-                    val ok = ReportSender.send(r, reason, noteText, contactText, withText)
+                    val ok = ReportSender.send(r, reason, noteText, contactText, withText, model)
                     activity.runOnUiThread {
                         if (ok) {
                             store.delete(r.id); done()

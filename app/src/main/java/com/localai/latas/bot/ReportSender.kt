@@ -21,8 +21,8 @@ object ReportSender {
     private const val FORM_ID = "1FAIpQLSedG0fSdw0VKMH9wi7eEBBzUE3abHBDQbWdbvpF5B4HXQtRHg"
 
     /**
-     * The numbers of the form's questions (the `entry.123456789` of "Get pre-filled link" in Google Forms), in this order: kind, reason, what happened,
-     * the request, the answer or prompt, app version, filters and edition, contact. 0 = not filled in yet: the in-app sending is then off and the
+     * The numbers of the form's questions (the `entry.123456789` of "Get pre-filled link" in Google Forms), in the form's order: Type of content,
+     * Reason to report, Description, Prompt that generated the issue, Answer to the Prompt, App version, Model, Contact email. 0 = not filled in yet: the in-app sending is then off and the
      * old way (a prefilled GitHub issue in the browser) is used.
      */
     private val ENTRY = longArrayOf(0, 0, 0, 0, 0, 0, 0, 0)
@@ -43,7 +43,7 @@ object ReportSender {
     private val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS).build()
 
     /** Blocking (call it off the main thread). True when the form accepted the report. */
-    fun send(r: ReportStore.Report, reason: String, note: String, contact: String, includeText: Boolean): Boolean {
+    fun send(r: ReportStore.Report, reason: String, note: String, contact: String, includeText: Boolean, model: String): Boolean {
         if (!configured) return false
         fun cut(s: String, n: Int) = s.take(n)
         val body = FormBody.Builder()
@@ -52,8 +52,8 @@ object ReportSender {
             .add("entry.${ENTRY[2]}", cut(note, 1000))
             .add("entry.${ENTRY[3]}", if (includeText) cut(r.request, 2000) else "(not included)")
             .add("entry.${ENTRY[4]}", if (includeText) cut(r.content, 2000) else "(not included)")
-            .add("entry.${ENTRY[5]}", "${BuildConfig.VERSION_NAME} build ${BuildConfig.TEST_BUILD}")
-            .add("entry.${ENTRY[6]}", "edition ${if (r.edition.isBlank()) "?" else r.edition}, content filters ${if (r.filters) "on" else "off"}")
+            .add("entry.${ENTRY[5]}", "${BuildConfig.VERSION_NAME} build ${BuildConfig.TEST_BUILD}, edition ${if (r.edition.isBlank()) "?" else r.edition}, content filters ${if (r.filters) "on" else "off"}")
+            .add("entry.${ENTRY[6]}", cut(model.ifBlank { "(unknown)" }, 120))
             .add("entry.${ENTRY[7]}", cut(contact.trim(), 200))
             .build()
         val req = Request.Builder().url("https://docs.google.com/forms/d/e/$FORM_ID/formResponse").post(body).build()
