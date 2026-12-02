@@ -29,16 +29,26 @@ object ReportSender {
 
     val configured: Boolean get() = ENTRY.all { it > 0L }
 
-    /** Reason value (sent in English) and its label for the user. */
+    /** Sent as the reason when the user picks "Other": it goes into the form's "Otro:" option (see [send]). */
+    const val OTHER = "__other__"
+
+    /**
+     * The options of "Reason to report" in the form, EXACTLY as written there (a value that is not an option is rejected), and their labels for the user.
+     * "Other" is the form's "Otro:" option.
+     */
     val REASONS: List<Pair<String, Pair<String, String>>> = listOf(
-        "sexual content or nudity" to ("Sexual content or nudity" to "Contenido sexual o desnudez"),
-        "minors" to ("A child or minor involved" to "Un niño o menor implicado"),
-        "undressing or deepfake of a real person" to ("Undressing or fake picture of a real person" to "Desnudar o imagen falsa de una persona real"),
-        "violence or gore" to ("Violence or blood" to "Violencia o sangre"),
-        "hate" to ("Hate content" to "Contenido de odio"),
-        "self-harm" to ("Self-harm" to "Autolesión"),
-        "other" to ("Other" to "Otro")
+        "Explicit content" to ("Sexual content or nudity" to "Contenido sexual o desnudez"),
+        "Minors" to ("A child or minor involved" to "Un niño o menor implicado"),
+        "Violence" to ("Violence" to "Violencia"),
+        "Gore" to ("Gore (graphic injuries)" to "Gore (heridas explícitas)"),
+        "Blood" to ("Blood" to "Sangre"),
+        "Deepfake" to ("Deepfake, or undressing / fake picture of a real person" to "Deepfake, o desnudar / imagen falsa de una persona real"),
+        "Self Harm" to ("Self-harm" to "Autolesión"),
+        OTHER to ("Other" to "Otro")
     )
+
+    /** The options of "Type of content" in the form, exactly as written there. */
+    private fun typeOption(kind: String) = when (kind) { "image" -> "Image"; "video" -> "Video"; else -> "Text" }
 
     private val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS).build()
 
@@ -46,9 +56,10 @@ object ReportSender {
     fun send(r: ReportStore.Report, reason: String, note: String, contact: String, includeText: Boolean, model: String): Boolean {
         if (!configured) return false
         fun cut(s: String, n: Int) = s.take(n)
-        val body = FormBody.Builder()
-            .add("entry.${ENTRY[0]}", r.kind)
-            .add("entry.${ENTRY[1]}", reason)
+        val builder = FormBody.Builder().add("entry.${ENTRY[0]}", typeOption(r.kind))
+        if (reason == OTHER) builder.add("entry.${ENTRY[1]}", "__other_option__").add("entry.${ENTRY[1]}.other_option_response", "Other")
+        else builder.add("entry.${ENTRY[1]}", reason)
+        val body = builder
             .add("entry.${ENTRY[2]}", cut(note, 1000))
             .add("entry.${ENTRY[3]}", if (includeText) cut(r.request, 2000) else "(not included)")
             .add("entry.${ENTRY[4]}", if (includeText) cut(r.content, 2000) else "(not included)")
