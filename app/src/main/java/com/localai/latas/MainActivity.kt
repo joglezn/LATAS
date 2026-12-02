@@ -200,8 +200,13 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnImgNpuXl1k).isVisible = imageManager.downloadUrl(ImageVariant.NPUXL1K) != null || imageManager.selectedVariant() == ImageVariant.NPUXL1K
         findViewById<View>(R.id.btnImgNpuXlL).isVisible = imageManager.downloadUrl(ImageVariant.NPUXLL) != null || imageManager.selectedVariant() == ImageVariant.NPUXLL
         findViewById<View>(R.id.btnImgNpuXlL1k).isVisible = imageManager.downloadUrl(ImageVariant.NPUXLL1K) != null || imageManager.selectedVariant() == ImageVariant.NPUXLL1K
+        if (com.localai.latas.BuildConfig.EDITION_PLAY) {
+            // The Play edition has no NPU image models at all (no Qualcomm software): none of their buttons is shown, whatever the phone is.
+            listOf(R.id.btnImgNpuDs, R.id.btnImgNpuCy, R.id.btnImgNpuXl, R.id.btnImgNpuXlH, R.id.btnImgNpuXl1k, R.id.btnImgNpuXlL, R.id.btnImgNpuXlL1k)
+                .forEach { findViewById<View>(it).isVisible = false }
+        }
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
-            ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL))
+            ?: lastImageVariant()))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
             val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             if (!checkImage.isChecked) return@setOnCheckedStateChangeListener
@@ -230,7 +235,7 @@ class MainActivity : AppCompatActivity() {
         checkImage.setOnCheckedChangeListener { _, checked ->
             cardImage.isVisible = checked
             if (checked) {
-                val last = ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL
+                val last = lastImageVariant()
                 imageManager.select(last)
                 toggleImageModel.check(chipFor(last))
             } else {
@@ -313,7 +318,7 @@ class MainActivity : AppCompatActivity() {
             findViewById<View>(R.id.tvNpuTextHint).isVisible = true
             findViewById<TextView>(R.id.tvNpuTextHint).text = "⚠️ $why"
             findViewById<CompoundButton>(R.id.checkImageGpu).apply { isChecked = false; isEnabled = false }
-            listOf(R.id.btnImgNpuDs, R.id.btnImgNpuCy, R.id.btnImgNpuXl, R.id.btnImgNpuXlH).forEach {
+            if (!com.localai.latas.BuildConfig.EDITION_PLAY) listOf(R.id.btnImgNpuDs, R.id.btnImgNpuCy, R.id.btnImgNpuXl, R.id.btnImgNpuXlH).forEach {
                 findViewById<View>(it).apply { isVisible = true; isEnabled = false }
             }
         }
@@ -1325,6 +1330,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Reports of AI content (made with /report in Telegram, kept only on the phone) and the privacy policy (shipped inside the app). */
+    /** The image model chosen last time, never an NPU one in the Play edition (which has none); DreamShaper XL when there is none. */
+    private fun lastImageVariant(): ImageVariant =
+        ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) && !(com.localai.latas.BuildConfig.EDITION_PLAY && it.npu) } ?: ImageVariant.DSXL
+
     private fun setupReportsAndPrivacy() {
         val store = com.localai.latas.bot.ReportStore(File(filesDir, "reports"))
         fun refreshLabel() { btnReports.text = getString(R.string.reports) + " (" + store.count() + ")" }

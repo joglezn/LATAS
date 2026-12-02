@@ -347,7 +347,16 @@ class ImageModelManager(context: Context) {
     fun isExtracting(v: ImageVariant) = v.key in extracting
 
     /** Selected variant, or null when image generation is switched off. */
-    fun selectedVariant(): ImageVariant? = when (appPrefs.getString(PREF_IMAGE_MODEL, "off")) {
+    /**
+     * The chosen image model. The Google Play edition has no NPU models (it carries no Qualcomm software): an NPU choice saved by another edition
+     * of the app on the same phone (same package, same preferences) falls back to DreamShaper XL.
+     */
+    fun selectedVariant(): ImageVariant? {
+        val v = storedVariant()
+        return if (com.localai.latas.BuildConfig.EDITION_PLAY && v != null && v.npu) ImageVariant.DSXL else v
+    }
+
+    private fun storedVariant(): ImageVariant? = when (appPrefs.getString(PREF_IMAGE_MODEL, "off")) {
         "off" -> null
         "dsxl" -> ImageVariant.DSXL
         "rvxl" -> ImageVariant.RVXL
