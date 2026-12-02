@@ -1358,8 +1358,13 @@ class MainActivity : AppCompatActivity() {
         val tv = TextView(this).apply {
             text = tr("Kind: ${r.kind}\nRequest: ${r.request}\n\n${if (r.kind == "text") "Answer" else "Prompt drawn"}: ${r.content}\n\nNote: ${r.note.ifBlank { "-" }}\n\n",
                 "Tipo: ${r.kind}\nPetición: ${r.request}\n\n${if (r.kind == "text") "Respuesta" else "Prompt dibujado"}: ${r.content}\n\nNota: ${r.note.ifBlank { "-" }}\n\n") +
-                tr("\"Send to the developer\" opens a prefilled GitHub issue in your browser: you read it and decide whether to send it. Nothing is sent by the app.",
-                    "«Enviar al desarrollador» abre en el navegador una incidencia de GitHub ya rellenada: tú la lees y decides si la envías. La app no envía nada por sí misma.")
+                (if (com.localai.latas.bot.ReportSender.configured)
+                    tr("\"Send to the developer\" asks what you want to send and then sends this report to the developer's form from inside the app. Nothing is sent before you confirm.",
+                        "«Enviar al desarrollador» te pregunta qué quieres enviar y envía esta denuncia al formulario del desarrollador desde dentro de la app. No se envía nada antes de que confirmes.")
+                else
+                    tr("\"Send to the developer\" opens a prefilled GitHub issue in your browser: you read it and decide whether to send it. Nothing is sent by the app.",
+                        "«Enviar al desarrollador» abre en el navegador una incidencia de GitHub ya rellenada: tú la lees y decides si la envías. La app no envía nada por sí misma.")) + "\n\n" +
+                tr("Contact: ${com.localai.latas.bot.ReportSender.SUPPORT_EMAIL}", "Contacto: ${com.localai.latas.bot.ReportSender.SUPPORT_EMAIL}")
             textSize = 14f
             setTextIsSelectable(true)
             setPadding(48, 24, 48, 8)
@@ -1367,7 +1372,9 @@ class MainActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle(tr("Report", "Denuncia"))
             .setView(android.widget.ScrollView(this).apply { addView(tv) })
-            .setPositiveButton(tr("Send to the developer", "Enviar al desarrollador")) { _, _ -> openUrl(com.localai.latas.bot.ReportStore.issueUrl(r)) }
+            .setPositiveButton(tr("Send to the developer", "Enviar al desarrollador")) { _, _ ->
+                if (com.localai.latas.bot.ReportSender.configured) ReportUi.showSend(this, store, r, changed) else openUrl(com.localai.latas.bot.ReportStore.issueUrl(r))
+            }
             .setNegativeButton(tr("Delete", "Borrar")) { _, _ -> store.delete(r.id); changed() }
             .setNeutralButton(tr("Close", "Cerrar"), null)
             .show()

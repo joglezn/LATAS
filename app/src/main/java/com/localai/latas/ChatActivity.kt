@@ -187,8 +187,10 @@ class ChatActivity : AppCompatActivity() {
         val list = InAppChat.messages.value
         val request = list.lastOrNull { it.fromUser && it.id < m.id }?.text.orEmpty()
         val kind = when (m.kind) { InAppChat.Kind.PHOTO, InAppChat.Kind.DOCUMENT -> "image"; InAppChat.Kind.VIDEO -> "video"; else -> "text" }
-        ReportStore(File(filesDir, "reports")).add(kind, request, m.text, "")
-        Toast.makeText(this, R.string.chat_report_saved, Toast.LENGTH_LONG).show()
+        val store = ReportStore(File(filesDir, "reports"))
+        val saved = store.add(kind, request, m.text, "")
+        if (com.localai.latas.bot.ReportSender.configured) ReportUi.showSend(this, store, saved) {}
+        else Toast.makeText(this, R.string.chat_report_saved, Toast.LENGTH_LONG).show()
     }
 
     private fun open(file: File, mime: String) {

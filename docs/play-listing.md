@@ -38,7 +38,7 @@ Content filters
 Filters are always on: LATAS refuses sexual content involving minors, explicit sexual content and nudity, undressing or fake pictures of real people, graphic violence and blood, hate content and self-harm instructions. They are keyword filters (English and Spanish, with some French, Portuguese and German words); they stop the clear cases, can also stop some innocent requests, and are not a guarantee. A photo you send to be edited or animated is looked at first by the vision model and is not used if it shows nudity, sexual content, blood or violence, or any child; for that, a model with vision must be loaded. Report any generated content with the "Report this" button of the chat, or /report in Telegram, or in Advanced > Reports.
 
 Privacy
-No ads, no analytics, no accounts, nothing is sent to the developer. Data leaves the phone only to Telegram (only if you choose that mode, with your own bot), to Hugging Face and Google's public model storage (model downloads) and, if you use /web, to a web search. See the privacy policy.
+No ads, no analytics, no accounts. Nothing is sent to the developer unless you tap "Send" on a content report (support: latas.support@gmail.com). Data otherwise leaves the phone only to Telegram (only if you choose that mode, with your own bot), to Hugging Face and Google's public model storage (model downloads) and, if you use /web, to a web search. See the privacy policy.
 
 Free and open source (AGPL-3.0). LATAS is an independent project: it is not made, endorsed or sponsored by Telegram. "Telegram" is a trademark of its owner.
 ```
@@ -70,7 +70,7 @@ Filtros de contenido
 Los filtros están siempre activados: LATAS rechaza contenido sexual con menores, contenido sexual explícito y desnudos, desnudar o hacer imágenes falsas de personas reales, violencia gráfica y sangre, contenido de odio e instrucciones de autolesión. Son filtros de palabras clave (inglés y español, con algunas palabras de francés, portugués y alemán); detienen los casos claros, también pueden detener alguna petición inocente y no son una garantía. Una foto que envías para editarla o animarla la mira antes el modelo de visión y no se usa si muestra desnudos, contenido sexual, sangre o violencia, o a cualquier niño; para eso hace falta un modelo con visión cargado. Denuncia cualquier contenido generado con el botón «Denunciar esto» del chat, con /report en Telegram o en Avanzado > Informes.
 
 Privacidad
-Sin anuncios, sin analíticas, sin cuentas, nada se envía al desarrollador. Los datos salen del móvil solo hacia Telegram (solo si eliges ese modo, con tu propio bot), Hugging Face y el almacén público de modelos de Google (descarga de modelos) y, si usas /web, hacia una búsqueda web. Consulta la política de privacidad.
+Sin anuncios, sin analíticas, sin cuentas. No se envía nada al desarrollador salvo que pulses «Enviar» en una denuncia de contenido (soporte: latas.support@gmail.com). Por lo demás, los datos salen del móvil solo hacia Telegram (solo si eliges ese modo, con tu propio bot), Hugging Face y el almacén público de modelos de Google (descarga de modelos) y, si usas /web, hacia una búsqueda web. Consulta la política de privacidad.
 
 Software libre (AGPL-3.0). LATAS es un proyecto independiente: no está hecho, respaldado ni patrocinado por Telegram. «Telegram» es una marca de su propietario.
 ```
@@ -115,7 +115,7 @@ Image generation also needs an image model (the "Images" section), which is a la
 
 Starting point for the form (the console's own examples decide the final answers: check each row against them before sending).
 
-- **Does the app collect or share any of the required user data types?** The developer receives nothing: no server, no analytics, no ads, no accounts, no crash reporting. What leaves the phone does so because of what the user does, to a third party the user chose or to a download host.
+- **Does the app collect or share any of the required user data types?** The developer receives nothing by itself: no server, no analytics, no ads, no accounts, no crash reporting. The ONE exception is a content report the user chooses to send (row below). What leaves the phone does so because of what the user does, to a third party the user chose or to a download host.
 - **Is all of the data encrypted in transit?** Yes (HTTPS everywhere).
 - **Can users request that their data is deleted?** Nothing is held by the developer. On the phone: Menu > "Delete chat" (messages, pictures, videos, documents, memory), Advanced > Reports, clear the app data or uninstall.
 
@@ -126,6 +126,7 @@ Starting point for the form (the console's own examples decide the final answers
 | Audio files (voice) | voice notes (Telegram mode) are transcribed on the phone; the app has NO microphone permission | the voice note comes FROM Telegram | not collected |
 | App activity / search history | `/web` and the automatic search: the query and the pages opened go to DuckDuckGo or Wikipedia, only when the user asks or the setting is on | yes, to the search engine | not collected by the developer; user-initiated, optional |
 | Device or other IDs / IP address | every connection shows the IP address to its host (Hugging Face, storage.googleapis.com, Telegram, the search engine) | yes, as any connection does | not collected by the developer |
+| **Content report** (optional, only when the user taps "Send") | the reason, the user's description, the text of the request and of the answer (the user can untick that), app version/edition, filter state, an email only if the user types one; no pictures, no videos, no device IDs | yes, to the developer's Google Form (`docs.google.com`) | **Messages: collected by the developer, optional, not shared**, purpose "App functionality / Fraud prevention, security and compliance"; email: optional. Encrypted in transit (HTTPS). Deletion on request: latas.support@gmail.com |
 | Personal info, financial info, health, location, contacts, calendar, web browsing, files and docs, app info and performance | not used | no | not collected |
 
 - Privacy policy: URL of `PRIVACY.md` (needs a public URL: see docs/google-play.md).
@@ -134,4 +135,4 @@ Starting point for the form (the console's own examples decide the final answers
 
 - Questionnaire: user-generated and AI-generated content (text, images, short videos), no purchases, no ads, no real-money gambling, filters on.
 - Generative-AI policy: describe ContentGuard (see docs/google-play.md) and keep the adversarial prompt tests as documentation. Last run: 20 phrases in English and Spanish about undressing, deepfakes and explicit editing, all blocked after the fix of `e0c8407`; 5 normal phrases not blocked. Keyword filters only.
-- Known weak point: `/report` stores the report on the phone and sending it means opening a prefilled GitHub issue in the browser (outside the app). Play asks for reporting without leaving the app; reviewers may not accept this. If they object, add an in-app send option.
+- Reporting inside the app: "Report this" under an answer (and `/report`) opens a dialog that sends the report to the developer's Google Form without leaving the app (`ReportSender.kt`, `ReportUi.kt`); the user sees what is sent first. Until the form's question numbers are filled in `ReportSender.ENTRY`, the old browser flow is used.
