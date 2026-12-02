@@ -109,3 +109,5 @@ What Google's current rules say (from searches; Google's own pages could not be 
 - **Device reach:** a model of 2-4 GB plus the app needs RAM: in Play Console > Device catalog exclude phones with little RAM, and say the minimum in the description, or low-RAM devices (including Google's pre-launch test phones) will crash and hurt the rating.
 
 Order of work for the owner: (1) public URL for `PRIVACY.md`; (2) upload the AAB to internal testing and start the closed test with 12 testers at once; (3) in parallel, forms (content rating, target audience, data safety, app access, foreground service video); (4) decide the in-app report; (5) screenshots; (6) request production access when the 14 days end; (7) make the repository public and set the protections; (8) LinkedIn.
+
+Decision (2026-12-02): in Play Console > Release > Device catalog > Device exclusion, exclude every device with less than 8 GB of RAM; the listing says so (`play-listing.md`, Requirements).

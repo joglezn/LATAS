@@ -30,7 +30,7 @@ How it works
 3. Tap "Open chat" and write. (Optional: choose Telegram as the connection mode, create a bot with @BotFather and paste its token.)
 
 Requirements
-• Android phone with a 64-bit ARM processor and enough RAM; bigger models need more. Older or low-memory phones can only use small models.
+• Android phone with a 64-bit ARM processor and at least 8 GB of RAM (Google Play hides the app on phones with less); bigger models need more.
 • Images are generated on the phone's CPU (slower than a PC; the first image takes the longest).
 • Internet to talk to Telegram and to download models.
 
@@ -62,7 +62,7 @@ Cómo funciona
 3. Pulsa «Abrir chat» y escribe. (Opcional: elige Telegram como modo de conexión, crea un bot con @BotFather y pega su token.)
 
 Requisitos
-• Móvil Android con procesador ARM de 64 bits y suficiente RAM; los modelos grandes necesitan más. Los móviles antiguos o con poca memoria solo pueden usar modelos pequeños.
+• Móvil Android con procesador ARM de 64 bits y al menos 8 GB de RAM (Google Play oculta la app en móviles con menos); los modelos grandes necesitan más.
 • Las imágenes se generan en la CPU del teléfono (más lento que un PC; la primera tarda más).
 • Internet para hablar con Telegram y descargar los modelos.
 
