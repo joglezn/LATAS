@@ -25,7 +25,7 @@ object ReportSender {
      * Reason to report, Description, Prompt that generated the issue, Answer to the Prompt, App version, Model, Contact email. 0 = not filled in yet: the in-app sending is then off and the
      * old way (a prefilled GitHub issue in the browser) is used.
      */
-    private val ENTRY = longArrayOf(0, 0, 0, 0, 0, 0, 0, 0)
+    private val ENTRY = longArrayOf(1280244212L, 1939873568L, 873097866L, 1338063065L, 479412285L, 286749342L, 471766686L, 78951517L)
 
     val configured: Boolean get() = ENTRY.all { it > 0L }
 
