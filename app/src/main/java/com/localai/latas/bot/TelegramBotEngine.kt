@@ -273,7 +273,7 @@ class TelegramBotEngine(
                                 tr("anime, cartoon or photo come out as you write.\n", "anime, cartoon o foto salen según lo que escribas.\n") +
                                 tr("• Best in English and with short tags.\n", "• Mejor en inglés y con etiquetas cortas.\n") +
                                 tr("• Useful options: <code>--n 4</code> variants (up to 10), <code>--seed 42</code>, <code>--steps 30</code>, ", "• Opciones útiles: <code>--n 4</code> variantes (hasta 10), <code>--seed 42</code>, <code>--steps 30</code>, ") +
-                                tr("<code>--refine x3</code> (NPU), <code>--vary</code>. With a PHOTO and this command in the caption: <code>--strength 0.6</code>, and the masks <code>--keep car</code> (keep it, redraw the rest) or <code>--only body</code> (change only that).\n", "<code>--refine x3</code> (NPU), <code>--vary</code>. Con una FOTO y este comando en el pie: <code>--strength 0.6</code>, y las máscaras <code>--keep coche</code> (conservarlo, redibujar el resto) o <code>--only cuerpo</code> (cambiar solo eso).\n") +
+                                PlayText.clean(tr("<code>--refine x3</code> (NPU), <code>--vary</code>. With a PHOTO and this command in the caption: <code>--strength 0.6</code>, and the masks <code>--keep car</code> (keep it, redraw the rest) or <code>--only body</code> (change only that).\n", "<code>--refine x3</code> (NPU), <code>--vary</code>. Con una FOTO y este comando en el pie: <code>--strength 0.6</code>, y las máscaras <code>--keep coche</code> (conservarlo, redibujar el resto) o <code>--only cuerpo</code> (cambiar solo eso).\n")) +
                                 tr("• All the options: /help", "• Todas las opciones: /help")
                         )
                         sendTelegramHtml(chatId, OptionSnippets.img())
@@ -336,7 +336,7 @@ class TelegramBotEngine(
                                 tr("SLIDE 1\nTITLE: Origin\nTEXT: Coffee was born in Ethiopia.\nIMAGE: coffee plant, green hills, sunrise\n", "DIAPOSITIVA 1\nTITULO: Origen\nTEXTO: El café nació en Etiopía.\nIMAGEN: coffee plant, green hills, sunrise\n") +
                                 tr("SLIDE 2\n…\n", "DIAPOSITIVA 2\n…\n") +
                                 tr("(VISUAL_STYLE and IMAGE are optional: if IMAGE is missing the text model writes it from the title and the text)\n\n", "(ESTILO_VISUAL e IMAGEN son opcionales: si falta IMAGEN el modelo de texto la escribe a partir del título y el texto)\n\n") +
-                                tr("With an NPU model it takes a few minutes; with the CPU ones, several minutes per slide.", "Con un modelo NPU tarda pocos minutos; con los de CPU, varios minutos por diapositiva.")
+                                PlayText.clean(tr("With an NPU model it takes a few minutes; with the CPU ones, several minutes per slide.", "Con un modelo NPU tarda pocos minutos; con los de CPU, varios minutos por diapositiva."))
                         )
                         sendTelegramHtml(chatId, OptionSnippets.videop())
                     } else {

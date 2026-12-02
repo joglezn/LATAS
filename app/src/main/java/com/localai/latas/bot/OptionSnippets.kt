@@ -10,7 +10,8 @@ import com.localai.latas.tr
  * puts it in the message box) and the templates are `<pre>` blocks. Sent right after the bare command (no text), so the options are in view when you need them.
  */
 object OptionSnippets {
-    fun img(): String = tr(
+    fun img(): String = PlayText.clean(rawImg())
+    private fun rawImg(): String = tr(
         """⚙️ <b>Options of /img</b> (tap one to copy it, then add it at the end of your command)
 <code>--n 4</code> variants (1-10)
 <code>--seed 42</code> repeat a picture
@@ -87,7 +88,8 @@ Nombres para keep/only: persona, cara, pelo, cabeza, piel, cuerpo, ropa, coche, 
 <pre>/img cuerpo musculoso y atlético --only cuerpo --strength 0.6</pre>"""
     )
 
-    fun video(): String = tr(
+    fun video(): String = PlayText.clean(rawVideo())
+    private fun rawVideo(): String = tr(
         """⚙️ <b>Options of /video</b> (tap one to copy it)
 <code>--sec 6</code> seconds (2-10, default 4)
 <code>--fps 3</code> pictures per second (1-4, default 2)
@@ -106,7 +108,8 @@ Con una foto y /video en el pie, la foto es el primer fotograma.
 <pre>/video un barco que navega hacia una tormenta --sec 6 --fps 2 --strength 0.55</pre>"""
     )
 
-    fun videop(): String = tr(
+    fun videop(): String = PlayText.clean(rawVideop())
+    private fun rawVideop(): String = tr(
         """⚙️ <b>Options of /videop</b> (tap one to copy it)
 <code>--slides 8</code> number of slides (2-12; without it the model decides, 4-10)
 <code>--sec 6</code> seconds per slide (4-15; without it, as long as the text takes to read)
