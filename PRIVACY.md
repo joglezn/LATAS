@@ -17,7 +17,8 @@ LATAS ("Local AI Tools, Assistant & Server") is a free, open-source app (AGPL-3.
 ## What stays on the phone
 
 - The language, voice and image models and every computation: your text, voice notes, photos and the pictures and videos LATAS makes are processed on the device.
-- The chat and the conversation memory (a local database), your settings, the downloaded models (in the app's folder, `Android/data/com.localai.latas`), the reports you saved and a log file. **Menu → "Delete chat"** removes the chat, its pictures, videos and the memory; clearing the app's data or uninstalling the app removes everything.
+- The chat and the conversation memory (a local database), your settings, the downloaded models (in the app's folder, `Android/data/com.localai.latas`), the reports you saved and a log file. **Menu → "Delete chat"** removes the chat, its pictures, videos and the memory; clearing the app's data or uninstalling the app removes everything (on Android 10 and later the uninstall dialog asks whether to keep the app's data, such as the downloaded models: if you keep it, it stays on the phone until you delete it).
+- LATAS only reads the photos and files you choose to attach; it has no access to your gallery or your other files.
 - If you use Telegram (optional), the bot token is stored encrypted (AES-256-GCM, with a key in the Android Keystore).
 - Android backups are off: nothing is copied to Google's backup.
 - The log file is for bug reports; it can contain parts of your messages and prompts, so read it before you share it. A Telegram bot token that slipped into a line is hidden before it is written.
@@ -28,7 +29,7 @@ Each place below sees your IP address and what you ask it for, as any server doe
 
 | What | Where | When |
 |---|---|---|
-| Model files (language, vision, voice, image) | Hugging Face | when you download a model |
+| Model files (language, vision, image) | Hugging Face | when you download a model (the voice model comes inside the app and is not downloaded) |
 | Photo mask models (≈ 25 MB, three files) | `storage.googleapis.com` (Google's public MediaPipe model storage) | the first time you use `--keep` or `--only` on a photo; **your photos are never sent**, the masks are made on the phone |
 | Web search | DuckDuckGo or Wikipedia, and the pages they find | only for `/web` or when the "search the web when needed" setting decides a question needs it; the query and the pages opened leave the phone, the answer is written locally |
 | **Telegram mode (optional)** | Telegram's servers (Bot API) | only if you choose Telegram as the connection mode, with **your own bot**: your messages, photos, voice notes and the replies, pictures and videos pass through Telegram, which can read them (bot chats are not end-to-end encrypted). In the default in-app chat nothing goes to Telegram. |
@@ -80,7 +81,8 @@ LATAS («Local AI Tools, Assistant & Server») es una app libre y de código abi
 ## Qué se queda en el teléfono
 
 - Los modelos de lenguaje, voz e imagen y todos los cálculos: tu texto, notas de voz, fotos y las imágenes y vídeos que crea LATAS se procesan en el dispositivo.
-- El chat y la memoria de la conversación (una base de datos local), tus ajustes, los modelos descargados (en la carpeta de la app, `Android/data/com.localai.latas`), las denuncias que guardes y un archivo de registro. **Menú → «Borrar chat»** elimina el chat, sus imágenes, vídeos y la memoria; borrar los datos de la app o desinstalarla lo elimina todo.
+- El chat y la memoria de la conversación (una base de datos local), tus ajustes, los modelos descargados (en la carpeta de la app, `Android/data/com.localai.latas`), las denuncias que guardes y un archivo de registro. **Menú → «Borrar chat»** elimina el chat, sus imágenes, vídeos y la memoria; borrar los datos de la app o desinstalarla lo elimina todo (en Android 10 y posteriores, al desinstalar se pregunta si quieres conservar los datos de la app, como los modelos descargados: si los conservas, siguen en el teléfono hasta que los borres).
+- LATAS solo lee las fotos y archivos que eliges adjuntar; no tiene acceso a tu galería ni a tus otros archivos.
 - Si usas Telegram (opcional), el token del bot se guarda cifrado (AES-256-GCM, con una clave en el Android Keystore).
 - Las copias de seguridad de Android están desactivadas: nada se copia a la copia de Google.
 - El registro sirve para informar de fallos; puede contener partes de tus mensajes y prompts, así que léelo antes de compartirlo. Un token de Telegram que se colara en una línea se oculta antes de escribirse.
@@ -91,7 +93,7 @@ Cada sitio de abajo ve tu dirección IP y lo que le pides, como cualquier servid
 
 | Qué | Dónde | Cuándo |
 |---|---|---|
-| Archivos de modelos (lenguaje, visión, voz, imagen) | Hugging Face | cuando descargas un modelo |
+| Archivos de modelos (lenguaje, visión, imagen) | Hugging Face | cuando descargas un modelo (el modelo de voz viene dentro de la app y no se descarga) |
 | Modelos de máscaras (≈ 25 MB, tres archivos) | `storage.googleapis.com` (almacén público de modelos MediaPipe de Google) | la primera vez que usas `--keep` o `--only` con una foto; **tus fotos nunca se envían**, las máscaras se hacen en el teléfono |
 | Búsqueda web | DuckDuckGo o Wikipedia, y las páginas que encuentran | solo con `/web` o cuando el ajuste «buscar en la web cuando haga falta» decide que una pregunta lo necesita; la consulta y las páginas abiertas salen del teléfono, la respuesta se escribe en local |
 | **Modo Telegram (opcional)** | servidores de Telegram (Bot API) | solo si eliges Telegram como modo de conexión, con **tu propio bot**: tus mensajes, fotos, notas de voz y las respuestas, imágenes y vídeos pasan por Telegram, que puede leerlos (los chats con bots no tienen cifrado de extremo a extremo). En el chat de la app, que es el modo por defecto, no sale nada hacia Telegram. |

@@ -833,7 +833,7 @@ class MainActivity : AppCompatActivity() {
                 .setTitle(tr("Connection mode", "Modo de conexión"))
                 .setSingleChoiceItems(names, if (inAppMode()) 1 else 0) { dialog, which ->
                     val mode = if (which == 1) MODE_INAPP else MODE_TELEGRAM
-                    if (mode != prefs.getString(PREF_CONN_MODE, MODE_TELEGRAM)) {
+                    if (mode != connMode()) {
                         // One mode at a time: switching stops the server; start it again in the new mode.
                         if (TelegramLlamaService.isRunning) {
                             stopService(Intent(this, TelegramLlamaService::class.java))
@@ -851,7 +851,11 @@ class MainActivity : AppCompatActivity() {
         tvConnConfigToggle.setOnClickListener { showConnConfig(!llConnConfig.isVisible) }
     }
 
-    private fun inAppMode() = prefs.getString(PREF_CONN_MODE, MODE_TELEGRAM) == MODE_INAPP
+    /** The saved connection mode. A phone that never chose one uses Telegram if a bot token is already saved (an older install) and the in-app chat otherwise (a new install). */
+    private fun connMode(): String = prefs.getString(PREF_CONN_MODE, null)
+        ?: if (com.localai.latas.TokenStore.load(prefs).isNotBlank()) MODE_TELEGRAM else MODE_INAPP
+
+    private fun inAppMode() = connMode() == MODE_INAPP
 
     /** Shows the settings of the chosen mode: the bot token and chat ID for Telegram, only the chat button for the in-app chat. */
     private fun applyConnectionMode() {

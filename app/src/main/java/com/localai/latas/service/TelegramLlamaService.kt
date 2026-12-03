@@ -85,7 +85,8 @@ class TelegramLlamaService : Service() {
         val chatId = intent?.getLongExtra("CHAT_ID", 0L)
             ?: prefs.getLong("CHAT_ID", 0L)
         // One connection at a time: Telegram, or the chat screen of the app (no token, no chat ID). A restart without an intent uses the saved mode.
-        val inApp = (intent?.getStringExtra("MODE") ?: prefs.getString("CONNECTION_MODE", "telegram")) == "inapp"
+        val inApp = (intent?.getStringExtra("MODE") ?: prefs.getString("CONNECTION_MODE", null)
+            ?: if (com.localai.latas.TokenStore.load(prefs).isNotBlank()) "telegram" else "inapp") == "inapp"
         val where = if (inApp) tr("in the app chat", "en el chat de la app") else "Telegram"
         if (inApp) com.localai.latas.bot.InAppChat.init(this)
         // With a null intent (START_STICKY restart) fall back to the last saved selection.
