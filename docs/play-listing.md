@@ -129,7 +129,7 @@ Starting point for the form (the console's own examples decide the final answers
 | **Content report** (optional, only when the user taps "Send") | the reason, the user's description, the text of the request and of the answer (the user can untick that), app version/edition, filter state, model name, an email only if the user types one; no pictures, no videos, no device IDs | yes, to the developer's Google Form (`docs.google.com`) | **Messages: collected by the developer, optional, not shared**, purpose "App functionality / Fraud prevention, security and compliance"; email: optional. Encrypted in transit (HTTPS). Deletion on request: latas.support@gmail.com |
 | Personal info, financial info, health, location, contacts, calendar, web browsing, files and docs, app info and performance | not used | no | not collected |
 
-- Privacy policy: URL of `PRIVACY.md` (needs a public URL: see docs/google-play.md).
+- Privacy policy: https://gist.github.com/joglezn/7917232e4b2f97acfb2302b47ecb33c8
 
 ## Content rating and policies
 
