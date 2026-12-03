@@ -12,4 +12,5 @@ Why not a new name (checked with web searches on 2026-12-03; they are not a subs
 - **LATAS:** a registration of PrecisionHawk (software for drone flight planning, no. 5013780, 2016) exists; PrecisionHawk closed in December 2023 and the owner checked on the USPTO status page that the registration is **cancelled**. No app called LATAS was found on Google Play.
   "latas" means tin cans in Spanish.
 
-Before publishing: search "LATAS" once more in TMview (EU/Spain), USPTO and WIPO, classes 9 and 42, and in the Play Store.
+Checks made by the owner on 2026-12-04: **OEPM (Spain) and EUIPO: no results for LATAS.** The USPTO status page shows the PrecisionHawk registration as cancelled.
+Still to do before publishing: the same search in WIPO's Global Brand Database and the USPTO search (classes 9 and 42, also close spellings such as LATA), and a search for "LATAS" in the Play Store.
