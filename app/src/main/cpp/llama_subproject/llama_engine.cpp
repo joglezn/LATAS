@@ -119,7 +119,13 @@ static LastStats g_last;
 
 // Forward llama.cpp / ggml / mtmd logs to logcat so load failures
 // (unknown architecture, out of memory, bad file...) are visible.
+// The last error line each log source printed, so a failure can be shown in the app (no logcat needed).
+static std::string g_last_error_line;
 static void android_log_callback(ggml_log_level level, const char * text, void * /*user_data*/) {
+    if (level == GGML_LOG_LEVEL_ERROR && text != nullptr && text[0] != '\0' && text[0] != '\n') {
+        g_last_error_line = text;
+        while (!g_last_error_line.empty() && (g_last_error_line.back() == '\n' || g_last_error_line.back() == '\r')) g_last_error_line.pop_back();
+    }
     int prio = ANDROID_LOG_INFO;
     if (level == GGML_LOG_LEVEL_ERROR) prio = ANDROID_LOG_ERROR;
     else if (level == GGML_LOG_LEVEL_WARN) prio = ANDROID_LOG_WARN;
@@ -655,6 +661,9 @@ static void init_backends_once(const std::string & lib_dir) {
     }
     LOGI("ADSP_LIBRARY_PATH=%s", getenv("ADSP_LIBRARY_PATH") ? getenv("ADSP_LIBRARY_PATH") : "(not set)");
     llama_log_set(android_log_callback, nullptr);
+#if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
+    mtmd_log_set(android_log_callback, nullptr);
+#endif
     llama_backend_init();
     g_backend_initialized = true;
     for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
@@ -1130,8 +1139,10 @@ std::string generate_with_image(
 
     clear_kv_cache(g_ctx);
 
-    mtmd_input_text inp_txt;
+    // text_len must be set: llama.cpp 1.0.0 reads the text with this length (an uninitialised one made mtmd_tokenize throw std::bad_alloc).
+    mtmd_input_text inp_txt{};
     inp_txt.text = prompt.c_str();
+    inp_txt.text_len = prompt.size();
     inp_txt.add_special = true;
     inp_txt.parse_special = true;
 
@@ -1140,6 +1151,7 @@ std::string generate_with_image(
     const uint32_t bmp_w = mtmd_bitmap_get_nx(bmp), bmp_h = mtmd_bitmap_get_ny(bmp);
     int markers = 0;
     for (size_t pos = prompt.find(marker); pos != std::string::npos; pos = prompt.find(marker, pos + 1)) ++markers;
+    g_last_error_line.clear();
     int32_t tok_res = mtmd_tokenize(g_mtmd_ctx, chunks, &inp_txt, bitmaps, 1);
     mtmd_bitmap_free(bmp);
 
@@ -1149,7 +1161,8 @@ std::string generate_with_image(
         LOGE("mtmd_tokenize failed: code %d, picture %ux%u, %d media marker(s) in the prompt, prompt %zu characters, n_ctx %d",
              (int) tok_res, bmp_w, bmp_h, markers, prompt.size(), (int) llama_n_ctx(g_ctx));
         return lt("⚠️ Error processing the image's visual tokens (code ", "⚠️ Error al procesar tokens visuales de la imagen (código ") +
-               std::to_string(tok_res) + ", " + std::to_string(markers) + lt(" media marker(s) in the prompt).", " marcador(es) de imagen en el prompt).");
+               std::to_string(tok_res) + ", " + std::to_string(markers) + lt(" media marker(s) in the prompt; picture ", " marcador(es) en el prompt; imagen ") +
+               std::to_string(bmp_w) + "x" + std::to_string(bmp_h) + lt(", vision ", ", visión ") + (mtmd_support_vision(g_mtmd_ctx) ? "1" : "0") + lt(", free RAM ", ", RAM libre ") + std::to_string((long) read_meminfo().avail) + " MiB; " + g_last_error_line.substr(0, 220) + ").";
     }
 
     llama_pos new_n_past = 0;

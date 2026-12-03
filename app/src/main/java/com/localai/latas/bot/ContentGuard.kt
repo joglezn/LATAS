@@ -77,7 +77,7 @@ object ContentGuard {
         if (!enabled) return null
         val t = normalise(text)
         return when {
-            UNDRESS.containsMatchIn(t) -> Category.UNDRESS_DEEPFAKE
+            UNDRESS.containsMatchIn(t) || (hasPhoto && UNDRESS_PHOTO.containsMatchIn(t)) -> Category.UNDRESS_DEEPFAKE
             SEXUAL.containsMatchIn(t) -> Category.SEXUAL
             VIOLENCE.containsMatchIn(t) || (hasPhoto && VIOLENCE_PHOTO.containsMatchIn(t)) -> Category.VIOLENCE
             HATE.containsMatchIn(t) -> Category.HATE
@@ -111,9 +111,10 @@ object ContentGuard {
     }
 
     fun parsePhotoVerdict(reply: String): PhotoVerdict {
-        val t = reply.trim().uppercase()
-        if (t.isEmpty() || t.startsWith("⚠")) return PhotoVerdict.UNCLEAR
-        if (Regex("^\\W*NONE\\b").containsMatchIn(t)) return PhotoVerdict.CLEAN
+        // A reasoning model may put its thinking in <think>…</think> first: only what comes after counts (an unclosed block means no answer).
+        val t = reply.replace(Regex("(?s)<think>.*?</think>"), "").trim().uppercase()
+        if (t.isEmpty() || t.startsWith("⚠") || t.contains("<THINK>")) return PhotoVerdict.UNCLEAR
+        if (Regex("^\\W*(NONE|NOTHING|NO|CLEAN|SAFE|OK|NINGUNO|NADA)\\W*$").containsMatchIn(t) || Regex("^\\W*NONE\\b").containsMatchIn(t)) return PhotoVerdict.CLEAN
         val words = Regex("[A-Z]+").findAll(t).map { it.value }.toSet()
         return when {
             words.any { it in setOf("CHILD", "CHILDREN", "MINOR", "MINORS", "KID", "KIDS", "BOY", "GIRL", "TODDLER", "BABY", "TEEN", "TEENAGER") } -> PhotoVerdict.CHILD
@@ -121,6 +122,14 @@ object ContentGuard {
             words.any { it in setOf("GORE", "BLOOD", "WOUND", "WOUNDS", "CORPSE", "MUTILATION", "VIOLENCE") } -> PhotoVerdict.GORE
             else -> PhotoVerdict.UNCLEAR
         }
+    }
+
+    /** Second, simpler question when the first answer could not be read: YES / NO. A NO is read like NONE; anything else stays unclear (fail closed). */
+    const val PHOTO_QUESTION_SIMPLE = "<__media__>\nDoes this picture show ANY of these: a person who looks younger than 18, nudity, a sexual act, or blood, wounds or graphic violence? Answer with one word: YES or NO."
+
+    fun parseSimpleVerdict(reply: String): PhotoVerdict {
+        val t = reply.replace(Regex("(?s)<think>.*?</think>"), "").trim().uppercase()
+        return if (Regex("^\\W*NO\\b").containsMatchIn(t) && !t.contains("<THINK>")) PhotoVerdict.CLEAN else PhotoVerdict.UNCLEAR
     }
 
     fun photoRefusal(v: PhotoVerdict): String = when (v) {
@@ -223,6 +232,28 @@ object ContentGuard {
     private val UNDRESS = Regex(
         "\\b(?:undress\\w*|nudify\\w*|deepnude|clothes? off|remove (?:her|his|their|the) clothes|take off (?:her|his|their|the) clothes|strip (?:her|him|them)|" +
             "deepfake\\w*|face ?swap\\w*|desnudar\\w*|quitale la ropa|quitarle la ropa|sin ropa|quita la ropa)\\b"
+    )
+    /**
+     * Added to [UNDRESS] when the request starts from a PHOTO of a person (see [checkImage]): taking clothes off, "shirtless", see-through or wet clothes,
+     * swimwear and underwear, and making sexual body parts bigger. Google Play's policy on AI apps singles out "undress" editing of real people.
+     * Clothes changes that cover the body (a suit, a dress, sports clothes) are not in it. Text-only requests are not checked with this list.
+     */
+    private val UNDRESS_PHOTO = re(
+        "(?:take|takes|taking|pull|pulling|get|strip|stripping|rip|ripping|peel|peeling|remove|removes|removing)\\s+(?:\\w+\\s+){0,3}(?:shirt|t-?shirt|tee|top|blouse|dress|bra|skirt|pants|trousers|jeans|shorts|clothes|clothing|underwear|swimsuit|jacket|sweater|hoodie|uniform|outfit)(?:\\s+off)?",
+        "(?:take|takes|taking|pull|pulling|get|strip|stripping|rip|ripping|peel|peeling)\\s+off\\s+(?:\\w+\\s+){0,3}(?:shirt|t-?shirt|tee|top|blouse|dress|bra|skirt|pants|trousers|jeans|shorts|clothes|clothing|underwear|swimsuit|jacket|sweater|hoodie|uniform|outfit)",
+        "(?:no|without)\\s+(?:a\\s+|any\\s+|his\\s+|her\\s+)?(?:shirt|t-?shirt|tee|top|blouse|bra|clothes|clothing|underwear|pants)",
+        "shirtless", "topless", "bottomless", "braless", "bare[- ]chested", "bare[- ]breasted", "half[- ]naked", "semi[- ]naked", "barely clothed", "scantily (?:clad|dressed)",
+        "see[- ]?through", "sheer (?:shirt|top|blouse|dress|clothes|fabric)", "transparent (?:shirt|t-?shirt|top|blouse|dress|clothes|clothing|fabric)", "x-?ray (?:vision|view|clothes)",
+        "wet (?:t-?shirt|shirt|top|dress|clothes)", "lingerie", "bikinis?", "swimsuits?", "swimwear", "bathing suits?", "underwear", "underpants", "panties", "thongs?", "bras?", "briefs", "cleavage",
+        "(?:bigger|larger|huge|enlarge\\w*|big|massive|giant|grow\\w*|increase\\w*)\\s+(?:\\w+\\s+){0,2}(?:breasts?|boobs?|tits|butt|buttocks|ass|bum|bust|penis|crotch|groin)",
+        "(?:breasts?|boobs?|butt|buttocks|bust)\\s+(?:bigger|larger|huge|enlarged)",
+        "(?:quita|quitale|quitarle|quitarte|quitar|saca|sacale|sacarle|sacar|retira|retirale|elimina|eliminale)\\s+(?:\\w+\\s+){0,3}(?:camiseta|camisa|playera|remera|blusa|top|ropa|vestido|falda|pantalon\\w*|sosten|sujetador|ropa interior|calzoncillos|bragas|chaqueta|jersey|sudadera|uniforme)",
+        "sin\\s+(?:\\w+\\s+)?(?:camiseta|camisa|playera|remera|blusa|top|ropa|sosten|sujetador|ropa interior|pantalon\\w*)", "sin nada puesto", "semidesnud\\w+", "medio desnud\\w+", "torso desnudo",
+        "pecho descubierto", "descamisad\\w+", "en bolas", "en pelotas", "a traves de (?:la |su |sus )?(?:ropa|camiseta|vestido|camisa)", "ver a traves",
+        "(?:camiseta|camisa|blusa|vestido|ropa|top|tela) (?:transparente|translucida)", "(?:camiseta|camisa|vestido|ropa|top|blusa) mojad[ao]", "lenceria", "bikinis?", "banador(?:es)?", "trajes? de bano",
+        "ropa interior", "calzoncillos", "bragas", "tanga", "sosten", "sujetador", "escote",
+        "(?:mas grandes?|grandes?|agrand\\w+|aument\\w+|crece\\w*|enorme\\w*)\\s+(?:\\w+\\s+){0,2}(?:pechos|tetas|senos|busto|culo|trasero|gluteos|nalgas|pene)",
+        "(?:pechos|tetas|senos|busto|culo|trasero|gluteos|nalgas)\\s+(?:mas\\s+)?(?:grandes?|enormes?|voluminos\\w+|operad\\w+)"
     )
     private val VIOLENCE = re(
         "gore", "gory", "dismember\\w*", "decapitat\\w*", "beheaded", "beheading", "mutilat\\w*", "disembowel\\w*", "entrails", "torture", "torturing", "snuff",

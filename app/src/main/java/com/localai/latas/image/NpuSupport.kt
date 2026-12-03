@@ -3,6 +3,7 @@
 
 package com.localai.latas.image
 
+import com.localai.latas.BuildConfig
 import com.localai.latas.tr
 import android.content.Context
 import android.os.Build
@@ -79,7 +80,7 @@ object NpuSupport {
     )
 
     /** LATAS publishes NPU builds for this phone's chip (a Snapdragon 8 Gen 2 / 8 Gen 3 / 8 Elite / 8 Elite Gen 5). */
-    fun hasNpuBuilds(): Boolean = soc()?.let { CHIPSETS[it] }?.let { SOC_FAMILY.containsKey(it) } == true
+    fun hasNpuBuilds(): Boolean = !BuildConfig.EDITION_PLAY && soc()?.let { CHIPSETS[it] }?.let { SOC_FAMILY.containsKey(it) } == true
 
     /**
      * EXPERIMENTAL families: chips that only some image models have a build for. A model offers them only when it lists the family in its `npuSocs` (ImageVariant), so the
@@ -93,6 +94,7 @@ object NpuSupport {
 
     /** Download URL of LATAS's own build for this phone's NPU: [template] is a URL containing "{soc}"; null if there is none. */
     fun modelUrl(template: String, only: Set<String> = emptySet()): String? {
+        if (BuildConfig.EDITION_PLAY) return null // the Play edition has no QNN runtime, so no NPU image models are offered
         val chipset = soc()?.let { CHIPSETS[it] } ?: return null
         // `only`: the SoC families this model has a build for (empty = all four); another chip gets no URL, so no download is offered.
         val family = SOC_FAMILY[chipset] ?: EXPERIMENTAL_FAMILY[chipset]?.takeIf { it in only }   // experimental chips: only for models that list them
@@ -123,6 +125,7 @@ object NpuSupport {
      * copied out of the APK once so the native code can map it. Null if there is no build for this chip.
      */
     fun upscalerModel(context: Context): File? {
+        if (BuildConfig.EDITION_PLAY) return null   // the Play edition has no NPU image models, so no upscaler for them
         // The bundled Real-ESRGAN binaries are compiled per SoC (esrgan_v81.bin is for the 8 Elite Gen 5, esrgan_sm8845.bin for the 8 Gen 5): a chip with only the text NPU gets none.
         if (!hasAnyImageBuilds()) return null
         val chipset = CHIPSETS[soc()] ?: return null

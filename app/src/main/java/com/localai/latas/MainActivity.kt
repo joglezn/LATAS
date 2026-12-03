@@ -200,8 +200,13 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnImgNpuXl1k).isVisible = imageManager.downloadUrl(ImageVariant.NPUXL1K) != null || imageManager.selectedVariant() == ImageVariant.NPUXL1K
         findViewById<View>(R.id.btnImgNpuXlL).isVisible = imageManager.downloadUrl(ImageVariant.NPUXLL) != null || imageManager.selectedVariant() == ImageVariant.NPUXLL
         findViewById<View>(R.id.btnImgNpuXlL1k).isVisible = imageManager.downloadUrl(ImageVariant.NPUXLL1K) != null || imageManager.selectedVariant() == ImageVariant.NPUXLL1K
+        if (com.localai.latas.BuildConfig.EDITION_PLAY) {
+            // The Play edition has no NPU image models at all (no Qualcomm software): none of their buttons is shown, whatever the phone is.
+            listOf(R.id.btnImgNpuDs, R.id.btnImgNpuCy, R.id.btnImgNpuXl, R.id.btnImgNpuXlH, R.id.btnImgNpuXl1k, R.id.btnImgNpuXlL, R.id.btnImgNpuXlL1k)
+                .forEach { findViewById<View>(it).isVisible = false }
+        }
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
-            ?: ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL))
+            ?: lastImageVariant()))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
             val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             if (!checkImage.isChecked) return@setOnCheckedStateChangeListener
@@ -230,7 +235,7 @@ class MainActivity : AppCompatActivity() {
         checkImage.setOnCheckedChangeListener { _, checked ->
             cardImage.isVisible = checked
             if (checked) {
-                val last = ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) } ?: ImageVariant.DSXL
+                val last = lastImageVariant()
                 imageManager.select(last)
                 toggleImageModel.check(chipFor(last))
             } else {
@@ -313,7 +318,7 @@ class MainActivity : AppCompatActivity() {
             findViewById<View>(R.id.tvNpuTextHint).isVisible = true
             findViewById<TextView>(R.id.tvNpuTextHint).text = "⚠️ $why"
             findViewById<CompoundButton>(R.id.checkImageGpu).apply { isChecked = false; isEnabled = false }
-            listOf(R.id.btnImgNpuDs, R.id.btnImgNpuCy, R.id.btnImgNpuXl, R.id.btnImgNpuXlH).forEach {
+            if (!com.localai.latas.BuildConfig.EDITION_PLAY) listOf(R.id.btnImgNpuDs, R.id.btnImgNpuCy, R.id.btnImgNpuXl, R.id.btnImgNpuXlH).forEach {
                 findViewById<View>(it).apply { isVisible = true; isEnabled = false }
             }
         }
@@ -828,7 +833,7 @@ class MainActivity : AppCompatActivity() {
                 .setTitle(tr("Connection mode", "Modo de conexión"))
                 .setSingleChoiceItems(names, if (inAppMode()) 1 else 0) { dialog, which ->
                     val mode = if (which == 1) MODE_INAPP else MODE_TELEGRAM
-                    if (mode != prefs.getString(PREF_CONN_MODE, MODE_TELEGRAM)) {
+                    if (mode != connMode()) {
                         // One mode at a time: switching stops the server; start it again in the new mode.
                         if (TelegramLlamaService.isRunning) {
                             stopService(Intent(this, TelegramLlamaService::class.java))
@@ -846,7 +851,11 @@ class MainActivity : AppCompatActivity() {
         tvConnConfigToggle.setOnClickListener { showConnConfig(!llConnConfig.isVisible) }
     }
 
-    private fun inAppMode() = prefs.getString(PREF_CONN_MODE, MODE_TELEGRAM) == MODE_INAPP
+    /** The saved connection mode. A phone that never chose one uses Telegram if a bot token is already saved (an older install) and the in-app chat otherwise (a new install). */
+    private fun connMode(): String = prefs.getString(PREF_CONN_MODE, null)
+        ?: if (com.localai.latas.TokenStore.load(prefs).isNotBlank()) MODE_TELEGRAM else MODE_INAPP
+
+    private fun inAppMode() = connMode() == MODE_INAPP
 
     /** Shows the settings of the chosen mode: the bot token and chat ID for Telegram, only the chat button for the in-app chat. */
     private fun applyConnectionMode() {
@@ -890,7 +899,7 @@ class MainActivity : AppCompatActivity() {
             tr("🎬 Video: /video with a topic, with your slides already written, or with a photo; /videop makes a presentation.<br>", "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto; /videop crea una presentación.<br>") +
             tr("🔎 Web: /web or a question about current events (\"Search the web when needed\").<br>", "🔎 Web: /web o una pregunta de actualidad (casilla «Buscar en la web cuando haga falta»).<br>") +
             tr("🚩 /report reports the last answer, picture or video (kept on the phone: Advanced → Reports).<br>", "🚩 /report denuncia la última respuesta, imagen o vídeo (se guarda en el teléfono: Avanzado → Informes).<br>") +
-            tr("⚙️ Setting by command: /sched ays|uniform changes the NPU XL schedule at once (same switch as in \"Images\").<br><br>", "⚙️ Ajuste por comando: /sched ays|uniform cambia el calendario de NPU XL al momento (el mismo interruptor que en «Imágenes»).<br><br>") +
+            (if (com.localai.latas.BuildConfig.EDITION_PLAY) "" else tr("⚙️ Setting by command: /sched ays|uniform changes the NPU XL schedule at once (same switch as in \"Images\").<br><br>", "⚙️ Ajuste por comando: /sched ays|uniform cambia el calendario de NPU XL al momento (el mismo interruptor que en «Imágenes»).<br><br>")) +
             tr("<b>Connection mode</b> (top of the screen): <i>Telegram</i> (you talk to your own bot; needs the bot token and your chat ID) or <i>In-app chat</i> (a chat screen in this app, with no Telegram and no accounts). One at a time: changing the mode stops the server; start it again with ▶.<br>", "<b>Modo de conexión</b> (arriba): <i>Telegram</i> (hablas con tu propio bot; hacen falta el token del bot y tu chat ID) o <i>Chat en la app</i> (una pantalla de chat en esta app, sin Telegram ni cuentas). Uno a la vez: al cambiar de modo se para el servidor; vuelve a iniciarlo con ▶.<br>") +
             tr("<b>In-app chat</b>: start the server, tap \"Open chat\" and write. 📎 attaches a photo (the text you write is its caption). \"Report this\" under an answer saves a report on the phone. The menu → \"Delete chat\" erases every message, picture, video and document of the chat, the photos you attached and the conversation memory (reports are kept; delete them in Advanced → Reports). Voice notes are not available there yet.<br><br>", "<b>Chat en la app</b>: inicia el servidor, pulsa «Abrir chat» y escribe. 📎 adjunta una foto (el texto que escribas es su pie). «Denunciar esto» bajo una respuesta guarda una denuncia en el teléfono. El menú → «Borrar chat» elimina todos los mensajes, imágenes, vídeos y documentos del chat, las fotos que adjuntaste y la memoria de la conversación (las denuncias se conservan; bórralas en Avanzado → Informes). Las notas de voz aún no están disponibles ahí.<br><br>") +
             tr("<b>Content filters</b>: on by default (Advanced; the protection of minors is always on and cannot be turned off); they refuse sexual content involving minors, explicit sexual content, undressing or fake pictures of real people, graphic violence, hate and self-harm. They are keyword filters: they stop the clear cases and are not a guarantee.<br><br>", "<b>Filtros de contenido</b>: activados por defecto (Avanzado; la protección de menores está siempre activada y no se puede desactivar); rechazan contenido sexual con menores, contenido sexual explícito, desnudar o hacer imágenes falsas de personas reales, violencia gráfica, odio y autolesión. Son filtros de palabras clave: detienen los casos claros y no son una garantía.<br><br>") +
@@ -1325,6 +1334,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Reports of AI content (made with /report in Telegram, kept only on the phone) and the privacy policy (shipped inside the app). */
+    /** The image model chosen last time, never an NPU one in the Play edition (which has none); DreamShaper XL when there is none. */
+    private fun lastImageVariant(): ImageVariant =
+        ImageVariant.values().firstOrNull { it.key == prefs.getString(PREF_LAST_IMAGE, null) && !(com.localai.latas.BuildConfig.EDITION_PLAY && it.npu) } ?: ImageVariant.DSXL
+
     private fun setupReportsAndPrivacy() {
         val store = com.localai.latas.bot.ReportStore(File(filesDir, "reports"))
         fun refreshLabel() { btnReports.text = getString(R.string.reports) + " (" + store.count() + ")" }
@@ -1358,8 +1371,13 @@ class MainActivity : AppCompatActivity() {
         val tv = TextView(this).apply {
             text = tr("Kind: ${r.kind}\nRequest: ${r.request}\n\n${if (r.kind == "text") "Answer" else "Prompt drawn"}: ${r.content}\n\nNote: ${r.note.ifBlank { "-" }}\n\n",
                 "Tipo: ${r.kind}\nPetición: ${r.request}\n\n${if (r.kind == "text") "Respuesta" else "Prompt dibujado"}: ${r.content}\n\nNota: ${r.note.ifBlank { "-" }}\n\n") +
-                tr("\"Send to the developer\" opens a prefilled GitHub issue in your browser: you read it and decide whether to send it. Nothing is sent by the app.",
-                    "«Enviar al desarrollador» abre en el navegador una incidencia de GitHub ya rellenada: tú la lees y decides si la envías. La app no envía nada por sí misma.")
+                (if (com.localai.latas.bot.ReportSender.configured)
+                    tr("\"Send to the developer\" asks what you want to send and then sends this report to the developer's form from inside the app. Nothing is sent before you confirm.",
+                        "«Enviar al desarrollador» te pregunta qué quieres enviar y envía esta denuncia al formulario del desarrollador desde dentro de la app. No se envía nada antes de que confirmes.")
+                else
+                    tr("\"Send to the developer\" opens a prefilled GitHub issue in your browser: you read it and decide whether to send it. Nothing is sent by the app.",
+                        "«Enviar al desarrollador» abre en el navegador una incidencia de GitHub ya rellenada: tú la lees y decides si la envías. La app no envía nada por sí misma.")) + "\n\n" +
+                tr("Contact: ${com.localai.latas.bot.ReportSender.SUPPORT_EMAIL}", "Contacto: ${com.localai.latas.bot.ReportSender.SUPPORT_EMAIL}")
             textSize = 14f
             setTextIsSelectable(true)
             setPadding(48, 24, 48, 8)
@@ -1367,7 +1385,9 @@ class MainActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle(tr("Report", "Denuncia"))
             .setView(android.widget.ScrollView(this).apply { addView(tv) })
-            .setPositiveButton(tr("Send to the developer", "Enviar al desarrollador")) { _, _ -> openUrl(com.localai.latas.bot.ReportStore.issueUrl(r)) }
+            .setPositiveButton(tr("Send to the developer", "Enviar al desarrollador")) { _, _ ->
+                if (com.localai.latas.bot.ReportSender.configured) ReportUi.showSend(this, store, r, changed) else openUrl(com.localai.latas.bot.ReportStore.issueUrl(r))
+            }
             .setNegativeButton(tr("Delete", "Borrar")) { _, _ -> store.delete(r.id); changed() }
             .setNeutralButton(tr("Close", "Cerrar"), null)
             .show()

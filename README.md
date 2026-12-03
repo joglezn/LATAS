@@ -1,4 +1,5 @@
-# LATAS (Local AI Telegram Android Server)
+# LATAS (Local AI Tools, Assistant & Server)
+
 
 **An AI assistant that runs on your Android phone and that you talk to from Telegram.** The language model, the voice model and the image models run
 on the phone (CPU, GPU, and the NPU of recent Snapdragons); Telegram is only the chat window. Free software under the AGPL-3.0.

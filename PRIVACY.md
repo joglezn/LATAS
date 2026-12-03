@@ -1,44 +1,125 @@
-# Privacy
+# LATAS – Privacy policy
 
-LATAS runs the AI on your phone. This is what stays there and what leaves it. (Not legal advice; this is a description of what the code
-does.)
+*Effective 3 December 2026. Applies to both editions of the app (Google Play and GitHub). Versión en español más abajo.*
+
+**Developer and contact:** Jorge González Núñez, latas.support@gmail.com
+
+LATAS ("Local AI Tools, Assistant & Server") is a free, open-source app (AGPL-3.0) that runs AI models on your phone. This policy says what stays on the phone and what can leave it.
+(It describes what the code does; it is not legal advice.)
+
+## In short
+
+- The AI (text, voice, vision, images, video) runs **on your phone**. There are **no accounts, no ads, no analytics and no crash reporting** in the app.
+- The developer has **no server** and receives **nothing**, except a content report that you yourself choose to send (see "Content reports").
+- Data leaves the phone only in the cases in the table below, nearly always because you asked for it.
+- LATAS is for adults (18+). It is not directed to children.
 
 ## What stays on the phone
 
-- The language model, the voice model and the image models, and every computation: your text, voice, photos and generated pictures and videos
-  are processed on the device.
-- The conversation memory (a local database), the settings, the downloaded models (the app's folder under `Android/data/com.localai.latas`) and
-  the log file. Uninstalling the app removes them.
-- The bot token is stored encrypted (AES-256-GCM, key in the Android Keystore, `TokenStore.kt`); a token saved in plain text by an earlier version is encrypted the first time the app starts. If a phone's Keystore cannot be used, the token stays in plain text and a warning is logged.
-- Backups are off (`allowBackup=false`): the bot token and the memory are not copied to Google's backup or by `adb backup`.
-- The log file (`latas.log`, shown and shareable from the app) is meant for bug reports; a Telegram bot token that slipped into a line is
-  replaced by `<token oculto>` before it is written. Look at it before posting it anyway: it can contain parts of your messages and prompts.
-- There is no analytics, advertising or crash-reporting library in the app.
+- The language, voice and image models and every computation: your text, voice notes, photos and the pictures and videos LATAS makes are processed on the device.
+- The chat and the conversation memory (a local database), your settings, the downloaded models (in the app's folder, `Android/data/com.localai.latas`), the reports you saved and a log file. **Menu → "Delete chat"** removes the chat, its pictures, videos and the memory; clearing the app's data or uninstalling the app removes everything (on Android 10 and later the uninstall dialog asks whether to keep the app's data, such as the downloaded models: if you keep it, it stays on the phone until you delete it).
+- LATAS only reads the photos and files you choose to attach; it has no access to your gallery or your other files.
+- If you use Telegram (optional), the bot token is stored encrypted (AES-256-GCM, with a key in the Android Keystore).
+- Android backups are off: nothing is copied to Google's backup.
+- The log file is for bug reports; it can contain parts of your messages and prompts, so read it before you share it. A Telegram bot token that slipped into a line is hidden before it is written.
 
-## What leaves the phone
+## What can leave the phone
 
-| what | where | when |
+Each place below sees your IP address and what you ask it for, as any server does.
+
+| What | Where | When |
 |---|---|---|
-| **Everything you exchange with the bot**: your messages, photos, voice notes, and the answers, pictures and videos the bot sends | **Telegram's servers** (Bot API) | always, in this connection mode. Telegram can read it: bot chats are not end-to-end encrypted. |
-| Model files | Hugging Face (and `softwarecenter`-style hosts only when *you* build the app) | when you download a model; they see your IP address and the file requested |
-| NPU plugin for text (optional) | GitHub (`github.com` releases of llama.cpp, and `api.github.com` for the file's SHA-256) | only when *you* press "Download the NPU plugin"; they see your IP address and the file requested |
-| Web search | DuckDuckGo (or Wikipedia), and the pages it finds | only for `/web` or when automatic search decides a question needs it; the query and the pages opened leave the phone, the answer is still written locally |
-| Photo mask models (only for `--keep` / `--only`) | `storage.googleapis.com` (Google's public MediaPipe model storage) | the first time you use a mask: three small model files (≈ 25 MB); Google sees your IP address and the files requested. The photos are never sent: the masks are made on the phone |
-| Telegram files | `api.telegram.org` | to fetch the photo or voice note you sent |
-
-Nothing goes to the author of LATAS.
-
-## What this means in practice
-
-- If you do not want Telegram to see a conversation, do not have it through the bot. A mode that stays inside your own devices (an in-app chat, or a
-  connection over your own Tailscale network) is planned, not built.
-- Only the Telegram chat whose numeric id you configured is answered; messages from other chats are ignored. Keep your bot token secret: whoever has it
-  can read what the bot receives and send as the bot.
-- The models can produce any kind of content and neither they nor the app filter it. See "Responsible use" in the README.
+| Model files (language, vision, image) | Hugging Face | when you download a model (the voice model comes inside the app and is not downloaded) |
+| Photo mask models (≈ 25 MB, three files) | `storage.googleapis.com` (Google's public MediaPipe model storage) | the first time you use `--keep` or `--only` on a photo; **your photos are never sent**, the masks are made on the phone |
+| Web search | DuckDuckGo or Wikipedia, and the pages they find | only for `/web` or when the "search the web when needed" setting decides a question needs it; the query and the pages opened leave the phone, the answer is written locally |
+| **Telegram mode (optional)** | Telegram's servers (Bot API) | only if you choose Telegram as the connection mode, with **your own bot**: your messages, photos, voice notes and the replies, pictures and videos pass through Telegram, which can read them (bot chats are not end-to-end encrypted). In the default in-app chat nothing goes to Telegram. |
+| Content report | a Google Form of the developer (`docs.google.com`) | only if you tap "Send" in a report and confirm; see below |
+| NPU text plugin (GitHub edition only; the Google Play edition has no such download) | GitHub (llama.cpp releases) | only when you press "Download the NPU plugin" |
 
 ## Content filters and reports
 
-- The content filters (see `NOTICE` and the app, Advanced) work on the phone: no request is sent anywhere to be checked. The protection against sexual content involving minors (keyword rules, and the check of every photo sent to be edited, done by the vision model on the phone) is always on in both editions and cannot be turned off.
-- `/report` in the Telegram chat saves a report of the last answer, picture or video **on the phone only** (the text of your request, the answer or the prompt that was drawn, and your note;
-  never the picture or the video). Nothing is sent by the app. In the app (Advanced → Reports) you can read it, delete it, or open a prefilled GitHub issue in your browser and decide whether to send it;
-  if you send it, GitHub receives what you send (and your GitHub account), not LATAS's author's servers (there are none).
+- The content filters run **on the phone**: nothing is sent anywhere to be checked. They are keyword rules (English and Spanish, with some French, Portuguese and German words) and a check of photos by the vision model on the phone. They stop the clear cases, can also stop some innocent requests and are not a guarantee.
+- The protection against sexual content involving minors (including the check of every photo sent to be edited) is **always on** and cannot be turned off. In the Google Play edition all filters are always on.
+- **Content reports:** "Report this" under an answer (or `/report`) saves a report **on your phone**: the text of your request, the answer or the prompt that was drawn, and your note. Never the picture or the video. Nothing is sent when it is saved.
+  In the app (Advanced → Reports) you can read it, delete it or **send it to the developer**. When you tap "Send" the app shows you exactly what will be sent and sends it only after you confirm:
+  the reason you choose, your description, the app version and edition, whether the filters were on, the name of the model, optionally the text of your request and of the answer (you can untick it) and optionally the email you type if you want an answer.
+  It does not send pictures, videos or device identifiers.
+- **What the developer does with a report:** reads it to improve the filters and the safety of the app and to follow Google Play's policy on AI-generated content. Legal basis: your consent (you tap "Send"). It is not shared with anyone except Google, which hosts the form. Reports are kept only while they are needed for that purpose, normally no longer than 12 months, and are deleted earlier if you ask.
+
+## Your choices and rights
+
+- Everything on the phone is yours: delete the chat, the reports, the models or the whole app at any time.
+- To see or delete a report you sent, or to ask anything about your data, write to **latas.support@gmail.com** (mention the date and, if you can, the text you sent). The developer will answer and delete what he finds.
+- Telegram, Hugging Face, Google, DuckDuckGo, Wikipedia and GitHub have their own privacy policies for the data they receive.
+
+## Children
+
+LATAS is not directed to children and is meant for adults. It refuses sexual content involving minors and does not edit or animate photos that show children.
+
+## Changes
+
+If this policy changes, the new version replaces this page with a new date. The app shows the policy under Advanced → Privacy policy.
+
+---
+
+# LATAS – Política de privacidad
+
+*En vigor desde el 3 de diciembre de 2026. Vale para las dos ediciones de la app (Google Play y GitHub).*
+
+**Desarrollador y contacto:** Jorge González Núñez, latas.support@gmail.com
+
+LATAS («Local AI Tools, Assistant & Server») es una app libre y de código abierto (AGPL-3.0) que ejecuta modelos de IA en tu teléfono. Esta política explica qué se queda en el teléfono y qué puede salir de él.
+(Describe lo que hace el código; no es asesoramiento legal.)
+
+## En resumen
+
+- La IA (texto, voz, visión, imágenes, vídeo) funciona **en tu teléfono**. La app **no tiene cuentas, anuncios, analíticas ni informes de fallos**.
+- El desarrollador **no tiene ningún servidor** y **no recibe nada**, salvo una denuncia de contenido que tú decidas enviar (ver «Denuncias de contenido»).
+- Los datos salen del teléfono solo en los casos de la tabla siguiente, casi siempre porque tú lo pides.
+- LATAS es para adultos (18+). No está dirigida a niños.
+
+## Qué se queda en el teléfono
+
+- Los modelos de lenguaje, voz e imagen y todos los cálculos: tu texto, notas de voz, fotos y las imágenes y vídeos que crea LATAS se procesan en el dispositivo.
+- El chat y la memoria de la conversación (una base de datos local), tus ajustes, los modelos descargados (en la carpeta de la app, `Android/data/com.localai.latas`), las denuncias que guardes y un archivo de registro. **Menú → «Borrar chat»** elimina el chat, sus imágenes, vídeos y la memoria; borrar los datos de la app o desinstalarla lo elimina todo (en Android 10 y posteriores, al desinstalar se pregunta si quieres conservar los datos de la app, como los modelos descargados: si los conservas, siguen en el teléfono hasta que los borres).
+- LATAS solo lee las fotos y archivos que eliges adjuntar; no tiene acceso a tu galería ni a tus otros archivos.
+- Si usas Telegram (opcional), el token del bot se guarda cifrado (AES-256-GCM, con una clave en el Android Keystore).
+- Las copias de seguridad de Android están desactivadas: nada se copia a la copia de Google.
+- El registro sirve para informar de fallos; puede contener partes de tus mensajes y prompts, así que léelo antes de compartirlo. Un token de Telegram que se colara en una línea se oculta antes de escribirse.
+
+## Qué puede salir del teléfono
+
+Cada sitio de abajo ve tu dirección IP y lo que le pides, como cualquier servidor.
+
+| Qué | Dónde | Cuándo |
+|---|---|---|
+| Archivos de modelos (lenguaje, visión, imagen) | Hugging Face | cuando descargas un modelo (el modelo de voz viene dentro de la app y no se descarga) |
+| Modelos de máscaras (≈ 25 MB, tres archivos) | `storage.googleapis.com` (almacén público de modelos MediaPipe de Google) | la primera vez que usas `--keep` o `--only` con una foto; **tus fotos nunca se envían**, las máscaras se hacen en el teléfono |
+| Búsqueda web | DuckDuckGo o Wikipedia, y las páginas que encuentran | solo con `/web` o cuando el ajuste «buscar en la web cuando haga falta» decide que una pregunta lo necesita; la consulta y las páginas abiertas salen del teléfono, la respuesta se escribe en local |
+| **Modo Telegram (opcional)** | servidores de Telegram (Bot API) | solo si eliges Telegram como modo de conexión, con **tu propio bot**: tus mensajes, fotos, notas de voz y las respuestas, imágenes y vídeos pasan por Telegram, que puede leerlos (los chats con bots no tienen cifrado de extremo a extremo). En el chat de la app, que es el modo por defecto, no sale nada hacia Telegram. |
+| Denuncia de contenido | un formulario de Google del desarrollador (`docs.google.com`) | solo si pulsas «Enviar» en una denuncia y confirmas; ver abajo |
+| Complemento NPU de texto (solo edición GitHub; la edición de Google Play no tiene esa descarga) | GitHub (releases de llama.cpp) | solo cuando pulsas «Descargar el complemento del NPU» |
+
+## Filtros de contenido y denuncias
+
+- Los filtros de contenido funcionan **en el teléfono**: no se envía nada a ningún sitio para comprobarlo. Son reglas de palabras clave (inglés y español, con algunas palabras de francés, portugués y alemán) y una revisión de las fotos con el modelo de visión del teléfono. Detienen los casos claros, también pueden detener alguna petición inocente y no son una garantía.
+- La protección contra el contenido sexual con menores (incluida la revisión de cada foto que se envía para editarla) está **siempre activada** y no se puede desactivar. En la edición de Google Play todos los filtros están siempre activados.
+- **Denuncias de contenido:** «Denunciar esto» bajo una respuesta (o `/report`) guarda una denuncia **en tu teléfono**: el texto de tu petición, la respuesta o el prompt que se dibujó, y tu nota. Nunca la imagen ni el vídeo. Al guardarla no se envía nada.
+  En la app (Avanzado → Denuncias) puedes leerla, borrarla o **enviarla al desarrollador**. Al pulsar «Enviar», la app te muestra exactamente qué se enviará y solo lo envía cuando confirmas:
+  el motivo que elijas, tu descripción, la versión y edición de la app, si los filtros estaban activos, el nombre del modelo, opcionalmente el texto de tu petición y de la respuesta (puedes desmarcarlo) y opcionalmente el correo que escribas si quieres respuesta.
+  No envía imágenes, vídeos ni identificadores del dispositivo.
+- **Qué hace el desarrollador con una denuncia:** la lee para mejorar los filtros y la seguridad de la app y cumplir la política de Google Play sobre contenido generado por IA. Base legal: tu consentimiento (pulsas «Enviar»). No se comparte con nadie salvo Google, que aloja el formulario. Las denuncias se conservan solo mientras hacen falta para eso, normalmente no más de 12 meses, y se borran antes si lo pides.
+
+## Tus opciones y derechos
+
+- Todo lo que está en el teléfono es tuyo: borra el chat, las denuncias, los modelos o la app entera cuando quieras.
+- Para ver o borrar una denuncia que enviaste, o para preguntar cualquier cosa sobre tus datos, escribe a **latas.support@gmail.com** (indica la fecha y, si puedes, el texto que enviaste). El desarrollador responderá y borrará lo que encuentre.
+- Telegram, Hugging Face, Google, DuckDuckGo, Wikipedia y GitHub tienen sus propias políticas de privacidad para los datos que reciben.
+
+## Niños
+
+LATAS no está dirigida a niños y es para adultos. Rechaza el contenido sexual con menores y no edita ni anima fotos en las que salgan niños.
+
+## Cambios
+
+Si esta política cambia, la nueva versión sustituye a esta página con una fecha nueva. La app muestra la política en Avanzado → Política de privacidad.

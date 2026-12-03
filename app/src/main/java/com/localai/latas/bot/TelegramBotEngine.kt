@@ -273,7 +273,7 @@ class TelegramBotEngine(
                                 tr("anime, cartoon or photo come out as you write.\n", "anime, cartoon o foto salen según lo que escribas.\n") +
                                 tr("• Best in English and with short tags.\n", "• Mejor en inglés y con etiquetas cortas.\n") +
                                 tr("• Useful options: <code>--n 4</code> variants (up to 10), <code>--seed 42</code>, <code>--steps 30</code>, ", "• Opciones útiles: <code>--n 4</code> variantes (hasta 10), <code>--seed 42</code>, <code>--steps 30</code>, ") +
-                                tr("<code>--refine x3</code> (NPU), <code>--vary</code>. With a PHOTO and this command in the caption: <code>--strength 0.6</code>, and the masks <code>--keep car</code> (keep it, redraw the rest) or <code>--only body</code> (change only that).\n", "<code>--refine x3</code> (NPU), <code>--vary</code>. Con una FOTO y este comando en el pie: <code>--strength 0.6</code>, y las máscaras <code>--keep coche</code> (conservarlo, redibujar el resto) o <code>--only cuerpo</code> (cambiar solo eso).\n") +
+                                PlayText.clean(tr("<code>--refine x3</code> (NPU), <code>--vary</code>. With a PHOTO and this command in the caption: <code>--strength 0.6</code>, and the masks <code>--keep car</code> (keep it, redraw the rest) or <code>--only body</code> (change only that).\n", "<code>--refine x3</code> (NPU), <code>--vary</code>. Con una FOTO y este comando en el pie: <code>--strength 0.6</code>, y las máscaras <code>--keep coche</code> (conservarlo, redibujar el resto) o <code>--only cuerpo</code> (cambiar solo eso).\n")) +
                                 tr("• All the options: /help", "• Todas las opciones: /help")
                         )
                         sendTelegramHtml(chatId, OptionSnippets.img())
@@ -336,7 +336,7 @@ class TelegramBotEngine(
                                 tr("SLIDE 1\nTITLE: Origin\nTEXT: Coffee was born in Ethiopia.\nIMAGE: coffee plant, green hills, sunrise\n", "DIAPOSITIVA 1\nTITULO: Origen\nTEXTO: El café nació en Etiopía.\nIMAGEN: coffee plant, green hills, sunrise\n") +
                                 tr("SLIDE 2\n…\n", "DIAPOSITIVA 2\n…\n") +
                                 tr("(VISUAL_STYLE and IMAGE are optional: if IMAGE is missing the text model writes it from the title and the text)\n\n", "(ESTILO_VISUAL e IMAGEN son opcionales: si falta IMAGEN el modelo de texto la escribe a partir del título y el texto)\n\n") +
-                                tr("With an NPU model it takes a few minutes; with the CPU ones, several minutes per slide.", "Con un modelo NPU tarda pocos minutos; con los de CPU, varios minutos por diapositiva.")
+                                PlayText.clean(tr("With an NPU model it takes a few minutes; with the CPU ones, several minutes per slide.", "Con un modelo NPU tarda pocos minutos; con los de CPU, varios minutos por diapositiva."))
                         )
                         sendTelegramHtml(chatId, OptionSnippets.videop())
                     } else {
@@ -399,7 +399,8 @@ class TelegramBotEngine(
             if (imageSession) endImageSession()   // an open image session has the text model unloaded: bring the vision model back to look at the photo
             val verdict = agentOrchestrator.screenPhoto(photo.absolutePath)
             if (ContentGuard.photoBlocked(verdict)) {
-                editOrSend(chatId, statusId, ContentGuard.photoRefusal(verdict))
+                editOrSend(chatId, statusId, ContentGuard.photoRefusal(verdict) +
+                    (if (verdict == ContentGuard.PhotoVerdict.UNCLEAR) "\n(" + tr("model answer", "respuesta del modelo") + ": " + agentOrchestrator.lastScreenReply.ifBlank { "—" } + ")" else ""))
                 return
             }
         }
@@ -501,6 +502,11 @@ class TelegramBotEngine(
                     val named = if (spec.targets.any { it.source == PhotoMask.Source.SUBJECT }) kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.subjectClassName(dir, photo, photoMask!!) } else null
                     maskSubject = named
                     maskNegative = PhotoMask.keepNegative(spec, named)
+                } else {
+                    maskNegative = PhotoMask.onlyNegative(spec)   // --only body/clothes: no second head inside the area that changes
+                    // The area that changes is ERASED in the picture the model starts from (filled from its surroundings), so it draws the new clothes there
+                    // instead of redrawing the old ones (or a person with a face) from what it sees.
+                    if (PhotoMask.onlyKeepsHead(spec)) maskInit = kotlinx.coroutines.withContext(Dispatchers.Default) { PhotoMask.erasedStart(photo, photoMask!!, cacheDir) }
                 }
                 editOrSend(chatId, maskStatus, tr("🎭 Mask ready: ${spec.label} (${if (spec.keep) "kept from the photo" else "the only part that changes"}).", "🎭 Máscara lista: ${spec.label} (${if (spec.keep) "se conserva de la foto" else "es lo único que cambia"})."))
             } catch (e: PhotoMask.MaskException) {
@@ -547,8 +553,9 @@ class TelegramBotEngine(
             // --vary adds random composition / light choices (a direct prompt is otherwise used as typed).
             // --keep: the text describes the new scene; the kept object's name is cut out so the model does not draw another one.
             val spec0 = maskSpec
-            val directText = if (spec0 != null && spec0.keep) PhotoMask.scenePrompt(direct.prompt, spec0, maskSubject) else direct.prompt
-            if (directText != direct.prompt) promptNote = tr("text without the object's name: \"$directText\"", "texto sin el nombre del objeto: \"$directText\"")
+            val directText = if (spec0 != null && spec0.keep) PhotoMask.scenePrompt(direct.prompt, spec0, maskSubject)
+                else if (spec0 != null) PhotoMask.onlyPrompt(direct.prompt, spec0) else direct.prompt
+            if (directText != direct.prompt) promptNote = tr("text without the object's or person's name: \"$directText\"", "texto sin el nombre del objeto o la persona: \"$directText\"")
             prompt = if (direct.vary == true) "$directText, ${PromptVariety.pick(directText)}" else directText
         } else {
             statusId = sendTelegramMessage(chatId, tr("✍️ The text model is writing the prompt…", "✍️ El modelo de texto escribe el prompt…"))
@@ -586,7 +593,7 @@ class TelegramBotEngine(
                 tr("several minutes per picture", "varios minutos por imagen")
             else -> tr("1-3 minutes per picture", "1-3 minutos por imagen")
         }
-        val photoStrength = direct?.strength ?: (if (maskSpec?.keep == true) 0.75f else 0.6f)
+        val photoStrength = direct?.strength ?: (if (maskSpec?.keep == true) 0.75f else if (maskSpec != null && PhotoMask.onlyKeepsHead(maskSpec)) 0.8f else 0.6f)
         val header = tr("🎨 ${if (count > 1) "$count pictures" else "Picture"} with ${sel.variant.label} (may take $eta)", "🎨 ${if (count > 1) "$count imágenes" else "Imagen"} con ${sel.variant.label} (puede tardar $eta)") +
             (if (photo != null) tr("\n📷 From your photo, strength ${"%.2f".format(java.util.Locale.US, photoStrength)}", "\n📷 A partir de tu foto, fuerza ${"%.2f".format(java.util.Locale.US, photoStrength)}") +
                 (if (sel.variant.npu && com.localai.latas.image.FaceKeep.amount(direct?.face ?: -1f, direct?.prompt ?: subject) > 0f) tr(" · faces kept if found", " · caras conservadas si las encuentra") else "") else "") + "\n«$prompt»"
@@ -712,12 +719,12 @@ class TelegramBotEngine(
                             placeNote?.let { notes += it }
                             viewNote?.let { notes += it }
                             ghostNote?.let { notes += it }
-                            notes += if (maskInit != null) tr("start without the object ✓", "inicio sin el objeto ✓") else if (maskSpec.keep) tr("start NOT erased", "inicio SIN borrar") else ""
+                            notes += if (maskInit != null) tr("start with the area erased ✓", "inicio con la zona borrada ✓") else if (maskSpec.keep) tr("start NOT erased", "inicio SIN borrar") else ""
                             maskNegative?.let { notes += tr("negative: $it", "negativo: $it") }
                             val judging = direct?.judge == true && maskSpec.keep
                             val sceneCopy = if (judging) File(file.path + ".scene").also { file.copyTo(it, overwrite = true) } else null
                             val pasted = composeWithMask(file, photo, photoMask!!, maskSpec.keep, harmonise = direct?.maskRaw != true)
-                            notes += if (pasted) tr("pasted ✓", "pegado ✓") else tr("paste FAILED", "pegado FALLÓ")
+                            notes += if (pasted) tr("pasted ✓", "pegado ✓") else tr("paste FAILED ($lastComposeError)", "pegado FALLÓ ($lastComposeError)")
                             if (judging && sceneCopy != null) {
                                 if (llmUnloaded) notes += tr("size judge skipped (the text model is not loaded: little memory)", "juicio de tamaño omitido (el modelo de texto no está cargado: poca memoria)")
                                 else {
@@ -746,6 +753,7 @@ class TelegramBotEngine(
                         }
                         // A wide or tall photo was fitted between blurred bands to be drawn as a square: give the picture back the photo's own shape.
                         if (photo != null) cropToPhotoShape(file, photo)?.let { notes += it }
+                        if (photo != null && photoMask != null && maskSpec != null && !maskSpec.keep) PhotoMask.restoreOriginalDetail(file, photo, photoMask!!)?.let { notes += it }
                         val noteLine = notes.filter { it.isNotBlank() }.joinToString(" · ")
                         if (noteLine.isNotEmpty() && k == 0) phases += "🎭 $noteLine"
                         val caption = tr("🎨 $prompt · seed $seed", "🎨 $prompt · semilla $seed").take(1000)
@@ -972,16 +980,20 @@ class TelegramBotEngine(
     }
 
     /** Replaces the generated picture [file] by the composition of it with [photo] through [mask] (same file, same format). */
+    @Volatile private var lastComposeError: String = ""
+
     private fun composeWithMask(file: File, photo: File, mask: PhotoMask.Mask, keep: Boolean, harmonise: Boolean = true): Boolean {
+        lastComposeError = ""
         return try {
-            val gen = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return false
-            val orig = PhotoMask.originalFor(photo, mask, gen.width) ?: return false
+            val gen = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: run { lastComposeError = "cannot read ${file.name}"; return false }
+            val orig = PhotoMask.originalFor(photo, mask, gen.width) ?: run { lastComposeError = "cannot read the photo at ${gen.width} px"; return false }
             val out = PhotoMask.compose(orig, gen, mask, keep, harmonise)
             val jpg = file.extension.equals("jpg", ignoreCase = true)
             file.outputStream().use { out.compress(if (jpg) android.graphics.Bitmap.CompressFormat.JPEG else android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
             true
         } catch (t: Throwable) {
             Log.w(TAG, "No se pudo componer con la máscara", t)
+            lastComposeError = (t::class.java.simpleName + ": " + (t.message ?: "")).take(160)
             false
         }
     }

@@ -391,6 +391,33 @@ class ImageGenerator {
             }
         }
 
+        /** [photo] upright (EXIF applied), scaled down so its long side is at most [maxLong] (never up); null if it cannot be read. */
+        fun loadUpright(photo: File, maxLong: Int): android.graphics.Bitmap? = try {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(photo.absolutePath, bounds)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxLong) sample *= 2
+            var bmp = android.graphics.BitmapFactory.decodeFile(photo.absolutePath, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: throw IllegalStateException("decode")
+            val rotation = when (android.media.ExifInterface(photo.absolutePath)
+                .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            if (rotation != 0f) bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(rotation) }, true)
+            val long = maxOf(bmp.width, bmp.height)
+            if (long > maxLong) {
+                val f = maxLong.toFloat() / long
+                bmp = android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * f).toInt().coerceAtLeast(1), (bmp.height * f).toInt().coerceAtLeast(1), true)
+            }
+            bmp
+        } catch (t: Throwable) {
+            android.util.Log.w("ImageGenerator", "could not load the photo upright", t)
+            null
+        }
+
         fun loadSquare(photo: File, size: Int): android.graphics.Bitmap? = try {
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeFile(photo.absolutePath, bounds)

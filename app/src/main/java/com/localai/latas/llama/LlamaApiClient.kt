@@ -133,7 +133,35 @@ class LlamaApiClient {
             }
             val formattedPrompt = applyNativeChatTemplate(messages)
             syncLanguage()
-            generateWithImageNative(formattedPrompt, imagePath, maxTokens, temperature).trim()
+            val small = downscaledCopy(imagePath)
+            try {
+                generateWithImageNative(formattedPrompt, small ?: imagePath, maxTokens, temperature).trim()
+            } finally {
+                small?.let { File(it).delete() }
+            }
+        }
+    }
+
+    /**
+     * Phone photos are 4000x3000 or more: the vision encoder only needs about 1024 px on the long side, and a very large picture can fail to be
+     * prepared (error code 2). Returns the path of a smaller JPEG copy (cache dir) when the picture is bigger than that, or null to use the original.
+     */
+    private fun downscaledCopy(path: String): String? {
+        return try {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(path, bounds)
+            val longSide = maxOf(bounds.outWidth, bounds.outHeight)
+            if (longSide <= 1280) return null
+            var sample = 1
+            while (longSide / (sample * 2) >= 1280) sample *= 2
+            val bmp = android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+            val scale = 1280f / maxOf(bmp.width, bmp.height)
+            val out = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true) else bmp
+            val f = File.createTempFile("vis", ".jpg", File(path).parentFile ?: File(System.getProperty("java.io.tmpdir") ?: "/data/local/tmp"))
+            f.outputStream().use { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+            f.absolutePath
+        } catch (_: Throwable) {
+            null
         }
     }
 

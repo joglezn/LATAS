@@ -39,17 +39,6 @@ val latasIsWindows = System.getProperty("os.name").lowercase().contains("windows
 val latasCmakeExe = File(latasCmakeBinDir, if (latasIsWindows) "cmake.exe" else "cmake")
 val latasNinjaExe = File(latasCmakeBinDir, if (latasIsWindows) "ninja.exe" else "ninja")
 
-// Qualcomm AI Runtime SDK (QAIRT) for NPU image generation. Optional: set
-// latas.qnnSdk=/path/to/qairt/2.51.0.260929 in gradle.properties (or -P, or the
-// QNN_SDK_ROOT environment variable). Without it the app builds and runs as before,
-// just without the NPU option. See README "Image generation on the NPU".
-val latasQnnSdk: File? = ((findProperty("latas.qnnSdk") as String?) ?: System.getenv("QNN_SDK_ROOT"))
-    ?.takeIf { it.isNotBlank() }
-    ?.let { File(it) }
-    ?.takeIf { File(it, "include/QNN/QnnInterface.h").exists() }
-// Hexagon generations with published SD 1.5 NPU models: 8 Gen 2, 8 Gen 3, 8 Elite, 8 Elite Gen 5.
-val latasHexagonArchs = listOf(73, 75, 79, 81)
-
 // Edition: "github" (default: everything, including the NPU text plugin that the app downloads and filters the user can turn off) or "play"
 // (for stores that forbid downloading executable code: no NPU text, content filters always on). Build it with -Platas.edition=play.
 val latasEdition: String = ((findProperty("latas.edition") as String?) ?: "github").lowercase().also {
@@ -58,6 +47,20 @@ val latasEdition: String = ((findProperty("latas.edition") as String?) ?: "githu
 val latasPlay = latasEdition == "play"
 // Bundle for Play (-Platas.playPad=true): the Whisper model travels in an install-time asset pack (:whisper_pack), not in the base module.
 val latasPlayPad = latasPlay && (findProperty("latas.playPad") as String?) == "true"
+
+// Qualcomm AI Runtime SDK (QAIRT) for NPU image generation. Optional: set
+// latas.qnnSdk=/path/to/qairt/2.51.0.260929 in gradle.properties (or -P, or the
+// QNN_SDK_ROOT environment variable). Without it the app builds and runs as before,
+// just without the NPU option. See README "Image generation on the NPU".
+// The Play edition NEVER includes Qualcomm software: the SDK is ignored there even if the property or QNN_SDK_ROOT is set, so no QNN library, Qualcomm
+// licence file or NPU image model support can end up in a bundle published on Google Play.
+val latasQnnSdk: File? = (if (latasPlay) null else ((findProperty("latas.qnnSdk") as String?) ?: System.getenv("QNN_SDK_ROOT")))
+    ?.takeIf { it.isNotBlank() }
+    ?.let { File(it) }
+    ?.takeIf { File(it, "include/QNN/QnnInterface.h").exists() }
+// Hexagon generations with published SD 1.5 NPU models: 8 Gen 2, 8 Gen 3, 8 Elite, 8 Elite Gen 5.
+val latasHexagonArchs = listOf(73, 75, 79, 81)
+
 
 fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: String, extraArgs: List<String> = emptyList()) {
     val nativeBuildDir = File(buildDir, "latas_native/$prefix/$latasAbi")
@@ -298,6 +301,8 @@ android {
         // Keep the Whisper model uncompressed: faster first-run extraction and
         // lets the app read its size with AssetManager.openFd().
         noCompress += "bin"
+        // The NPU upscaler models only run on the QNN runtime, which the Play edition does not include: leave them out of that bundle.
+        if (latasPlay) ignoreAssetsPattern = "!upscaler:!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
     }
 
     packaging {

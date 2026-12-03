@@ -37,6 +37,7 @@ class CommandProcessor(
                 val ok = memoryManager.forceCompactHistory(sessionId)
                 if (ok) tr("🗜️ Context compacted.", "🗜️ Contexto compactado.") else tr("ℹ️ Not enough messages to compact.", "ℹ️ No hay suficientes mensajes para compactar.")
             }
+            command.startsWith("/sched") && com.localai.latas.BuildConfig.EDITION_PLAY -> tr("ℹ️ /sched is not available in this edition.", "ℹ️ /sched no está disponible en esta edición.")
             command.startsWith("/sched") -> {
                 val arg = command.removePrefix("/schedule").removePrefix("/sched").trim()
                 when (arg) {
@@ -104,7 +105,7 @@ class CommandProcessor(
          * so the list stays short now that there are many commands.
          */
         /** The help in the phone's language (English by default). */
-        val HELP_HTML: String get() = if (L10n.isSpanish()) HELP_HTML_ES else HELP_HTML_EN
+        val HELP_HTML: String get() = PlayText.clean(if (L10n.isSpanish()) HELP_HTML_ES else HELP_HTML_EN)
 
         private val HELP_HTML_EN = """📖 <b>LATAS commands</b>
 Tap each group to see what each command does.
