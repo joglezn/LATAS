@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 """Like fetch_qairt_tools.py, but for what the Android BUILD needs from Qualcomm's QAIRT SDK (free Community zip): the QNN headers, the phone's
 runtime libraries (lib/aarch64-android: libQnnHtp.so, libQnnSystem.so, libQnnHtpV73/V75/V79/V81Stub.so; lib/hexagon-v73/75/79/81/unsigned:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 """Records real UNet inputs for post-training quantization: it runs the fine-tune's own pipeline on a few
 prompts (DPM++ 2M Karras, CFG 7.5, like the app) and saves every UNet call as raw float32 files, plus the

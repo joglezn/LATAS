@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 """Compares a fine-tune's CLIP text encoder and VAE encoder with base SD 1.5's (fp32, CPU), to decide (a) whether the fine-tune needs its
 own text encoder (normally yes) and (b) whether the shared base VAE encoder (`sd-vae-encoder-npu`) is good enough for photos as input.
 

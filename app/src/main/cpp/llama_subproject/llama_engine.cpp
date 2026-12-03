@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 #include "llama_engine.h"
 #include "../latas_lang.h"
@@ -295,9 +295,9 @@ static void adapt_threads_locked() {
     const int n = g_cpu_busy && g_base_threads > 1 ? g_base_threads - 1 : g_base_threads;
     llama_set_n_threads(g_ctx, n, n);
     if (restricted) {
-        g_cpu_note = lt("Android only lets ALES use the slow cores (CPU ", "Android solo deja a ALES usar los núcleos lentos (CPU ") + join_cores(allowed) +
-                     lt("): everything will be very slow. Turn off battery saver and set ALES's battery to \"Unrestricted\".",
-                        "): todo irá muy lento. Quita el ahorro de energía y pon la batería de ALES en «Sin restricciones».");
+        g_cpu_note = lt("Android only lets LATAS use the slow cores (CPU ", "Android solo deja a LATAS usar los núcleos lentos (CPU ") + join_cores(allowed) +
+                     lt("): everything will be very slow. Turn off battery saver and set LATAS's battery to \"Unrestricted\".",
+                        "): todo irá muy lento. Quita el ahorro de energía y pon la batería de LATAS en «Sin restricciones».");
         LOGW("CPU restricted by Android: allowed CPUs %s, no performance core; %d unpinned threads", join_cores(allowed).c_str(), n);
     } else {
         g_cpu_note.clear();
@@ -573,7 +573,7 @@ struct NpuPlan {
 static bool g_hexagon_registered = false;
 static std::string g_plugin_dir;   // where libggml-hexagon.so (llama.cpp's Hexagon plugin) and its NPU kernels are
 
-// llama.cpp publishes the Hexagon backend as a plugin (libggml-hexagon.so); ALES does not compile it. It is loaded
+// llama.cpp publishes the Hexagon backend as a plugin (libggml-hexagon.so); LATAS does not compile it. It is loaded
 // from the given folder and its registry entry is handed to ggml. "" when it worked, otherwise why not.
 static std::string load_hexagon_plugin(ggml_backend_reg_t & reg) {
 #if defined(LATAS_NO_NPU_TEXT_PLUGIN)

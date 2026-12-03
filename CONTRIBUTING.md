@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. ALES is licensed under the AGPL v3 and also offered under a commercial licence (`COMMERCIAL.md`).
+Thanks for helping. LATAS is licensed under the AGPL v3 and also offered under a commercial licence (`COMMERCIAL.md`).
 That second licence only works if the author can license all of the code, so:
 
 **By sending a contribution (a pull request, a patch) you confirm that you wrote it or have the right to submit it, that it

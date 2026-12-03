@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 """Exports the fine-tune's own VAE decoder to ONNX with the input and output npu_engine.cpp expects (the same
 as Qualcomm's vae.bin), and writes calibration data: final latents of real pictures and the fp32 decoded image

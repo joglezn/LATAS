@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 package com.localai.latas.image
 
@@ -60,7 +60,7 @@ enum class ImageVariant(
      */
     val gpuByDefault: Boolean = false,
     /**
-     * NPU models built by ALES (not Qualcomm's): download URL with "{soc}" in place of the chip family, so each
+     * NPU models built by LATAS (not Qualcomm's): download URL with "{soc}" in place of the chip family, so each
      * phone downloads only the build for its own NPU (see NpuSupport.modelUrl). Empty = Qualcomm AI Hub's model.
      */
     val npuUrl: String = "",
@@ -74,7 +74,7 @@ enum class ImageVariant(
      * downloaded). Deleted once the new build is installed, and with the model.
      */
     val legacyFileNames: List<String> = emptyList(),
-    /** For ALES's own NPU builds: the SoC families (sm8550, sm8650, sm8750, sm8850) this model has a zip for; empty = all of them. */
+    /** For LATAS's own NPU builds: the SoC families (sm8550, sm8650, sm8750, sm8850) this model has a zip for; empty = all of them. */
     val npuSocs: Set<String> = emptySet()
 ) {
     // DreamShaper XL v2 Turbo (Lykon, openrail++: commercial use allowed), GGUF converted with stable-diffusion.cpp. A fine-tune with much
@@ -158,7 +158,7 @@ enum class ImageVariant(
         vae = "image-z-flux-ae.safetensors" to
             "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors?download=true"
     ),
-    // DreamShaper 8 (Lykon's fine-tune of SD 1.5: better faces, hands and anatomy) converted by ALES for the
+    // DreamShaper 8 (Lykon's fine-tune of SD 1.5: better faces, hands and anatomy) converted by LATAS for the
     // NPU (tools/npu_finetune, docs/npu-finetune.md): its own text encoder, UNet and VAE, w8a16, one zip per
     // NPU generation. Same engine and contract as NPU (SD 1.5). Its model card suggests ~25-30 steps, CFG 7.
     NPUDS(
@@ -175,7 +175,7 @@ enum class ImageVariant(
         npuUrl = "https://huggingface.co/jaygensi/dreamshaper-8-npu/resolve/main/dreamshaper8-npu-{soc}.zip",
         licence = "CreativeML OpenRAIL-M"
     ),
-    // CyberRealistic v9 (Cyberdelia's photorealistic fine-tune of SD 1.5) converted by ALES for the NPU (docs/npu-cyberrealistic.md):
+    // CyberRealistic v9 (Cyberdelia's photorealistic fine-tune of SD 1.5) converted by LATAS for the NPU (docs/npu-cyberrealistic.md):
     // its own text encoder (clip skip 1), UNet and VAE decoder, w8a16, one zip per NPU generation, hosted at
     // jaygensi/cyberrealistic-npu. Same engine, contract and size as NPUDS (895.8 MB unet.bin at v73). 28 steps, CFG 6.5: the settings the
     // conversion was calibrated and compared with (DPM++ 2M Karras, CFG 6.5). Not run on a phone yet.
@@ -193,7 +193,7 @@ enum class ImageVariant(
         npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-npu/resolve/main/cyberrealistic-npu-{soc}.zip",
         licence = "CreativeML OpenRAIL-M"
     ),
-    // DreamShaper XL v2 Turbo (SDXL, openrail++) converted by ALES for the NPU (docs/npu-sdxl.md): 768 px, 4 steps,
+    // DreamShaper XL v2 Turbo (SDXL, openrail++) converted by LATAS for the NPU (docs/npu-sdxl.md): 768 px, 4 steps,
     // CFG 2 (so the negative prompt counts), DPM++ 2M SDE Karras. Six binaries: two text encoders, the UNet in three
     // parts and the VAE (~3.7 GB, one zip per NPU generation). Engine: sdVersion = 3.
     NPUXL(
@@ -490,7 +490,7 @@ class ImageModelManager(context: Context) {
                     dlPrefs.edit().remove(auxKey(name)).apply()
                     part.delete()
                     val request = DownloadManager.Request(Uri.parse(url))
-                        .setTitle("ALES · ${v.label} (parte)")
+                        .setTitle("LATAS · ${v.label} (parte)")
                         .setDescription(name)
                         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                         .setDestinationInExternalFilesDir(appContext, null, "models/$name.part")
@@ -535,7 +535,7 @@ class ImageModelManager(context: Context) {
         try {
             decoderPart(v).delete()
             val request = DownloadManager.Request(Uri.parse(v.decoderUrl))
-                .setTitle(tr("ALES · fast decoder", "ALES · decodificador rápido"))
+                .setTitle(tr("LATAS · fast decoder", "LATAS · decodificador rápido"))
                 .setDescription(v.decoderFileName)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
                 .setDestinationInExternalFilesDir(appContext, null, "models/${v.decoderFileName}.part")
@@ -601,7 +601,7 @@ class ImageModelManager(context: Context) {
             }
             partFile(v).delete()
             val request = DownloadManager.Request(Uri.parse(url))
-                .setTitle("ALES · ${v.label}")
+                .setTitle("LATAS · ${v.label}")
                 .setDescription(v.fileName)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(appContext, null, "models/${v.fileName}.part")

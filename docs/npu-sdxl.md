@@ -232,7 +232,7 @@ different encodings, so each costs a float round trip on the CPU), freed; the VA
 `/img --steps`, prompt style as DreamShaper. The download URL points to
 `https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/main/dreamshaper-xl-npu-{soc}.zip`
 (hosted since 2026-11-22, see "Hosting" below). To test without the download, copy the six files into
-`Android/data/com.localai.ales/files/models/image-dreamshaper-xl-npu-v4/`.
+`Android/data/com.localai.latas/files/models/image-dreamshaper-xl-npu-v4/`.
 
 What was checked on the build machine (no phone, no Android build, no Kotlin compiler):
 - `npu_engine.cpp` compiles on the host against the real QNN headers (`g++ -std=c++17 -fsyntax-only -Wall
@@ -366,7 +366,7 @@ deterministic: the other chips are the same quantized models, compiled for their
 between chips (the VAE most: 109 / 109 / 100 / 104 MB for v73 / v75 / v79 / v81). Nothing was run on a phone.
 
 Licence files in the repository root (added 2026-11-22, after the zips): `LICENSE.txt` (CreativeML Open RAIL++-M),
-`LICENSE-CLIP.txt`, `LICENSE-OPENCLIP.txt`, `LICENSE-LATAS-AGPL-3.0.txt` (ALES's own licence, from the repository's `LICENSE`),
+`LICENSE-CLIP.txt`, `LICENSE-OPENCLIP.txt`, `LICENSE-LATAS-AGPL-3.0.txt` (LATAS's own licence, from the repository's `LICENSE`),
 `NOTICE-LATAS.txt` (the part of the repository's `NOTICE` that concerns the software: copyright and attribution terms) and, in
 the card, "Which licence applies to what": the model files are Open RAIL++-M only (the AGPL cannot govern them: it forbids adding
 restrictions, Open RAIL's use restrictions are restrictions), the AGPL covers the app, engine and scripts. The zips keep the card

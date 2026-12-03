@@ -1,4 +1,4 @@
-# Modelos de ALES: los que hemos modificado y cuáles usar
+# Modelos de LATAS: los que hemos modificado y cuáles usar
 
 ## 1. Lo que hemos publicado en Hugging Face
 
@@ -205,16 +205,16 @@ texto de la licencia. SD-Turbo, SDXL-Turbo (Stability AI) y LFM2.5 (Liquid AI) s
   licencia (`ai.google.dev/gemma/docs/gemma_4_license`) no se pudo leer desde aquí. Las versiones anteriores de Gemma tenían
   términos propios con política de uso; léela antes de afirmar «sin restricciones».
 
-### Lo que significa para ALES
+### Lo que significa para LATAS
 
 - Para **uso personal** (el caso actual) todos son utilizables sin trámites.
-- Para uso **comercial** o para repartir ALES con modelos incluidos: los RAIL traen restricciones de uso que se transmiten; los Apache, MIT y BSD no.
-- **La licencia de ALES (AGPL v3, `LICENSE` y `NOTICE`) no es la de los modelos.** La AGPL cubre el software (la app, el motor y los
+- Para uso **comercial** o para repartir LATAS con modelos incluidos: los RAIL traen restricciones de uso que se transmiten; los Apache, MIT y BSD no.
+- **La licencia de LATAS (AGPL v3, `LICENSE` y `NOTICE`) no es la de los modelos.** La AGPL cubre el software (la app, el motor y los
   scripts de `tools/npu_finetune/`); los modelos que publicamos en Hugging Face son obras derivadas de modelos ajenos y conservan **su**
   licencia (OpenRAIL-M / OpenRAIL++-M, con restricciones de uso). No se pueden poner bajo la AGPL: la AGPL no permite añadir
   restricciones y las de uso de OpenRAIL lo son. `COMMERCIAL.md` trata solo del software: no cambia las licencias de los modelos. El
   repositorio de XL en Hugging Face lleva el texto de la AGPL, la parte de `NOTICE` que atañe al software y esta misma explicación.
-- ALES no incluye ningún modelo en el repositorio ni en el APK: se descargan del origen, así que cada persona acepta la
+- LATAS no incluye ningún modelo en el repositorio ni en el APK: se descargan del origen, así que cada persona acepta la
   licencia al descargarlo. Mostrar el nombre de la licencia antes de cada descarga (ya se hace en SD 1.5, SD 2.1 y DS8 NPU)
   sería buena idea para el resto.
 
@@ -227,7 +227,7 @@ estaban descargados, aparecen marcados como «retirados» en «Ver archivos de m
 
 ## 5. Cómo funcionan los modelos NPU (explicación sencilla)
 
-Un modelo de imágenes no es un solo archivo: es una cadena de redes que se ejecutan una detrás de otra. Los modelos NPU de ALES
+Un modelo de imágenes no es un solo archivo: es una cadena de redes que se ejecutan una detrás de otra. Los modelos NPU de LATAS
 tienen cada red en su propio archivo `.bin` (un «binario de contexto» de Qualcomm: la red ya compilada para el NPU del móvil).
 
 ### La cadena, y qué archivo es cada pieza

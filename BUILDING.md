@@ -1,4 +1,4 @@
-# Building ALES
+# Building LATAS
 
 ## What you need
 

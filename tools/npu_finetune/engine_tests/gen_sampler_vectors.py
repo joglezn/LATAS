@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 """Writes test vectors for test_sampler.cpp: the Python reference sampler (sdxl_reference_pipeline.py) run with fixed
 epsilons and fixed noise. Format (little endian): int32 steps, int32 n, int32 kind (0 = Karras, 1 = uniform, 2 = AYS), float32 sigmas[steps+1], float32 timesteps[steps],

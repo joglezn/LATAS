@@ -14,7 +14,7 @@ pipeline_tag: text-to-image
 
 [DreamShaper XL v2 Turbo](https://huggingface.co/Lykon/dreamshaper-xl-v2-turbo) by Lykon, a fine-tune of
 [Stable Diffusion XL base 1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0), converted to QNN
-context binaries for the Hexagon NPU of recent Snapdragon chips. Made for the "NPU XL" image option of the ALES
+context binaries for the Hexagon NPU of recent Snapdragon chips. Made for the "NPU XL" image option of the LATAS
 Android app, which loads the six binaries with its own engine (`npu_engine.cpp`, `sd_version = 3`); any program that
 runs QNN context binaries and follows the contract below can run them the same way.
 
@@ -81,7 +81,7 @@ noise) gave **the same image** as fp32 (same composition, face, clothing, light)
 texture), PSNR 21 dB. That picture check was **not repeated** for this build: expect "the same picture with small
 differences", not pixel equality. One prompt and one seed do not make a benchmark.
 
-The scripts that made them are in the ALES repository (`tools/npu_finetune/`, guide in `docs/npu-sdxl.md`).
+The scripts that made them are in the LATAS repository (`tools/npu_finetune/`, guide in `docs/npu-sdxl.md`).
 
 ## Licence
 
@@ -112,19 +112,19 @@ QNN runtime, which has its own licence and is not included here.
 | what | licence |
 |---|---|
 | the six `.bin` files and the zips in this repository | **CreativeML Open RAIL++-M** only (`LICENSE.txt`), with the MIT notices above |
-| ALES: the Android app and engine that load these files, and the scripts that built them (`tools/npu_finetune/`), at <https://github.com/joglezn/LATAS> | **GNU AGPL v3** plus the attribution terms of its NOTICE: full text in `LICENSE-LATAS-AGPL-3.0.txt`, the notice in `NOTICE-LATAS.txt`. A commercial licence (no obligation to release your source) is available from the ALES author for the software: see `COMMERCIAL.md` in that repository |
+| LATAS: the Android app and engine that load these files, and the scripts that built them (`tools/npu_finetune/`), at <https://github.com/joglezn/LATAS> | **GNU AGPL v3** plus the attribution terms of its NOTICE: full text in `LICENSE-LATAS-AGPL-3.0.txt`, the notice in `NOTICE-LATAS.txt`. A commercial licence (no obligation to release your source) is available from the LATAS author for the software: see `COMMERCIAL.md` in that repository |
 | Qualcomm's QNN runtime, needed to run the files | Qualcomm's own licence; not included here, not covered by either licence above |
 
 What that means:
 
-- **The AGPL does not apply to the model files**, and neither does ALES's commercial licence. The `.bin` files are
+- **The AGPL does not apply to the model files**, and neither does LATAS's commercial licence. The `.bin` files are
   Derivatives of DreamShaper XL v2 Turbo and Stable Diffusion XL, so their use is governed by Open RAIL++-M: commercial
   use is allowed within its use restrictions, there is no obligation to publish source, and the use restrictions must be
   passed on to anyone you give the files to. The two licences are kept apart on purpose: the AGPL does not allow adding
   restrictions to the work it covers, and Open RAIL's use restrictions are exactly that, so they cannot govern the same files.
 - **Using the files in your own program:** only the Open RAIL++-M conditions above apply to the files. The AGPL comes in
-  only if you also use ALES's code (the engine, the conversion scripts) in that program.
-- **Running ALES** unmodified, for yourself, needs nothing beyond these licences. If you modify ALES and distribute it or
+  only if you also use LATAS's code (the engine, the conversion scripts) in that program.
+- **Running LATAS** unmodified, for yourself, needs nothing beyond these licences. If you modify LATAS and distribute it or
   let users reach it over a network (a Telegram bot counts), the AGPL requires you to offer the source of your version and to
   keep the attribution in `NOTICE-LATAS.txt`; to keep your changes closed, contact the author first.
 - **The pictures you generate:** the licensors claim no rights in them; you are accountable for what you do with them.

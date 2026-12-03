@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 package com.localai.latas
 
@@ -771,24 +771,24 @@ class MainActivity : AppCompatActivity() {
     /**
      * With battery optimisation (or power saving) on, Android can confine the server to the slow
      * cores while the screen is off: a log showed CPUs 0-2 only and 0.09 tok/s. Asks once to leave
-     * ALES unrestricted; returns true when a dialog was shown (start again afterwards).
+     * LATAS unrestricted; returns true when a dialog was shown (start again afterwards).
      */
     private fun askForUnrestrictedBattery(): Boolean {
         val pm = getSystemService(android.os.PowerManager::class.java) ?: return false
         if (pm.isPowerSaveMode) {
-            Toast.makeText(this, tr("Battery saver is on: Android will limit ALES to the slow cores.", "El ahorro de energía está activado: Android limitará ALES a los núcleos lentos."), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, tr("Battery saver is on: Android will limit LATAS to the slow cores.", "El ahorro de energía está activado: Android limitará LATAS a los núcleos lentos."), Toast.LENGTH_LONG).show()
         }
         if (pm.isIgnoringBatteryOptimizations(packageName) || prefs.getBoolean(PREF_BATTERY_ASKED, false)) return false
         prefs.edit().putBoolean(PREF_BATTERY_ASKED, true).apply()
         MaterialAlertDialogBuilder(this)
             .setTitle(tr("Unrestricted battery", "Batería sin restricciones"))
             .setMessage(
-                tr("With battery optimisation, Android can leave ALES only the slow cores when the ", "Con la optimización de batería, Android puede dejar a ALES solo los núcleos lentos cuando la ") +
-                    tr("screen is off, and the bot gets far slower. Allow ALES to run without battery restrictions?", "pantalla está apagada, y el bot va muchísimo más lento. ¿Permitir que ALES funcione sin restricciones de batería?")
+                tr("With battery optimisation, Android can leave LATAS only the slow cores when the ", "Con la optimización de batería, Android puede dejar a LATAS solo los núcleos lentos cuando la ") +
+                    tr("screen is off, and the bot gets far slower. Allow LATAS to run without battery restrictions?", "pantalla está apagada, y el bot va muchísimo más lento. ¿Permitir que LATAS funcione sin restricciones de batería?")
             )
             .setNegativeButton(tr("Not now", "Ahora no")) { _, _ -> onToggleServer() }
             .setPositiveButton(tr("Allow", "Permitir")) { _, _ ->
-                // The Play edition does not declare the permission: it opens the system list ("Not optimised" -> ALES -> "Don't optimise").
+                // The Play edition does not declare the permission: it opens the system list ("Not optimised" -> LATAS -> "Don't optimise").
                 try {
                     if (com.localai.latas.BuildConfig.EDITION_PLAY) throw IllegalStateException("settings screen")
                     startActivity(
@@ -1103,9 +1103,9 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Legal notices: ALES's own, third-party code, and Qualcomm's (shipped in the APK assets under licenses/qnn). */
+    /** Legal notices: LATAS's own, third-party code, and Qualcomm's (shipped in the APK assets under licenses/qnn). */
     private fun showLicences() {
-        val text = "ALES by Jorge González Núñez (joglezn)\nhttps://github.com/joglezn/LATAS\n" +
+        val text = "LATAS by Jorge González Núñez (joglezn)\nhttps://github.com/joglezn/LATAS\n" +
             "Copyright (C) 2026 Jorge González Núñez. Free software under the GNU Affero General Public License v3.0 " +
             "(AGPL-3.0), with the attribution terms of the NOTICE file in the repository. It comes WITHOUT ANY WARRANTY. " +
             "Source code: https://github.com/joglezn/LATAS\n" +
@@ -1120,7 +1120,7 @@ class MainActivity : AppCompatActivity() {
             "exported by Qualcomm AI Hub (BSD-3-Clause, Copyright 2025 Qualcomm Technologies, Inc. and/or its subsidiaries). " +
             "Provided \"AS IS\", without warranties; the names of the copyright holders are not used to endorse this app.\n\n" +
             "NPU plugin for text (only if you download it): published by the llama.cpp project (MIT), built by that project with Qualcomm's " +
-            "Hexagon SDK; it is not part of ALES and its terms are those of its authors (see the NOTICE).\n\n" +
+            "Hexagon SDK; it is not part of LATAS and its terms are those of its authors (see the NOTICE).\n\n" +
             "Qualcomm: this app includes the Qualcomm AI Engine Direct (QNN) runtime, provided by Qualcomm Technologies, Inc. " +
             "under its AI Stack License and incorporated here in object code only. Copyright (c) Qualcomm Technologies, Inc. " +
             "and/or its subsidiaries. All rights reserved. Qualcomm, Snapdragon and Hexagon are trademarks of Qualcomm " +
@@ -1129,7 +1129,7 @@ class MainActivity : AppCompatActivity() {
             "The Qualcomm runtime is not covered by the AGPL and is not a contribution to any open source project.\n\n" +
             "The author does not export this app and does not authorise any use contrary to Qualcomm's restrictions on its components " +
             "(high-risk applications, export-control end uses); see the notice \"Export & restricted uses\". " +
-            "ALES is independent of Telegram: it is not affiliated with, endorsed or sponsored by Telegram.\n\n" +
+            "LATAS is independent of Telegram: it is not affiliated with, endorsed or sponsored by Telegram.\n\n" +
             "AI models are downloaded from their original sources and keep their own licences.\n\n" +
             "Models published by the author (CreativeML Open RAIL-M / Open RAIL++-M, derived from Stable Diffusion 1.5, SDXL and DreamShaper):\n" +
             "• DreamShaper 8 for the NPU: https://huggingface.co/jaygensi/dreamshaper-8-npu\n" +
@@ -1215,7 +1215,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(tr("Share file", "Compartir archivo")) { _, _ -> shareLog() }
             .setNeutralButton(tr("Copy", "Copiar")) { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("ALES log", text))
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("LATAS log", text))
                 Toast.makeText(this, tr("Log copied", "Log copiado"), Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(tr("Close", "Cerrar"), null)
@@ -1283,8 +1283,8 @@ class MainActivity : AppCompatActivity() {
             androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle(tr("Download the NPU plugin?", "¿Descargar el complemento del NPU?"))
                 .setMessage(tr(
-                    "The NPU support of the text model is not part of ALES. It is a plugin that the llama.cpp project publishes (github.com/ggml-org/llama.cpp, releases); about 66 MB are downloaded, checked, and kept in the app's data folder. LICENCE: the NPU files were built by that project with Qualcomm's Hexagon SDK. ALES did not build them, does not redistribute them and has found no licence text for that SDK that says what may be done with them. By downloading you accept the terms of those files and of their authors, and you are responsible for how you use them, including Qualcomm's export-control and restricted-use rules (see \"Licences and notices\"). ALES and its author accept no liability for this.",
-                    "El soporte de NPU del modelo de texto no forma parte de ALES. Es un complemento que publica el proyecto llama.cpp (github.com/ggml-org/llama.cpp, releases); se descargan unos 66 MB, se comprueban y se guardan en la carpeta de datos de la app. LICENCIA: los archivos del NPU los compiló ese proyecto con el Hexagon SDK de Qualcomm. ALES no los compiló, no los redistribuye y no ha encontrado un texto de licencia de ese SDK que diga qué se puede hacer con ellos. Al descargarlos aceptas las condiciones de esos archivos y de sus autores y eres responsable del uso que hagas, incluidas las normas de exportación y de usos restringidos de Qualcomm (ver \"Licencias y avisos\"). ALES y su autor no asumen ninguna responsabilidad por ello."))
+                    "The NPU support of the text model is not part of LATAS. It is a plugin that the llama.cpp project publishes (github.com/ggml-org/llama.cpp, releases); about 66 MB are downloaded, checked, and kept in the app's data folder. LICENCE: the NPU files were built by that project with Qualcomm's Hexagon SDK. LATAS did not build them, does not redistribute them and has found no licence text for that SDK that says what may be done with them. By downloading you accept the terms of those files and of their authors, and you are responsible for how you use them, including Qualcomm's export-control and restricted-use rules (see \"Licences and notices\"). LATAS and its author accept no liability for this.",
+                    "El soporte de NPU del modelo de texto no forma parte de LATAS. Es un complemento que publica el proyecto llama.cpp (github.com/ggml-org/llama.cpp, releases); se descargan unos 66 MB, se comprueban y se guardan en la carpeta de datos de la app. LICENCIA: los archivos del NPU los compiló ese proyecto con el Hexagon SDK de Qualcomm. LATAS no los compiló, no los redistribuye y no ha encontrado un texto de licencia de ese SDK que diga qué se puede hacer con ellos. Al descargarlos aceptas las condiciones de esos archivos y de sus autores y eres responsable del uso que hagas, incluidas las normas de exportación y de usos restringidos de Qualcomm (ver \"Licencias y avisos\"). LATAS y su autor no asumen ninguna responsabilidad por ello."))
                 .setNegativeButton(tr("Cancel", "Cancelar"), null)
                 .setPositiveButton(tr("Download", "Descargar")) { _, _ -> downloadNpuPlugin(::refresh) }
                 .show()
@@ -1316,8 +1316,8 @@ class MainActivity : AppCompatActivity() {
             androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle(tr("Turn off the content filters?", "¿Desactivar los filtros de contenido?"))
                 .setMessage(tr(
-                    "The protection against sexual content involving minors (and the check of photos for children) stays ON: it cannot be turned off. Without them ALES no longer blocks requests for sexual content, graphic violence, hate content or fake pictures of real people, and the models are not told to refuse them. What you make is your responsibility: you must follow the law that applies to you, the licences of the models you use and Telegram's terms. Sexual content involving minors is illegal and must never be requested. Do you want to turn them off?",
-                    "La protección contra el contenido sexual con menores (y la revisión de fotos para detectar niños) SIGUE activada: no se puede desactivar. Sin ellos ALES deja de bloquear peticiones de contenido sexual, violencia gráfica, contenido de odio o imágenes falsas de personas reales, y a los modelos no se les indica que las rechacen. Lo que crees es responsabilidad tuya: debes cumplir la ley que te aplique, las licencias de los modelos que uses y las condiciones de Telegram. El contenido sexual con menores es ilegal y nunca debe pedirse. ¿Quieres desactivarlos?"))
+                    "The protection against sexual content involving minors (and the check of photos for children) stays ON: it cannot be turned off. Without them LATAS no longer blocks requests for sexual content, graphic violence, hate content or fake pictures of real people, and the models are not told to refuse them. What you make is your responsibility: you must follow the law that applies to you, the licences of the models you use and Telegram's terms. Sexual content involving minors is illegal and must never be requested. Do you want to turn them off?",
+                    "La protección contra el contenido sexual con menores (y la revisión de fotos para detectar niños) SIGUE activada: no se puede desactivar. Sin ellos LATAS deja de bloquear peticiones de contenido sexual, violencia gráfica, contenido de odio o imágenes falsas de personas reales, y a los modelos no se les indica que las rechacen. Lo que crees es responsabilidad tuya: debes cumplir la ley que te aplique, las licencias de los modelos que uses y las condiciones de Telegram. El contenido sexual con menores es ilegal y nunca debe pedirse. ¿Quieres desactivarlos?"))
                 .setNegativeButton(tr("Keep them on", "Mantenerlos activados")) { _, _ -> setupContentFilters() }
                 .setPositiveButton(tr("Turn off", "Desactivar")) { _, _ ->
                     prefs.edit().putBoolean(com.localai.latas.bot.ContentGuard.PREF_FILTERS, false).apply()

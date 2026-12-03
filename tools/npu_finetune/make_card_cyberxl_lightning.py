@@ -22,13 +22,13 @@ def make(size):
     s = s[:a] + f"""[CyberRealistic XL](https://huggingface.co/cyberdelia/CyberRealisticXL) v10 by Cyberdelia, a photorealistic fine-tune of
 [Stable Diffusion XL base 1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0), with ByteDance's 8-step distillation LoRA
 [SDXL-Lightning](https://huggingface.co/ByteDance/SDXL-Lightning) (`sdxl_lightning_8step_lora.safetensors`, Lin et al., CreativeML Open RAIL++-M) merged
-into the UNet, converted to QNN context binaries for the Hexagon NPU of recent Snapdragon chips. Made for the "NPU XL" image options of the ALES
+into the UNet, converted to QNN context binaries for the Hexagon NPU of recent Snapdragon chips. Made for the "NPU XL" image options of the LATAS
 Android app, which loads the six binaries with its own engine (`npu_engine.cpp`, `sd_version = 3`); any program that runs QNN context binaries and
 follows the contract below can run them the same way. **All the licences involved are open (Open RAIL++-M, Open RAIL-M and MIT): commercial use is allowed within
 the use restrictions of the two Open RAIL licences.**
 
 **This is a distilled model: it must run with exactly 8 steps, CFG 1 (one UNet pass per step, no negative prompt) and plain Euler sampling.** In the zip,
-the file `euler.txt` tells the ALES engine to do that. **v73 only for now, EXPERIMENTAL: pictures from the 1024 px build were made on a Galaxy Z Fold 5
+the file `euler.txt` tells the LATAS engine to do that. **v73 only for now, EXPERIMENTAL: pictures from the 1024 px build were made on a Galaxy Z Fold 5
 (see "Phone test" in the repository card); nothing was simulated on x86 for these binaries** (see "Changes made" for what was measured).
 
 """ + s[b:]

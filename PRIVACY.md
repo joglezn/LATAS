@@ -1,10 +1,10 @@
-# ALES – Privacy policy
+# LATAS – Privacy policy
 
 *Effective 3 December 2026. Applies to both editions of the app (Google Play and GitHub). Versión en español más abajo.*
 
 **Developer and contact:** Jorge González Núñez, latas.support@gmail.com
 
-ALES ("AI Local Engine Server") is a free, open-source app (AGPL-3.0) that runs AI models on your phone. This policy says what stays on the phone and what can leave it.
+LATAS ("Local AI Tools, Assistant & Server") is a free, open-source app (AGPL-3.0) that runs AI models on your phone. This policy says what stays on the phone and what can leave it.
 (It describes what the code does; it is not legal advice.)
 
 ## In short
@@ -12,12 +12,12 @@ ALES ("AI Local Engine Server") is a free, open-source app (AGPL-3.0) that runs 
 - The AI (text, voice, vision, images, video) runs **on your phone**. There are **no accounts, no ads, no analytics and no crash reporting** in the app.
 - The developer has **no server** and receives **nothing**, except a content report that you yourself choose to send (see "Content reports").
 - Data leaves the phone only in the cases in the table below, nearly always because you asked for it.
-- ALES is for adults (18+). It is not directed to children.
+- LATAS is for adults (18+). It is not directed to children.
 
 ## What stays on the phone
 
-- The language, voice and image models and every computation: your text, voice notes, photos and the pictures and videos ALES makes are processed on the device.
-- The chat and the conversation memory (a local database), your settings, the downloaded models (in the app's folder, `Android/data/com.localai.ales`), the reports you saved and a log file. **Menu → "Delete chat"** removes the chat, its pictures, videos and the memory; clearing the app's data or uninstalling the app removes everything.
+- The language, voice and image models and every computation: your text, voice notes, photos and the pictures and videos LATAS makes are processed on the device.
+- The chat and the conversation memory (a local database), your settings, the downloaded models (in the app's folder, `Android/data/com.localai.latas`), the reports you saved and a log file. **Menu → "Delete chat"** removes the chat, its pictures, videos and the memory; clearing the app's data or uninstalling the app removes everything.
 - If you use Telegram (optional), the bot token is stored encrypted (AES-256-GCM, with a key in the Android Keystore).
 - Android backups are off: nothing is copied to Google's backup.
 - The log file is for bug reports; it can contain parts of your messages and prompts, so read it before you share it. A Telegram bot token that slipped into a line is hidden before it is written.
@@ -53,7 +53,7 @@ Each place below sees your IP address and what you ask it for, as any server doe
 
 ## Children
 
-ALES is not directed to children and is meant for adults. It refuses sexual content involving minors and does not edit or animate photos that show children.
+LATAS is not directed to children and is meant for adults. It refuses sexual content involving minors and does not edit or animate photos that show children.
 
 ## Changes
 
@@ -61,13 +61,13 @@ If this policy changes, the new version replaces this page with a new date. The 
 
 ---
 
-# ALES – Política de privacidad
+# LATAS – Política de privacidad
 
 *En vigor desde el 3 de diciembre de 2026. Vale para las dos ediciones de la app (Google Play y GitHub).*
 
 **Desarrollador y contacto:** Jorge González Núñez, latas.support@gmail.com
 
-ALES («AI Local Engine Server») es una app libre y de código abierto (AGPL-3.0) que ejecuta modelos de IA en tu teléfono. Esta política explica qué se queda en el teléfono y qué puede salir de él.
+LATAS («Local AI Tools, Assistant & Server») es una app libre y de código abierto (AGPL-3.0) que ejecuta modelos de IA en tu teléfono. Esta política explica qué se queda en el teléfono y qué puede salir de él.
 (Describe lo que hace el código; no es asesoramiento legal.)
 
 ## En resumen
@@ -75,12 +75,12 @@ ALES («AI Local Engine Server») es una app libre y de código abierto (AGPL-3.
 - La IA (texto, voz, visión, imágenes, vídeo) funciona **en tu teléfono**. La app **no tiene cuentas, anuncios, analíticas ni informes de fallos**.
 - El desarrollador **no tiene ningún servidor** y **no recibe nada**, salvo una denuncia de contenido que tú decidas enviar (ver «Denuncias de contenido»).
 - Los datos salen del teléfono solo en los casos de la tabla siguiente, casi siempre porque tú lo pides.
-- ALES es para adultos (18+). No está dirigida a niños.
+- LATAS es para adultos (18+). No está dirigida a niños.
 
 ## Qué se queda en el teléfono
 
-- Los modelos de lenguaje, voz e imagen y todos los cálculos: tu texto, notas de voz, fotos y las imágenes y vídeos que crea ALES se procesan en el dispositivo.
-- El chat y la memoria de la conversación (una base de datos local), tus ajustes, los modelos descargados (en la carpeta de la app, `Android/data/com.localai.ales`), las denuncias que guardes y un archivo de registro. **Menú → «Borrar chat»** elimina el chat, sus imágenes, vídeos y la memoria; borrar los datos de la app o desinstalarla lo elimina todo.
+- Los modelos de lenguaje, voz e imagen y todos los cálculos: tu texto, notas de voz, fotos y las imágenes y vídeos que crea LATAS se procesan en el dispositivo.
+- El chat y la memoria de la conversación (una base de datos local), tus ajustes, los modelos descargados (en la carpeta de la app, `Android/data/com.localai.latas`), las denuncias que guardes y un archivo de registro. **Menú → «Borrar chat»** elimina el chat, sus imágenes, vídeos y la memoria; borrar los datos de la app o desinstalarla lo elimina todo.
 - Si usas Telegram (opcional), el token del bot se guarda cifrado (AES-256-GCM, con una clave en el Android Keystore).
 - Las copias de seguridad de Android están desactivadas: nada se copia a la copia de Google.
 - El registro sirve para informar de fallos; puede contener partes de tus mensajes y prompts, así que léelo antes de compartirlo. Un token de Telegram que se colara en una línea se oculta antes de escribirse.
@@ -116,7 +116,7 @@ Cada sitio de abajo ve tu dirección IP y lo que le pides, como cualquier servid
 
 ## Niños
 
-ALES no está dirigida a niños y es para adultos. Rechaza el contenido sexual con menores y no edita ni anima fotos en las que salgan niños.
+LATAS no está dirigida a niños y es para adultos. Rechaza el contenido sexual con menores y no edita ni anima fotos en las que salgan niños.
 
 ## Cambios
 

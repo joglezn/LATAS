@@ -17,13 +17,13 @@ pipeline_tag: text-to-image
 [CyberRealistic XL](https://huggingface.co/cyberdelia/CyberRealisticXL) v10 by Cyberdelia, a photorealistic fine-tune of
 [Stable Diffusion XL base 1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0), with ByteDance's 8-step distillation LoRA
 [SDXL-Lightning](https://huggingface.co/ByteDance/SDXL-Lightning) (`sdxl_lightning_8step_lora.safetensors`, Lin et al., CreativeML Open RAIL++-M) merged
-into the UNet, converted to QNN context binaries for the Hexagon NPU of recent Snapdragon chips. Made for the "NPU XL" image options of the ALES
+into the UNet, converted to QNN context binaries for the Hexagon NPU of recent Snapdragon chips. Made for the "NPU XL" image options of the LATAS
 Android app, which loads the six binaries with its own engine (`npu_engine.cpp`, `sd_version = 3`); any program that runs QNN context binaries and
 follows the contract below can run them the same way. **All the licences involved are open (Open RAIL++-M, Open RAIL-M and MIT): commercial use is allowed within
 the use restrictions of the two Open RAIL licences.**
 
 **This is a distilled model: it must run with exactly 8 steps, CFG 1 (one UNet pass per step, no negative prompt) and plain Euler sampling.** In the zip,
-the file `euler.txt` tells the ALES engine to do that. **v73 only for now, EXPERIMENTAL: pictures from the 1024 px build were made on a Galaxy Z Fold 5
+the file `euler.txt` tells the LATAS engine to do that. **v73 only for now, EXPERIMENTAL: pictures from the 1024 px build were made on a Galaxy Z Fold 5
 (see "Phone test" in the repository card); nothing was simulated on x86 for these binaries** (see "Changes made" for what was measured).
 
 A context binary only loads on the NPU generation it was compiled for, so there is **one zip per chip**:
@@ -83,7 +83,7 @@ UNet at 768 px the simulator gave a relative error against fp32 of 0.8 / 2.2 / 4
 43.8 dB PSNR; expect something similar here, not better. The fp32 model with this LoRA, run on a PC with 8 steps, makes natural photographic pictures
 (portrait, hands holding a cup, a hug, a woman in a forest). One prompt and one seed do not make a benchmark.
 
-The scripts that made them are in the ALES repository (`tools/npu_finetune/`, guide in `docs/npu-sdxl.md`).
+The scripts that made them are in the LATAS repository (`tools/npu_finetune/`, guide in `docs/npu-sdxl.md`).
 
 ## Licence
 
@@ -115,19 +115,19 @@ QNN runtime, which has its own licence and is not included here.
 | what | licence |
 |---|---|
 | the six `.bin` files and the zips in this repository | **CreativeML Open RAIL++-M** (`LICENSE.txt`) and **CreativeML Open RAIL-M** (`LICENSE-CreativeML-OpenRAIL-M.txt`), with the MIT notices above |
-| ALES: the Android app and engine that load these files, and the scripts that built them (`tools/npu_finetune/`), at <https://github.com/joglezn/LATAS> | **GNU AGPL v3** plus the attribution terms of its NOTICE: full text in `LICENSE-LATAS-AGPL-3.0.txt`, the notice in `NOTICE-LATAS.txt`. A commercial licence (no obligation to release your source) is available from the ALES author for the software: see `COMMERCIAL.md` in that repository |
+| LATAS: the Android app and engine that load these files, and the scripts that built them (`tools/npu_finetune/`), at <https://github.com/joglezn/LATAS> | **GNU AGPL v3** plus the attribution terms of its NOTICE: full text in `LICENSE-LATAS-AGPL-3.0.txt`, the notice in `NOTICE-LATAS.txt`. A commercial licence (no obligation to release your source) is available from the LATAS author for the software: see `COMMERCIAL.md` in that repository |
 | Qualcomm's QNN runtime, needed to run the files | Qualcomm's own licence; not included here, not covered by either licence above |
 
 What that means:
 
-- **The AGPL does not apply to the model files**, and neither does ALES's commercial licence. The `.bin` files are
+- **The AGPL does not apply to the model files**, and neither does LATAS's commercial licence. The `.bin` files are
   Derivatives of CyberRealistic XL, SDXL-Lightning and Stable Diffusion XL, so their use is governed by Open RAIL++-M and Open RAIL-M: commercial
   use is allowed within their use restrictions, there is no obligation to publish source, and the use restrictions must be
   passed on to anyone you give the files to. The two licences are kept apart on purpose: the AGPL does not allow adding
   restrictions to the work it covers, and Open RAIL's use restrictions are exactly that, so they cannot govern the same files.
 - **Using the files in your own program:** only the Open RAIL conditions above apply to the files. The AGPL comes in
-  only if you also use ALES's code (the engine, the conversion scripts) in that program.
-- **Running ALES** unmodified, for yourself, needs nothing beyond these licences. If you modify ALES and distribute it or
+  only if you also use LATAS's code (the engine, the conversion scripts) in that program.
+- **Running LATAS** unmodified, for yourself, needs nothing beyond these licences. If you modify LATAS and distribute it or
   let users reach it over a network (a Telegram bot counts), the AGPL requires you to offer the source of your version and to
   keep the attribution in `NOTICE-LATAS.txt`; to keep your changes closed, contact the author first.
 - **The pictures you generate:** the licensors claim no rights in them; you are accountable for what you do with them.

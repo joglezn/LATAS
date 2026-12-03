@@ -6,7 +6,7 @@ Please do not open a public issue for a security problem. Use GitHub's private v
 (Security tab, "Report a vulnerability"). If that is not available, open an issue that only says you have a security report and ask for a private
 channel, without details.
 
-ALES is maintained by one person: expect a reply in days, not hours.
+LATAS is maintained by one person: expect a reply in days, not hours.
 
 ## What is and is not protected
 

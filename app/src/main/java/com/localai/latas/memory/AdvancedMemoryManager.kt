@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 package com.localai.latas.memory
 
@@ -42,7 +42,7 @@ class AdvancedMemoryManager(
 
         val payload = JSONArray()
         val systemPrompt = buildString {
-            append(tr("You are ALES, a precise and helpful local AI assistant.", "Eres ALES, un asistente de IA local preciso y útil."))
+            append(tr("You are LATAS, a precise and helpful local AI assistant.", "Eres LATAS, un asistente de IA local preciso y útil."))
             append(com.localai.latas.bot.ContentGuard.safetyClause())
             if (summary.isNotBlank()) append(tr("\nSummary of the earlier context: $summary", "\nResumen de contexto previo: $summary"))
         }

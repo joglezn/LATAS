@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 package com.localai.latas.service
 
@@ -220,7 +220,7 @@ class TelegramLlamaService : Service() {
             android.util.Log.i("LATAS_SVC", "Bot iniciado (chat $chatId, modelo $modelName$visionTag)")
             val backend = llamaClient.backendInfo()
             android.util.Log.i("LATAS_SVC", "Ejecución del modelo: $backend")
-            val readyMsg = tr("✅ ALES is active with $modelName$visionTag ($backend). You can write to me now.", "✅ ALES activo con $modelName$visionTag ($backend). Ya puedes escribirme.")
+            val readyMsg = tr("✅ LATAS is active with $modelName$visionTag ($backend). You can write to me now.", "✅ LATAS activo con $modelName$visionTag ($backend). Ya puedes escribirme.")
             if (inApp) com.localai.latas.bot.InAppChat.addBot(readyMsg) else notifyTelegram(botToken, chatId, readyMsg)
 
             // 2) Voice-to-text: the Whisper model ships in the APK (copied out once). Voice notes only come from Telegram, so the in-app chat skips it.
@@ -287,11 +287,11 @@ class TelegramLlamaService : Service() {
     private fun startForegroundNotification(text: String) {
         val channelId = "latas_service_channel"
         val manager = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(channelId, "ALES AI Server", NotificationManager.IMPORTANCE_LOW)
+        val channel = NotificationChannel(channelId, "LATAS AI Server", NotificationManager.IMPORTANCE_LOW)
         manager.createNotificationChannel(channel)
 
         val notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle(tr("ALES AI Server", "ALES Servidor IA"))
+            .setContentTitle(tr("LATAS AI Server", "LATAS Servidor IA"))
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
@@ -307,7 +307,7 @@ class TelegramLlamaService : Service() {
     private fun updateNotification(text: String) {
         val manager = getSystemService(NotificationManager::class.java)
         val notification = NotificationCompat.Builder(this, "latas_service_channel")
-            .setContentTitle(tr("ALES AI Server", "ALES Servidor IA"))
+            .setContentTitle(tr("LATAS AI Server", "LATAS Servidor IA"))
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)

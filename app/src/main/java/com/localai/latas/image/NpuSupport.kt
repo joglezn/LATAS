@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 package com.localai.latas.image
 
@@ -41,7 +41,7 @@ object NpuSupport {
 
     /**
      * Only Snapdragon phones (Adreno GPU, Hexagon NPU) can use the GPU and NPU options: the GPU path is built and tested for Adreno and the NPU
-     * paths are Qualcomm's. On anything else (MediaTek, Google Tensor, Exynos, Unisoc...) those options are switched off and ALES runs on the CPU.
+     * paths are Qualcomm's. On anything else (MediaTek, Google Tensor, Exynos, Unisoc...) those options are switched off and LATAS runs on the CPU.
      */
     fun isSnapdragon(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -57,15 +57,15 @@ object NpuSupport {
     fun accelUnsupportedReason(): String? = if (isSnapdragon()) null else {
         val chip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             listOf(Build.SOC_MANUFACTURER, Build.SOC_MODEL).filter { it.isNotBlank() && !it.equals("unknown", true) }.joinToString(" ") else ""
-        tr("This phone does not have a Snapdragon chip${if (chip.isNotBlank()) " ($chip)" else ""}: the GPU and the NPU are not supported yet, ALES runs on the CPU.",
-            "Este teléfono no tiene un chip Snapdragon${if (chip.isNotBlank()) " ($chip)" else ""}: la GPU y el NPU todavía no están soportados, ALES funciona con la CPU.")
+        tr("This phone does not have a Snapdragon chip${if (chip.isNotBlank()) " ($chip)" else ""}: the GPU and the NPU are not supported yet, LATAS runs on the CPU.",
+            "Este teléfono no tiene un chip Snapdragon${if (chip.isNotBlank()) " ($chip)" else ""}: la GPU y el NPU todavía no están soportados, LATAS funciona con la CPU.")
     }
 
     fun soc(): String? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.uppercase().takeIf { it.isNotBlank() } else null
 
     /**
-     * ALES's own NPU builds (e.g. DreamShaper 8 on Hugging Face) are named after the SoC family, one zip per
+     * LATAS's own NPU builds (e.g. DreamShaper 8 on Hugging Face) are named after the SoC family, one zip per
      * NPU generation: a context binary only loads on the Hexagon version it was compiled for.
      */
     private val SOC_FAMILY = mapOf(
@@ -75,10 +75,10 @@ object NpuSupport {
         "snapdragon_8_elite_gen5_for_galaxy" to "sm8850",
     )
 
-    /** ALES publishes NPU builds for this phone's chip (a Snapdragon 8 Gen 2 / 8 Gen 3 / 8 Elite / 8 Elite Gen 5). */
+    /** LATAS publishes NPU builds for this phone's chip (a Snapdragon 8 Gen 2 / 8 Gen 3 / 8 Elite / 8 Elite Gen 5). */
     fun hasNpuBuilds(): Boolean = !BuildConfig.EDITION_PLAY && soc()?.let { CHIPSETS[it] }?.let { SOC_FAMILY.containsKey(it) } == true
 
-    /** Download URL of ALES's own build for this phone's NPU: [template] is a URL containing "{soc}"; null if there is none. */
+    /** Download URL of LATAS's own build for this phone's NPU: [template] is a URL containing "{soc}"; null if there is none. */
     fun modelUrl(template: String, only: Set<String> = emptySet()): String? {
         if (BuildConfig.EDITION_PLAY) return null // the Play edition has no QNN runtime, so no NPU image models are offered
         val chipset = soc()?.let { CHIPSETS[it] } ?: return null
@@ -134,7 +134,7 @@ object NpuSupport {
     /** Null when the NPU can be used, otherwise why not (shown in the app). */
     fun unsupportedReason(context: Context): String? = when {
         !hasNpuBuilds() -> tr("This phone (${soc() ?: "unknown SoC"}) has no compatible Snapdragon NPU.", "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible.")
-        !runtimeInstalled(context) -> tr("This build of ALES does not include the NPU engine (it is built with Qualcomm's QAIRT SDK).", "Esta compilación de ALES no incluye el motor NPU (se compila con el SDK QAIRT de Qualcomm).")
+        !runtimeInstalled(context) -> tr("This build of LATAS does not include the NPU engine (it is built with Qualcomm's QAIRT SDK).", "Esta compilación de LATAS no incluye el motor NPU (se compila con el SDK QAIRT de Qualcomm).")
         else -> null
     }
 

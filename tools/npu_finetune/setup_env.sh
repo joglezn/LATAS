@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 # One-time setup on Ubuntu 24.04 (Python 3.12), tested on that. QAIRT 2.51 supports Python 3.10 and 3.12 only.
 #   bash setup_env.sh ~/qairt ~/qenv

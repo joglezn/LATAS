@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 """Step 7 of docs/npu-cyberrealistic.md: the same prompts and seeds with the fp32 UNet and with the UNet whose weights were baked by
 gptq_unet.py (every weight of the 8-bit layers is already rounded onto the quantizer's per-row grid; the 12 layers kept at 16 bits and the
 layers GPTQ skips stay fp32). Activations stay fp32 (the real binary uses 16 bits, which cost almost nothing). Writes <out>/<n>_fp32.png,

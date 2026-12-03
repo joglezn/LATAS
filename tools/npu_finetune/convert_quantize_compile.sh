@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 # unet.onnx -> unet.dlc (fp16 weights) -> quantized w8a16 DLC -> HTP context binary for Hexagon v73
 # (Snapdragon 8 Gen 2). Needs `source env.sh` first. Every step prints the flags it uses; the tiny-model

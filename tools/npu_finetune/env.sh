@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 # source this file:  source tools/npu_finetune/env.sh <qairt dir> <venv dir>
 # QAIRT_DIR: where fetch_qairt_tools.py put the SDK parts. QENV: the Python 3.12 venv made by setup_env.sh.
 export QAIRT_DIR="${1:-$HOME/qairt}"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 package com.localai.latas.llama
 
@@ -113,7 +113,7 @@ class LlamaApiClient {
     ): String = withContext(Dispatchers.IO) {
         inferenceMutex.withLock {
             if (!isModelLoadedNative()) {
-                return@withLock tr("⚠️ The model is not loaded in memory. Start the server in the ALES app.", "⚠️ El modelo no está cargado en memoria. Inicia el servidor en la app ALES.")
+                return@withLock tr("⚠️ The model is not loaded in memory. Start the server in the LATAS app.", "⚠️ El modelo no está cargado en memoria. Inicia el servidor en la app LATAS.")
             }
             val formattedPrompt = applyNativeChatTemplate(messages)
             syncLanguage()

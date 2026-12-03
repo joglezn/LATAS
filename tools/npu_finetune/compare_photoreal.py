@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 """Side-by-side check of Stable Diffusion 1.5 fine-tunes on people (fp32, CPU, same seeds and prompts), to pick or to verify a model
 before and after converting it for the NPU. The first comparison (2026-11-22) ran DreamShaper 8, Realistic Vision 5.1 and
 CyberRealistic v9 on the three default prompts; see docs/npu-cyberrealistic.md.

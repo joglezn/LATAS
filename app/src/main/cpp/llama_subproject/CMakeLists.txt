@@ -51,7 +51,7 @@ set(GGML_OPENCL ON CACHE BOOL "" FORCE)
 set(GGML_OPENCL_EMBED_KERNELS ON CACHE BOOL "" FORCE)
 set(GGML_OPENCL_USE_ADRENO_KERNELS ON CACHE BOOL "" FORCE)
 
-# NPU (Hexagon) text backend: ALES does not compile it and needs no Qualcomm SDK. llama.cpp publishes it as a plugin
+# NPU (Hexagon) text backend: LATAS does not compile it and needs no Qualcomm SDK. llama.cpp publishes it as a plugin
 # (libggml-hexagon.so + the NPU kernels libggml-htp-v*.so) that is loaded at run time (see llama_engine.cpp and
 # docs/plan-hexagon-plugin.md). The plugin links against libggml-base.so, so that one library is built shared
 # (exact SONAME); the rest of ggml and llama stays static.

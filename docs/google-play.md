@@ -70,7 +70,7 @@ Done in the repository:
 - [x] In-app chat (reviewers need no Telegram), in-app privacy policy, report button, "Delete chat".
 - [x] Minors protection always on in both editions (`tools/content_guard_test.py` passes).
 - [x] Texts: title, short and full descriptions (EN/ES), reviewer instructions, foreground-service declaration, data-safety rows, safety-testing notes (`play-listing.md`).
-- [x] Graphics drafts in `docs/play-assets/`: `feature-1024x500.png` (ready to upload) and `icon-512-upscaled.png` (the original art is 192 px: the 512 px file is an enlargement, so replace it with the 512 px original if you have it). The launcher icon (two tin cans and a string, "ALES") does not resemble Telegram's.
+- [x] Graphics drafts in `docs/play-assets/`: `feature-1024x500.png` (ready to upload) and `icon-512-upscaled.png` (the original art is 192 px: the 512 px file is an enlargement, so replace it with the 512 px original if you have it). The launcher icon (two tin cans and a string, "LATAS") does not resemble Telegram's.
 - [x] Licences of the downloaded image models labelled exactly (PR #30), NOTICE entries.
 
 Needs you (cannot be done from here):
@@ -101,7 +101,7 @@ Measured again on 2026-12-01 (unsigned `bundleRelease -Platas.edition=play -Plat
 ## Review of the pending steps (2026-12-01)
 
 What Google's current rules say (from searches; Google's own pages could not be opened from here, so check each one in the Play Console before relying on it):
-- **Target API:** new apps and updates must target API 36 from 31 August 2026 (an extension to 1 November 2026 existed). ALES targets 36: done.
+- **Target API:** new apps and updates must target API 36 from 31 August 2026 (an extension to 1 November 2026 existed). LATAS targets 36: done.
 - **Closed test:** a personal developer account created after 13 November 2023 needs a closed test with at least 12 testers opted in continuously for 14 days, then a request for production access. Organisation accounts are not covered by that page. Start it as early as possible: it is the longest wait.
 - **AI-generated content:** in-app reporting of offensive content "without needing to exit the app", documented safety tests, and (reiterated in August 2026) special attention to nudify/undress, deepfake and explicit image-editing requests. Done in code for undress-with-photo (see `play-listing.md`). **The report is now sent from inside the app to a Google Form (`ReportSender.kt`); fill the question numbers in `ReportSender.ENTRY` (see the form's "Get pre-filled link") or it falls back to the browser. PRIVACY.md and the data-safety table say it.** Support email: latas.support@gmail.com.
 - **Foreground service `specialUse`:** each type needs a declaration and a short video; the usual rejection is a video that does not show the feature the declaration describes. Record it exactly as in `play-listing.md`.

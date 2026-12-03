@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 
 package com.localai.latas
 
@@ -117,7 +117,7 @@ object AppLog {
             if (level == "W" || level == "E" || level == "F") return true
             return LLAMA_KEEP.containsMatchIn(line.substring(m.range.last + 1))
         }
-        if (tag.startsWith("ALES")) return true
+        if (tag.startsWith("LATAS")) return true
         if (tag in KEEP_TAGS) return true
         if (tag == "libc" && (line.contains("Fatal signal") || line.contains("abort"))) return true
         return (level == "E" || level == "F") && ERROR_TAGS.matches(tag)
