@@ -1,6 +1,8 @@
 # Changelog
 
-## 6.0.0-beta.1 (unreleased)
+## 0.1.0-beta.1 (unreleased)
+
+First public version. The numbers 5.0 and 6.0 below are earlier internal milestones, from before anything was published; public numbering starts at 0.x.
 
 First version meant to be published. Beta: a lot of it has not been run on a phone yet (see "Status" in the README).
 
@@ -38,7 +40,7 @@ First version meant to be published. Beta: a lot of it has not been run on a pho
   code and Qualcomm notices (also in the app, "Licencias y avisos"), release signing from an external key, backups disabled, Telegram tokens
   removed from the log, `PRIVACY.md`, `SECURITY.md`, `BUILDING.md`.
 
-## 6.0 (earlier notes)
+## 6.0 (earlier notes, internal milestone)
 
 1. **llama.cpp upgraded `b5650` to `v1.0.0`:** the old snapshot could not load Qwen3-VL or Gemma 4 GGUFs ("unknown model architecture"), so the
    server never started. Vision (`mtmd`) is now compiled and linked (it was silently disabled before).
@@ -48,7 +50,7 @@ First version meant to be published. Beta: a lot of it has not been run on a pho
    Tensor G3+, Exynos 2400) and inference runs only on the performance cores. Older CPUs get a clear error instead of a crash.
 5. **Visible errors:** load failures stay on screen, are sent to the Telegram chat, and llama.cpp logs go to logcat (tag `LATAS_LLAMA`).
 
-## 5.0 (earlier notes)
+## 5.0 (earlier notes, internal milestone)
 
 1. **Isolated CMake subprojects** (`ExternalProject_Add` and archive bundling) for `llama.cpp` and `whisper.cpp` (`v1.7.4`), so their `ggml`
    targets never collide during Gradle sync.
