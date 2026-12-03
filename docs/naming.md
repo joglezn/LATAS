@@ -13,4 +13,6 @@ Why not a new name (checked with web searches on 2026-12-03; they are not a subs
   "latas" means tin cans in Spanish.
 
 Checks made by the owner on 2026-12-04: **OEPM (Spain) and EUIPO: no results for LATAS.** The USPTO status page shows the PrecisionHawk registration as cancelled.
+WIPO Global Brand Database (owner's search, 2026-12-04): several LATAS marks, **none in classes 9 or 42 (software)**: classes 31 and 44 (agricultural products and services, avocados), class 45 (legal and security services) and some figurative marks (animals, letters, lines). An earlier USPTO result showed a class 33 (wine and spirits) application from 2025.
+Different fields from an AI assistant app: low risk. Do not imitate the figurative marks (a dog, wolf or fox) in the icon.
 Still to do before publishing: the same search in WIPO's Global Brand Database and the USPTO search (classes 9 and 42, also close spellings such as LATA), and a search for "LATAS" in the Play Store.
