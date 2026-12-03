@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">ALES Server</string>
+    <string name="app_name">ALES</string>
     <string name="tagline" formatted="false">Tu IA privada en Telegram, 100 % en el móvil</string>
     <string name="connection_mode">Modo de conexión</string>
     <string name="status_off">Apagado</string>
