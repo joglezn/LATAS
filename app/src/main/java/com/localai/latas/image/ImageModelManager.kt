@@ -264,7 +264,7 @@ enum class ImageVariant(
     ),
     // EXPERIMENTAL: CyberRealistic XL v10 with the SDXL-Lightning 8-step LoRA merged in (SDXL-Lightning: Open RAIL++-M; CyberRealistic XL: CreativeML Open RAIL-M, as its Hugging Face card says; both allow
     // commercial use within their use restrictions). A distilled model: the zip's euler.txt makes the engine run exactly 8 Euler steps with CFG 1 (one UNet pass per step, no negative
-    // prompt). Only the Snapdragon 8 Gen 2 (sm8550) zip exists; nothing was simulated or run on a phone yet (docs/npu-sdxl.md).
+    // prompt). Zips for all four chips (sm8550, sm8650, sm8750, sm8850); run on a phone only on the Snapdragon 8 Gen 2 at 1024 px, the other chips are compiled from the same quantized models and not tested (docs/npu-sdxl.md).
     NPUXLL(
         key = "npuxll",
         label = "CyberRealistic XL + Lightning · NPU (experimental)",
@@ -280,7 +280,7 @@ enum class ImageVariant(
         size = 768,
         stepRange = 8..8,
         npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-npu-{soc}.zip",
-        npuSocs = setOf("sm8550"),
+        npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, compiled for soc 97, not run on a device
         licence = "CreativeML Open RAIL-M (CyberRealistic XL) and Open RAIL++-M (SDXL-Lightning)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     ),
@@ -300,7 +300,7 @@ enum class ImageVariant(
         size = 1024,
         stepRange = 8..8,
         npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-1024-npu-{soc}.zip",
-        npuSocs = setOf("sm8550"),
+        npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, compiled for soc 97, not run on a device
         licence = "CreativeML Open RAIL-M (CyberRealistic XL) and Open RAIL++-M (SDXL-Lightning)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     )
@@ -402,7 +402,9 @@ class ImageModelManager(context: Context) {
     suspend fun ensureNpuEncoder(size: Int = 512): File? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val f = npuEncoderFile(size)
         if (f.exists() && f.length() > 1_000_000) return@withContext f
-        val url = NpuSupport.modelUrl(if (size == 512) NPU_ENCODER_URL else NPU_ENCODER_XL_URL.replace("{size}", size.toString())) ?: return@withContext null
+        // The SDXL encoders (768 / 1024 px) also exist for the experimental SM8845 (soc id 97); the SD 1.x encoder does not.
+        val url = (if (size == 512) NpuSupport.modelUrl(NPU_ENCODER_URL) else NpuSupport.modelUrl(NPU_ENCODER_XL_URL.replace("{size}", size.toString()), ENCODER_XL_SOCS))
+            ?: return@withContext null
         try {
             val part = File(f.path + ".part")
             part.parentFile?.mkdirs()
@@ -754,6 +756,8 @@ class ImageModelManager(context: Context) {
 
         /** NPU VAE encoder per chip ("{soc}" = sm8550, sm8650, sm8750, sm8850), hosted next to the other NPU builds. */
         const val NPU_ENCODER_URL = "https://huggingface.co/jaygensi/sd-vae-encoder-npu/resolve/main/vae-encoder-{soc}.bin"
+        /** Chips with an SDXL VAE encoder build: the four original ones and the experimental SM8845. */
+        private val ENCODER_XL_SOCS = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845")
         /** The SDXL VAE encoders (NPU XL photos): one per picture size (768 / 1024 px) and per NPU generation. */
         const val NPU_ENCODER_XL_URL = "https://huggingface.co/jaygensi/dreamshaper-xl-vae-encoder-npu/resolve/main/vae-encoder-{size}-{soc}.bin"
 
