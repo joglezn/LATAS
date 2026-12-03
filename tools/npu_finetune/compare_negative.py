@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
 """Old against new NPU negative prompt (app/.../image/NegativePrompt.kt), fp32 on the PC, same seeds. The `old` negative is what the app
 used to send (default list, then the always / realistic layers, then the user's text) and CLIP/the engine cut it at 75 tokens; `new` is
 NegativePrompt.build (user part first, short default, whole tags by priority), re-implemented below with the same constants.

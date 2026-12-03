@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
 
 """weight_sensitivity.py for the SDXL VAE decoder: which convolutions cost the most image error when their weights go
 to 8 bits (per output channel, symmetric: what the quantizer does), measured in PyTorch with fp32 activations on

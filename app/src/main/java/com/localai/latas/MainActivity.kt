@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
 
 package com.localai.latas
 
@@ -771,7 +771,7 @@ class MainActivity : AppCompatActivity() {
     /**
      * With battery optimisation (or power saving) on, Android can confine the server to the slow
      * cores while the screen is off: a log showed CPUs 0-2 only and 0.09 tok/s. Asks once to leave
-     * LATAS unrestricted; returns true when a dialog was shown (start again afterwards).
+     * ALES unrestricted; returns true when a dialog was shown (start again afterwards).
      */
     private fun askForUnrestrictedBattery(): Boolean {
         val pm = getSystemService(android.os.PowerManager::class.java) ?: return false
@@ -788,7 +788,7 @@ class MainActivity : AppCompatActivity() {
             )
             .setNegativeButton(tr("Not now", "Ahora no")) { _, _ -> onToggleServer() }
             .setPositiveButton(tr("Allow", "Permitir")) { _, _ ->
-                // The Play edition does not declare the permission: it opens the system list ("Not optimised" -> LATAS -> "Don't optimise").
+                // The Play edition does not declare the permission: it opens the system list ("Not optimised" -> ALES -> "Don't optimise").
                 try {
                     if (com.localai.latas.BuildConfig.EDITION_PLAY) throw IllegalStateException("settings screen")
                     startActivity(
@@ -1103,7 +1103,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Legal notices: LATAS's own, third-party code, and Qualcomm's (shipped in the APK assets under licenses/qnn). */
+    /** Legal notices: ALES's own, third-party code, and Qualcomm's (shipped in the APK assets under licenses/qnn). */
     private fun showLicences() {
         val text = "ALES by Jorge González Núñez (joglezn)\nhttps://github.com/joglezn/LATAS\n" +
             "Copyright (C) 2026 Jorge González Núñez. Free software under the GNU Affero General Public License v3.0 " +

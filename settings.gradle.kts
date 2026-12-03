@@ -12,6 +12,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "LATAS"
+rootProject.name = "ALES"
 include(":app")
 include(":whisper_pack")

@@ -87,7 +87,7 @@ does not need the phone.
 ## Step 0: tools (about 15 minutes)
 
 ```bash
-git clone <repo> && cd LATAS && git checkout ccr-8cc00fe2-t2kzts   # or main once merged
+git clone <repo> && cd ALES && git checkout ccr-8cc00fe2-t2kzts   # or main once merged
 bash tools/npu_finetune/setup_env.sh ~/qairt ~/qenv      # apt libs, Python 3.12 venv, ~250 MB from Qualcomm
 source tools/npu_finetune/env.sh ~/qairt ~/qenv
 ```
@@ -395,13 +395,13 @@ of the v73 ones, same inputs and outputs). The x86 simulator runs them: the text
 numbers on v75 / v79 / v81 as on v73; the UNet and VAE were not simulated per chip. Not tested on any phone.
 
 **The app's side of the licence:** OpenRAIL-M requires that whoever distributes the model passes the use
-restrictions on to its users. LATAS already says so in its README for "NPU 1.5"; when the DreamShaper option
+restrictions on to its users. ALES already says so in its README for "NPU 1.5"; when the DreamShaper option
 goes in, show the same notice where the model is downloaded.
 
 ## Wiring it into the app (done)
 
 The app has the option **"NPU DS"** (`ImageVariant.NPUDS`, key `npuds`, folder
-`Android/data/com.localai.latas/files/models/image-dreamshaper8-npu/`): SD 1.5 contract, 30 steps, CFG 7 (the
+`Android/data/com.localai.ales/files/models/image-dreamshaper8-npu/`): SD 1.5 contract, 30 steps, CFG 7 (the
 model card suggests ~25-30 steps), ≈ 0.9 GB.
 
 - **Only the build for this phone's chip is downloaded.** `ImageVariant.npuUrl` is a URL template with `{soc}`;

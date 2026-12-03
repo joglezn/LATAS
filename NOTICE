@@ -52,7 +52,7 @@ Licence texts: the BSD-3-Clause texts of the upscaler are in the licenses/ folde
 files of each vendored tree. For the code that is compiled into the app, all of them are also inside every APK (assets/licenses/third-party/).
 Used through Gradle (not in the repository): AndroidX, Material Components, Kotlin coroutines, Room, OkHttp (Apache-2.0).
 
-NOT in the repository, and not licensed by LATAS:
+NOT in the repository, and not licensed by ALES:
   - The Google Play edition of ALES contains no Qualcomm software at all: the build leaves the QAIRT SDK out of that edition. Everything below about
     Qualcomm's runtime concerns the GitHub edition, which you build yourself with your own copy of the SDK.
   - Qualcomm QNN / QAIRT runtime: proprietary, under Qualcomm's own licence (the "AI Stack License"
@@ -195,7 +195,7 @@ builds, distributes or uses such a build is bound by them:
     makes or is a substantial factor in making a consequential decision.
   - Export-control end uses (missiles, UAVs, weapons of mass destruction, certain supercomputer and semiconductor uses, military
     end uses): see the previous section.
-  - The NPU plugin (built with the Hexagon SDK, which has its own agreement whose text may differ from the AI Stack License) is downloaded by the user, not shipped by LATAS: its terms are the user's to read.
+  - The NPU plugin (built with the Hexagon SDK, which has its own agreement whose text may differ from the AI Stack License) is downloaded by the user, not shipped by ALES: its terms are the user's to read.
 
 AI models used with ALES keep their own use restrictions, which also pass on to whoever receives the files: for example the
 CreativeML Open RAIL-M and OpenRAIL++-M licences of Stable Diffusion and its derivatives (DreamShaper, CyberRealistic, RealVisXL)

@@ -60,11 +60,11 @@ target_include_directories(latas_sd PRIVATE
 # distributing it on its own).
 set(QNN_SDK_ROOT "" CACHE PATH "Qualcomm AI Runtime SDK (QAIRT) root; empty = no NPU support")
 if(QNN_SDK_ROOT AND EXISTS "${QNN_SDK_ROOT}/include/QNN/QnnInterface.h")
-    message(STATUS "LATAS: NPU support enabled (QNN SDK at ${QNN_SDK_ROOT})")
+    message(STATUS "ALES: NPU support enabled (QNN SDK at ${QNN_SDK_ROOT})")
     target_include_directories(latas_sd PRIVATE "${QNN_SDK_ROOT}/include/QNN")
     target_compile_definitions(latas_sd PRIVATE LATAS_HAS_QNN=1)
 else()
-    message(STATUS "LATAS: NPU support disabled (QNN_SDK_ROOT not set)")
+    message(STATUS "ALES: NPU support disabled (QNN_SDK_ROOT not set)")
 endif()
 
 # Keep our own symbols (and the statically linked ggml) private to this library.

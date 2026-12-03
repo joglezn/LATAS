@@ -83,7 +83,7 @@ All paths relative to the repository root; work in `work/`. Use branch rules of 
 ### 0. Tools (about 15 min)
 
 ```bash
-git clone https://github.com/joglezn/LATAS && cd LATAS && git checkout <the branch with this file>
+git clone https://github.com/joglezn/LATAS && cd ALES && git checkout <the branch with this file>
 python3 tools/npu_finetune/fetch_qairt_tools.py ~/qairt        # only the QAIRT tools, ~260 MB download (needs softwarecenter.qualcomm.com)
 #   or: bash tools/npu_finetune/setup_env.sh ~/qairt ~/qenv     # also makes the Python 3.12 venv with numpy 1.26.4 and onnx 1.18.0
 python3.12 -m venv ~/tenv && ~/tenv/bin/pip install torch diffusers transformers safetensors accelerate onnx==1.18.0 onnxscript onnxruntime pillow
@@ -410,7 +410,7 @@ hands and the corgi. Not a different image. This approximates the binary; it is 
 | `cyberrealistic-npu-sm8850.zip` | 8 Elite Gen 5, v81 | 920 848 806 | `2cd0258f237540f93e7dccb352f264b3ee570d345c57d284828e89b0100d2023` |
 
 Each zip: the three `.bin`, `LICENSE.txt`, `LICENSE-CLIP.txt` (both copied from `jaygensi/dreamshaper-8-npu`) and `README.md` (the card,
-`tools/npu_finetune/hf_model_card_cyberrealistic.md`). The repo also holds the card, the two licence files, and the LATAS licence/notice files the card refers to. The upload listing sizes
+`tools/npu_finetune/hf_model_card_cyberrealistic.md`). The repo also holds the card, the two licence files, and the ALES licence/notice files the card refers to. The upload listing sizes
 (`list_repo_tree`) match these byte counts; downloads were not re-hashed. The repo's `README.md` was updated afterwards (commit `0920350`: settings it was checked with, negative-prompt length); the `README.md`
 *inside* the four zips is the earlier version, so the zip hashes above did not change. UNet sizes are within 0.5 % of DreamShaper's (895.8 MB at v73).
 `unet.bin` input/output tensors were not dumped with `qnn-context-binary-utility` this time; the graph comes from the same export wrapper, converter and flags as DreamShaper 8's.

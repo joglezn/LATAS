@@ -14,7 +14,7 @@ pipeline_tag: image-to-image
 # DreamShaper XL VAE encoder for the Snapdragon NPU (QNN context binaries, w8a16), 768 px and 1024 px
 
 The **encoder** half of the VAE of [DreamShaper XL v2 Turbo](https://huggingface.co/Lykon/dreamshaper-xl-v2-turbo) (an SDXL
-`AutoencoderKL`), converted to QNN context binaries for the Hexagon NPU of recent Snapdragon chips. It lets the LATAS Android
+`AutoencoderKL`), converted to QNN context binaries for the Hexagon NPU of recent Snapdragon chips. It lets the ALES Android
 app start a picture from a photo (image to image) on its **NPU XL** models (768 px and 1024 px builds). The app downloads the
 file for its chip and picture size only the first time a photo is sent with an NPU XL model, and loads it into the NPU only
 for that picture. The SD 1.x encoder cannot be used for this: SDXL has another VAE, another latent scale and larger latents.
@@ -63,7 +63,7 @@ two numbers, not by looking at pictures made from them. **The 1024 px binaries w
 per picture) and the v75, v79 and v81 binaries are compiled from the same quantized models and were not run at all.
 The calibration pictures are the model's own illustrations; photographs were not part of the calibration.
 
-The scripts that made them are in the LATAS repository (`tools/npu_finetune/export_vae_encoder.py` with `--size 768` / `--size 1024`,
+The scripts that made them are in the ALES repository (`tools/npu_finetune/export_vae_encoder.py` with `--size 768` / `--size 1024`,
 then `convert_quantize_compile.sh` and `compile_chip.sh`, guide in `docs/npu-sdxl.md`).
 
 ## Licence
@@ -81,11 +81,11 @@ Qualcomm's QAIRT SDK; running them needs Qualcomm's QNN runtime, which has its o
 | what | licence |
 |---|---|
 | the `.bin` files in this repository | **CreativeML Open RAIL++-M** only (`LICENSE.txt`) |
-| LATAS: the Android app and engine that load these files, and the scripts that built them (`tools/npu_finetune/`), at <https://github.com/joglezn/LATAS> | **GNU AGPL v3** plus the attribution terms of its NOTICE: full text in `LICENSE-LATAS-AGPL-3.0.txt` and `NOTICE-LATAS.txt` |
+| ALES: the Android app and engine that load these files, and the scripts that built them (`tools/npu_finetune/`), at <https://github.com/joglezn/LATAS> | **GNU AGPL v3** plus the attribution terms of its NOTICE: full text in `LICENSE-LATAS-AGPL-3.0.txt` and `NOTICE-LATAS.txt` |
 | Qualcomm's QNN runtime, needed to run the files | Qualcomm's own licence; not included here, not covered by either licence above |
 
-The AGPL does not apply to the model files, and the Open RAIL use restrictions do not apply to LATAS's code: the two licences
-are kept apart on purpose (the AGPL does not allow adding restrictions to the work it covers). If you modify LATAS and distribute
+The AGPL does not apply to the model files, and the Open RAIL use restrictions do not apply to ALES's code: the two licences
+are kept apart on purpose (the AGPL does not allow adding restrictions to the work it covers). If you modify ALES and distribute
 it or let users reach it over a network (a Telegram bot counts), the AGPL requires you to offer the source of your version and
 to keep the attribution in `NOTICE-LATAS.txt`. The pictures you generate: the licensors claim no rights in them; you are
 accountable for what you do with them.

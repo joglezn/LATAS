@@ -35,7 +35,7 @@
     <string name="import_gguf">Importar un .gguf propio</string>
     <string name="view_model_files">Ver archivos de modelos</string>
     <string name="npu_kernels_test">Descargar el complemento del NPU</string>
-    <string name="npu_kernels_test_note">El texto en el NPU necesita un complemento que publica el proyecto llama.cpp (unos 66 MB). No forma parte de LATAS: la app lo descarga solo cuando lo pides y lo comprueba.</string>
+    <string name="npu_kernels_test_note">El texto en el NPU necesita un complemento que publica el proyecto llama.cpp (unos 66 MB). No forma parte de ALES: la app lo descarga solo cuando lo pides y lo comprueba.</string>
     <string name="licences">Licencias y avisos</string>
     <string name="view_log">Ver / compartir log</string>
     <string name="content_filters">Filtros de contenido</string>

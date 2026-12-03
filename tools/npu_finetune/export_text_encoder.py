@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
 
 """Exports the fine-tune's own CLIP text encoder to ONNX with the input and output npu_engine.cpp expects,
 and writes calibration data for it (token ids of real prompts + the fp32 output to compare with):

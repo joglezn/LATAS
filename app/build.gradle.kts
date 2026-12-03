@@ -197,7 +197,7 @@ val latasDownloadWhisper = tasks.register("latasDownloadWhisper") {
         if (latasWhisperFile.exists() && latasWhisperFile.length() > 1_000_000) return@doLast
 
         val url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$latasWhisperModel"
-        logger.lifecycle("LATAS: downloading $url")
+        logger.lifecycle("ALES: downloading $url")
         val tmp = File(dir, "$latasWhisperModel.part")
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.instanceFollowRedirects = true
@@ -222,7 +222,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.localai.latas"
+        applicationId = "com.localai.ales"
         minSdk = 28
         targetSdk = 36
         versionCode = 6

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
-"""Finds the llama.cpp builds whose ggml equals the one LATAS carries, so the app (or Gradle) can download the Hexagon
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
+"""Finds the llama.cpp builds whose ggml equals the one ALES carries, so the app (or Gradle) can download the Hexagon
 plugin that llama.cpp publishes for exactly that ggml. See docs/plan-hexagon-plugin.md.
 
   tools/pin_hexagon_plugin.py --around 12345                 # search near build 12345, write the range
@@ -9,7 +9,7 @@ plugin that llama.cpp publishes for exactly that ggml. See docs/plan-hexagon-plu
 
 What is compared (byte for byte, against the same path in each llama.cpp tag): the public ggml headers, ggml-backend-impl.h,
 ggml-impl.h and everything under ggml/src/ggml-hexagon (host side and NPU kernels), except the files in --ignore
-(LATAS patches CMakeLists.txt). A tag counts only if it also has the Snapdragon package among its release assets.
+(ALES patches CMakeLists.txt). A tag counts only if it also has the Snapdragon package among its release assets.
 Output (app/src/main/assets/hexagon-plugin.json): the contiguous run of matching builds, and a fingerprint of the compared files.
 Needs network for the search; only the standard library. Set SSL_CERT_FILE if your network needs a custom CA bundle.
 """
@@ -44,7 +44,7 @@ def sha256_bytes(b):
 
 
 def compared_files(tree, ignore):
-    """Relative paths of the files of the LATAS ggml tree that must equal the llama.cpp ones."""
+    """Relative paths of the files of the ALES ggml tree that must equal the llama.cpp ones."""
     out = []
     inc = os.path.join(tree, "ggml/include")
     for name in sorted(os.listdir(inc)):
@@ -186,11 +186,11 @@ def check(args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--tree", default=DEFAULT_TREE, help="LATAS's llama.cpp tree")
+    ap.add_argument("--tree", default=DEFAULT_TREE, help="ALES's llama.cpp tree")
     ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--around", type=int, default=12345, help="build number to search around")
     ap.add_argument("--span", type=int, default=120)
-    ap.add_argument("--ignore", nargs="*", default=["CMakeLists.txt"], help="file names that LATAS patches")
+    ap.add_argument("--ignore", nargs="*", default=["CMakeLists.txt"], help="file names that ALES patches")
     ap.add_argument("--check", action="store_true", help="offline: verify the range file against the tree")
     a = ap.parse_args()
     sys.exit(check(a) if a.check else search(a))

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
 
 package com.localai.latas.bot
 
@@ -10,7 +10,7 @@ import java.text.Normalizer
 
 /**
  * Content filters ("guardrails"). Three layers, all on the phone:
- *  1. a request filter: the text of a request is checked against categories of content LATAS will not make (below) before anything runs;
+ *  1. a request filter: the text of a request is checked against categories of content ALES will not make (below) before anything runs;
  *     the prompts that the text model writes for the image model are checked again right before drawing ([ImageGenerator]);
  *  2. instructions to the text model ([safetyClause]) so it declines such requests itself;
  *  3. fixed negative prompts for the image model ([NEGATIVE]).

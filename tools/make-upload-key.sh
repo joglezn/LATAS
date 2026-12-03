@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
 # Makes the Google Play UPLOAD key on YOUR computer and writes the signing settings to ~/.gradle/gradle.properties (outside the repository).
 # Nothing is stored in the project and the passwords are never printed. Needs keytool (it comes with the JDK / Android Studio).
 set -euo pipefail

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
 
 package com.localai.latas.llama
 
@@ -80,7 +80,7 @@ class ModelManager(
             return tr("📂 No models downloaded. Pick one in the ALES app and tap Download.", "📂 No hay modelos descargados. Elige uno en la app ALES y pulsa Descargar.")
         }
         return buildString {
-            append(tr("📂 Models in LATAS:\n", "📂 Modelos en LATAS:\n"))
+            append(tr("📂 Models in ALES:\n", "📂 Modelos en ALES:\n"))
             models.forEachIndexed { index, file ->
                 append("${index + 1}. ${file.name} (${formatSize(file.length())})\n")
             }

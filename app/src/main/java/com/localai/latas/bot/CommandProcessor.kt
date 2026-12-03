@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
 
 package com.localai.latas.bot
 
@@ -54,7 +54,7 @@ class CommandProcessor(
                 val vision = if (llamaClient.isVisionLoaded()) tr("Active (mmproj loaded)", "Activa (mmproj cargado)") else tr("Inactive", "Inactiva")
                 val voice = if (whisperEngine.isLoaded()) tr("Active (Whisper loaded)", "Activo (Whisper cargado)") else tr("Inactive", "Inactivo")
                 tr("📊 ALES status:\n- Build: ${com.localai.latas.BuildConfig.TEST_BUILD} (${if (com.localai.latas.BuildConfig.EDITION_PLAY) "play" else "github"})\n- LLM model: $loaded\n- Running on: ${llamaClient.backendInfo()}\n- Memory: ${memoryManager.describe(sessionId)}\n- Vision: $vision\n- Voice: $voice\n- Context: ${llamaClient.contextSize()} tokens (2 GB reserve)",
-                    "📊 Estado LATAS:\n- Versión: ${com.localai.latas.BuildConfig.TEST_BUILD} (${if (com.localai.latas.BuildConfig.EDITION_PLAY) "play" else "github"})\n- Modelo LLM: $loaded\n- Ejecución: ${llamaClient.backendInfo()}\n- Memoria: ${memoryManager.describe(sessionId)}\n- Visión: $vision\n- Voz: $voice\n- Contexto: ${llamaClient.contextSize()} tokens (Reserva 2 GB)")
+                    "📊 Estado ALES:\n- Versión: ${com.localai.latas.BuildConfig.TEST_BUILD} (${if (com.localai.latas.BuildConfig.EDITION_PLAY) "play" else "github"})\n- Modelo LLM: $loaded\n- Ejecución: ${llamaClient.backendInfo()}\n- Memoria: ${memoryManager.describe(sessionId)}\n- Visión: $vision\n- Voz: $voice\n- Contexto: ${llamaClient.contextSize()} tokens (Reserva 2 GB)")
             }
             command.startsWith("/bench") -> {
                 if (!llamaClient.isLoaded()) return tr("⚠️ No model is loaded.", "⚠️ No hay ningún modelo cargado.")

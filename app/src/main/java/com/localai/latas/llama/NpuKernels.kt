@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
 
 package com.localai.latas.llama
 
@@ -19,18 +19,18 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 
 /**
- * The Hexagon NPU plugin for the text model (docs/plan-hexagon-plugin.md, path 5). LATAS does not contain it and is not built with the
+ * The Hexagon NPU plugin for the text model (docs/plan-hexagon-plugin.md, path 5). ALES does not contain it and is not built with the
  * Hexagon SDK: the llama.cpp project publishes it in its releases and the app downloads it, on request, to its own data folder.
  *
  * From the Snapdragon package it keeps `libggml-hexagon.so` (the host-side backend, loaded with dlopen) and the NPU-side kernels
  * `libggml-htp-v<arch>.so` of this phone's chip (loaded by the NPU through ADSP_LIBRARY_PATH), in [dir]. The version is looked up dynamically
- * inside the range of llama.cpp builds whose ggml equals the ggml that LATAS carries ([COMPAT_MIN]..[COMPAT_MAX], from
+ * inside the range of llama.cpp builds whose ggml equals the ggml that ALES carries ([COMPAT_MIN]..[COMPAT_MAX], from
  * tools/pin_hexagon_plugin.py; newest first, the first one that has the package).
  */
 object NpuKernels {
     private const val TAG = "NpuKernels"
 
-    /** llama.cpp builds whose ggml (headers and Hexagon backend) equal the ones LATAS carries: keep in step with assets/hexagon-plugin.json. */
+    /** llama.cpp builds whose ggml (headers and Hexagon backend) equal the ones ALES carries: keep in step with assets/hexagon-plugin.json. */
     const val COMPAT_MIN = 12347
     const val COMPAT_MAX = 12360
 

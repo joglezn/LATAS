@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
 """Exports the Stable Diffusion VAE ENCODER to ONNX for the NPU, so the app can start a picture from a photo
 (image-to-image) on the NPU models. One encoder serves SD 1.5, SD 2.1 and DreamShaper 8: SD 2.1's encoder
 is byte-identical to SD 1.5's, and DreamShaper 8's differs by 0.13 % in the latent (66 dB PSNR once decoded).

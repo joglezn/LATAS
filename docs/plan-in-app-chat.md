@@ -1,6 +1,6 @@
 # Plan: in-app chat
 
-Goal: use LATAS without Telegram, from a chat screen inside the app, with the same tools (text, web search, images, video and /videop presentations, photo description) and the same content filters. It also gives Google Play reviewers a way to test the app without a Telegram account, and a report button inside the app.
+Goal: use ALES without Telegram, from a chat screen inside the app, with the same tools (text, web search, images, video and /videop presentations, photo description) and the same content filters. It also gives Google Play reviewers a way to test the app without a Telegram account, and a report button inside the app.
 
 ## Decisions
 - One mode or the other, chosen in "Connection mode" (Telegram or In-app chat). Both at once is NOT wanted, now or later: there is no plan for it, and the code must not allow it.

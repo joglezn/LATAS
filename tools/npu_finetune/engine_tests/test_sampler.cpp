@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - ALES, see NOTICE and LICENSE
 
 // Host test of app/src/main/cpp/sd_subproject/npu_sampler.h against the Python reference.
 //   python3 gen_sampler_vectors.py /tmp/sampler.bin 4 && g++ -O2 -std=c++17 -I../../../app/src/main/cpp/sd_subproject \

@@ -7,7 +7,7 @@ does.)
 
 - The language model, the voice model and the image models, and every computation: your text, voice, photos and generated pictures and videos
   are processed on the device.
-- The conversation memory (a local database), the settings, the downloaded models (the app's folder under `Android/data/com.localai.latas`) and
+- The conversation memory (a local database), the settings, the downloaded models (the app's folder under `Android/data/com.localai.ales`) and
   the log file. Uninstalling the app removes them.
 - The bot token is stored encrypted (AES-256-GCM, key in the Android Keystore, `TokenStore.kt`); a token saved in plain text by an earlier version is encrypted the first time the app starts. If a phone's Keystore cannot be used, the token stays in plain text and a warning is logged.
 - Backups are off (`allowBackup=false`): the bot token and the memory are not copied to Google's backup or by `adb backup`.

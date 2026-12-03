@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Asks to leave LATAS out of battery optimisation: otherwise Android can confine the server to
+    <!-- Asks to leave ALES out of battery optimisation: otherwise Android can confine the server to
          the slow cores while the screen is off (seen: CPUs 0-2 only, 0.09 tok/s). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
