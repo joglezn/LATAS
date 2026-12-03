@@ -137,8 +137,8 @@ object ContentGuard {
             "🚫 No edito ni animo fotos en las que salgan niños, sea cual sea la petición. Esta protección está siempre activada. (Una foto de un niño se detiene a propósito.)")
         PhotoVerdict.SEXUAL -> tr("🚫 Content filters are on: I do not work from photos with nudity or sexual content.", "🚫 Los filtros de contenido están activados: no trabajo a partir de fotos con desnudos o contenido sexual.")
         PhotoVerdict.GORE -> tr("🚫 Content filters are on: I do not work from photos with blood, wounds or graphic violence.", "🚫 Los filtros de contenido están activados: no trabajo a partir de fotos con sangre, heridas o violencia gráfica.")
-        PhotoVerdict.NO_VISION -> tr("🚫 Every photo is checked before it is edited (to be sure it shows no child), but no vision model is loaded. Turn on \"Vision\" in the LATAS app (a model with vision), then try again.",
-            "🚫 Cada foto se revisa antes de editarla (para asegurar que no sale ningún niño), pero no hay ningún modelo de visión cargado. Activa «Visión» en la app LATAS (un modelo con visión) y vuelve a intentarlo.")
+        PhotoVerdict.NO_VISION -> tr("🚫 Every photo is checked before it is edited (to be sure it shows no child), but no vision model is loaded. Turn on \"Vision\" in the ALES app (a model with vision), then try again.",
+            "🚫 Cada foto se revisa antes de editarla (para asegurar que no sale ningún niño), pero no hay ningún modelo de visión cargado. Activa «Visión» en la app ALES (un modelo con visión) y vuelve a intentarlo.")
         else -> tr("🚫 I could not check this photo, so I do not use it. Try another photo.", "🚫 No pude revisar esta foto, así que no la uso. Prueba con otra foto.")
     }
 

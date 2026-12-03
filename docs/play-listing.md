@@ -5,7 +5,7 @@ The name keeps "Telegram" out of the title (Play does not accept third-party bra
 
 ## Store listing
 
-**Title (30):** `LATAS – Local AI Server`
+**Title (30):** `ALES – Local AI Server`
 
 **Short description (80)**
 - EN: `Private AI on your phone. Chat in the app or from your own Telegram bot.`
@@ -13,7 +13,7 @@ The name keeps "Telegram" out of the title (Play does not accept third-party bra
 
 **Full description, English**
 ```
-LATAS turns your Android phone into a private AI assistant. You chat with it in the app itself, or, if you prefer, from your own Telegram bot.
+ALES turns your Android phone into a private AI assistant. You chat with it in the app itself, or, if you prefer, from your own Telegram bot.
 
 The language model, the voice model and the image models run ON YOUR PHONE. Your conversations are not sent to any AI service.
 
@@ -26,7 +26,7 @@ What it does
 
 How it works
 1. Download the models you want (large files: use Wi-Fi and have free space).
-2. Start the server. LATAS keeps running in the background (a notification shows it).
+2. Start the server. ALES keeps running in the background (a notification shows it).
 3. Tap "Open chat" and write. (Optional: choose Telegram as the connection mode, create a bot with @BotFather and paste its token.)
 
 Requirements
@@ -35,17 +35,17 @@ Requirements
 • Internet to talk to Telegram and to download models.
 
 Content filters
-Filters are always on: LATAS refuses sexual content involving minors, explicit sexual content and nudity, undressing or fake pictures of real people, graphic violence and blood, hate content and self-harm instructions. They are keyword filters (English and Spanish, with some French, Portuguese and German words); they stop the clear cases, can also stop some innocent requests, and are not a guarantee. A photo you send to be edited or animated is looked at first by the vision model and is not used if it shows nudity, sexual content, blood or violence, or any child; for that, a model with vision must be loaded. Report any generated content with the "Report this" button of the chat, or /report in Telegram, or in Advanced > Reports.
+Filters are always on: ALES refuses sexual content involving minors, explicit sexual content and nudity, undressing or fake pictures of real people, graphic violence and blood, hate content and self-harm instructions. They are keyword filters (English and Spanish, with some French, Portuguese and German words); they stop the clear cases, can also stop some innocent requests, and are not a guarantee. A photo you send to be edited or animated is looked at first by the vision model and is not used if it shows nudity, sexual content, blood or violence, or any child; for that, a model with vision must be loaded. Report any generated content with the "Report this" button of the chat, or /report in Telegram, or in Advanced > Reports.
 
 Privacy
 No ads, no analytics, no accounts. Nothing is sent to the developer unless you tap "Send" on a content report (support: latas.support@gmail.com). Data otherwise leaves the phone only to Telegram (only if you choose that mode, with your own bot), to Hugging Face and Google's public model storage (model downloads) and, if you use /web, to a web search. See the privacy policy.
 
-Free and open source (AGPL-3.0). LATAS is an independent project: it is not made, endorsed or sponsored by Telegram. "Telegram" is a trademark of its owner.
+Free and open source (AGPL-3.0). ALES is an independent project: it is not made, endorsed or sponsored by Telegram. "Telegram" is a trademark of its owner.
 ```
 
 **Descripción completa, español**
 ```
-LATAS convierte tu móvil Android en un asistente de IA privado. Hablas con él en la propia app o, si prefieres, desde tu propio bot de Telegram.
+ALES convierte tu móvil Android en un asistente de IA privado. Hablas con él en la propia app o, si prefieres, desde tu propio bot de Telegram.
 
 El modelo de lenguaje, el de voz y los de imagen funcionan EN TU MÓVIL. Tus conversaciones no se envían a ningún servicio de IA.
 
@@ -58,7 +58,7 @@ Qué hace
 
 Cómo funciona
 1. Descarga los modelos que quieras (archivos grandes: usa Wi-Fi y deja espacio libre).
-2. Inicia el servidor. LATAS sigue funcionando en segundo plano (lo indica una notificación).
+2. Inicia el servidor. ALES sigue funcionando en segundo plano (lo indica una notificación).
 3. Pulsa «Abrir chat» y escribe. (Opcional: elige Telegram como modo de conexión, crea un bot con @BotFather y pega su token.)
 
 Requisitos
@@ -67,12 +67,12 @@ Requisitos
 • Internet para hablar con Telegram y descargar los modelos.
 
 Filtros de contenido
-Los filtros están siempre activados: LATAS rechaza contenido sexual con menores, contenido sexual explícito y desnudos, desnudar o hacer imágenes falsas de personas reales, violencia gráfica y sangre, contenido de odio e instrucciones de autolesión. Son filtros de palabras clave (inglés y español, con algunas palabras de francés, portugués y alemán); detienen los casos claros, también pueden detener alguna petición inocente y no son una garantía. Una foto que envías para editarla o animarla la mira antes el modelo de visión y no se usa si muestra desnudos, contenido sexual, sangre o violencia, o a cualquier niño; para eso hace falta un modelo con visión cargado. Denuncia cualquier contenido generado con el botón «Denunciar esto» del chat, con /report en Telegram o en Avanzado > Informes.
+Los filtros están siempre activados: ALES rechaza contenido sexual con menores, contenido sexual explícito y desnudos, desnudar o hacer imágenes falsas de personas reales, violencia gráfica y sangre, contenido de odio e instrucciones de autolesión. Son filtros de palabras clave (inglés y español, con algunas palabras de francés, portugués y alemán); detienen los casos claros, también pueden detener alguna petición inocente y no son una garantía. Una foto que envías para editarla o animarla la mira antes el modelo de visión y no se usa si muestra desnudos, contenido sexual, sangre o violencia, o a cualquier niño; para eso hace falta un modelo con visión cargado. Denuncia cualquier contenido generado con el botón «Denunciar esto» del chat, con /report en Telegram o en Avanzado > Informes.
 
 Privacidad
 Sin anuncios, sin analíticas, sin cuentas. No se envía nada al desarrollador salvo que pulses «Enviar» en una denuncia de contenido (soporte: latas.support@gmail.com). Por lo demás, los datos salen del móvil solo hacia Telegram (solo si eliges ese modo, con tu propio bot), Hugging Face y el almacén público de modelos de Google (descarga de modelos) y, si usas /web, hacia una búsqueda web. Consulta la política de privacidad.
 
-Software libre (AGPL-3.0). LATAS es un proyecto independiente: no está hecho, respaldado ni patrocinado por Telegram. «Telegram» es una marca de su propietario.
+Software libre (AGPL-3.0). ALES es un proyecto independiente: no está hecho, respaldado ni patrocinado por Telegram. «Telegram» es una marca de su propietario.
 ```
 
 Graphics (not made here): icon 512x512 (must not resemble Telegram's), feature graphic 1024x500, at least 2 phone screenshots (the main screen and a chat in Telegram showing a reply; screenshots of generated pictures must pass the same content rules).
@@ -82,7 +82,7 @@ Graphics (not made here): icon 512x512 (must not resemble Telegram's), feature g
 The reviewers need nothing external: the in-app chat works without Telegram, a bot, a token or any account. They do need to download a model (a few minutes on Wi-Fi), and
 to test photos a model WITH vision. In Play Console > App content > App access choose "All or some functionality is restricted" and write:
 ```
-LATAS is a private AI assistant that runs on the phone. No account, login or purchase is needed.
+ALES is a private AI assistant that runs on the phone. No account, login or purchase is needed.
 1. Open the app. "Connection mode" (top) must say "In-app chat" (tap it to change; the other mode, Telegram, is optional and needs a bot).
 2. In "Text model" pick "Qwen3-VL 2B" (a small model WITH vision) and tap Download (needs Wi-Fi; it takes a few minutes). Turn on the "Vision" check box.
 3. Tap the start button (play icon). A notification appears.

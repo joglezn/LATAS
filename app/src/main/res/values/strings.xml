@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">LATAS Server</string>
+    <string name="app_name">ALES Server</string>
     <string name="tagline" formatted="false">Your private AI on Telegram, 100% on your phone</string>
     <string name="connection_mode">Connection mode</string>
     <string name="status_off">Off</string>
@@ -42,7 +42,7 @@
     <string name="content_filters_note">Blocks requests for sexual content involving minors, explicit sexual content and nudity, undressing or fake pictures of real people, graphic violence, hate and self-harm, adds safety rules for the text model and fixed negatives for the image model. They are keyword filters in English and Spanish: they stop the clear cases, can stop some harmless ones and are not a guarantee. The protection against sexual content involving minors is ALWAYS on, in every edition, and cannot be turned off; photos are always checked for children before they are edited.</string>
     <string name="reports">Reports</string>
     <string name="privacy_policy">Privacy policy</string>
-    <string name="chat_title">LATAS chat</string>
+    <string name="chat_title">ALES chat</string>
     <string name="chat_hint">Message</string>
     <string name="chat_send">Send</string>
     <string name="chat_attach">Attach a photo</string>
@@ -58,7 +58,7 @@
     <string name="chat_report_saved">Report saved on the phone (Advanced → Reports).</string>
     <string name="chat_open_chat">Open chat</string>
     <string name="conn_mode_inapp">In-app chat</string>
-    <string name="conn_mode_inapp_help">No Telegram needed: you talk to LATAS in a chat screen of this app. Nothing is sent to any chat service.</string>
+    <string name="conn_mode_inapp_help">No Telegram needed: you talk to ALES in a chat screen of this app. Nothing is sent to any chat service.</string>
     <string name="chat_commands">Commands</string>
     <string name="chat_commands_title">Insert a command</string>
 </resources>

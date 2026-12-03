@@ -77,7 +77,7 @@ class ModelManager(
     fun getModelsReport(): String {
         val models = getAvailableModels()
         if (models.isEmpty()) {
-            return tr("📂 No models downloaded. Pick one in the LATAS app and tap Download.", "📂 No hay modelos descargados. Elige uno en la app LATAS y pulsa Descargar.")
+            return tr("📂 No models downloaded. Pick one in the ALES app and tap Download.", "📂 No hay modelos descargados. Elige uno en la app ALES y pulsa Descargar.")
         }
         return buildString {
             append(tr("📂 Models in LATAS:\n", "📂 Modelos en LATAS:\n"))
@@ -98,7 +98,7 @@ class ModelManager(
     }
 
     fun getRecommendations(): String = buildString {
-        append(tr("🌟 Models available in LATAS 🌟\n", "🌟 Modelos disponibles en LATAS 🌟\n"))
+        append(tr("🌟 Models available in ALES 🌟\n", "🌟 Modelos disponibles en ALES 🌟\n"))
         append(tr("Pick them in the app's drop-down; they download by themselves.\n\n", "Elígelos en el desplegable de la app; se descargan solos.\n\n"))
         ModelCatalog.models.forEach { m ->
             append("• ${m.displayName} (≈${m.approxSizeGb} GB) — ${m.description}\n  ${m.repoUrl}\n")

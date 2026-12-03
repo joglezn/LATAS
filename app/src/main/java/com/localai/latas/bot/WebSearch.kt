@@ -173,7 +173,7 @@ class WebSearch(base: OkHttpClient) {
     companion object {
         private const val TAG = "LATAS_WEB"
         private const val MAX_PAGE_BYTES = 600_000L
-        private const val WIKI_USER_AGENT = "LATAS/1.0 (Android app; on-device assistant)"
+        private const val WIKI_USER_AGENT = "ALES/1.0 (Android app; on-device assistant)"
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
 

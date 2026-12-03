@@ -490,7 +490,7 @@ class ImageModelManager(context: Context) {
                     dlPrefs.edit().remove(auxKey(name)).apply()
                     part.delete()
                     val request = DownloadManager.Request(Uri.parse(url))
-                        .setTitle("LATAS · ${v.label} (parte)")
+                        .setTitle("ALES · ${v.label} (parte)")
                         .setDescription(name)
                         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                         .setDestinationInExternalFilesDir(appContext, null, "models/$name.part")
@@ -535,7 +535,7 @@ class ImageModelManager(context: Context) {
         try {
             decoderPart(v).delete()
             val request = DownloadManager.Request(Uri.parse(v.decoderUrl))
-                .setTitle(tr("LATAS · fast decoder", "LATAS · decodificador rápido"))
+                .setTitle(tr("ALES · fast decoder", "ALES · decodificador rápido"))
                 .setDescription(v.decoderFileName)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
                 .setDestinationInExternalFilesDir(appContext, null, "models/${v.decoderFileName}.part")
@@ -601,7 +601,7 @@ class ImageModelManager(context: Context) {
             }
             partFile(v).delete()
             val request = DownloadManager.Request(Uri.parse(url))
-                .setTitle("LATAS · ${v.label}")
+                .setTitle("ALES · ${v.label}")
                 .setDescription(v.fileName)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(appContext, null, "models/${v.fileName}.part")

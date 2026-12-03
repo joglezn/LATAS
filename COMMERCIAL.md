@@ -1,20 +1,20 @@
 # Commercial licence
 
-LATAS is released under the **GNU Affero General Public License v3.0** (`LICENSE`) plus the attribution terms in `NOTICE`.
+ALES is released under the **GNU Affero General Public License v3.0** (`LICENSE`) plus the attribution terms in `NOTICE`.
 
 ## Who needs to contact me first
 
 Use **under the AGPL is free**, for anyone, commercial or not, **as long as you comply with it**. In practice that means:
-if you modify LATAS and give it to others, or let others use your modified version through a network (a bot, a service, a
+if you modify ALES and give it to others, or let others use your modified version through a network (a bot, a service, a
 web page), you must publish the complete source code of your version under the AGPL, keep the notices in `NOTICE`, and
 give those users a way to get the source.
 
-**If you want to use LATAS commercially WITHOUT those obligations** (inside a closed product, a closed service, or a
+**If you want to use ALES commercially WITHOUT those obligations** (inside a closed product, a closed service, or a
 version whose source you do not want to publish), **you need a commercial licence, and you must contact the author before
 you start.** Examples that need it:
 
-- Shipping LATAS, or part of its code, inside a proprietary app or device.
-- Running a modified LATAS as a paid or company service without publishing your changes.
+- Shipping ALES, or part of its code, inside a proprietary app or device.
+- Running a modified ALES as a paid or company service without publishing your changes.
 - Building a product on its code (for instance the NPU engine or the video or image pipeline) under another licence.
 
 Not sure whether your case is covered? Ask first.

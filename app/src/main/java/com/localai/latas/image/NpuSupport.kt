@@ -57,8 +57,8 @@ object NpuSupport {
     fun accelUnsupportedReason(): String? = if (isSnapdragon()) null else {
         val chip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             listOf(Build.SOC_MANUFACTURER, Build.SOC_MODEL).filter { it.isNotBlank() && !it.equals("unknown", true) }.joinToString(" ") else ""
-        tr("This phone does not have a Snapdragon chip${if (chip.isNotBlank()) " ($chip)" else ""}: the GPU and the NPU are not supported yet, LATAS runs on the CPU.",
-            "Este teléfono no tiene un chip Snapdragon${if (chip.isNotBlank()) " ($chip)" else ""}: la GPU y el NPU todavía no están soportados, LATAS funciona con la CPU.")
+        tr("This phone does not have a Snapdragon chip${if (chip.isNotBlank()) " ($chip)" else ""}: the GPU and the NPU are not supported yet, ALES runs on the CPU.",
+            "Este teléfono no tiene un chip Snapdragon${if (chip.isNotBlank()) " ($chip)" else ""}: la GPU y el NPU todavía no están soportados, ALES funciona con la CPU.")
     }
 
     fun soc(): String? =
@@ -134,7 +134,7 @@ object NpuSupport {
     /** Null when the NPU can be used, otherwise why not (shown in the app). */
     fun unsupportedReason(context: Context): String? = when {
         !hasNpuBuilds() -> tr("This phone (${soc() ?: "unknown SoC"}) has no compatible Snapdragon NPU.", "Este teléfono (${soc() ?: "SoC desconocido"}) no tiene un NPU Snapdragon compatible.")
-        !runtimeInstalled(context) -> tr("This build of LATAS does not include the NPU engine (it is built with Qualcomm's QAIRT SDK).", "Esta compilación de LATAS no incluye el motor NPU (se compila con el SDK QAIRT de Qualcomm).")
+        !runtimeInstalled(context) -> tr("This build of ALES does not include the NPU engine (it is built with Qualcomm's QAIRT SDK).", "Esta compilación de ALES no incluye el motor NPU (se compila con el SDK QAIRT de Qualcomm).")
         else -> null
     }
 

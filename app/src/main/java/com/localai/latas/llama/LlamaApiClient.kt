@@ -113,7 +113,7 @@ class LlamaApiClient {
     ): String = withContext(Dispatchers.IO) {
         inferenceMutex.withLock {
             if (!isModelLoadedNative()) {
-                return@withLock tr("⚠️ The model is not loaded in memory. Start the server in the LATAS app.", "⚠️ El modelo no está cargado en memoria. Inicia el servidor en la app LATAS.")
+                return@withLock tr("⚠️ The model is not loaded in memory. Start the server in the ALES app.", "⚠️ El modelo no está cargado en memoria. Inicia el servidor en la app ALES.")
             }
             val formattedPrompt = applyNativeChatTemplate(messages)
             syncLanguage()

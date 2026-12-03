@@ -259,7 +259,7 @@ class TelegramBotEngine(
                     if (imageSel == null) {
                         sendTelegramMessage(
                             chatId,
-                            tr("🎨 Image generation is turned off.\nTurn it on in the LATAS app → \"Images\".", "🎨 La generación de imágenes está desactivada.\nActívala en la app LATAS → \"Generación de imágenes\".")
+                            tr("🎨 Image generation is turned off.\nTurn it on in the ALES app → \"Images\".", "🎨 La generación de imágenes está desactivada.\nActívala en la app ALES → \"Generación de imágenes\".")
                         )
                     } else if (direct == null) {
                         // Chosen from Telegram's "/" menu there is only "/img": answer with the template, ready to copy (tap it).
@@ -285,7 +285,7 @@ class TelegramBotEngine(
                     if (imageSel == null) {
                         sendTelegramMessage(
                             chatId,
-                            tr("🎨 Image generation is turned off.\nTurn it on in the LATAS app → \"Images\" (RealVisXL, DreamShaper XL, Z-Image or an NPU model).", "🎨 La generación de imágenes está desactivada.\nActívala en la app LATAS → \"Generación de imágenes\" (RealVisXL, DreamShaper XL, Z-Image o un modelo NPU).")
+                            tr("🎨 Image generation is turned off.\nTurn it on in the ALES app → \"Images\" (RealVisXL, DreamShaper XL, Z-Image or an NPU model).", "🎨 La generación de imágenes está desactivada.\nActívala en la app ALES → \"Generación de imágenes\" (RealVisXL, DreamShaper XL, Z-Image o un modelo NPU).")
                         )
                     } else if (subject.isEmpty()) {
                         sendTelegramMessage(chatId, tr("🎨 Write what to draw, for example:\n/image an astronaut cat on the moon", "🎨 Escribe qué dibujar, por ejemplo:\n/image un gato astronauta en la luna"))
@@ -297,7 +297,7 @@ class TelegramBotEngine(
                     if (imageSel == null) {
                         sendTelegramMessage(
                             chatId,
-                            tr("🎞️ Videos need the image model.\nTurn it on in the LATAS app → \"Images\".", "🎞️ Los vídeos necesitan el modelo de imágenes.\nActívalo en la app LATAS → \"Generación de imágenes\".")
+                            tr("🎞️ Videos need the image model.\nTurn it on in the ALES app → \"Images\".", "🎞️ Los vídeos necesitan el modelo de imágenes.\nActívalo en la app ALES → \"Generación de imágenes\".")
                         )
                     } else if (req == null) {
                         sendTelegramMessage(
@@ -321,7 +321,7 @@ class TelegramBotEngine(
                     if (imageSel == null) {
                         sendTelegramMessage(
                             chatId,
-                            tr("🎬 Videos need the image model.\nTurn it on in the LATAS app → \"Images\".", "🎬 Los vídeos necesitan el modelo de imágenes.\nActívalo en la app LATAS → \"Generación de imágenes\".")
+                            tr("🎬 Videos need the image model.\nTurn it on in the ALES app → \"Images\".", "🎬 Los vídeos necesitan el modelo de imágenes.\nActívalo en la app ALES → \"Generación de imágenes\".")
                         )
                     } else if (req == null) {
                         sendTelegramMessage(
@@ -383,7 +383,7 @@ class TelegramBotEngine(
                 store.add(last.kind, last.request, last.content, note)
                 sendTelegramMessage(
                     chatId,
-                    tr("🚩 Report saved. It stays on your phone: in the LATAS app → Advanced → \"Reports\" you can read it, delete it or send it to the developer. ", "🚩 Denuncia guardada. Se queda en tu teléfono: en la app LATAS → Avanzado → «Denuncias» puedes leerla, borrarla o enviarla al desarrollador. ") +
+                    tr("🚩 Report saved. It stays on your phone: in the ALES app → Advanced → \"Reports\" you can read it, delete it or send it to the developer. ", "🚩 Denuncia guardada. Se queda en tu teléfono: en la app ALES → Avanzado → «Denuncias» puedes leerla, borrarla o enviarla al desarrollador. ") +
                         tr("If the content is illegal, also report it to the authorities.", "Si el contenido es ilegal, denúncialo también a las autoridades.")
                 )
                 lastOutput = null
@@ -406,7 +406,7 @@ class TelegramBotEngine(
         }
         val sel = imageSelection()
         if (sel == null) {
-            editOrSend(chatId, statusId, tr("🎨 Image generation is turned off.\nTurn it on in the LATAS app → \"Images\".", "🎨 La generación de imágenes está desactivada.\nActívala en la app LATAS → \"Generación de imágenes\"."))
+            editOrSend(chatId, statusId, tr("🎨 Image generation is turned off.\nTurn it on in the ALES app → \"Images\".", "🎨 La generación de imágenes está desactivada.\nActívala en la app ALES → \"Generación de imágenes\"."))
             return
         }
         when (command) {
@@ -526,7 +526,7 @@ class TelegramBotEngine(
                 editOrSend(
                     chatId, note,
                     tr("🎨 I could not get the NPU image encoder for this phone (no connection, or there is not one published yet ", "🎨 No pude conseguir el codificador de imagen del NPU para este teléfono (sin conexión, o aún no hay uno publicado ") +
-                        tr("for your chip).\nPick DreamShaper XL or Z-Image in the LATAS app → \"Images\" to start from a photo.", "para tu chip).\nElige DreamShaper XL o Z-Image en la app LATAS → \"Generación de imágenes\" para partir de una foto.")
+                        tr("for your chip).\nPick DreamShaper XL or Z-Image in the ALES app → \"Images\" to start from a photo.", "para tu chip).\nElige DreamShaper XL o Z-Image en la app ALES → \"Generación de imágenes\" para partir de una foto.")
                 )
                 return
             }
@@ -535,7 +535,7 @@ class TelegramBotEngine(
             sendTelegramMessage(
                 chatId,
                 tr("🎨 I do not have the ${sel.variant.label} image model yet.\n", "🎨 Aún no tengo el modelo de imágenes ${sel.variant.label}.\n") +
-                    tr("Open the LATAS app → \"Images\" and tap Download (≈ ${sel.variant.approxGb} GB).", "Abre la app LATAS → \"Generación de imágenes\" y pulsa Descargar (≈ ${sel.variant.approxGb} GB).")
+                    tr("Open the ALES app → \"Images\" and tap Download (≈ ${sel.variant.approxGb} GB).", "Abre la app ALES → \"Generación de imágenes\" y pulsa Descargar (≈ ${sel.variant.approxGb} GB).")
             )
             return
         }
@@ -778,7 +778,7 @@ class TelegramBotEngine(
             if (keepSession && sent == count) {
                 // Image session: nothing is freed or reloaded; the next /img starts straight away.
                 if (imageGenerator.coresRestricted()) {
-                    phases += tr("⚠️ Android only allowed the slow cores (turn off battery saver and set the LATAS battery to \"Unrestricted\")", "⚠️ Android solo dejó usar los núcleos lentos (quita el ahorro de energía y pon la batería de LATAS «Sin restricciones»)")
+                    phases += tr("⚠️ Android only allowed the slow cores (turn off battery saver and set the ALES battery to \"Unrestricted\")", "⚠️ Android solo dejó usar los núcleos lentos (quita el ahorro de energía y pon la batería de ALES «Sin restricciones»)")
                 }
                 val done = if (count > 1) tr("✅ $count pictures ready.", "✅ $count imágenes listas.") else tr("✅ Picture ready.", "✅ Imagen lista.")
                 val idle = if (imageSessionIdleMs >= 5 * 60 * 1000L) "5 min" else "${imageSessionIdleMs / 1000} s"
@@ -792,7 +792,7 @@ class TelegramBotEngine(
             if (keepSession) imageSession = false   // a picture failed: close the session below (release + reload)
             imageGenerator.release()
             if (imageGenerator.coresRestricted()) {
-                phases += tr("⚠️ Android only allowed the slow cores (turn off battery saver and set the LATAS battery to \"Unrestricted\")", "⚠️ Android solo dejó usar los núcleos lentos (quita el ahorro de energía y pon la batería de LATAS «Sin restricciones»)")
+                phases += tr("⚠️ Android only allowed the slow cores (turn off battery saver and set the ALES battery to \"Unrestricted\")", "⚠️ Android solo dejó usar los núcleos lentos (quita el ahorro de energía y pon la batería de ALES «Sin restricciones»)")
             }
             if (sent == count) {
                 val done = if (count > 1) tr("✅ $count pictures ready.", "✅ $count imágenes listas.") else tr("✅ Picture ready.", "✅ Imagen lista.")
@@ -1032,7 +1032,7 @@ class TelegramBotEngine(
             sendTelegramMessage(
                 chatId,
                 tr("🎬 I do not have the ${sel.variant.label} image model yet.\n", "🎬 Aún no tengo el modelo de imágenes ${sel.variant.label}.\n") +
-                    tr("Open the LATAS app → \"Images\" and tap Download (≈ ${sel.variant.approxGb} GB).", "Abre la app LATAS → \"Generación de imágenes\" y pulsa Descargar (≈ ${sel.variant.approxGb} GB).")
+                    tr("Open the ALES app → \"Images\" and tap Download (≈ ${sel.variant.approxGb} GB).", "Abre la app ALES → \"Generación de imágenes\" y pulsa Descargar (≈ ${sel.variant.approxGb} GB).")
             )
             return
         }
@@ -1243,7 +1243,7 @@ class TelegramBotEngine(
             sendTelegramMessage(
                 chatId,
                 tr("🎞️ I do not have the ${sel.variant.label} image model yet.\n", "🎞️ Aún no tengo el modelo de imágenes ${sel.variant.label}.\n") +
-                    tr("Open the LATAS app → \"Images\" and tap Download (≈ ${sel.variant.approxGb} GB).", "Abre la app LATAS → \"Generación de imágenes\" y pulsa Descargar (≈ ${sel.variant.approxGb} GB).")
+                    tr("Open the ALES app → \"Images\" and tap Download (≈ ${sel.variant.approxGb} GB).", "Abre la app ALES → \"Generación de imágenes\" y pulsa Descargar (≈ ${sel.variant.approxGb} GB).")
             )
             return
         }

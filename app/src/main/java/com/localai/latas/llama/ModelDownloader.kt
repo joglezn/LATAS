@@ -153,7 +153,7 @@ class ModelDownloader(context: Context) {
         File(dir, partName).delete()
         val url = "https://huggingface.co/${m.repo}/resolve/main/${Uri.encode(repoPath, "/")}?download=true"
         val request = DownloadManager.Request(Uri.parse(url))
-            .setTitle("LATAS · ${m.displayName}")
+            .setTitle("ALES · ${m.displayName}")
             .setDescription(repoPath.substringAfterLast('/'))
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(appContext, null, "models/$partName")

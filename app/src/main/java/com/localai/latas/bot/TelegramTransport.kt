@@ -225,7 +225,7 @@ class TelegramTransport(private val botToken: String, private val cacheDir: File
             add("recommend", tr("Recommended models for your phone", "Modelos recomendados para tu teléfono"))
             add("ls_models", tr("Downloaded models", "Modelos descargados"))
             add("report", tr("Report the last answer, picture or video", "Denunciar la última respuesta, imagen o vídeo"))
-            add("stop", tr("Shut down the LATAS server", "Apagar el servidor LATAS"))
+            add("stop", tr("Shut down the ALES server", "Apagar el servidor ALES"))
             val body = JSONObject().put("commands", cmds).toString().toRequestBody("application/json".toMediaType())
             val req = Request.Builder().url("https://api.telegram.org/bot$botToken/setMyCommands").post(body).build()
             client.newCall(req).execute().use { }

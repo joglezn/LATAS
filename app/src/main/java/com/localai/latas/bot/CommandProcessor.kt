@@ -53,7 +53,7 @@ class CommandProcessor(
                 val loaded = if (llamaClient.isLoaded()) tr("Yes (active in RAM)", "Sí (Activo en RAM)") else tr("No", "No")
                 val vision = if (llamaClient.isVisionLoaded()) tr("Active (mmproj loaded)", "Activa (mmproj cargado)") else tr("Inactive", "Inactiva")
                 val voice = if (whisperEngine.isLoaded()) tr("Active (Whisper loaded)", "Activo (Whisper cargado)") else tr("Inactive", "Inactivo")
-                tr("📊 LATAS status:\n- Build: ${com.localai.latas.BuildConfig.TEST_BUILD} (${if (com.localai.latas.BuildConfig.EDITION_PLAY) "play" else "github"})\n- LLM model: $loaded\n- Running on: ${llamaClient.backendInfo()}\n- Memory: ${memoryManager.describe(sessionId)}\n- Vision: $vision\n- Voice: $voice\n- Context: ${llamaClient.contextSize()} tokens (2 GB reserve)",
+                tr("📊 ALES status:\n- Build: ${com.localai.latas.BuildConfig.TEST_BUILD} (${if (com.localai.latas.BuildConfig.EDITION_PLAY) "play" else "github"})\n- LLM model: $loaded\n- Running on: ${llamaClient.backendInfo()}\n- Memory: ${memoryManager.describe(sessionId)}\n- Vision: $vision\n- Voice: $voice\n- Context: ${llamaClient.contextSize()} tokens (2 GB reserve)",
                     "📊 Estado LATAS:\n- Versión: ${com.localai.latas.BuildConfig.TEST_BUILD} (${if (com.localai.latas.BuildConfig.EDITION_PLAY) "play" else "github"})\n- Modelo LLM: $loaded\n- Ejecución: ${llamaClient.backendInfo()}\n- Memoria: ${memoryManager.describe(sessionId)}\n- Visión: $vision\n- Voz: $voice\n- Contexto: ${llamaClient.contextSize()} tokens (Reserva 2 GB)")
             }
             command.startsWith("/bench") -> {
@@ -87,7 +87,7 @@ class CommandProcessor(
             }
             command.startsWith("/stop") -> {
                 serviceCallback.invoke()
-                tr("🛑 Shutting down the LATAS server...", "🛑 Apagando servidor LATAS...")
+                tr("🛑 Shutting down the ALES server...", "🛑 Apagando servidor ALES...")
             }
             command.startsWith("/help") || command.startsWith("/start") -> HELP_MARKER
             else -> tr("⚠️ Unknown command. Type /help to see them all.", "⚠️ Comando desconocido. Escribe /help para ver todos.")
@@ -107,7 +107,7 @@ class CommandProcessor(
         /** The help in the phone's language (English by default). */
         val HELP_HTML: String get() = PlayText.clean(if (L10n.isSpanish()) HELP_HTML_ES else HELP_HTML_EN)
 
-        private val HELP_HTML_EN = """📖 <b>LATAS commands</b>
+        private val HELP_HTML_EN = """📖 <b>ALES commands</b>
 Tap each group to see what each command does.
 
 🎨 <b>Images</b>
@@ -184,7 +184,7 @@ E.g.: <code>/sched uniform</code></blockquote>
 • <b>Draw without a command</b>: "draw an astronaut cat", "make me a picture of…", "dibuja un gato…" are the same as /image.
 • <b>Search without a command</b>: "search the web for…" is the same as /web; with automatic search, also when the question is about current events.</blockquote>
 
-🧭 <b>Which image model to pick</b> (in the LATAS app → "Images")
+🧭 <b>Which image model to pick</b> (in the ALES app → "Images")
 <blockquote expandable>• <b>NPU SD 2.1 or DreamShaper 8</b>: a few seconds per picture, 512 px (upscaled to 1024). The best option to try things and for videos with many slides. DreamShaper 8 should draw better faces and hands; compare them with the same prompt. SD 1.5 is the fastest and the weakest. Only on Snapdragon phones with a compatible NPU.
 • <b>RealVisXL Lightning</b> ("RealVis (people)"): photorealistic, the best of the CPU/GPU ones for people and faces; 768 px, 5 steps, several minutes per picture. The NPU models and DreamShaper tend towards an illustration/anime look.
 • <b>Z-Image Turbo</b>: the best anatomy and quality, the slowest (with the GPU on, much less than on the CPU).
@@ -244,14 +244,14 @@ E.g.: <code>/web petrol price today in Spain</code></blockquote>
 
 🛑 <b>Server</b>
 <blockquote expandable><b>/report [note]</b>: reports the last answer, picture or video (kept only on the phone; the app → Advanced → Reports lets you send it to the developer).
-<b>/stop</b>: shuts down the LATAS server on the phone (you have to start it again from the app).
+<b>/stop</b>: shuts down the ALES server on the phone (you have to start it again from the app).
 <b>/help</b>: this help.</blockquote>
 
 ⚖️ <b>Licences</b>: in the app, "Licences and notices". Each model keeps its own licence; some restrict commercial use.
-📜 LATAS by Jorge González Núñez (joglezn) · AGPL-3.0 · https://github.com/joglezn/LATAS · closed commercial use: contact the author first
+📜 ALES by Jorge González Núñez (joglezn) · AGPL-3.0 · https://github.com/joglezn/LATAS · closed commercial use: contact the author first
 """
 
-        private val HELP_HTML_ES = """📖 <b>Comandos de LATAS</b>
+        private val HELP_HTML_ES = """📖 <b>Comandos de ALES</b>
 Toca cada grupo para ver qué hace cada comando.
 
 🎨 <b>Imágenes</b>
@@ -328,7 +328,7 @@ Ej: <code>/sched uniform</code></blockquote>
 • <b>Dibujar sin comando</b>: «dibuja un gato astronauta», «hazme una imagen de…», «draw a cat…» equivalen a /image.
 • <b>Buscar sin comando</b>: «busca en internet…» equivale a /web; con la búsqueda automática, también cuando la pregunta es de actualidad.</blockquote>
 
-🧭 <b>Qué modelo de imagen elegir</b> (en la app LATAS → «Generación de imágenes»)
+🧭 <b>Qué modelo de imagen elegir</b> (en la app ALES → «Generación de imágenes»)
 <blockquote expandable>• <b>NPU SD 2.1 o DreamShaper 8</b>: unos segundos por imagen, 512 px (se amplía a 1024). La mejor opción para probar y para vídeos con muchas diapositivas. DreamShaper 8 debería dibujar mejores caras y manos; compáralos con el mismo prompt. SD 1.5 es el más rápido y flojo. Solo en móviles Snapdragon con NPU compatible.
 • <b>RealVisXL Lightning</b> («RealVis (personas)»): fotorrealista, el mejor de los de CPU/GPU para personas y caras; 768 px, 5 pasos, varios minutos por imagen. Los modelos NPU y DreamShaper tienden al estilo ilustración/anime.
 • <b>Z-Image Turbo</b>: la mejor anatomía y calidad, el más lento (con la GPU activada, mucho menos que en CPU).
@@ -388,11 +388,11 @@ Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
 
 🛑 <b>Servidor</b>
 <blockquote expandable><b>/report [nota]</b>: denuncia la última respuesta, imagen o vídeo (se guarda solo en el teléfono; en la app → Avanzado → Denuncias puedes enviarla al desarrollador).
-<b>/stop</b>: apaga el servidor LATAS del teléfono (hay que volver a encenderlo desde la app).
+<b>/stop</b>: apaga el servidor ALES del teléfono (hay que volver a encenderlo desde la app).
 <b>/help</b>: esta ayuda.</blockquote>
 
 ⚖️ <b>Licencias</b>: en la app, «Licencias y avisos». Cada modelo conserva su licencia; algunas restringen el uso comercial.
-📜 LATAS by Jorge González Núñez (joglezn) · AGPL-3.0 · https://github.com/joglezn/LATAS · uso comercial cerrado: contacta antes con el autor
+📜 ALES by Jorge González Núñez (joglezn) · AGPL-3.0 · https://github.com/joglezn/LATAS · uso comercial cerrado: contacta antes con el autor
 """
     }
 }
