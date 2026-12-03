@@ -41,7 +41,7 @@ Then `./gradlew :app:bundleRelease` is enough. Anyone else who builds the code h
 
 ## Things Play Console asks for (answers that match the code)
 
-- **Privacy policy URL:** `PRIVACY.md` (the GitHub link, or a page of yours) in the store listing; the app also shows it (Advanced → Privacy policy).
+- **Privacy policy URL:** https://gist.github.com/joglezn/7917232e4b2f97acfb2302b47ecb33c8 (a GitHub gist with the text of `PRIVACY.md`, English and Spanish; keep both copies in step). The app also shows it (Advanced → Privacy policy → Open online).
 - **Data safety form:** the app collects nothing for the author. Data leaves the phone only to: Telegram (your own bot: messages, photos and voice notes you send and the replies),
   Hugging Face (model downloads; IP address and file requested), and optionally a web search (`/web`, only when you use it). Nothing is shared with the author, no analytics, no ads.
   Data in transit is encrypted (HTTPS). The bot token is stored encrypted on the phone.
@@ -74,7 +74,7 @@ Done in the repository:
 - [x] Licences of the downloaded image models labelled exactly (PR #30), NOTICE entries.
 
 Needs you (cannot be done from here):
-- [ ] A public URL for the privacy policy (`PRIVACY.md` is not reachable while the repository is private): make the repository public, or host the text elsewhere.
+- [x] A public URL for the privacy policy: https://gist.github.com/joglezn/7917232e4b2f97acfb2302b47ecb33c8 (published as a gist on 2026-12-03; it is a *secret* gist, reachable by link without signing in; create a public one if you want it listed).
 - [ ] At least two phone screenshots (the main screen and the chat). Real screens only.
 - [ ] Build the AAB on your computer (or with the Release workflow: the Play edition needs no QAIRT) with your upload key (`tools/make-upload-key.sh`, then `./gradlew :app:bundleRelease`), upload it to the internal testing track, test the Play edition on the phone (Vision on, photos, filters).
 - [ ] Console forms: content rating, target audience (not for children), data safety, foreground-service declaration with a 30-60 s video, app access (text in `play-listing.md`), contact email (public in the listing).

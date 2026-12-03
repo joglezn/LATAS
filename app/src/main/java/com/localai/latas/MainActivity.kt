@@ -1398,7 +1398,7 @@ class MainActivity : AppCompatActivity() {
         val text = try {
             assets.open("licenses/PRIVACY.txt").bufferedReader().use { it.readText() }
         } catch (_: Exception) {
-            tr("The policy is in the repository: https://github.com/joglezn/LATAS/blob/main/PRIVACY.md", "La política está en el repositorio: https://github.com/joglezn/LATAS/blob/main/PRIVACY.md")
+            tr("The policy is online: https://gist.github.com/joglezn/7917232e4b2f97acfb2302b47ecb33c8", "La política está en línea: https://gist.github.com/joglezn/7917232e4b2f97acfb2302b47ecb33c8")
         }
         val tv = TextView(this).apply {
             this.text = text
@@ -1410,7 +1410,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle(tr("Privacy policy", "Política de privacidad"))
             .setView(android.widget.ScrollView(this).apply { addView(tv) })
             .setPositiveButton(tr("Close", "Cerrar"), null)
-            .setNeutralButton(tr("Open online", "Abrir en línea")) { _, _ -> openUrl("https://github.com/joglezn/LATAS/blob/main/PRIVACY.md") }
+            .setNeutralButton(tr("Open online", "Abrir en línea")) { _, _ -> openUrl("https://gist.github.com/joglezn/7917232e4b2f97acfb2302b47ecb33c8") }
             .show()
     }
 
