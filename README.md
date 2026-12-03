@@ -1,4 +1,4 @@
-# ALES (AI Local Edge Server)
+# ALES (AI Local Engine Server)
 
 > ALES was called ALES until December 2026. The code's package name (`com.localai.latas`), the log tags, the `latas.*` Gradle properties and the repository path keep the old name for now; the app id is `com.localai.ales`.
 

@@ -1,7 +1,7 @@
 # Changelog
 
 ## Name change
-- LATAS is now **ALES** (AI Local Edge Server): app name, texts, notices and store listing. The package id, log tags, gradle properties (`latas.*`) and the repository name are unchanged for now.
+- LATAS is now **ALES** (AI Local Engine Server): app name, texts, notices and store listing. The package id, log tags, gradle properties (`latas.*`) and the repository name are unchanged for now.
 
 ## 6.0.0-beta.1 (unreleased)
 
