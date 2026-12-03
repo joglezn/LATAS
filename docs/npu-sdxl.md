@@ -570,7 +570,7 @@ used the DreamShaper defaults (AYS + SDE sampler); the fp32 model with that samp
 strength 1.0. Exactly 8 steps, CFG 1, plain Euler over the sigma table with "trailing" timesteps 999, 874 ... 124 (`x0 = x - sigma*eps`, `x_next = x0 + sigma_next*eps`); no
 negative prompt. The engine switches to this when the model folder has **`euler.txt`** (DMD2 builds: `lcm.txt`, fresh noise at every step); the app extracts those files and writes
 `euler.txt` if it is missing, and the variants fix the steps to 8. Chips "NPU Cyber XL" (768 px) and "NPU Cyber XL 1024" (`jaygensi/cyberrealistic-xl-lightning-npu`,
-SM8550 only so far). Not measured on the simulator: the Lightning binaries (expect about the DMD2 numbers); the text encoders are the checked ones.
+zips for all four chips: sm8550, sm8650, sm8750, sm8850; the last three were compiled from the SM8550 build's quantized DLCs, `compile_chip.sh`, and not simulated or run). Not measured on the simulator: the Lightning binaries (expect about the DMD2 numbers); the text encoders are the checked ones.
 
 **Phone test (Galaxy Z Fold 5):** the 1024 px build made natural photographic pictures (woman with red hair in a forest, same seed, three prompts). With a plain prompt the skin
 is smooth ("retouched"); prompts with `visible skin pores, freckles, flyaway hair, fine film grain, natural skin texture, unretouched, RAW photo` fix most of it. Speed and
