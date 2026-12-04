@@ -67,7 +67,7 @@ The release type does not shrink code (the native code reaches Kotlin by name th
 
 ### Signed release from GitHub Actions
 
-`.github/workflows/release.yml` builds and signs the release without your PC. It runs on a `v*` tag (`git tag v6.0.0 && git push origin v6.0.0`) and takes about 25 minutes. It is split in two jobs so that no project code runs next to the key:
+`.github/workflows/release.yml` builds and signs the release without your PC. It runs on a `v*` tag (`git tag v0.1.0-beta.1 && git push origin v0.1.0-beta.1`) and takes about 25 minutes. It is split in two jobs so that no project code runs next to the key:
 
 1. **`build`** compiles the unsigned APK. It has no secrets.
 2. **`sign`** only runs `apksigner` on that APK, with the secrets of the GitHub environment `release`, then prints the signer certificate and the SHA-256. The result is the artifact `latas-release-apk` (`gh run download <run> -n latas-release-apk`).
