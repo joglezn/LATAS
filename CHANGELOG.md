@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.1.0-beta.1 (unreleased)
+## 0.1.0-beta.2 (unreleased)
+
+- The home screen tagline no longer says "on Telegram"; the server status titles ("Loading", "Active", "Off") and the model descriptions follow the app language (some were frozen in Spanish by code that ran once at start).
+- **Smaller native libraries:** the build now pins the NDK (`ndkVersion`), so Android Gradle can strip the debug information it was shipping inside the `.so` files (`liblatas_sd.so` 309 MB to 42 MB, `liblatas_llama.so` 81 MB to 11 MB). The Play bundle goes from 161.8 MB to 109.5 MB.
+- The bundle carries the native debug symbols (`SYMBOL_TABLE`, in `BUNDLE-METADATA`, not delivered to phones) so Google Play can read native crashes.
+
+## 0.1.0-beta.1 (internal test only)
 
 First public version. The numbers 5.0 and 6.0 below are earlier internal milestones, from before anything was published; public numbering starts at 0.x.
 

@@ -721,13 +721,13 @@ class MainActivity : AppCompatActivity() {
 
         val (title, containerColor, onContainerColor, dotColor) = when {
             loading -> Quad(
-                "Cargando…",
+                tr("Loading…", "Cargando…"),
                 MaterialColors.getColor(cardStatus, com.google.android.material.R.attr.colorSecondaryContainer),
                 MaterialColors.getColor(cardStatus, com.google.android.material.R.attr.colorOnSecondaryContainer),
                 ContextCompat.getColor(this, R.color.status_loading_dot)
             )
             active -> Quad(
-                "Activo",
+                tr("Active", "Activo"),
                 ContextCompat.getColor(this, R.color.status_active_container),
                 ContextCompat.getColor(this, R.color.status_on_active_container),
                 ContextCompat.getColor(this, R.color.status_active_dot)
@@ -739,7 +739,7 @@ class MainActivity : AppCompatActivity() {
                 ContextCompat.getColor(this, R.color.status_error_dot)
             )
             else -> Quad(
-                "Apagado",
+                tr("Off", "Apagado"),
                 MaterialColors.getColor(cardStatus, com.google.android.material.R.attr.colorSurfaceVariant),
                 MaterialColors.getColor(cardStatus, com.google.android.material.R.attr.colorOnSurfaceVariant),
                 ContextCompat.getColor(this, R.color.status_off_dot)
@@ -752,7 +752,7 @@ class MainActivity : AppCompatActivity() {
         tvStatus.setTextColor(onContainerColor)
         viewStatusDot.backgroundTintList = ColorStateList.valueOf(dotColor)
         tvStatus.text = when {
-            message == tr("Status: Off", "Estado: Apagado") -> tr("Choose a model and tap ▶.", "Elige un modelo y pulsa ▶.")
+            message == "Status: Off" || message == "Estado: Apagado" -> tr("Choose a model and tap ▶.", "Elige un modelo y pulsa ▶.")
             else -> message.removePrefix("✅ ").removePrefix("⏳ ")
         }
         progressServer.isVisible = loading

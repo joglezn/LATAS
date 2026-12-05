@@ -368,7 +368,8 @@ class TelegramLlamaService : Service() {
     companion object {
         const val ACTION_STATUS_UPDATE = "com.localai.latas.STATUS_UPDATE"
         @Volatile var isRunning: Boolean = false
-        @Volatile var lastStatusMessage: String = tr("Status: Off", "Estado: Apagado")
+        /** Language-neutral at start: the app draws "off" itself (a tr() here would freeze the language of the first moment). */
+        @Volatile var lastStatusMessage: String = "Status: Off"
 
         const val PREF_MODEL_PATH = "MODEL_PATH"
         const val PREF_MMPROJ_PATH = "MMPROJ_PATH"
