@@ -32,7 +32,8 @@ data class CatalogModel(
 
 object ModelCatalog {
 
-    val models: List<CatalogModel> = listOf(
+    // A getter, not a stored list: the descriptions use tr(), and a list built once would keep the language of the first moment.
+    val models: List<CatalogModel> get() = listOf(
         CatalogModel(
             id = "qwen3-vl-8b-instruct",
             displayName = "Qwen3-VL 8B",

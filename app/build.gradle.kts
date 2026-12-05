@@ -219,16 +219,19 @@ val latasDownloadWhisper = tasks.register("latasDownloadWhisper") {
 
 android {
     namespace = "com.localai.latas"
+    // The NDK the native code is built with. Without it AGP cannot find the strip tool: the libraries were packaged with all their debug
+    // information (liblatas_sd.so was 309 MB) and no native symbols were handed to Google Play.
+    ndkVersion = "28.2.13676358"
     compileSdk = 36
 
     defaultConfig {
         applicationId = "com.localai.latas"
         minSdk = 28
         targetSdk = 36
-        versionCode = 6
-        // Public numbering starts at 0.x (first public beta). versionCode is an internal counter that only has to grow: it stays at 6 so that
-        // phones that already run test builds can update without uninstalling (Android refuses a lower versionCode).
-        versionName = "0.1.0-beta.1"
+        versionCode = 7
+        // Public numbering starts at 0.x (first public beta). versionCode is an internal counter that only has to grow: it only goes up (6 was the
+        // first test build, 7 the second) so that phones with test builds can update without uninstalling (Android refuses a lower versionCode).
+        versionName = "0.1.0-beta.2"
         buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
         // A label for test builds (-Platas.build=108), shown in /stats so it is clear which APK is installed.
         buildConfigField("String", "TEST_BUILD", "\"" + ((findProperty("latas.build") as String?) ?: "dev") + "\"")
@@ -285,6 +288,8 @@ android {
             isDebuggable = false
             // No shrinking: the native code reaches Kotlin by name (JNI) and Room generates classes.
             isMinifyEnabled = false
+            // Native debug symbols (function names) go inside the bundle so that Play can read native crashes; SYMBOL_TABLE is small (FULL would be huge).
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
             val hasKey = !((findProperty("latas.keystore") as String?) ?: System.getenv("LATAS_KEYSTORE")).isNullOrBlank()
             if (hasKey) signingConfig = signingConfigs.getByName("release")
         }
