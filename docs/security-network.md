@@ -5,6 +5,7 @@ What is protected, against whom, and what is not.
 ## Phone to phone (host <-> remote client)
 - TLS 1.3 (TLS 1.2 only on Android 9, which has no 1.3), mutual authentication, no certificate authority.
 - Keys: EC P-256 made in the Android Keystore (secure hardware when the phone has it; the screen says which). The private key cannot be exported.
+- **One phone at a time:** while a phone is paired the host makes no pairing codes and refuses any pairing, even with a valid code; the paired phone has to be revoked first. (Reinstalling LATAS on the remote phone makes a new key, so it needs a revoke and a new pairing.)
 - Pairing: code = address + SHA-256 of the host key + 128-bit secret (5 minutes, once). The client pins the host key from the code; the host stores the client key. Afterwards only paired keys get in; a key can be revoked and it is out at once.
 - Protects against: someone reading the Wi-Fi traffic, someone pretending to be the host (wrong key: refused), someone pretending to be a client (no paired key: refused), replay of an old code (single use, expiry), guessing the code (128 bits + throttling).
 - Does not protect against: someone who has the pairing code during its 5 minutes (so share it only with the phone you are pairing; a messenger app that you trust is fine, the code works once), malware on either phone, a stolen unlocked phone.

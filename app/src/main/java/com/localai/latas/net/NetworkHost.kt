@@ -90,7 +90,8 @@ class NetworkHost(private val prefs: SharedPreferences, private val cacheDir: Fi
     fun pairingCode(): String? {
         val addr = link?.let { _status.value.linkAddress } ?: return null
         val ip = addr.substringBefore(':'); val port = addr.substringAfter(':').toInt()
-        return PairingCode(ip, port, NetIdentity.fingerprint(), book.newSecret()).encode()
+        val secret = book.newSecret() ?: return null   // a phone is already paired
+        return PairingCode(ip, port, NetIdentity.fingerprint(), secret).encode()
     }
 
     /** The certificate of the API in PEM (to trust it on the computer) and its pin. */

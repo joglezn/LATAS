@@ -59,8 +59,12 @@ class PairingBook(private val store: PairedStore, private val now: () -> Long = 
     @Synchronized fun list(): List<PairedDevice> = store.load()
     @Synchronized fun isAuthorized(fp: String?): Boolean = fp != null && store.load().any { NetGuard.constantTimeEquals(it.fingerprint, fp) }
 
-    /** A new secret (128 random bits), valid 5 minutes and once. */
-    @Synchronized fun newSecret(): String {
+    /** Only one phone can be paired at a time: to pair another one, the paired one has to be revoked first. */
+    @Synchronized fun hasPaired(): Boolean = store.load().isNotEmpty()
+
+    /** A new secret (128 random bits), valid 5 minutes and once. Null if a phone is already paired (revoke it first). */
+    @Synchronized fun newSecret(): String? {
+        if (hasPaired()) return null
         val b = ByteArray(16); rnd.nextBytes(b)
         secret = Base64.getUrlEncoder().withoutPadding().encodeToString(b); expires = now() + 5 * 60_000
         return secret!!
@@ -71,6 +75,7 @@ class PairingBook(private val store: PairedStore, private val now: () -> Long = 
     /** True (and the device is saved) if [given] is the open secret; the secret is used up either way when it matches. */
     @Synchronized fun pair(given: String, fp: String, name: String): Boolean {
         val s = secret
+        if (hasPaired()) { secret = null; return false }   // never a second phone, even with a valid code
         if (s == null || now() >= expires || !NetGuard.constantTimeEquals(s, given)) return false
         secret = null
         val clean = name.filter { it.isLetterOrDigit() || it in " ._-" }.take(40).ifBlank { "phone" }

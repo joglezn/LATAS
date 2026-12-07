@@ -38,7 +38,7 @@ object AppLinkTest {
         fun client(p: Phone, pinned: String = host.fp) = AppClient("127.0.0.1", port, Tls.clientContext(p.kp.private, p.cert, pinned))
 
         // pairing code
-        val secret = book.newSecret()
+        val secret = book.newSecret()!!
         val code = PairingCode("192.168.1.7", 8443, host.fp, secret)
         val back = PairingCode.parse(code.encode())
         check(back != null && back.host == "192.168.1.7" && back.port == 8443 && back.hostFingerprint == host.fp && back.secret == secret, "code round trip")
@@ -63,9 +63,17 @@ object AppLinkTest {
         // the secret works once
         check(try { client(stranger).pair(secret, "again"); false } catch (e: Exception) { true }, "secret cannot be reused")
         check(book.list().size == 1, "still one device")
-        // expired secret
-        val s2 = book.newSecret(); clock += 6 * 60_000
+        // only one phone at a time: no new code while one is paired, and a code made before cannot be used either
+        check(book.newSecret() == null, "no new code while a phone is paired")
+        check(book.hasPaired(), "hasPaired")
+        // revoke it, then a new pairing is possible; an expired secret is refused
+        book.revoke(remote.fp); check(!book.hasPaired(), "revoked")
+        val s2 = book.newSecret()!!; clock += 6 * 60_000
         check(try { client(stranger).pair(s2, "late"); false } catch (e: Exception) { true }, "expired secret refused")
+        val s4 = book.newSecret()!!
+        check(client(remote).pair(s4, "again ok") == "fake-model" && book.list().size == 1, "pairs again after the old one was revoked")
+        val s5 = ""
+        check(book.newSecret() == null, "and again no code")
 
         // events (long poll) and messages
         val rc = client(remote)
@@ -99,7 +107,7 @@ object AppLinkTest {
         book.revoke(remote.fp)
         check(try { rc.events(0, 0); false } catch (e: Exception) { true }, "revoked phone refused")
         // too many wrong secrets: the address is blocked even for a right one
-        val s3 = book.newSecret()
+        val s3 = book.newSecret()!!
         repeat(6) { try { client(stranger).pair("wrong-wrong-wrong-wrong", "x") } catch (_: Exception) {} }
         check(try { client(stranger).pair(s3, "x"); false } catch (e: Exception) { true }, "pairing attempts are throttled")
         server.stop()

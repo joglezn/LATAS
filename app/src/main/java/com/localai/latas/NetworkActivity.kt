@@ -207,7 +207,10 @@ class NetworkActivity : AppCompatActivity() {
         if (store.linkEnabled) {
             root.addView(text(tr("Encrypted end to end (TLS 1.3, both phones prove who they are with a key that never leaves the phone). Only phones you pair can connect.",
                 "Cifrado de extremo a extremo (TLS 1.3, los dos teléfonos demuestran quiénes son con una clave que no sale del teléfono). Solo se conectan los teléfonos que emparejes."), small = true))
-            root.addView(button(tr("Pair a phone", "Emparejar un teléfono")) {
+            val pairedNow = NetworkHost.current?.book?.hasPaired() ?: store.pairedStore.load().isNotEmpty()
+            if (pairedNow) {
+                root.addView(text(tr("A phone is already paired. Only one phone can be paired at a time: revoke it to pair another one.", "Ya hay un teléfono emparejado. Solo puede haber uno a la vez: revócalo para emparejar otro."), small = true))
+            } else root.addView(button(tr("Pair a phone", "Emparejar un teléfono")) {
                 val code = NetworkHost.current?.pairingCode()
                 if (code == null) Toast.makeText(this, tr("Start the server first", "Inicia antes el servidor"), Toast.LENGTH_SHORT).show()
                 else MaterialAlertDialogBuilder(this).setTitle(tr("Pairing code", "Código de emparejamiento"))
