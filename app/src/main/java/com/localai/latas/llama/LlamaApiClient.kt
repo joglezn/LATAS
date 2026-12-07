@@ -55,11 +55,19 @@ class LlamaApiClient {
     private external fun unloadModelNative()
     private external fun setLanguageNative(spanish: Boolean)
     private external fun contextSizeNative(): Int
+    private external fun visionReasonNative(): String
+    private external fun setForceVisionNative(v: Boolean)
 
     /** Tells the native code which language its messages use (English by default, Spanish on a Spanish phone). */
     private fun syncLanguage() { try { setLanguageNative(L10n.isSpanish()) } catch (_: Throwable) {} }
 
     /** Context size (tokens) of the loaded model, 0 without one. */
+    /** Why vision is not active although it was asked for (empty: it is active, or it was not asked for). */
+    /** Keep vision even when the free RAM is short (read at the next model load). */
+    fun setForceVision(v: Boolean) { try { setForceVisionNative(v) } catch (_: Throwable) {} }
+
+    fun visionReason(): String = try { visionReasonNative() } catch (_: Throwable) { "" }
+
     fun contextSize(): Int = try { contextSizeNative() } catch (_: Throwable) { 0 }
 
     private external fun setCpuBusyNative(busy: Boolean): Int

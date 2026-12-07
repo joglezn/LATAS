@@ -57,6 +57,7 @@ class TelegramLlamaService : Service() {
      */
     private suspend fun loadLlm(modelPath: String, mmprojPath: String?, accel: Accel, libDir: String): Result<String> {
         val prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
+        llamaClient.setForceVision(prefs.getBoolean(PREF_FORCE_VISION, false))
         if (accel == Accel.NPU) prefs.edit().putBoolean(PREF_NPU_PENDING, true).commit()
         try {
             val loaded = llamaClient.loadModel(
@@ -271,6 +272,14 @@ class TelegramLlamaService : Service() {
             android.util.Log.i("LATAS_SVC", "Ejecución del modelo: $backend")
             val readyMsg = tr("✅ LATAS is active with $modelName$visionTag ($backend). You can write to me now.", "✅ LATAS activo con $modelName$visionTag ($backend). Ya puedes escribirme.")
             say(readyMsg, botToken, chatId)
+            // Vision was asked for but the engine could not turn it on: say why now, not at the first photo.
+            if (statusCode == "OK_NO_VISION" && !mmprojPath.isNullOrBlank()) {
+                val why = llamaClient.visionReason()
+                if (why.isNotBlank()) {
+                    val warn = tr("⚠️ Vision is NOT active: $why", "⚠️ La visión NO está activa: $why")
+                    updateNotification(warn); updateLiveState(warn, true); say(warn, botToken, chatId)
+                }
+            }
 
             // 2) Voice-to-text: the Whisper model ships in the APK (copied out once). Voice notes only come from Telegram, so the in-app chat skips it.
             if (mode == "telegram") launch {
@@ -433,6 +442,8 @@ class TelegramLlamaService : Service() {
         /** Language-neutral at start: the app draws "off" itself (a tr() here would freeze the language of the first moment). */
         @Volatile var lastStatusMessage: String = "Status: Off"
 
+        /** Keep the vision projector even when the free RAM is short (the app may be closed by Android). */
+        const val PREF_FORCE_VISION = "FORCE_VISION"
         const val PREF_MODEL_PATH = "MODEL_PATH"
         const val PREF_MMPROJ_PATH = "MMPROJ_PATH"
         const val PREF_GPU_ACCEL = "GPU_ACCEL"

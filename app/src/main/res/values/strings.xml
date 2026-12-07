@@ -26,6 +26,8 @@
     <string name="help_button">Help: what the bot does and its commands</string>
     <string name="advanced">Advanced ▸</string>
     <string name="memory_title">Conversation memory</string>
+    <string name="check_force_vision">Keep vision even with little RAM</string>
+    <string name="force_vision_help">With little free RAM the app turns vision off to avoid being closed by Android. This keeps it (small context, small pictures); if the app closes or is very slow, turn it off. Applies when the server starts.</string>
     <string name="check_show_speed">Show speed on every reply</string>
     <string name="wipe_memory">Wipe all memory now</string>
     <string name="voice_notes">Voice notes</string>

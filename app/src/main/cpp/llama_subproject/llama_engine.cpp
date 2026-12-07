@@ -114,6 +114,10 @@ static void log_cpu_state(const char * when) {
 
 // Set when a model was loaded with less than planned because RAM was short (shown in /stats).
 static std::string g_ram_note;
+// Why the vision projector is NOT active although it was asked for (empty: it is active, or it was not asked for).
+static std::string g_vision_reason;
+// The user chose to keep vision even when the free RAM is short (it may get the app closed by Android).
+static std::atomic<bool> g_force_vision{false};
 
 // Speed of the last reply, for the footer the bot can add to each answer.
 struct LastStats { int prompt_tokens = 0; double prompt_s = 0; int gen_tokens = 0; double gen_s = 0; };
@@ -687,6 +691,7 @@ static std::string load_model_locked(
     std::string mmproj_use = mmproj_path;
     bool vision_skipped = false;
     g_ram_note.clear();
+    g_vision_reason.clear();
     log_memory("before loading");
     if (!npu && devs.empty()) {
         const MemInfo mem = read_meminfo();
@@ -718,9 +723,19 @@ static std::string load_model_locked(
                 need = need_mb(eff_ctx, eff_ubatch, mmproj_mb);
                 g_ram_note = lt("Tight RAM: context 2048, batch 512", "RAM justa: contexto 2048, lote 512");
             }
-            if (need > budget && mmproj_mb > 0.0) {
+            if (need > budget && mmproj_mb > 0.0 && g_force_vision.load()) {
+                // The owner asked to keep vision anyway: the smallest settings that still work, and the projector stays.
+                eff_ctx = std::min(eff_ctx, 1024);
+                eff_ubatch = 256;
+                eff_image_tokens = 256;
+                need = need_mb(eff_ctx, eff_ubatch, mmproj_mb);
+                g_ram_note += std::string(g_ram_note.empty() ? "" : "; ") + lt("vision kept on purpose: context 1024, batch 256, small pictures", "visión mantenida a propósito: contexto 1024, lote 256, imágenes pequeñas");
+            }
+            if (need > budget && mmproj_mb > 0.0 && !mmproj_use.empty()) {
                 mmproj_use.clear();
                 vision_skipped = true;
+                g_vision_reason = lt("the phone does not have enough free RAM for the model plus the vision projector (", "el teléfono no tiene RAM libre suficiente para el modelo más el proyector de visión (") +
+                                  std::to_string((long) mem.avail) + lt(" MiB free, about ", " MiB libres, hacen falta unos ") + std::to_string((long) (need_mb(eff_ctx, eff_ubatch, mmproj_mb))) + lt(" MiB needed). Close other apps and start again, or use a smaller model.", " MiB). Cierra otras apps y vuelve a iniciar, o usa un modelo más pequeño.");
                 need = need_mb(eff_ctx, eff_ubatch, 0.0);
                 g_ram_note += lt("; no vision", "; sin visión");
             }
@@ -731,8 +746,10 @@ static std::string load_model_locked(
                 g_ram_note += lt("; context 1024, batch 256", "; contexto 1024, lote 256");
             }
             if (need > budget) {
-                g_ram_note += std::string(g_ram_note.empty() ? "" : "; ") +
-                              lt("Not enough RAM, it may be very slow: use a smaller model", "RAM insuficiente, puede ir muy lento: usa un modelo más pequeño");
+                // Over the safe budget: it is risky, but it only is "very slow" if it does not even fit in what is free.
+                g_ram_note += std::string(g_ram_note.empty() ? "" : "; ") + (need > mem.avail * 0.9
+                    ? lt("Not enough RAM, it may be very slow: use a smaller model", "RAM insuficiente, puede ir muy lento: usa un modelo más pequeño")
+                    : lt("Little free RAM: close other apps if it is slow or the app closes", "Poca RAM libre: cierra otras apps si va lento o la app se cierra"));
             }
             if (!g_ram_note.empty()) LOGW("%s (need %.0f MiB, available %.0f MiB)", g_ram_note.c_str(), need, mem.avail);
         } else {
@@ -834,6 +851,7 @@ static std::string load_model_locked(
         g_mtmd_ctx = mtmd_init_from_file(mmproj_use.c_str(), g_model, mparams);
         if (g_mtmd_ctx == nullptr) {
             LOGE("Warning: Failed to load mmproj from %s", mmproj_path.c_str());
+            g_vision_reason = lt("the vision projector file could not be loaded (it may be damaged or not match this model): delete the model and download it again.", "no se pudo cargar el archivo del proyector de visión (puede estar dañado o no corresponder a este modelo): borra el modelo y descárgalo otra vez.");
             return "OK_NO_VISION";
         }
         LOGI("Multimodal mmproj loaded successfully.");
@@ -1102,7 +1120,10 @@ std::string generate_with_image(
 
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
     if (g_mtmd_ctx == nullptr) {
-        return lt("⚠️ No vision projector (mmproj) is loaded. Import and select an mmproj-*.gguf file in the app.", "⚠️ No hay proyector visual (mmproj) cargado. Importa y selecciona un archivo mmproj-*.gguf en la app.");
+        if (!g_vision_reason.empty())
+            return lt("⚠️ Vision is NOT active: ", "⚠️ La visión NO está activa: ") + g_vision_reason;
+        return lt("⚠️ Vision is not active. Tick the \"Vision\" box in the app and start the server again (the box is read when the server starts); with an imported model, also select its mmproj-*.gguf file.",
+                  "⚠️ La visión no está activa. Marca la casilla «Visión» en la app y vuelve a iniciar el servidor (la casilla se lee al iniciar); con un modelo importado, selecciona también su archivo mmproj-*.gguf.");
     }
 
     std::string prompt = prompt_with_marker;
@@ -1269,6 +1290,10 @@ void unload_model() {
     g_abort = false;
     LOGI("Model unloaded.");
 }
+
+void set_force_vision(bool v) { g_force_vision = v; }
+
+std::string vision_reason() { return g_vision_reason; }
 
 bool is_model_loaded() {
     std::lock_guard<std::mutex> lock(g_llama_mutex);

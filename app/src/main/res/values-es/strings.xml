@@ -26,6 +26,8 @@
     <string name="help_button">Ayuda: qué hace el bot y sus comandos</string>
     <string name="advanced">Avanzado ▸</string>
     <string name="memory_title">Memoria de conversación</string>
+    <string name="check_force_vision">Mantener la visión aunque haya poca RAM</string>
+    <string name="force_vision_help">Con poca RAM libre la app desactiva la visión para que Android no la cierre. Esto la mantiene (contexto y fotos pequeños); si la app se cierra o va muy lenta, desactívalo. Se aplica al iniciar el servidor.</string>
     <string name="check_show_speed">Mostrar velocidad en cada respuesta</string>
     <string name="wipe_memory">Borrar toda la memoria ahora</string>
     <string name="voice_notes">Notas de voz</string>
