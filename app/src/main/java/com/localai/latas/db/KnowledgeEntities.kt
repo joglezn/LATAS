@@ -34,6 +34,15 @@ data class KnowledgeChunkEntity(
     val terms: String
 )
 
+/** A piece without its text: what the in-memory index is built from (the text stays in the database). */
+data class ChunkTerms(val id: Long, val docId: Long, val page: Int, val terms: String, val textLen: Int)
+
+/** A piece with text and tokens, to re-tokenize it. */
+data class ChunkRaw(val id: Long, val text: String, val terms: String)
+
+/** A piece's id and text, loaded for the few pieces a question chooses. */
+data class ChunkText(val id: Long, val text: String)
+
 @Dao
 interface KnowledgeDao {
     @Insert
@@ -51,8 +60,17 @@ interface KnowledgeDao {
     @Query("SELECT * FROM knowledge_docs WHERE id = :id")
     suspend fun doc(id: Long): KnowledgeDocEntity?
 
-    @Query("SELECT * FROM knowledge_chunks")
-    suspend fun allChunks(): List<KnowledgeChunkEntity>
+    @Query("SELECT id, docId, page, terms, length(text) AS textLen FROM knowledge_chunks WHERE id > :after ORDER BY id LIMIT :limit")
+    suspend fun termsPage(after: Long, limit: Int): List<ChunkTerms>
+
+    @Query("SELECT id, text, terms FROM knowledge_chunks WHERE id > :after ORDER BY id LIMIT :limit")
+    suspend fun rawPage(after: Long, limit: Int): List<ChunkRaw>
+
+    @Query("UPDATE knowledge_chunks SET terms = :terms WHERE id = :id")
+    suspend fun setTerms(id: Long, terms: String)
+
+    @Query("SELECT id, text FROM knowledge_chunks WHERE id IN (:ids)")
+    suspend fun texts(ids: List<Long>): List<ChunkText>
 
     @Query("UPDATE knowledge_docs SET topic = :topic WHERE id = :docId")
     suspend fun setTopic(docId: Long, topic: String)

@@ -93,6 +93,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
             onProgress(tr("Reading page $done of $total…", "Leyendo página $done de $total…"))
         }
         onProgress(tr("Tokenizing…", "Tokenizando…"))
+        mutex.withLock { ensureTokenizer() }
         val precise = preciseIndex
         val pieces = Chunker.chunk(read.pages, precise)
         if (pieces.isEmpty()) { read.copy.delete(); throw DocumentReader.ReadError(
@@ -158,22 +159,54 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         if (!enabled) return emptyList()
         val idx = index() ?: return emptyList()
         val topic = activeTopic.ifEmpty { null }
-        return withContext(Dispatchers.Default) { idx.search(question, limit, maxChars, expansion, topic) }
+        val ranked = withContext(Dispatchers.Default) { idx.search(question, limit, maxChars, expansion, topic) }
+        if (ranked.isEmpty()) return emptyList()
+        // Only the pieces chosen are read from the database; a neighbour that was chosen too lets the overlap be trimmed.
+        val texts = dao.texts(ranked.map { it.chunkId }).associate { it.id to it.text }
+        return idx.toHits(ranked, texts)
     }
 
-    // ---- in-memory index, rebuilt after any change -----------------------------------------------------------------
+    // ---- in-memory index (no texts), rebuilt after any change ------------------------------------------------------
+
+    /**
+     * The stored tokens must come from the same tokenizer as the questions. If the tokenizer changed since they were written (an
+     * update of the app), they are rewritten from the stored text, once; pieces that had word pairs keep them.
+     */
+    private suspend fun ensureTokenizer() {
+        if (prefs.getInt(PREF_TOKENIZER, 0) == Tokenizer.VERSION) return
+        var after = 0L
+        while (true) {
+            val page = dao.rawPage(after, 500)
+            if (page.isEmpty()) break
+            database.withTransaction {
+                for (c in page) {
+                    val t = Tokenizer.terms(c.text)
+                    dao.setTerms(c.id, (if (c.terms.contains('_')) t + Tokenizer.bigrams(t) else t).joinToString(" "))
+                }
+            }
+            after = page.last().id
+        }
+        prefs.edit().putInt(PREF_TOKENIZER, Tokenizer.VERSION).apply()
+        invalidate()
+    }
 
     private suspend fun index(): Bm25Index? = withContext(Dispatchers.Default) {
         mutex.withLock {
+            ensureTokenizer()
             val cached = cache
             if (cached != null && cachedVersion == version) return@withLock cached
-            val chunks = dao.allChunks()
-            if (chunks.isEmpty()) { cache = null; cachedVersion = version; return@withLock null }
-            val docs = dao.docs().associateBy { it.id }
-            val built = Bm25Index(chunks.map { c ->
-                val d = docs[c.docId]
-                SearchChunk(c.docId, d?.name ?: "?", d?.topic.orEmpty(), c.page, c.text, c.terms, c.id)
-            })
+            val docs = dao.docs()
+            val builder = Bm25Index.Builder()
+            docs.forEach { builder.addDoc(it.id, it.name, it.topic) }
+            // Read in pages, so the whole library is never in memory as text at once.
+            var after = 0L
+            while (true) {
+                val page = dao.termsPage(after, 1000)
+                if (page.isEmpty()) break
+                page.forEach { builder.addChunk(it.docId, it.page, it.id, it.textLen, it.terms) }
+                after = page.last().id
+            }
+            val built = builder.build().takeIf { it.size > 0 }
             cache = built
             cachedVersion = version
             built
@@ -184,6 +217,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
 
     companion object {
         const val PREF_ENABLED = "KNOWLEDGE_ENABLED"
+        const val PREF_TOKENIZER = "KNOWLEDGE_TOKENIZER_VERSION"
         const val PREF_TOPIC = "KNOWLEDGE_TOPIC"
         const val PREF_DEPTH = "KNOWLEDGE_DEPTH"
         const val PREF_PRECISE = "KNOWLEDGE_PRECISE"

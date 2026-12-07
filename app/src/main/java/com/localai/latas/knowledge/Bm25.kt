@@ -8,106 +8,161 @@ import kotlin.math.ln
 /** A piece of a document found for a question. */
 data class Hit(val docName: String, val page: Int, val text: String, val score: Double, val docId: Long = 0, val chunkId: Long = 0)
 
-/** One indexed piece: where it comes from and its tokens (space separated, see [Tokenizer]). No Android here, so it can be tested on a PC. */
+/** One indexed piece with its text, for [InMemoryIndex] (tests and small uses). The app's index never holds the text: see [Bm25Index]. */
 class SearchChunk(val docId: Long, val docName: String, val topic: String, val page: Int, val text: String, val terms: String, val chunkId: Long = 0)
 
-/**
- * BM25 ranking over [chunks]. Built once (term counts per piece), searched for every question.
- * Statistics (document frequency, average length) cover all pieces; [search] may be limited to some topic.
- */
-class Bm25Index(private val chunks: List<SearchChunk>) {
-    private val tfs = ArrayList<Map<String, Int>>(chunks.size)
-    private val lens = IntArray(chunks.size)
-    private val df = HashMap<String, Int>()
-    private val avgLen: Double
+/** A piece chosen by [Bm25Index.search]: where it is and how good, without its text (which stays in the database until needed). */
+class Ranked(val index: Int, val docIdx: Int, val docId: Long, val page: Int, val chunkId: Long, val score: Double, val textLen: Int)
 
-    init {
-        chunks.forEachIndexed { i, c ->
-            val tf = HashMap<String, Int>()
-            var len = 0
-            for (t in c.terms.split(' ')) {
-                if (t.isEmpty()) continue
-                tf.merge(t, 1, Int::plus)
-                if ('_' !in t) len++ // word pairs are not words
-            }
-            tf.keys.forEach { df.merge(it, 1, Int::plus) }
-            lens[i] = len
-            tfs.add(tf)
-        }
-        avgLen = lens.average().coerceAtLeast(1.0)
+/**
+ * BM25 ranking over an inverted index kept in flat int/long arrays, so a large library fits in little RAM (about 3-4 bytes per
+ * (term, piece) pair; the text of the pieces is not kept) and a question only walks the lists of its own words.
+ *
+ * - `postings` holds, term after term, the pieces that contain it as `(piece << 8) | min(count, 255)`; `start[t]..start[t+1]` is the list of term `t`.
+ * - `bigrams` is a sorted list of `(hash of "a_b") << 32 | piece` for word pairs, looked up by binary search: a phrase of the question
+ *   found as such in a piece is a strong sign (precise indexing writes the pairs).
+ * Statistics (document frequency, average length) cover all pieces; [search] may be limited to a topic.
+ * No Android in this file, so it can be tested on a PC.
+ */
+class Bm25Index private constructor(
+    private val n: Int,
+    private val chunkDoc: IntArray,
+    private val chunkPage: IntArray,
+    private val chunkIds: LongArray,
+    private val textLen: IntArray,
+    private val lens: IntArray,
+    private val docIds: LongArray,
+    private val docNames: Array<String>,
+    private val docTopics: Array<String>,
+    private val vocab: HashMap<String, Int>,
+    private val start: IntArray,
+    private val postings: IntArray,
+    private val bigrams: LongArray
+) {
+    val size: Int get() = n
+    private val avgLen: Double = if (n == 0) 1.0 else lens.average().coerceAtLeast(1.0)
+
+    /** Terms of each document's file name ("manual_bombas.pdf" -> manual, bomba): a name that matches the question says what the document is about. */
+    private val nameTerms: Array<Set<String>> = Array(docNames.size) { d ->
+        Tokenizer.terms(docNames[d].substringBeforeLast('.').replace('_', ' ').replace('-', ' ')).toSet()
     }
 
-    val size: Int get() = chunks.size
-
     /**
-     * The best [limit] pieces for [question] within [maxChars] of text, empty when nothing matches well. [expansion] is
-     * extra text (keywords the model added) that counts less than the question. With [topic] non-null only pieces of
-     * that topic are considered.
+     * The best [limit] pieces for [question] within [maxChars] of text, empty when nothing matches well. [expansion] is extra text
+     * (keywords the model added) that counts less than the question. With [topic] non-null only pieces of that topic count.
      */
-    fun search(question: String, limit: Int, maxChars: Int, expansion: String = "", topic: String? = null): List<Hit> {
+    fun search(question: String, limit: Int, maxChars: Int, expansion: String = "", topic: String? = null): List<Ranked> {
+        if (n == 0) return emptyList()
         val qTerms = Tokenizer.terms(question)
-        val weight = HashMap<String, Double>()
+        val weight = LinkedHashMap<String, Double>()
         qTerms.forEach { weight[it] = 1.0 }
         Tokenizer.terms(expansion).forEach { weight.putIfAbsent(it, 0.6) }
         if (weight.isEmpty()) return emptyList()
         val original = qTerms.toSet()
-        val pairs = Tokenizer.bigrams(qTerms).distinct()
 
-        val n = chunks.size.toDouble()
-        val idf = weight.keys.associateWith { t ->
-            val d = df[t] ?: 0
-            ln(1.0 + (n - d + 0.5) / (d + 0.5))
+        class QT(val id: Int, val w: Double, val idf: Double, val orig: Boolean)
+        val nD = n.toDouble()
+        val qts = ArrayList<QT>()
+        val idfOf = HashMap<String, Double>()
+        var origMass = 0.0
+        var extraMass = 0.0
+        for ((t, w) in weight) {
+            val id = vocab[t]
+            val df = if (id == null) 0 else start[id + 1] - start[id]
+            val idf = ln(1.0 + (nD - df + 0.5) / (df + 0.5))
+            idfOf[t] = idf
+            // Words of the question that no piece has weigh in as missing, so a chit-chat question whose one rare word is somewhere does not pass.
+            if (t in original) origMass += idf else extraMass += idf
+            if (id != null) qts.add(QT(id, w, idf, t in original))
         }
-        val scored = ArrayList<Pair<Int, Double>>()
-        for (i in chunks.indices) {
-            if (topic != null && chunks[i].topic != topic) continue
-            val tf = tfs[i]
-            var score = 0.0
-            var matchedOriginal = 0
-            var matched = 0
-            for ((t, w) in weight) {
-                val f = tf[t] ?: continue
-                matched++
-                if (t in original) matchedOriginal++
-                score += w * idf.getValue(t) * (f * (K1 + 1)) / (f + K1 * (1 - B + B * lens[i] / avgLen))
+
+        val topicOk = topic?.let { tp -> BooleanArray(docTopics.size) { docTopics[it] == tp } }
+        val score = DoubleArray(n)
+        val origHit = DoubleArray(n)
+        val extraHit = DoubleArray(n)
+        val origCount = IntArray(n)
+        val touched = IntList()
+        for (q in qts) {
+            for (k in start[q.id] until start[q.id + 1]) {
+                val e = postings[k]
+                val ci = e ushr 8
+                if (topicOk != null && !topicOk[chunkDoc[ci]]) continue
+                val f = e and 255
+                if (score[ci] == 0.0) touched.add(ci)
+                score[ci] += q.w * q.idf * (f * (K1 + 1)) / (f + K1 * (1 - B + B * lens[ci] / avgLen))
+                if (q.orig) { origHit[ci] += q.idf; origCount[ci]++ } else extraHit[ci] += q.idf
             }
-            if (matched == 0) continue
+        }
+        if (touched.size == 0) return emptyList()
+
+        // Word pairs of the question found as such (precise indexing).
+        val pairBonus = HashMap<Int, Double>()
+        for (pair in Tokenizer.bigrams(qTerms).distinct()) {
+            val lo = pair.hashCode().toLong() shl 32
+            var i = lowerBound(lo)
+            while (i < bigrams.size && bigrams[i] <= (lo or 0xFFFFFFFFL)) {
+                val ci = (bigrams[i] and 0xFFFFFFFFL).toInt()
+                if (score[ci] != 0.0) pairBonus.merge(ci, PAIR_BONUS, Double::plus)
+                i++
+            }
+        }
+        val nameBonus = DoubleArray(docNames.size) { d -> original.sumOf { t -> if (t in nameTerms[d]) nameWeight * idfOf.getValue(t) else 0.0 } }
+
+        val scored = ArrayList<Pair<Int, Double>>(touched.size)
+        for (j in 0 until touched.size) {
+            val ci = touched[j]
+            val coverage = maxOf(if (origMass > 0) origHit[ci] / origMass else 0.0, if (extraMass > 0) extraHit[ci] / extraMass else 0.0)
+            if (coverage < minCoverage) continue
             // Several different words of the question in one piece beat one word repeated (the words the model added do not count here).
-            score *= if (original.isEmpty()) 1.0 else 0.5 + 0.5 * matchedOriginal / original.size
-            // Pieces indexed in precise mode carry word pairs: a phrase of the question found as such is a strong sign.
-            for (b in pairs) if (tf.containsKey(b)) score += PAIR_BONUS
-            scored.add(i to score)
+            val mult = if (original.isEmpty()) 1.0 else 0.5 + 0.5 * origCount[ci] / original.size
+            scored.add(ci to score[ci] * mult + (pairBonus[ci] ?: 0.0) + nameBonus[chunkDoc[ci]])
         }
         if (scored.isEmpty()) return emptyList()
+        if (docPrior > 0.0) {
+            // A document with several good pieces is more likely what the question is about than one with a single lucky piece.
+            val per = HashMap<Int, MutableList<Double>>()
+            for ((ci, sc) in scored) per.getOrPut(chunkDoc[ci]) { ArrayList() }.add(sc)
+            val agg = per.mapValues { (_, l) -> l.sortedDescending().take(3).sum() }
+            for (k in scored.indices) scored[k] = scored[k].first to scored[k].second + docPrior * agg.getValue(chunkDoc[scored[k].first])
+        }
         scored.sortByDescending { it.second }
         val best = scored.first().second
-        // Too weak a match is noise: one common word in a huge book.
+        // Too weak a match is noise.
         if (best < MIN_SCORE) return emptyList()
 
         // Pieces of several documents: no document takes more than half the places while others match too.
         val perDocCap = maxOf(1, (limit + 1) / 2)
         val taken = ArrayList<Pair<Int, Double>>()
-        val perDoc = HashMap<Long, Int>()
+        val perDoc = HashMap<Int, Int>()
         var chars = 0
-        fun fits(i: Int) = taken.isEmpty() || chars + chars(i) <= maxChars
+        fun fits(ci: Int) = taken.isEmpty() || chars + textLen[ci] <= maxChars
         for (p in scored) {
             if (taken.size >= limit || p.second < best * RELATIVE_CUT) break
-            val d = chunks[p.first].docId
+            val d = chunkDoc[p.first]
             if ((perDoc[d] ?: 0) >= perDocCap || !fits(p.first)) continue
-            taken.add(p); perDoc.merge(d, 1, Int::plus); chars += chars(p.first)
+            taken.add(p); perDoc.merge(d, 1, Int::plus); chars += textLen[p.first]
         }
         for (p in scored) { // free places go to the best of what is left
             if (taken.size >= limit || p.second < best * RELATIVE_CUT) break
             if (taken.any { it.first == p.first } || !fits(p.first)) continue
-            taken.add(p); chars += chars(p.first)
+            taken.add(p); chars += textLen[p.first]
         }
         taken.sortByDescending { it.second }
-        // Neighbouring pieces share a short overlap (see Chunker): when both are chosen, the second one drops it, so no token is spent twice.
-        val chosen = taken.map { it.first }.toSet()
-        return taken.map { (i, s) ->
-            val c = chunks[i]
-            val prev = if (i > 0 && i - 1 in chosen && chunks[i - 1].docId == c.docId) chunks[i - 1] else null
-            Hit(c.docName, c.page, if (prev == null) c.text else c.text.drop(overlap(prev.text, c.text)).trimStart(), s, c.docId, c.chunkId)
+        return taken.map { (ci, s) -> Ranked(ci, chunkDoc[ci], docIds[chunkDoc[ci]], chunkPage[ci], chunkIds[ci], s, textLen[ci]) }
+    }
+
+    /**
+     * The hits for [ranked], with the texts the caller loaded ([texts]: piece id -> text). Neighbouring pieces share a short overlap
+     * (see Chunker): when both are chosen, the second one drops it, so no token is spent twice.
+     */
+    fun toHits(ranked: List<Ranked>, texts: Map<Long, String>): List<Hit> {
+        val chosen = ranked.map { it.index }.toSet()
+        return ranked.mapNotNull { r ->
+            val text = texts[r.chunkId] ?: return@mapNotNull null
+            val prev = r.index - 1
+            val prevText = if (prev >= 0 && prev in chosen && chunkDoc[prev] == r.docIdx) texts[chunkIds[prev]] else null
+            val out = if (prevText == null) text else text.drop(overlap(prevText, text)).trimStart()
+            Hit(docNames[r.docIdx], r.page, out, r.score, r.docId, r.chunkId)
         }
     }
 
@@ -121,13 +176,140 @@ class Bm25Index(private val chunks: List<SearchChunk>) {
         return 0
     }
 
-    private fun chars(i: Int) = chunks[i].text.length
+    private fun lowerBound(key: Long): Int {
+        var lo = 0
+        var hi = bigrams.size
+        while (lo < hi) { val mid = (lo + hi) ushr 1; if (bigrams[mid] < key) lo = mid + 1 else hi = mid }
+        return lo
+    }
+
+    /** Builds the index piece by piece (a database can be read in pages: no need to hold every text at once). */
+    class Builder {
+        private val docIndex = HashMap<Long, Int>()
+        private val docIdList = LongList()
+        private val docNameList = ArrayList<String>()
+        private val docTopicList = ArrayList<String>()
+        private val vocab = HashMap<String, Int>()
+        private val chunkDoc = IntList()
+        private val chunkPage = IntList()
+        private val chunkIds = LongList()
+        private val textLen = IntList()
+        private val lens = IntList()
+        private val pairs = LongList()      // (term << 32) | (piece << 8 | count)
+        private val bigrams = LongList()    // (hash << 32) | piece
+        private var scratch = IntArray(256)
+
+        fun addDoc(docId: Long, name: String, topic: String) {
+            if (docIndex.containsKey(docId)) return
+            docIndex[docId] = docIdList.size
+            docIdList.add(docId); docNameList.add(name); docTopicList.add(topic)
+        }
+
+        /** [terms]: the tokens of the piece separated by spaces (word pairs are the ones with '_'). */
+        fun addChunk(docId: Long, page: Int, chunkId: Long, textLength: Int, terms: String) {
+            val d = docIndex[docId] ?: return
+            val ci = chunkDoc.size
+            require(ci < (1 shl 23)) { "too many pieces" }
+            var m = 0
+            var len = 0
+            var i = 0
+            while (i < terms.length) {
+                var j = terms.indexOf(' ', i)
+                if (j < 0) j = terms.length
+                if (j > i) {
+                    val tok = terms.substring(i, j)
+                    if (tok.indexOf('_') >= 0) {
+                        bigrams.add((tok.hashCode().toLong() shl 32) or ci.toLong())
+                    } else {
+                        val id = vocab.getOrPut(tok) { vocab.size }
+                        if (m == scratch.size) scratch = scratch.copyOf(m * 2)
+                        scratch[m++] = id
+                        len++
+                    }
+                }
+                i = j + 1
+            }
+            java.util.Arrays.sort(scratch, 0, m)
+            var k = 0
+            while (k < m) {
+                var e = k
+                while (e < m && scratch[e] == scratch[k]) e++
+                pairs.add((scratch[k].toLong() shl 32) or ((ci shl 8) or minOf(e - k, 255)).toLong())
+                k = e
+            }
+            chunkDoc.add(d); chunkPage.add(page); chunkIds.add(chunkId); textLen.add(textLength); lens.add(len)
+        }
+
+        fun build(): Bm25Index {
+            val p = pairs.toArray()
+            java.util.Arrays.sort(p)
+            val v = vocab.size
+            val start = IntArray(v + 1)
+            val postings = IntArray(p.size)
+            for (i in p.indices) {
+                start[(p[i] ushr 32).toInt() + 1]++
+                postings[i] = (p[i] and 0xFFFFFFFFL).toInt()
+            }
+            for (t in 0 until v) start[t + 1] += start[t]
+            val b = bigrams.toArray()
+            java.util.Arrays.sort(b)
+            var u = 0
+            for (i in b.indices) if (i == 0 || b[i] != b[i - 1]) b[u++] = b[i] // a pair twice in a piece counts once
+            return Bm25Index(
+                chunkDoc.size, chunkDoc.toArray(), chunkPage.toArray(), chunkIds.toArray(), textLen.toArray(), lens.toArray(),
+                docIdList.toArray(), docNameList.toTypedArray(), docTopicList.toTypedArray(), vocab, start, postings, b.copyOf(u)
+            )
+        }
+    }
+
+    private class IntList {
+        private var a = IntArray(1024)
+        var size = 0
+            private set
+        fun add(v: Int) { if (size == a.size) a = a.copyOf(size * 2); a[size++] = v }
+        operator fun get(i: Int) = a[i]
+        fun toArray(): IntArray = a.copyOf(size)
+    }
+
+    private class LongList {
+        private var a = LongArray(1024)
+        var size = 0
+            private set
+        fun add(v: Long) { if (size == a.size) a = a.copyOf(size * 2); a[size++] = v }
+        fun toArray(): LongArray = a.copyOf(size)
+    }
 
     companion object {
         private const val K1 = 1.5
         private const val B = 0.75
         const val MIN_SCORE = 1.2
+        /** Share of the question's weight (by rarity of its words) a piece must contain to count at all. */
+        @JvmStatic var minCoverage = 0.35
+        @JvmStatic var nameWeight = 0.5
+        @JvmStatic var docPrior = 0.15
         private const val RELATIVE_CUT = 0.45
         private const val PAIR_BONUS = 1.5
+    }
+}
+
+/** An index plus the texts, all in memory: what the tests (and small uses) need. The app keeps the texts in its database instead. */
+class InMemoryIndex(chunks: List<SearchChunk>) {
+    private val index: Bm25Index
+    private val texts = HashMap<Long, String>()
+
+    init {
+        val b = Bm25Index.Builder()
+        chunks.forEach { b.addDoc(it.docId, it.docName, it.topic) }
+        chunks.forEachIndexed { i, c ->
+            val id = if (c.chunkId > 0) c.chunkId else i + 1L
+            texts[id] = c.text
+            b.addChunk(c.docId, c.page, id, c.text.length, c.terms)
+        }
+        index = b.build()
+    }
+
+    fun search(question: String, limit: Int, maxChars: Int, expansion: String = "", topic: String? = null): List<Hit> {
+        val ranked = index.search(question, limit, maxChars, expansion, topic)
+        return index.toHits(ranked, texts)
     }
 }

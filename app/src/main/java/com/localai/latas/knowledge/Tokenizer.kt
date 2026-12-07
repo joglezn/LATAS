@@ -40,7 +40,13 @@ object Tokenizer {
     /** Pairs of consecutive terms ("valvula_presion"): a phrase matches better than its words apart. '_' never appears in a term. */
     fun bigrams(terms: List<String>): List<String> = terms.zipWithNext { a, b -> a + "_" + b }
 
-    private fun stem(w: String): String = stem0(w).let { if (it.length > 4 && it.endsWith('e')) it.dropLast(1) else it } // price/prices/pricing -> pric
+    /** Longest stem kept: words are cut to this many letters so conjugations and derivations (revisar, revisarse, revisión) meet. */
+    @JvmStatic var maxStem = 8
+
+    /** Bump when [terms] changes: the stored index is then rebuilt from the stored text (see KnowledgeStore). */
+    const val VERSION = 2
+
+    private fun stem(w: String): String = stem0(w).let { (if (it.length > 4 && it.endsWith('e')) it.dropLast(1) else it).let { x -> if (x.length > maxStem && !x[0].isDigit()) x.take(maxStem) else x } } // price/prices/pricing -> pric
 
     private fun stem0(w: String): String {
         if (w.length <= 4 || w[0].isDigit()) return w
