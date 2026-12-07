@@ -118,6 +118,10 @@ static std::string g_ram_note;
 static std::string g_vision_reason;
 // The user chose to keep vision even when the free RAM is short (it may get the app closed by Android).
 static std::atomic<bool> g_force_vision{false};
+// Vision projector kept on disk and loaded only when a picture arrives (when it does not fit next to the model).
+static std::string g_lazy_mmproj;
+static double g_lazy_mmproj_mb = 0.0;
+static int g_lazy_threads = 4, g_lazy_image_tokens = 512;
 
 // Speed of the last reply, for the footer the bot can add to each answer.
 struct LastStats { int prompt_tokens = 0; double prompt_s = 0; int gen_tokens = 0; double gen_s = 0; };
@@ -289,6 +293,7 @@ static void adapt_threads_locked() {
 
 static void free_llama_locked() {
     g_cache_tokens.clear();  // the cache dies with the context
+    g_lazy_mmproj.clear();
     g_pool_cores.clear();
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
     if (g_mtmd_ctx != nullptr) {
@@ -692,6 +697,7 @@ static std::string load_model_locked(
     bool vision_skipped = false;
     g_ram_note.clear();
     g_vision_reason.clear();
+    g_lazy_mmproj.clear();
     log_memory("before loading");
     if (!npu && devs.empty()) {
         const MemInfo mem = read_meminfo();
@@ -708,7 +714,11 @@ static std::string load_model_locked(
             };
             // Android kills an app (LOW_MEMORY) well before MemAvailable reaches zero, so keep ~2 GB of headroom
             // instead of using almost all of it (an 8B vision model "fitting" in 90% was killed on a 12 GB phone).
-            const double budget = std::max(mem.avail * 0.60, mem.avail - 2048.0);
+            const double budget_ram = std::max(mem.avail * 0.60, mem.avail - 2048.0);
+            // Phones with swap on storage ("RAM Plus", "RAM extension") can page out what is not in use instead of killing the app:
+            // count a third of the free swap (at most 3 GiB). It is slower, so it is said in the note.
+            const double swap_allow = mem.swap_total > 0 ? std::min(mem.swap_free * 0.33, 3072.0) : 0.0;
+            const double budget = budget_ram + swap_allow;
             double need = need_mb(eff_ctx, eff_ubatch, mmproj_mb);
             LOGI("CPU memory estimate: %.0f MiB needed, %.0f MiB available (budget %.0f)", need, mem.avail, budget);
             // A larger context than the old 4096 is only taken when it fits with the same headroom; otherwise step down to 4096.
@@ -732,18 +742,22 @@ static std::string load_model_locked(
                 g_ram_note += std::string(g_ram_note.empty() ? "" : "; ") + lt("vision kept on purpose: context 1024, batch 256, small pictures", "visión mantenida a propósito: contexto 1024, lote 256, imágenes pequeñas");
             }
             if (need > budget && mmproj_mb > 0.0 && !mmproj_use.empty()) {
+                // Does not fit with the projector: text first, the projector is loaded only when a picture arrives (and freed afterwards).
+                g_lazy_mmproj = mmproj_use;
+                g_lazy_mmproj_mb = mmproj_mb;
+                g_lazy_image_tokens = eff_image_tokens;
                 mmproj_use.clear();
-                vision_skipped = true;
-                g_vision_reason = lt("the phone does not have enough free RAM for the model plus the vision projector (", "el teléfono no tiene RAM libre suficiente para el modelo más el proyector de visión (") +
-                                  std::to_string((long) mem.avail) + lt(" MiB free, about ", " MiB libres, hacen falta unos ") + std::to_string((long) (need_mb(eff_ctx, eff_ubatch, mmproj_mb))) + lt(" MiB needed). Close other apps and start again, or use a smaller model.", " MiB). Cierra otras apps y vuelve a iniciar, o usa un modelo más pequeño.");
                 need = need_mb(eff_ctx, eff_ubatch, 0.0);
-                g_ram_note += lt("; no vision", "; sin visión");
+                g_ram_note += std::string(g_ram_note.empty() ? "" : "; ") + lt("vision on demand (loaded only when a picture arrives)", "visión bajo demanda (se carga solo al llegar una foto)");
             }
             if (need > budget) {
                 eff_ctx = 1024;
                 eff_ubatch = 256;
                 need = need_mb(eff_ctx, eff_ubatch, 0.0);
                 g_ram_note += lt("; context 1024, batch 256", "; contexto 1024, lote 256");
+            }
+            if (need > budget_ram && need <= budget) {
+                g_ram_note += std::string(g_ram_note.empty() ? "" : "; ") + lt("fits using the phone's swap: it will be slower", "cabe usando el swap del teléfono: irá más lento");
             }
             if (need > budget) {
                 // Over the safe budget: it is risky, but it only is "very slow" if it does not even fit in what is free.
@@ -841,6 +855,7 @@ static std::string load_model_locked(
     g_cpu_note.clear();
     adapt_threads_locked();
 
+    g_lazy_threads = ctx_params.n_threads;
     if (!mmproj_use.empty()) {
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
         mtmd_context_params mparams = mtmd_context_params_default();
@@ -1119,6 +1134,44 @@ std::string generate_with_image(
     }
 
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
+    bool loaded_on_demand = false;
+    if (g_mtmd_ctx == nullptr && !g_lazy_mmproj.empty()) {
+        const MemInfo mem = read_meminfo();
+        const double swap_allow = mem.swap_total > 0 ? std::min(mem.swap_free * 0.33, 3072.0) : 0.0;
+        // The model and its context are already in RAM: what is left must hold the projector and its working buffers.
+        const double need = g_lazy_mmproj_mb * 1.05 + 250.0;
+        const double have = std::max(mem.avail * 0.85, mem.avail - 1024.0) + swap_allow;
+        if (mem.ok && need > have) {
+            g_vision_reason = lt("not enough free RAM to load the vision projector now (", "no hay RAM libre suficiente para cargar ahora el proyector de visión (") +
+                              std::to_string((long) mem.avail) + lt(" MiB free, about ", " MiB libres, hacen falta unos ") + std::to_string((long) need) +
+                              lt(" MiB needed). Close other apps and send the picture again, or use a smaller model.", " MiB). Cierra otras apps y vuelve a enviar la foto, o usa un modelo más pequeño.");
+        } else {
+            mtmd_context_params mparams = mtmd_context_params_default();
+            mparams.use_gpu = false;
+            mparams.n_threads = g_lazy_threads;
+            mparams.warmup = false;
+            mparams.image_max_tokens = g_lazy_image_tokens;
+            g_mtmd_ctx = mtmd_init_from_file(g_lazy_mmproj.c_str(), g_model, mparams);
+            if (g_mtmd_ctx == nullptr) {
+                g_vision_reason = lt("the vision projector file could not be loaded (it may be damaged or not match this model): delete the model and download it again.", "no se pudo cargar el archivo del proyector de visión (puede estar dañado o no corresponder a este modelo): borra el modelo y descárgalo otra vez.");
+            } else {
+                loaded_on_demand = true;
+                g_vision_reason.clear();
+                LOGI("Vision projector loaded on demand (%.0f MiB free before).", mem.avail);
+            }
+        }
+    }
+    // Free the projector after the reply when it was loaded on demand and RAM is tight.
+    struct LazyRelease {
+        bool active;
+        ~LazyRelease() {
+            if (active && g_mtmd_ctx != nullptr && read_meminfo().avail < 3000.0) {
+                mtmd_free(g_mtmd_ctx);
+                g_mtmd_ctx = nullptr;
+                LOGI("Vision projector freed after the picture (RAM is tight).");
+            }
+        }
+    } lazy_release{loaded_on_demand};
     if (g_mtmd_ctx == nullptr) {
         if (!g_vision_reason.empty())
             return lt("⚠️ Vision is NOT active: ", "⚠️ La visión NO está activa: ") + g_vision_reason;
@@ -1303,7 +1356,7 @@ bool is_model_loaded() {
 bool is_vision_loaded() {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
-    return g_mtmd_ctx != nullptr;
+    return g_mtmd_ctx != nullptr || !g_lazy_mmproj.empty();   // loaded, or loaded on demand
 #else
     return false;
 #endif
