@@ -26,12 +26,25 @@ Goal: let other devices use the model that runs on this phone, in two ways:
 - **Remote client:** the host runs one logical chat per paired client with a `RemoteSessionTransport : ChatTransport` that pushes sends and edits to that client's event stream, and receives its messages through `poll`. The client app mirrors the events into the existing `InAppChat` message list, so `ChatActivity` stays almost the same and loads no model.
 
 ## Security
-- **Bind** to the address of the Wi-Fi interface only (private ranges 10/8, 172.16/12, 192.168/16 and 100.64/10 for Tailscale), never to mobile data or `0.0.0.0`. The URL is shown in the app.
-- **A key is always required**, 32 random bytes, shown once in the app, stored encrypted like the Telegram token (`TokenStore`), can be regenerated (which disconnects everyone). Compared in constant time. Failed attempts are counted and slowed.
-- **ContentGuard applies on every route**: the minors protection (keywords and the safety clause in the system prompt) cannot be skipped by using the API; the other categories follow the edition rules. Images over the API are not accepted in the first version (the photo check by the vision model would have to run on each one).
-- **App to app** is meant to use TLS with a self-signed certificate made in the Android Keystore and pinned by the fingerprint that the pairing code carries. The computer API is plain HTTP with the key by default (what the clients expect); the screen says that anyone on the same network can read it, and HTTPS is optional.
-- **Limits:** body size, header size, message count, `max_tokens`, request time, concurrent connections.
-- **Logs** never contain the key or the text of the messages.
+Owner requirement (2026-12-07): **phone to phone must be 100 % private and encrypted; the API as secure as possible.**
+
+### Phone to phone (host <-> remote client)
+- **TLS 1.3 only, mutual authentication (mTLS), no certificate authority.** The host and each client have their own key pair made in the Android Keystore (EC P-256, the private key never leaves the secure hardware where the phone has it) with a self-signed certificate.
+- **Pairing** (once per client): the host shows a code with its address, port, the SHA-256 fingerprint of its certificate and a **one-time secret of 128 bits** that expires in 5 minutes and works once. The client connects, **pins the host fingerprint from the code** (a man in the middle cannot present another certificate), sends its own certificate and the secret; the host then stores the client fingerprint as authorised. After that the client is recognised only by its certificate: no password travels.
+- **Every later connection** must present an authorised client certificate and the host must present the pinned one; anything else is closed before a single byte of the application is read.
+- The host lists the paired phones and can **revoke** one (or all); a revoked phone cannot connect again without a new pairing.
+- Nothing is sent in clear text, there is no fallback to HTTP in this mode, and nothing goes through any server of the developer or a relay: the two phones talk directly on the private network (or a VPN such as Tailscale).
+
+### API for a computer
+- **Off by default**; started by the owner; optional automatic stop after a chosen time; it stops when the mode is changed.
+- **HTTPS by default** (TLS 1.3, self-signed certificate of the phone; the app shows its fingerprint and lets the owner copy/export the certificate so that the computer can trust it: `curl --cacert`, `NODE_EXTRA_CA_CERTS` for Claude Code, etc.). Plain HTTP exists only as an option behind an explicit warning, for clients that cannot trust a certificate.
+- **Bind** to the address of the Wi-Fi interface only (private ranges 10/8, 172.16/12, 192.168/16 and 100.64/10 for Tailscale), never to mobile data or `0.0.0.0`. The server checks that every connecting peer is also from a private range.
+- **A key is always required**: 256 random bits, shown in the app, stored encrypted like the Telegram token, regenerable (which disconnects everyone). Accepted as `Authorization: Bearer` or `x-api-key`; never in the URL. Compared in constant time. After repeated failures from one address the server answers 429 and then ignores it for a growing time.
+- **Browser attacks closed**: no CORS headers, requests that carry an `Origin` header are refused, and the `Host` header must be the phone's own IP or the chosen name (stops DNS rebinding and a web page in the computer's browser from talking to the phone).
+- **ContentGuard applies on every route**: the minors protection (keywords and the safety clause in the system prompt) cannot be skipped by using the API; the other categories follow the edition rules. Images over the API are not accepted in the first version.
+- **Limits**: header size, body size, message count and total prompt size, `max_tokens`, request time, idle time, number of concurrent connections, one generation at a time. Only the methods and paths that exist; everything else is 404.
+- **Logs** never contain the key or the text of the messages; only method, path, status and the (private) address.
+- **No new network permissions beyond INTERNET/ACCESS_NETWORK_STATE/WIFI**; no data leaves toward anybody but the clients the owner authorised.
 
 ## UI
 - "Connection mode" gets the two new entries. **Network server:** model, start button, URL, key (show, copy, regenerate), port, and the example lines for curl, Open WebUI and the Anthropic variables. **Remote client:** field for the pairing code (or host, port and key), connection state, and the normal chat.
