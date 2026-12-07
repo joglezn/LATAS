@@ -226,6 +226,11 @@ android {
 
     defaultConfig {
         applicationId = "com.localai.latas"
+        // Side-by-side test build (-Platas.appIdSuffix=.dev): installs next to the Play/closed-test app
+        // without touching it (separate data, own label).
+        val idSuffix = (findProperty("latas.appIdSuffix") as String?).orEmpty()
+        manifestPlaceholders["appLabel"] = if (idSuffix.isNotEmpty()) "LATAS dev" else "@string/app_name"
+        if (idSuffix.isNotEmpty()) applicationIdSuffix = idSuffix
         minSdk = 28
         targetSdk = 36
         versionCode = 7
