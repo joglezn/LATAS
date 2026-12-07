@@ -453,6 +453,18 @@ class MainActivity : AppCompatActivity() {
         }
         add.setOnClickListener { pickKnowledgeLauncher.launch(arrayOf("application/pdf", "text/plain", "text/markdown")) }
         remove.setOnClickListener { confirmRemoveKnowledge(store) }
+        findViewById<CompoundButton>(R.id.switchKnowledgeThorough).apply {
+            text = tr("Thorough search: the model expands the question (synonyms, translations; a few seconds slower)",
+                "Búsqueda minuciosa: el modelo amplía la pregunta (sinónimos, traducciones; unos segundos más lenta)")
+            isChecked = store.thorough
+            setOnCheckedChangeListener { _, checked -> store.thorough = checked }
+        }
+        findViewById<CompoundButton>(R.id.switchKnowledgePrecise).apply {
+            text = tr("Precise indexing for new files: smaller pieces and word pairs (slower to add). To redo a file, remove it and add it again",
+                "Indexado preciso en archivos nuevos: fragmentos menores y pares de palabras (tarda más al añadir). Para rehacer un archivo, quítalo y añádelo de nuevo")
+            isChecked = store.preciseIndex
+            setOnCheckedChangeListener { _, checked -> store.preciseIndex = checked }
+        }
         val depthBtn = findViewById<MaterialButton>(R.id.btnKnowledgeDepth)
         val ctx = { com.localai.latas.memory.AdvancedMemoryManager.contextTokens }
         fun names() = listOf(

@@ -17,8 +17,8 @@ class ReadDocument(val name: String, val pages: List<String>)
 
 /** Reads the text out of a PDF (PDFBox for Android) or of a plain text / Markdown file. Nothing leaves the phone. */
 object DocumentReader {
-    /** Larger files are refused: reading one in the phone's RAM would risk the model that is loaded. */
-    const val MAX_BYTES = 60L * 1024 * 1024
+    /** Larger files are refused. The file is copied to disk and read page by page, so its size matters little for RAM; the extracted text does. */
+    const val MAX_BYTES = 500L * 1024 * 1024
 
     class ReadError(message: String) : Exception(message)
 

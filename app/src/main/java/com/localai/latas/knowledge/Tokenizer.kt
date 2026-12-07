@@ -37,7 +37,12 @@ object Tokenizer {
         return out
     }
 
-    private fun stem(w: String): String {
+    /** Pairs of consecutive terms ("valvula_presion"): a phrase matches better than its words apart. '_' never appears in a term. */
+    fun bigrams(terms: List<String>): List<String> = terms.zipWithNext { a, b -> a + "_" + b }
+
+    private fun stem(w: String): String = stem0(w).let { if (it.length > 4 && it.endsWith('e')) it.dropLast(1) else it } // price/prices/pricing -> pric
+
+    private fun stem0(w: String): String {
         if (w.length <= 4 || w[0].isDigit()) return w
         return when {
             w.endsWith("ies") -> w.dropLast(3) + "y"

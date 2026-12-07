@@ -69,11 +69,36 @@ class AdvancedMemoryManager(
         return try {
             // The depth the user chose, capped by the context window: the history and the answer need room, and every token costs time.
             val d = store.currentDepth()
-            store.search(question, limit = d.pieces, maxChars = d.maxFor(contextTokens))
+            store.search(question, limit = d.pieces, maxChars = d.maxFor(contextTokens), expansion = if (store.thorough && store.hasDocuments()) expand(question) else "")
         } catch (e: Exception) {
             android.util.Log.w("LATAS_AGENT", "Búsqueda en documentos fallida: ${e.message}")
             emptyList()
         }.also { if (it.isNotEmpty()) android.util.Log.i("LATAS_AGENT", "Documentos: ${it.size} fragmentos (${it.joinToString { h -> "${h.docName} p.${h.page}" }})") }
+    }
+
+    @Volatile private var lastExpansion: Pair<String, String>? = null
+
+    /**
+     * Thorough search: the model lists keywords, synonyms and translations of [question], so a document that says
+     * "pressure valve" is found by "válvula de presión". Short (about 40 tokens); kept for the same question, since
+     * the engine asks twice per turn.
+     */
+    private suspend fun expand(question: String): String {
+        lastExpansion?.let { if (it.first == question) return it.second }
+        val req = JSONArray()
+            .put(JSONObject().put("role", "system").put("content",
+                "List 10 search keywords for finding the answer to the user's question in a technical document: the key terms, synonyms, " +
+                    "and their translations into English and Spanish. Reply only with the words separated by commas."))
+            .put(JSONObject().put("role", "user").put("content", clip(question, 400)))
+        val words = try {
+            llamaClient.generateChatCompletion(req, maxTokens = 48, temperature = 0f).trim().take(300)
+        } catch (_: Throwable) {
+            ""
+        }
+        val out = if (isStorableReply(words)) words else ""
+        lastExpansion = question to out
+        android.util.Log.i("LATAS_AGENT", "Búsqueda minuciosa: «${out.take(80)}»")
+        return out
     }
 
     private fun withKnowledge(question: String, hits: List<Hit>): String = buildString {

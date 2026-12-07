@@ -7,16 +7,17 @@ package com.localai.latas.knowledge
 data class Piece(val page: Int, val text: String)
 
 /**
- * Cuts the pages of a document into pieces of about [TARGET] characters, along paragraph and sentence
+ * Cuts the pages of a document into pieces of about 700 characters (450 when precise), along paragraph and sentence
  * limits, with a short overlap so an answer that straddles a cut is still found whole in one piece.
  */
 object Chunker {
-    const val TARGET = 700
-    const val MAX = 1000
-    private const val OVERLAP = 150
     private const val MIN_USEFUL = 40
 
-    fun chunk(pages: List<String>): List<Piece> {
+    /** [precise]: smaller pieces (450 characters), so a match points at the exact passage; standard is 700. */
+    fun chunk(pages: List<String>, precise: Boolean = false): List<Piece> {
+        val TARGET = if (precise) 450 else 700
+        val MAX = if (precise) 700 else 1000
+        val OVERLAP = 150
         val out = ArrayList<Piece>()
         val buf = StringBuilder()
         var bufPage = 1
@@ -33,7 +34,7 @@ object Chunker {
 
         pages.forEachIndexed { i, raw ->
             val page = i + 1
-            for (unit in units(raw)) {
+            for (unit in units(raw, TARGET, MAX)) {
                 if (fresh == 0) bufPage = page
                 if (buf.isNotEmpty() && fresh > 0 && buf.length + unit.length + 1 > TARGET) {
                     flush()
@@ -52,7 +53,7 @@ object Chunker {
     }
 
     /** Paragraphs (blank-line separated, PDF line breaks joined), and sentences of any paragraph longer than [MAX]. */
-    private fun units(page: String): List<String> {
+    private fun units(page: String, TARGET: Int, MAX: Int): List<String> {
         val res = ArrayList<String>()
         for (para in page.replace("\r", "").split(Regex("\n\\s*\n"))) {
             // Join the hard line breaks of the PDF; "extra-\nordinary" loses its hyphen.

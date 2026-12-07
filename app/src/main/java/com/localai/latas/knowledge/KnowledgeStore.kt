@@ -58,6 +58,16 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         get() = prefs.getInt(PREF_DEPTH, 1).coerceIn(0, 2)
         set(v) { prefs.edit().putInt(PREF_DEPTH, v.coerceIn(0, 2)).apply() }
 
+    /** Index with smaller pieces and word pairs (slower to add, finds the exact passage better). Applies to files added from now on. */
+    var preciseIndex: Boolean
+        get() = prefs.getBoolean(PREF_PRECISE, false)
+        set(v) { prefs.edit().putBoolean(PREF_PRECISE, v).apply() }
+
+    /** Before searching, the model rewrites the question as keywords, synonyms and translations (a few seconds more per question). */
+    var thorough: Boolean
+        get() = prefs.getBoolean(PREF_THOROUGH, false)
+        set(v) { prefs.edit().putBoolean(PREF_THOROUGH, v).apply() }
+
     fun currentDepth(): Depth = Depth.of(depth)
 
     suspend fun documents(): List<KnowledgeDocEntity> = dao.docs()
@@ -71,7 +81,8 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
             onProgress(tr("Reading page $done of $total…", "Leyendo página $done de $total…"))
         }
         onProgress(tr("Tokenizing…", "Tokenizando…"))
-        val pieces = Chunker.chunk(read.pages)
+        val precise = preciseIndex
+        val pieces = Chunker.chunk(read.pages, precise)
         if (pieces.isEmpty()) throw DocumentReader.ReadError(
             tr("No text found. A scanned PDF (pictures of pages) has none: it needs OCR first.",
                 "No se encontró texto. Un PDF escaneado (fotos de páginas) no tiene: hace falta pasarlo antes por OCR.")
@@ -84,7 +95,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
             val id = dao.insertDoc(doc)
             doc = doc.copy(id = id)
             pieces.chunked(200).forEach { group ->
-                dao.insertChunks(group.map { KnowledgeChunkEntity(docId = id, page = it.page, text = it.text, terms = Tokenizer.terms(it.text).joinToString(" ")) })
+                dao.insertChunks(group.map { KnowledgeChunkEntity(docId = id, page = it.page, text = it.text, terms = Tokenizer.terms(it.text).let { t -> if (precise) t + Tokenizer.bigrams(t) else t }.joinToString(" ")) })
             }
         }
         invalidate()
@@ -108,10 +119,16 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
      * The best [limit] pieces for [question], within [maxChars] of text in all; empty when nothing matches well
      * (a question about something else must get no documents at all).
      */
-    suspend fun search(question: String, limit: Int = 4, maxChars: Int = 3200): List<Hit> {
+    suspend fun search(question: String, limit: Int = 4, maxChars: Int = 3200, expansion: String = ""): List<Hit> {
         if (!enabled) return emptyList()
-        val q = Tokenizer.terms(question).distinct()
+        val qTerms = Tokenizer.terms(question)
+        // Words added by the model count less than the ones the user wrote.
+        val weight = HashMap<String, Double>()
+        qTerms.forEach { weight[it] = 1.0 }
+        Tokenizer.terms(expansion).forEach { weight.putIfAbsent(it, 0.6) }
+        val q = weight.keys.toList()
         if (q.isEmpty()) return emptyList()
+        val pairs = Tokenizer.bigrams(qTerms).distinct()
         val idx = index() ?: return emptyList()
 
         val n = idx.chunks.size.toDouble()
@@ -127,11 +144,13 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
             for (t in q) {
                 val f = tf[t] ?: continue
                 matched++
-                score += idf.getValue(t) * (f * (K1 + 1)) / (f + K1 * (1 - B + B * len / idx.avgLen))
+                score += weight.getValue(t) * idf.getValue(t) * (f * (K1 + 1)) / (f + K1 * (1 - B + B * len / idx.avgLen))
             }
             if (matched == 0) continue
             // Several different question words in one piece beat one word repeated.
             score *= 0.5 + 0.5 * matched / q.size
+            // Pieces indexed in precise mode also carry word pairs: a phrase of the question found as such is a strong sign.
+            for (b in pairs) if (tf.containsKey(b)) score += 1.5
             scored.add(i to score)
         }
         if (scored.isEmpty()) return emptyList()
@@ -140,15 +159,24 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         // Too weak a match is noise: one common word in a huge book.
         if (best < MIN_SCORE) return emptyList()
 
-        val hits = ArrayList<Hit>()
+        // Pieces of several documents: no document takes more than half the places while others match too.
+        val perDocCap = maxOf(1, (limit + 1) / 2)
+        val taken = ArrayList<Int>()
+        val perDoc = HashMap<Long, Int>()
         var chars = 0
+        fun fits(i: Int) = chars + idx.chunks[i].text.length <= maxChars || taken.isEmpty()
         for ((i, s) in scored) {
-            if (hits.size >= limit || s < best * 0.45) break
-            val c = idx.chunks[i]
-            if (hits.isNotEmpty() && chars + c.text.length > maxChars) continue
-            hits.add(Hit(idx.docNames[c.docId] ?: "?", c.page, c.text, s))
-            chars += c.text.length
+            if (taken.size >= limit || s < best * 0.45) break
+            val d = idx.chunks[i].docId
+            if ((perDoc[d] ?: 0) >= perDocCap || !fits(i)) continue
+            taken.add(i); perDoc.merge(d, 1, Int::plus); chars += idx.chunks[i].text.length
         }
+        for ((i, s) in scored) { // free places go to the best of what is left
+            if (taken.size >= limit || s < best * 0.45) break
+            if (i in taken || !fits(i)) continue
+            taken.add(i); chars += idx.chunks[i].text.length
+        }
+        val hits = taken.map { i -> val c = idx.chunks[i]; Hit(idx.docNames[c.docId] ?: "?", c.page, c.text, scored.first { it.first == i }.second) }
         return hits
     }
 
@@ -175,7 +203,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
             chunks.forEachIndexed { i, c ->
                 val tf = HashMap<String, Int>()
                 var len = 0
-                for (t in c.terms.split(' ')) { if (t.isEmpty()) continue; tf.merge(t, 1, Int::plus); len++ }
+                for (t in c.terms.split(' ')) { if (t.isEmpty()) continue; tf.merge(t, 1, Int::plus); if ('_' !in t) len++ }
                 tf.keys.forEach { df.merge(it, 1, Int::plus) }
                 lens[i] = len
                 tfs.add(tf)
@@ -192,6 +220,8 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
     companion object {
         const val PREF_ENABLED = "KNOWLEDGE_ENABLED"
         const val PREF_DEPTH = "KNOWLEDGE_DEPTH"
+        const val PREF_PRECISE = "KNOWLEDGE_PRECISE"
+        const val PREF_THOROUGH = "KNOWLEDGE_THOROUGH"
         private const val K1 = 1.5
         private const val B = 0.75
         private const val MIN_SCORE = 1.2
