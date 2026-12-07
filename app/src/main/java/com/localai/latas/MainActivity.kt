@@ -369,6 +369,7 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putBoolean(TelegramLlamaService.PREF_WIPE_MEMORY_ON_START, checked).apply()
         }
         btnWipeMemory.setOnClickListener { confirmWipeMemory() }
+        setupKnowledge()
         findViewById<CompoundButton>(R.id.checkImageGpu).apply {
             isChecked = prefs.getBoolean(TelegramLlamaService.PREF_IMAGE_GPU, false)
             setOnCheckedChangeListener { _, checked ->
@@ -428,6 +429,102 @@ class MainActivity : AppCompatActivity() {
             tr("Empty: the bot remembers no conversation.", "Vacía: el bot no recuerda ninguna conversación.")
         } else {
             tr("$messages recent messages", "$messages mensajes recientes") + if (summaries > 0) tr(" and a summary of what came before.", " y un resumen de lo anterior.") else "."
+        }
+    }
+
+    // ---- Offline knowledge: PDFs the bot answers from ----------------------------------------------------------------
+
+    private val pickKnowledgeLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) importKnowledge(uris)
+    }
+    private var importingKnowledge = false
+
+    private fun setupKnowledge() {
+        val store = com.localai.latas.knowledge.KnowledgeStore(this, AppDatabase.getDatabase(this))
+        val add = findViewById<MaterialButton>(R.id.btnKnowledgeAdd)
+        val remove = findViewById<MaterialButton>(R.id.btnKnowledgeRemove)
+        findViewById<TextView>(R.id.tvKnowledgeTitle).text = tr("Offline knowledge", "Conocimiento sin conexión")
+        add.text = tr("Add PDF", "Añadir PDF")
+        remove.text = tr("Remove", "Quitar")
+        findViewById<CompoundButton>(R.id.switchKnowledge).apply {
+            text = tr("Answer using my documents", "Responder usando mis documentos")
+            isChecked = store.enabled
+            setOnCheckedChangeListener { _, checked -> store.enabled = checked }
+        }
+        add.setOnClickListener { pickKnowledgeLauncher.launch(arrayOf("application/pdf", "text/plain", "text/markdown")) }
+        remove.setOnClickListener { confirmRemoveKnowledge(store) }
+        val depthBtn = findViewById<MaterialButton>(R.id.btnKnowledgeDepth)
+        val ctx = { com.localai.latas.memory.AdvancedMemoryManager.contextTokens }
+        fun names() = listOf(
+            tr("Fast: short excerpts, quickest answer", "Rápido: fragmentos cortos, respuesta más veloz"),
+            tr("Balanced: good for most questions", "Equilibrado: bueno para casi todo"),
+            tr("Deep: more text, slower (needs a large context)", "Profundo: más texto, más lento (pide contexto grande)")
+        )
+        fun refreshDepth() {
+            val d = store.currentDepth()
+            depthBtn.text = tr("Depth: ", "Profundidad: ") + names()[d.ordinal].substringBefore(':') + " (≈ +${d.approxTokens(ctx())} tokens)"
+        }
+        refreshDepth()
+        depthBtn.setOnClickListener {
+            val items = names().mapIndexed { i, n -> n + " (≈ +${com.localai.latas.knowledge.Depth.of(i).approxTokens(ctx())} tokens)" }.toTypedArray()
+            MaterialAlertDialogBuilder(this)
+                .setTitle(tr("Speed or knowledge", "Velocidad o conocimiento"))
+                .setSingleChoiceItems(items, store.depth) { dlg, which -> store.depth = which; refreshDepth(); dlg.dismiss() }
+                .show()
+        }
+        lifecycleScope.launch { renderKnowledge(store) }
+    }
+
+    private suspend fun renderKnowledge(store: com.localai.latas.knowledge.KnowledgeStore) {
+        val docs = store.documents()
+        findViewById<MaterialButton>(R.id.btnKnowledgeRemove).isEnabled = docs.isNotEmpty()
+        findViewById<TextView>(R.id.tvKnowledgeStatus).text = if (docs.isEmpty()) {
+            tr("Add PDFs and the bot will answer from them, with no internet. Each file is read on the phone, cut into pieces and tokenized; only the pieces that match a question are given to the model.",
+                "Añade PDFs y el bot responderá a partir de ellos, sin internet. Cada archivo se lee en el teléfono, se divide en fragmentos y se tokeniza; al modelo solo se le dan los fragmentos que encajan con la pregunta.")
+        } else docs.joinToString("\n") { "• ${it.name} (${it.pages} ${tr("pages", "págs.")}, ${it.chunks} ${tr("pieces", "fragmentos")})" }
+    }
+
+    private fun importKnowledge(uris: List<Uri>) {
+        if (importingKnowledge) return
+        importingKnowledge = true
+        val store = com.localai.latas.knowledge.KnowledgeStore(this, AppDatabase.getDatabase(this))
+        val add = findViewById<MaterialButton>(R.id.btnKnowledgeAdd)
+        val status = findViewById<TextView>(R.id.tvKnowledgeStatus)
+        add.isEnabled = false
+        lifecycleScope.launch {
+            val errors = ArrayList<String>()
+            for (uri in uris) {
+                try {
+                    store.import(uri) { line -> runOnUiThread { status.text = line } }
+                } catch (e: Exception) {
+                    errors.add(e.message ?: e.javaClass.simpleName)
+                } catch (e: OutOfMemoryError) {
+                    errors.add(tr("Not enough memory for this file.", "No hay memoria suficiente para este archivo."))
+                }
+            }
+            importingKnowledge = false
+            add.isEnabled = true
+            renderKnowledge(store)
+            if (errors.isNotEmpty()) Toast.makeText(this@MainActivity, errors.joinToString("\n"), Toast.LENGTH_LONG).show()
+            else Toast.makeText(this@MainActivity, tr("Added to the knowledge.", "Añadido al conocimiento."), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun confirmRemoveKnowledge(store: com.localai.latas.knowledge.KnowledgeStore) {
+        lifecycleScope.launch {
+            val docs = store.documents()
+            if (docs.isEmpty()) return@launch
+            val names = (docs.map { it.name } + tr("All of them", "Todos")).toTypedArray()
+            MaterialAlertDialogBuilder(this@MainActivity)
+                .setTitle(tr("Remove from the knowledge", "Quitar del conocimiento"))
+                .setItems(names) { _, which ->
+                    lifecycleScope.launch {
+                        if (which == docs.size) store.clear() else store.delete(docs[which].id)
+                        renderKnowledge(store)
+                    }
+                }
+                .setNegativeButton(tr("Cancel", "Cancelar"), null)
+                .show()
         }
     }
 

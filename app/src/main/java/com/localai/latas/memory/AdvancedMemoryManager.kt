@@ -8,6 +8,8 @@ import androidx.room.withTransaction
 import com.localai.latas.db.AppDatabase
 import com.localai.latas.db.MessageEntity
 import com.localai.latas.db.SessionEntity
+import com.localai.latas.knowledge.Hit
+import com.localai.latas.knowledge.KnowledgeStore
 import com.localai.latas.llama.LlamaApiClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,12 +33,18 @@ data class PendingTurn(
  */
 class AdvancedMemoryManager(
     private val db: AppDatabase,
-    private val llamaClient: LlamaApiClient
+    private val llamaClient: LlamaApiClient,
+    /** Offline documents the user added; null = none. */
+    private val knowledge: KnowledgeStore? = null
 ) {
     private val chatDao = db.chatDao()
 
-    /** Builds the prompt for [userPrompt] from memory without writing anything. */
-    suspend fun buildPayload(sessionId: String, userPrompt: String): JSONArray {
+    /**
+     * Builds the prompt for [userPrompt] from memory without writing anything. With [useKnowledge], the pieces of the
+     * user's offline documents that match [userPrompt] go in front of the question (this turn only: the memory keeps
+     * the plain question, see [newTurn]).
+     */
+    suspend fun buildPayload(sessionId: String, userPrompt: String, useKnowledge: Boolean = true): JSONArray {
         val summary = chatDao.getSession(sessionId)?.summary.orEmpty()
         val recent = recentWithinBudget(chatDao.getMessages(sessionId))
 
@@ -50,8 +58,35 @@ class AdvancedMemoryManager(
         for (msg in recent) {
             payload.put(JSONObject().put("role", msg.role).put("content", clip(msg.content, MAX_PROMPT_MESSAGE_CHARS)))
         }
-        payload.put(JSONObject().put("role", "user").put("content", userPrompt))
+        val hits = if (useKnowledge) findKnowledge(userPrompt) else emptyList()
+        payload.put(JSONObject().put("role", "user").put("content", if (hits.isEmpty()) userPrompt else withKnowledge(userPrompt, hits)))
         return payload
+    }
+
+    /** Pieces of the offline documents that answer [question]; empty with no documents, with the switch off, or no match. */
+    suspend fun findKnowledge(question: String): List<Hit> {
+        val store = knowledge ?: return emptyList()
+        return try {
+            // The depth the user chose, capped by the context window: the history and the answer need room, and every token costs time.
+            val d = store.currentDepth()
+            store.search(question, limit = d.pieces, maxChars = d.maxFor(contextTokens))
+        } catch (e: Exception) {
+            android.util.Log.w("LATAS_AGENT", "Búsqueda en documentos fallida: ${e.message}")
+            emptyList()
+        }.also { if (it.isNotEmpty()) android.util.Log.i("LATAS_AGENT", "Documentos: ${it.size} fragmentos (${it.joinToString { h -> "${h.docName} p.${h.page}" }})") }
+    }
+
+    private fun withKnowledge(question: String, hits: List<Hit>): String = buildString {
+        append(tr("Excerpts from the user's own documents (their offline knowledge):\n", "Fragmentos de los documentos del usuario (su conocimiento sin conexión):\n"))
+        hits.forEachIndexed { i, h ->
+            append("[").append(i + 1).append("] ").append(h.docName).append(", ").append(tr("page ", "pág. ")).append(h.page).append(":\n")
+            append(h.text).append("\n\n")
+        }
+        append(tr("Answer the question below using these excerpts when they are relevant, and mention the document and page. " +
+            "If they do not contain the answer, say so and answer from what you know.\n\nQuestion: ",
+            "Responde a la pregunta de abajo usando estos fragmentos cuando sean relevantes, y menciona el documento y la página. " +
+            "Si no contienen la respuesta, dilo y responde con lo que sabes.\n\nPregunta: "))
+        append(question)
     }
 
     /** Starts a turn; pass the result to [commitTurn] once the reply has been sent. */

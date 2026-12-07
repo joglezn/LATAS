@@ -2,6 +2,7 @@
 
 ## 0.1.0-beta.2 (unreleased)
 
+- **Offline knowledge.** Add PDFs (or .txt/.md) in the app ("Offline knowledge"): each file is read on the phone, cut into pieces of ~700 characters, tokenized (no accents, no stop words, light stemming) and indexed (BM25) in the app's database. For every question only the pieces that match are given to the model, with the document and page, so it answers from your documents with no internet and no extra model. A **depth** setting trades speed for knowledge (Fast ≈ +350 prompt tokens, Balanced ≈ +700, Deep ≈ +1300, always capped to a quarter of the context window); nothing is added when no piece matches well, and a question the documents cover skips the automatic web search. The memory stores the plain question, not the excerpts. Scanned PDFs (pictures) have no text and need OCR first. Database version 2 (migration keeps all conversations). Not run on a phone yet.
 - The home screen tagline no longer says "on Telegram"; the server status titles ("Loading", "Active", "Off") and the model descriptions follow the app language (some were frozen in Spanish by code that ran once at start).
 - **Smaller native libraries:** the build now pins the NDK (`ndkVersion`), so Android Gradle can strip the debug information it was shipping inside the `.so` files (`liblatas_sd.so` 309 MB to 42 MB, `liblatas_llama.so` 81 MB to 11 MB). The Play bundle goes from 161.8 MB to 109.5 MB.
 - The bundle carries the native debug symbols (`SYMBOL_TABLE`, in `BUNDLE-METADATA`, not delivered to phones) so Google Play can read native crashes.

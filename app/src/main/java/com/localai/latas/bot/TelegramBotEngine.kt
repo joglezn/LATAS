@@ -1419,7 +1419,8 @@ class TelegramBotEngine(
     private suspend fun wantsWeb(sessionId: String, text: String): Boolean = when (WebIntent.needsWeb(text)) {
         WebIntent.Need.YES -> true
         WebIntent.Need.NO -> false
-        WebIntent.Need.MAYBE -> agentOrchestrator.needsWebSearch(sessionId, text)
+        // A question the user's own documents answer does not go to the internet.
+        WebIntent.Need.MAYBE -> !agentOrchestrator.documentsCover(text) && agentOrchestrator.needsWebSearch(sessionId, text)
     }
 
     /**
