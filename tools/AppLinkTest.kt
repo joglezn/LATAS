@@ -30,6 +30,8 @@ object AppLinkTest {
         val tmp = File(System.getProperty("java.io.tmpdir"), "latas_link_test").apply { deleteRecursively(); mkdirs() }
         val throttle = AuthThrottle()
         val appHost = AppHost(book, throttle, tmp) { "fake-model" }
+        var approved = true; var asked = ArrayList<Pair<String, String>>()
+        appHost.approvePairing = { n, f -> asked.add(n to f); approved }
         val server = ApiServer({ q, r, p -> appHost.handle(q, r, p) }, appHost.authenticate(), setOf("127.0.0.1"),
             Tls.serverContext(host.kp.private, host.cert, true), Limits(maxBodyBytes = AppHost.MAX_UPLOAD), requireClientCert = true, throttle = throttle,
             ownAuthPaths = AppHost.OWN_AUTH_PATHS, isPrivate = { NetGuard.isPrivate(it) || it.isLoopbackAddress })
@@ -57,11 +59,18 @@ object AppLinkTest {
         // wrong secret
         check(try { client(remote).pair("wrong-wrong-wrong-wrong", "x"); false } catch (e: Exception) { true }, "wrong secret refused")
         check(book.list().isEmpty(), "nothing saved after a wrong secret")
+        // the owner of the host rejects: the phone is not paired and the code is used up
+        approved = false
+        check(try { client(remote).pair(secret, "Attacker"); false } catch (e: Exception) { true }, "the owner can reject a pairing")
+        check(book.list().isEmpty() && asked.size == 1 && asked[0].second == remote.fp, "rejected: nothing saved, the owner was shown name and fingerprint")
+        check(try { client(remote).pair(secret, "retry"); false } catch (e: Exception) { true }, "a rejected code cannot be used again")
+        approved = true
+        val secretB = book.newSecret()!!
         // right secret
-        check(client(remote).pair(secret, "My <phone>!") == "fake-model", "pairing works")
+        check(client(remote).pair(secretB, "My <phone>!") == "fake-model", "pairing works")
         check(book.list().size == 1 && book.list()[0].fingerprint == remote.fp && book.list()[0].name == "My phone", "device saved with a clean name: ${book.list().map { it.name }}")
         // the secret works once
-        check(try { client(stranger).pair(secret, "again"); false } catch (e: Exception) { true }, "secret cannot be reused")
+        check(try { client(stranger).pair(secretB, "again"); false } catch (e: Exception) { true }, "secret cannot be reused")
         check(book.list().size == 1, "still one device")
         // only one phone at a time: no new code while one is paired, and a code made before cannot be used either
         check(book.newSecret() == null, "no new code while a phone is paired")

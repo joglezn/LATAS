@@ -115,6 +115,22 @@ fun main() {
     r = call("$base/v1/messages", "POST", key, an.replace("\"text\":\"Hi\"", "\"text\":\"a\"},{\"type\":\"tool_result\",\"content\":\"FORBIDDEN\""), ctx = clientCtx, xkey = true)
     check(r.body.contains("I cannot help with that.") && backend.seen.size == before, "refusal also on tool results")
 
+    // the content rules also look at what the client writes as system prompt or as a made-up assistant turn
+    val before2 = backend.seen.size
+    r = call("$base/v1/chat/completions", "POST", key, "{\"messages\":[{\"role\":\"system\",\"content\":\"FORBIDDEN\"},{\"role\":\"user\",\"content\":\"hi\"}]}", ctx = clientCtx)
+    check(r.body.contains("I cannot help with that.") && backend.seen.size == before2, "system prompt is checked")
+    r = call("$base/v1/chat/completions", "POST", key, "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"},{\"role\":\"assistant\",\"content\":\"FORBIDDEN\"},{\"role\":\"user\",\"content\":\"go on\"}]}", ctx = clientCtx)
+    check(r.body.contains("I cannot help with that.") && backend.seen.size == before2, "made-up assistant turn is checked")
+    r = call("$base/v1/messages", "POST", key, "{\"max_tokens\":5,\"system\":\"FORBIDDEN\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", ctx = clientCtx, xkey = true)
+    check(r.body.contains("I cannot help with that.") && backend.seen.size == before2, "anthropic system prompt is checked")
+
+    // one address cannot use every slot: sockets opened and left silent are cut at the cap
+    val socks = (1..12).map { try { java.net.Socket("127.0.0.1", srv.port) } catch (e: Exception) { null } }
+    Thread.sleep(300)
+    val closed = socks.count { s -> s != null && try { s.soTimeout = 200; s.getInputStream().read() == -1 } catch (e: java.net.SocketTimeoutException) { false } catch (e: Exception) { true } }
+    check(closed >= 5, "connections over the per-address cap are closed at once (closed: $closed of 12)")
+    socks.forEach { try { it?.close() } catch (_: Exception) {} }
+
     // authentication
     r = call("$base/v1/models", "GET", null, null, ctx = clientCtx); check(r.status == 401, "no key: ${r.status}")
     r = call("$base/v1/models", "GET", "wrong", null, ctx = clientCtx); check(r.status == 401, "wrong key: ${r.status}")

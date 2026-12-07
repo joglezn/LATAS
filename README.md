@@ -109,7 +109,7 @@ clients on small tasks. No images over the API, no embeddings, no guarantee that
 
 ### Network server / Remote client: phone to phone
 On the host phone: mode *Network server*, ▶, **Network settings → Pair a phone**, copy the code. On the other phone: mode *Remote client*, **Network settings**, paste the code, **Pair**, ▶, **Open chat**.
-The code works once and for 5 minutes. **Only one phone can be paired at a time**: to pair another, revoke the current one first (also needed after reinstalling LATAS on the remote phone).
+The code works once and for 5 minutes, and the host phone asks its owner to **accept** the pairing (name and key fingerprint) before the other phone gets in. **Only one phone can be paired at a time**: to pair another, revoke the current one first (also needed after reinstalling LATAS on the remote phone).
 
 ### Security in short
 Details and limits: [docs/security-network.md](docs/security-network.md).

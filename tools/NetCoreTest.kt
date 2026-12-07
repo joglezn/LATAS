@@ -52,6 +52,26 @@ fun main() {
     val slow = object : java.io.InputStream() { var n = 0; override fun read(): Int { Thread.sleep(40); return "GET / HTTP/1.1\r\nX: ".getOrElse(n++ % 20) { 'a' }.code } }
     check(try { HttpParser.readHead(slow, Limits(headDeadlineMs = 300)); false } catch (e: HttpError) { e.status == 408 }, "slowloris is cut by the head deadline")
 
+    // fuzz: whatever arrives, the parsers fail only in the expected way (no crash, no hang, no other exception)
+    val rnd = java.util.Random(42)
+    val seeds = listOf("GET /v1/models HTTP/1.1\r\nHost: a\r\nAuthorization: Bearer x\r\n\r\n", "POST /v1/chat/completions HTTP/1.1\r\nContent-Length: 12\r\nHost: a\r\n\r\n{\"a\":[1,2]}")
+    var odd = 0
+    repeat(20000) {
+        val b = seeds[rnd.nextInt(seeds.size)].toByteArray(Charsets.ISO_8859_1)
+        repeat(1 + rnd.nextInt(6)) { when (rnd.nextInt(3)) { 0 -> b[rnd.nextInt(b.size)] = rnd.nextInt(256).toByte(); 1 -> if (b.size > 3) b[rnd.nextInt(b.size)] = "\r\n: ".random().code.toByte(); else -> b[rnd.nextInt(b.size)] = 0 } }
+        try { val s = ByteArrayInputStream(b); val h = HttpParser.readHead(s); HttpParser.readBody(h, s) } catch (e: HttpError) {} catch (e: Throwable) { odd++ ; if (odd < 3) println("fuzz http: " + e) }
+    }
+    check(odd == 0, "http fuzz: $odd unexpected exceptions")
+    val jseeds = listOf("{\"a\":[1,2.5,\"x\\u00e9\",true,null],\"b\":{\"c\":-12e3}}", "[[[[1]]]]", "\"abc\\n\"")
+    var jodd = 0
+    repeat(30000) {
+        val sb = StringBuilder(jseeds[rnd.nextInt(jseeds.size)])
+        repeat(1 + rnd.nextInt(5)) { if (sb.isNotEmpty()) sb.setCharAt(rnd.nextInt(sb.length), "{}[]\":,\\-+.eE0123456789tfnu \u0000".random()) }
+        try { Json.parse(sb.toString()) } catch (e: JsonError) {} catch (e: Throwable) { jodd++; if (jodd < 3) println("fuzz json: " + e) }
+    }
+    check(jodd == 0, "json fuzz: $jodd unexpected exceptions")
+    check(try { Json.parse("[".repeat(100000)); false } catch (e: JsonError) { true }, "very deep JSON is refused, no stack overflow")
+
     // private addresses
     for (ok in listOf("10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "100.64.0.1", "100.127.1.1", "169.254.1.1", "fd7a:115c:a1e0::1", "fe80::1", "::ffff:192.168.1.9"))
         check(NetGuard.isPrivate(InetAddress.getByName(ok)), "private $ok")

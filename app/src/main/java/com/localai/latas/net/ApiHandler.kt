@@ -129,9 +129,10 @@ class ApiHandler(private val backend: ApiBackend, private val policy: ApiPolicy)
         val all = ArrayList<Pair<String, String>>(); all.add("system" to sys); all.addAll(merged)
         val chars = all.sumOf { it.second.length }
         if (chars > MAX_PROMPT_CHARS) throw ApiError(413, "invalid_request_error", "prompt too large")
-        // the content rules look at everything the user side sent (also tool results): the minors rule cannot be skipped through the API
+        // The content rules look at EVERYTHING the client sent: user turns, tool results, and also the system prompt and the assistant turns, which a
+        // client writes itself (a made-up "assistant" turn or a system prompt is the usual way to steer a model): the minors rule cannot be skipped through the API.
         var refusal: String? = null
-        for ((r, t) in merged) if (r == "user") { refusal = policy.refusal(t); if (refusal != null) break }
+        for (t in system + merged.map { it.second }) { refusal = policy.refusal(t); if (refusal != null) break }
         return Job(all, maxTokens, temperature, stream, chars, refusal)
     }
 

@@ -43,7 +43,9 @@ class ApiServer(
     private val allowedHosts: Set<String>,
     private val tls: SSLContext?,
     private val limits: Limits = Limits(),
-    private val maxConnections: Int = 8,
+    private val maxConnections: Int = 16,
+    /** Open connections one address may have: a device on the network cannot use up every slot by opening sockets and sending nothing. */
+    private val maxPerAddress: Int = 6,
     /** Mutual TLS: every client must show a certificate (the app layer decides which are authorised). */
     private val requireClientCert: Boolean = false,
     private val log: (String) -> Unit = {},
@@ -55,6 +57,7 @@ class ApiServer(
 ) {
     private var server: ServerSocket? = null
     private var acceptor: Thread? = null
+    private val perAddress = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
     private val pool = ThreadPoolExecutor(0, maxConnections, 30, TimeUnit.SECONDS, SynchronousQueue())
     @Volatile private var running = false
 
@@ -88,7 +91,10 @@ class ApiServer(
             val s = try { ss.accept() } catch (e: IOException) { if (running) log("accept: ${e.javaClass.simpleName}"); break }
             try {
                 if (!isPrivate(s.inetAddress)) { s.close(); continue }   // never talks to a public address
-                pool.execute { serve(s) }
+                val who = s.inetAddress.hostAddress ?: "?"
+                val n = perAddress.getOrPut(who) { java.util.concurrent.atomic.AtomicInteger() }
+                if (n.incrementAndGet() > maxPerAddress) { n.decrementAndGet(); s.close(); continue }
+                pool.execute { try { serve(s) } finally { if (n.decrementAndGet() <= 0) perAddress.remove(who, n) } }
             } catch (e: RejectedExecutionException) { try { s.close() } catch (_: IOException) {} }
         }
     }

@@ -31,6 +31,10 @@ class NetworkHost(private val prefs: SharedPreferences, private val cacheDir: Fi
         private val _status = MutableStateFlow(NetStatus())
         val status: StateFlow<NetStatus> = _status
         @Volatile var current: NetworkHost? = null
+        /** A phone with a valid code is waiting for the owner to accept it (the settings screen asks). */
+        class PendingPair(val name: String, val fingerprint: String, val decide: (Boolean) -> Unit)
+        private val _pending = MutableStateFlow<PendingPair?>(null)
+        val pending: StateFlow<PendingPair?> = _pending
     }
 
     private val store = NetStore(prefs)
@@ -64,6 +68,13 @@ class NetworkHost(private val prefs: SharedPreferences, private val cacheDir: Fi
             if (store.linkEnabled) {
                 val h = AppHost(book, linkThrottle, File(cacheDir, "link_in"), { llama.modelName() })
                 host = h
+                h.approvePairing = { name, fp ->
+                    val answer = java.util.concurrent.CompletableFuture<Boolean>()
+                    _pending.value = PendingPair(name, fp) { answer.complete(it) }
+                    val ok = try { answer.get(60, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Exception) { false }
+                    _pending.value = null
+                    ok
+                }
                 link = ApiServer({ q, r, p -> h.handle(q, r, p) }, h.authenticate(), hosts, NetIdentity.serverContext(cert, true),
                     Limits(maxBodyBytes = AppHost.MAX_UPLOAD), requireClientCert = true, log = log, throttle = linkThrottle, ownAuthPaths = AppHost.OWN_AUTH_PATHS)
                     .also { it.start(bind, store.linkPort) }

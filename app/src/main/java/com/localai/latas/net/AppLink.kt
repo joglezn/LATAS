@@ -72,16 +72,26 @@ class PairingBook(private val store: PairedStore, private val now: () -> Long = 
     @Synchronized fun cancelPairing() { secret = null }
     @Synchronized fun pairingOpen() = secret != null && now() < expires
 
-    /** True (and the device is saved) if [given] is the open secret; the secret is used up either way when it matches. */
-    @Synchronized fun pair(given: String, fp: String, name: String): Boolean {
+    /** True if [given] is the open secret. The secret is used up when it matches, whatever happens next (a code is never tried twice). */
+    @Synchronized fun claim(given: String): Boolean {
         val s = secret
         if (hasPaired()) { secret = null; return false }   // never a second phone, even with a valid code
         if (s == null || now() >= expires || !NetGuard.constantTimeEquals(s, given)) return false
         secret = null
-        val clean = name.filter { it.isLetterOrDigit() || it in " ._-" }.take(40).ifBlank { "phone" }
-        store.save(store.load().filter { it.fingerprint != fp } + PairedDevice(fp, clean, now()))
         return true
     }
+
+    fun cleanName(name: String) = name.filter { it.isLetterOrDigit() || it in " ._-" }.take(40).ifBlank { "phone" }
+
+    /** Saves the device (after the owner of the host accepted it). False if a phone got paired in the meantime. */
+    @Synchronized fun add(fp: String, name: String): Boolean {
+        if (hasPaired()) return false
+        store.save(listOf(PairedDevice(fp, cleanName(name), now())))
+        return true
+    }
+
+    /** The code and the saving in one step, without asking the owner (tests). */
+    fun pair(given: String, fp: String, name: String): Boolean = claim(given) && add(fp, name)
     @Synchronized fun revoke(fp: String) { store.save(store.load().filter { it.fingerprint != fp }) }
     @Synchronized fun revokeAll() { store.save(emptyList()); secret = null }
 }
@@ -103,6 +113,11 @@ class AppHost(private val book: PairingBook, private val throttle: AuthThrottle,
     val epoch: Long = SecureRandom().nextLong() and Long.MAX_VALUE
     @Volatile var connectedSince = 0L
     var onPaired: (String) -> Unit = {}
+    /**
+     * Asked when a phone with a valid code wants to pair: shows the owner its name and key fingerprint and waits (the app: up to 60 s) for
+     * Accept or Reject. A code that leaks (sent by a messenger) is then not enough to get in: the owner of the host sees who is asking.
+     */
+    var approvePairing: (name: String, fingerprint: String) -> Boolean = { _, _ -> true }
 
     companion object {
         const val MAX_UPLOAD = 32 * 1024 * 1024
@@ -173,6 +188,7 @@ class AppHost(private val book: PairingBook, private val throttle: AuthThrottle,
                     need(req, "POST")
                     val name = rid() + "_" + ((req.head.query ?: "").substringAfter("name=", "photo.jpg").substringBefore('&').replace(SAFE, "_").take(60))
                     filesDir.mkdirs()
+                    filesDir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3_600_000 }?.forEach { it.delete() }   // do not fill the phone
                     File(filesDir, "up_$name").writeBytes(req.body)
                     resp.json(200, Json.write(mapOf("file" to name)))
                 }
@@ -192,18 +208,22 @@ class AppHost(private val book: PairingBook, private val throttle: AuthThrottle,
         need(req, "POST")
         val fp = peer.certFingerprint() ?: throw HttpError(401, "certificate required")
         val m = Json.parseObject(String(req.body, Charsets.UTF_8))
-        if (book.pair((m["secret"] as? String).orEmpty(), fp, (m["name"] as? String).orEmpty())) {
-            throttle.success(peer.address); onPaired(fp)
-            resp.json(200, Json.write(mapOf("ok" to true, "model" to modelName())))
-        } else {
+        if (!book.claim((m["secret"] as? String).orEmpty())) {
             throttle.failure(peer.address)
-            resp.json(401, Json.write(mapOf("error" to "wrong or expired code")))
+            resp.json(401, Json.write(mapOf("error" to "wrong or expired code"))); return
         }
+        val name = book.cleanName((m["name"] as? String).orEmpty())
+        if (!approvePairing(name, fp) || !book.add(fp, name)) {
+            resp.json(403, Json.write(mapOf("error" to "the owner of the host did not accept the pairing"))); return
+        }
+        throttle.success(peer.address); onPaired(fp)
+        resp.json(200, Json.write(mapOf("ok" to true, "model" to modelName())))
     }
 }
 
 /** The remote side: talks to the host over TLS, pinned to the host key. */
 class AppClient(private val host: String, private val port: Int, private val ctx: SSLContext) {
+    private val MAX_DOWNLOAD = 200L * 1024 * 1024
     private fun open(path: String, method: String, readTimeoutMs: Int): HttpsURLConnection {
         val c = URL("https://$host:$port$path").openConnection() as HttpsURLConnection
         c.sslSocketFactory = ctx.socketFactory
@@ -257,7 +277,13 @@ class AppClient(private val host: String, private val port: Int, private val ctx
     fun download(id: String, dest: File): Boolean {
         val c = open("/app/file/" + id.replace(Regex("[^A-Za-z0-9]"), ""), "GET", 120_000)
         if (c.responseCode != 200) return false
-        dest.outputStream().use { o -> c.inputStream.use { it.copyTo(o) } }; return true
+        // a file from the host is capped (a damaged or hostile host cannot fill this phone)
+        var total = 0L
+        dest.outputStream().use { o -> c.inputStream.use { i ->
+            val buf = ByteArray(16 * 1024)
+            while (true) { val n = i.read(buf); if (n < 0) break; total += n; if (total > MAX_DOWNLOAD) { dest.delete(); return false }; o.write(buf, 0, n) }
+        } }
+        return true
     }
     fun unpair() { try { post("/app/unpair", ByteArray(0), "application/json", 8000) } catch (_: Exception) {} }
 }

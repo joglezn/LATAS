@@ -18,6 +18,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.localai.latas.net.AppClient
@@ -38,6 +39,8 @@ class NetworkActivity : AppCompatActivity() {
     private lateinit var store: NetStore
     private lateinit var root: LinearLayout
     private lateinit var statusView: TextView
+    private var codeDialog: androidx.appcompat.app.AlertDialog? = null
+    private var askDialog: androidx.appcompat.app.AlertDialog? = null
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun mode() = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE).getString("CONNECTION_MODE", "inapp")
@@ -53,6 +56,21 @@ class NetworkActivity : AppCompatActivity() {
         statusView = text("", bold = true)
         lifecycleScope.launch {
             NetworkHost.status.collect { render() }
+        }
+        // A phone with a valid code asks to pair: the owner decides (so a leaked code is not enough to get in).
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                NetworkHost.pending.collect { p ->
+                    if (p == null) { askDialog?.dismiss(); askDialog = null; return@collect }
+                    codeDialog?.dismiss()
+                    askDialog = MaterialAlertDialogBuilder(this@NetworkActivity).setCancelable(false)
+                        .setTitle(tr("A phone wants to pair", "Un teléfono quiere emparejarse"))
+                        .setMessage(tr("Name: ${p.name}\n\nFingerprint of its key:\n${p.fingerprint}\n\nAccept only if it is the phone you are pairing now. You can compare the fingerprint with the one in that phone's Network settings → Security.",
+                            "Nombre: ${p.name}\n\nHuella de su clave:\n${p.fingerprint}\n\nAcepta solo si es el teléfono que estás emparejando ahora. Puedes comparar la huella con la de Ajustes de red → Seguridad de ese teléfono."))
+                        .setPositiveButton(tr("Accept", "Aceptar")) { _, _ -> p.decide(true) }
+                        .setNegativeButton(tr("Reject", "Rechazar")) { _, _ -> p.decide(false) }.show()
+                }
+            }
         }
         lifecycleScope.launch {
             RemoteBridge.state.collect { if (mode() == "remote") render() }
@@ -71,7 +89,10 @@ class NetworkActivity : AppCompatActivity() {
     }
     private fun button(t: String, onClick: () -> Unit) = Button(this).apply { text = t; isAllCaps = false; setOnClickListener { onClick() } }
     private fun copy(label: String, value: String) {
-        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, value))
+        val clip = ClipData.newPlainText(label, value)
+        // marked sensitive: Android 13+ hides the preview of what was copied (a key must not show on the screen)
+        if (android.os.Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
         Toast.makeText(this, tr("Copied", "Copiado"), Toast.LENGTH_SHORT).show()
     }
     private fun toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) = MaterialSwitch(this).apply {
@@ -213,7 +234,7 @@ class NetworkActivity : AppCompatActivity() {
             } else root.addView(button(tr("Pair a phone", "Emparejar un teléfono")) {
                 val code = NetworkHost.current?.pairingCode()
                 if (code == null) Toast.makeText(this, tr("Start the server first", "Inicia antes el servidor"), Toast.LENGTH_SHORT).show()
-                else MaterialAlertDialogBuilder(this).setTitle(tr("Pairing code", "Código de emparejamiento"))
+                else codeDialog = MaterialAlertDialogBuilder(this).setTitle(tr("Pairing code", "Código de emparejamiento"))
                     .setMessage(tr("Valid 5 minutes, works once. On the other phone choose \"Remote client\" and paste it. Share it only with that phone.", "Vale 5 minutos y se usa una sola vez. En el otro teléfono elige «Cliente remoto» y pégalo. Compártelo solo con ese teléfono.") + "\n\n" + code)
                     .setPositiveButton(tr("Copy", "Copiar")) { _, _ -> copy("LATAS code", code) }.setNegativeButton(tr("Close", "Cerrar"), null).show()
             })

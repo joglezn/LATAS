@@ -25,6 +25,8 @@ import javax.crypto.spec.GCMParameterSpec
 class NetStore(private val prefs: SharedPreferences) {
     companion object {
         private const val ALIAS = "latas_net_secret_key"
+        /** The key in memory: every request is checked against it, and asking the Keystore each time would let a stranger make the phone work by sending wrong keys. */
+        @Volatile private var cachedKey: String? = null
         private const val P_KEY = "NET_API_KEY_ENC"
         const val P_API_ON = "NET_API_ENABLED"       // computer API on in the server mode
         const val P_API_HTTPS = "NET_API_HTTPS"      // HTTPS (default) or plain HTTP
@@ -69,13 +71,15 @@ class NetStore(private val prefs: SharedPreferences) {
 
     /** The API key (256 random bits). Made on first use. Throws if the Keystore cannot keep it. */
     @Synchronized fun apiKey(): String {
-        prefs.getString(P_KEY, null)?.let { try { return dec(it) } catch (_: Exception) { /* lost key: make a new one */ } }
+        cachedKey?.let { return it }
+        prefs.getString(P_KEY, null)?.let { try { return dec(it).also { k -> cachedKey = k } } catch (_: Exception) { /* lost key: make a new one */ } }
         return regenerateApiKey()
     }
     @Synchronized fun regenerateApiKey(): String {
         val b = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val k = "latas_" + Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         prefs.edit().putString(P_KEY, enc(k)).apply()
+        cachedKey = k
         return k
     }
 
