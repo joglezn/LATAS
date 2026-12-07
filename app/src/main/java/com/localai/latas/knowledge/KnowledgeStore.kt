@@ -21,8 +21,7 @@ import java.io.File
  * app's database. For every question the pieces that best match it (BM25 over the tokens) are found and
  * given to the model with the question, so it answers from the documents. No embedding model, no network:
  * the search is instant and costs no RAM beyond the index.
- */
-/**
+ *
  * Speed against knowledge. On the phone every prompt token costs time (reading ~1300 tokens took 94 s on the CPU),
  * so the text given with a question is capped. [chars] is the cap, [pieces] the most pieces; the real cap is also
  * limited to a share of the model's context window ([maxFor]), so history and answer keep their room.
@@ -192,10 +191,9 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
             idx.search(question, limit, maxChars, expansion, topic, if (force) Bm25Index.COVERAGE_FORCED else if (prioritize) Bm25Index.COVERAGE_PRIORITY else Bm25Index.COVERAGE_STRICT, if (force) 1 else Bm25Index.minTerms, syn)
         }
         if (ranked.isEmpty()) return emptyList()
-        val chosen = ranked
         // Only the pieces chosen are read from the database; a neighbour that was chosen too lets the overlap be trimmed.
-        val texts = dao.texts(chosen.map { it.chunkId }).associate { it.id to it.text }
-        return idx.toHits(chosen, texts)
+        val texts = dao.texts(ranked.map { it.chunkId }).associate { it.id to it.text }
+        return idx.toHits(ranked, texts)
     }
 
     // ---- in-memory index (no texts), rebuilt after any change ------------------------------------------------------
