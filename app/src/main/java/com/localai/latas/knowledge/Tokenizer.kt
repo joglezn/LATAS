@@ -44,9 +44,28 @@ object Tokenizer {
     @JvmStatic var maxStem = 8
 
     /** Bump when [terms] changes: the stored index is then rebuilt from the stored text (see KnowledgeStore). */
-    const val VERSION = 2
+    const val VERSION = 3
 
-    private fun stem(w: String): String = stem0(w).let { (if (it.length > 4 && it.endsWith('e')) it.dropLast(1) else it).let { x -> if (x.length > maxStem && !x[0].isDigit()) x.take(maxStem) else x } } // price/prices/pricing -> pric
+    /** Strips verb endings and -ion nouns too (revisar / revisarse / revisión, erosión / erosionar, lubricación / lubricar). */
+    @JvmStatic var deepStem = true
+
+    private fun stem(w: String): String {
+        var x = stem0(w)
+        if (deepStem && !x[0].isDigit()) x = deep(x)
+        if (x.length > 4 && x.endsWith('e')) x = x.dropLast(1) // price/prices/pricing -> pric
+        if (x.length > maxStem && !x[0].isDigit()) x = x.take(maxStem)
+        return x
+    }
+
+    /** Each cut keeps at least 4 letters, so short words are not ground down to a syllable. */
+    private fun deep(w: String): String {
+        var x = w
+        if (x.length > 6 && (x.endsWith("arse") || x.endsWith("erse") || x.endsWith("irse"))) x = x.dropLast(2)       // revisarse -> revisar
+        if (x.length > 5 && (x.endsWith("ar") || x.endsWith("er") || x.endsWith("ir"))) x = x.dropLast(2)           // revisar -> revis
+        if (x.length > 8 && x.endsWith("acion")) x = x.dropLast(5)                                                  // lubricacion -> lubric
+        else if (x.length > 6 && x.endsWith("ion")) x = x.dropLast(3)                                               // revision -> revis
+        return x
+    }
 
     private fun stem0(w: String): String {
         if (w.length <= 4 || w[0].isDigit()) return w

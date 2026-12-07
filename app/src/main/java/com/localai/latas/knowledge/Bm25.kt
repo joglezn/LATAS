@@ -52,7 +52,8 @@ class Bm25Index private constructor(
      * (keywords the model added) that counts less than the question. With [topic] non-null only pieces of that topic count. A piece must
      * cover [minCoverage] of the question's weight: low = the documents are used on loose matches, high = only on clear ones.
      */
-    fun search(question: String, limit: Int, maxChars: Int, expansion: String = "", topic: String? = null, minCoverage: Double = Bm25Index.minCoverage): List<Ranked> {
+    @JvmOverloads
+    fun search(question: String, limit: Int, maxChars: Int, expansion: String = "", topic: String? = null, minCoverage: Double = Bm25Index.minCoverage, minTerms: Int = Bm25Index.minTerms): List<Ranked> {
         if (n == 0) return emptyList()
         val qTerms = Tokenizer.terms(question)
         val weight = LinkedHashMap<String, Double>()
@@ -114,6 +115,8 @@ class Bm25Index private constructor(
             val ci = touched[j]
             val coverage = maxOf(if (origMass > 0) origHit[ci] / origMass else 0.0, if (extraMass > 0) extraHit[ci] / extraMass else 0.0)
             if (coverage < minCoverage) continue
+            // With several words in the question, one lone word matching somewhere is not enough (unless the words the model added carry the match).
+            if (origCount[ci] < minOf(minTerms, original.size) && !(extraMass > 0 && extraHit[ci] / extraMass >= minCoverage)) continue
             // Several different words of the question in one piece beat one word repeated (the words the model added do not count here).
             val mult = if (original.isEmpty()) 1.0 else 0.5 + 0.5 * origCount[ci] / original.size
             scored.add(ci to score[ci] * mult + (pairBonus[ci] ?: 0.0) + nameBonus[chunkDoc[ci]])
@@ -128,8 +131,7 @@ class Bm25Index private constructor(
         }
         scored.sortByDescending { it.second }
         val best = scored.first().second
-        // Too weak a match is noise.
-        if (best < MIN_SCORE) return emptyList()
+        if (best < minScore) return emptyList()
 
         // Pieces of several documents: no document takes more than half the places while others match too.
         val perDocCap = maxOf(1, (limit + 1) / 2)
@@ -283,12 +285,15 @@ class Bm25Index private constructor(
     companion object {
         private const val K1 = 1.5
         private const val B = 0.75
-        const val MIN_SCORE = 1.2
+        /** Off: the coverage and word-count gates already stop noise, and an absolute score rejected every match in a tiny library (every term is in every piece, so its rarity is ~0). */
+        @JvmStatic var minScore = 0.0
         /** Share of the question's weight (by rarity of its words) a piece must contain to count at all. */
         @JvmStatic var minCoverage = 0.35
-        /** Coverage needed with "prioritize my documents" on / off (measured: below 0.25 recall does not grow; 0.50 lets only ~2 of 20 chit-chat questions through). */
+        /** Coverage needed with "prioritize my documents" on / off (measured on 71 documents with 2 words required: 0.25 keeps 98.4 % of the real questions and lets 5 of 22 chit-chat questions through; 0.60 keeps 97.5 % and lets 1 of 22). */
         const val COVERAGE_PRIORITY = 0.25
-        const val COVERAGE_STRICT = 0.50
+        const val COVERAGE_STRICT = 0.60
+        /** Words of the question that must be in the same piece (fewer if the question has fewer). */
+        @JvmStatic var minTerms = 2
         @JvmStatic var nameWeight = 0.5
         @JvmStatic var docPrior = 0.15
         private const val RELATIVE_CUT = 0.45
@@ -312,8 +317,9 @@ class InMemoryIndex(chunks: List<SearchChunk>) {
         index = b.build()
     }
 
-    fun search(question: String, limit: Int, maxChars: Int, expansion: String = "", topic: String? = null, minCoverage: Double = Bm25Index.minCoverage): List<Hit> {
-        val ranked = index.search(question, limit, maxChars, expansion, topic, minCoverage)
+    @JvmOverloads
+    fun search(question: String, limit: Int, maxChars: Int, expansion: String = "", topic: String? = null, minCoverage: Double = Bm25Index.minCoverage, minTerms: Int = Bm25Index.minTerms): List<Hit> {
+        val ranked = index.search(question, limit, maxChars, expansion, topic, minCoverage, minTerms)
         return index.toHits(ranked, texts)
     }
 }
