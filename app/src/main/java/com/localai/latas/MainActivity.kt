@@ -435,24 +435,27 @@ class MainActivity : AppCompatActivity() {
     // ---- Offline knowledge: PDFs the bot answers from ----------------------------------------------------------------
 
     private val pickKnowledgeLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) importKnowledge(uris)
+        if (uris.isNotEmpty()) askTopicThenImport(uris)
     }
     private var importingKnowledge = false
+    private lateinit var knowledge: com.localai.latas.knowledge.KnowledgeStore
 
     private fun setupKnowledge() {
-        val store = com.localai.latas.knowledge.KnowledgeStore(this, AppDatabase.getDatabase(this))
+        knowledge = com.localai.latas.knowledge.KnowledgeStore(this, AppDatabase.getDatabase(this))
+        val store = knowledge
         val add = findViewById<MaterialButton>(R.id.btnKnowledgeAdd)
-        val remove = findViewById<MaterialButton>(R.id.btnKnowledgeRemove)
         findViewById<TextView>(R.id.tvKnowledgeTitle).text = tr("Offline knowledge", "Conocimiento sin conexión")
         add.text = tr("Add PDF", "Añadir PDF")
-        remove.text = tr("Remove", "Quitar")
+        findViewById<MaterialButton>(R.id.btnKnowledgeRemove).apply {
+            text = tr("Manage", "Gestionar")
+            icon = null
+            setOnClickListener { manageKnowledge() }
+        }
         findViewById<CompoundButton>(R.id.switchKnowledge).apply {
             text = tr("Answer using my documents", "Responder usando mis documentos")
             isChecked = store.enabled
             setOnCheckedChangeListener { _, checked -> store.enabled = checked }
         }
-        add.setOnClickListener { pickKnowledgeLauncher.launch(arrayOf("application/pdf", "text/plain", "text/markdown")) }
-        remove.setOnClickListener { confirmRemoveKnowledge(store) }
         findViewById<CompoundButton>(R.id.switchKnowledgeThorough).apply {
             text = tr("Thorough search: the model expands the question (synonyms, translations; a few seconds slower)",
                 "Búsqueda minuciosa: el modelo amplía la pregunta (sinónimos, traducciones; unos segundos más lenta)")
@@ -484,22 +487,86 @@ class MainActivity : AppCompatActivity() {
                 .setSingleChoiceItems(items, store.depth) { dlg, which -> store.depth = which; refreshDepth(); dlg.dismiss() }
                 .show()
         }
-        lifecycleScope.launch { renderKnowledge(store) }
+        findViewById<MaterialButton>(R.id.btnKnowledgeTopic).setOnClickListener { chooseActiveTopic() }
+        add.setOnClickListener { pickKnowledgeLauncher.launch(arrayOf("application/pdf", "text/plain", "text/markdown")) }
+        lifecycleScope.launch { renderKnowledge() }
     }
 
-    private suspend fun renderKnowledge(store: com.localai.latas.knowledge.KnowledgeStore) {
+    private suspend fun renderKnowledge() {
+        val store = knowledge
         val docs = store.documents()
+        // A topic that no longer exists cannot stay selected.
+        if (store.activeTopic.isNotEmpty() && docs.none { it.topic == store.activeTopic }) store.activeTopic = ""
+        val none = tr("No topic", "Sin tema")
         findViewById<MaterialButton>(R.id.btnKnowledgeRemove).isEnabled = docs.isNotEmpty()
+        findViewById<MaterialButton>(R.id.btnKnowledgeTopic).text = tr("Answer from: ", "Responder desde: ") +
+            (store.activeTopic.ifEmpty { tr("all documents", "todos los documentos") })
         findViewById<TextView>(R.id.tvKnowledgeStatus).text = if (docs.isEmpty()) {
-            tr("Add PDFs and the bot will answer from them, with no internet. Each file is read on the phone, cut into pieces and tokenized; only the pieces that match a question are given to the model.",
-                "Añade PDFs y el bot responderá a partir de ellos, sin internet. Cada archivo se lee en el teléfono, se divide en fragmentos y se tokeniza; al modelo solo se le dan los fragmentos que encajan con la pregunta.")
-        } else docs.joinToString("\n") { "• ${it.name} (${it.pages} ${tr("pages", "págs.")}, ${it.chunks} ${tr("pieces", "fragmentos")})" }
+            tr("Add PDFs and the bot will answer from them, with no internet. Each file is read on the phone, cut into pieces and tokenized; only the pieces that match a question are given to the model. Group files in topics (a collection per job or subject) and pick the one you are working on.",
+                "Añade PDFs y el bot responderá a partir de ellos, sin internet. Cada archivo se lee en el teléfono, se divide en fragmentos y se tokeniza; al modelo solo se le dan los fragmentos que encajan con la pregunta. Agrupa los archivos en temas (una colección por trabajo o materia) y elige aquel en el que estés trabajando.")
+        } else docs.groupBy { it.topic }.toSortedMap().entries.joinToString("\n") { (t, list) ->
+            (if (t.isEmpty()) "▸ $none" else "▸ $t") + "\n" + list.joinToString("\n") { "   • ${it.name} (${it.pages} ${tr("pages", "págs.")}, ${it.chunks} ${tr("pieces", "fragmentos")})" }
+        }
     }
 
-    private fun importKnowledge(uris: List<Uri>) {
+    private fun chooseActiveTopic() {
+        lifecycleScope.launch {
+            val topics = knowledge.topics()
+            if (topics.isEmpty()) {
+                Toast.makeText(this@MainActivity, tr("No topics yet: give one to a file when you add it, or in Manage.", "Aún no hay temas: ponle uno a un archivo al añadirlo, o en Gestionar."), Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val items = (listOf(tr("All documents", "Todos los documentos")) + topics).toTypedArray()
+            val current = if (knowledge.activeTopic.isEmpty()) 0 else topics.indexOf(knowledge.activeTopic) + 1
+            MaterialAlertDialogBuilder(this@MainActivity)
+                .setTitle(tr("Answer from…", "Responder desde…"))
+                .setSingleChoiceItems(items, current) { dlg, which ->
+                    knowledge.activeTopic = if (which == 0) "" else topics[which - 1]
+                    dlg.dismiss()
+                    lifecycleScope.launch { renderKnowledge() }
+                }
+                .show()
+        }
+    }
+
+    /** Asks which topic the new files belong to (an existing one, a new one, or none), then imports them. */
+    private fun askTopicThenImport(uris: List<Uri>) {
+        lifecycleScope.launch {
+            pickTopic(tr("Topic of the new files", "Tema de los archivos nuevos")) { topic -> importKnowledge(uris, topic) }
+        }
+    }
+
+    /** A dialog with the existing topics, "new topic…" and "no topic"; [onPicked] gets the topic ("" = none). */
+    private suspend fun pickTopic(title: String, onPicked: (String) -> Unit) {
+        val topics = knowledge.topics()
+        val newLabel = tr("＋ New topic…", "＋ Tema nuevo…")
+        val noneLabel = tr("No topic", "Sin tema")
+        val items = (topics + newLabel + noneLabel).toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setItems(items) { _, which ->
+                when {
+                    which < topics.size -> onPicked(topics[which])
+                    which == topics.size -> {
+                        val input = android.widget.EditText(this).apply { hint = tr("e.g. Geology, Pumps…", "p. ej. Geología, Bombas…"); setSingleLine() }
+                        MaterialAlertDialogBuilder(this)
+                            .setTitle(tr("Name of the topic", "Nombre del tema"))
+                            .setView(input)
+                            .setNegativeButton(tr("Cancel", "Cancelar"), null)
+                            .setPositiveButton("OK") { _, _ -> onPicked(input.text.toString().trim().take(40)) }
+                            .show()
+                    }
+                    else -> onPicked("")
+                }
+            }
+            .setNegativeButton(tr("Cancel", "Cancelar"), null)
+            .show()
+    }
+
+    private fun importKnowledge(uris: List<Uri>, topic: String) {
         if (importingKnowledge) return
         importingKnowledge = true
-        val store = com.localai.latas.knowledge.KnowledgeStore(this, AppDatabase.getDatabase(this))
+        val store = knowledge
         val add = findViewById<MaterialButton>(R.id.btnKnowledgeAdd)
         val status = findViewById<TextView>(R.id.tvKnowledgeStatus)
         add.isEnabled = false
@@ -507,7 +574,7 @@ class MainActivity : AppCompatActivity() {
             val errors = ArrayList<String>()
             for (uri in uris) {
                 try {
-                    store.import(uri) { line -> runOnUiThread { status.text = line } }
+                    store.import(uri, topic) { line -> runOnUiThread { status.text = line } }
                 } catch (e: Exception) {
                     errors.add(e.message ?: e.javaClass.simpleName)
                 } catch (e: OutOfMemoryError) {
@@ -516,24 +583,38 @@ class MainActivity : AppCompatActivity() {
             }
             importingKnowledge = false
             add.isEnabled = true
-            renderKnowledge(store)
+            renderKnowledge()
             if (errors.isNotEmpty()) Toast.makeText(this@MainActivity, errors.joinToString("\n"), Toast.LENGTH_LONG).show()
             else Toast.makeText(this@MainActivity, tr("Added to the knowledge.", "Añadido al conocimiento."), Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun confirmRemoveKnowledge(store: com.localai.latas.knowledge.KnowledgeStore) {
+    /** Lists the documents: tap one to change its topic or remove it; the last entry removes them all. */
+    private fun manageKnowledge() {
         lifecycleScope.launch {
-            val docs = store.documents()
+            val docs = knowledge.documents()
             if (docs.isEmpty()) return@launch
-            val names = (docs.map { it.name } + tr("All of them", "Todos")).toTypedArray()
+            val names = (docs.map { d -> d.name + if (d.topic.isEmpty()) "" else "  [${d.topic}]" } + tr("Remove all", "Quitar todos")).toTypedArray()
             MaterialAlertDialogBuilder(this@MainActivity)
-                .setTitle(tr("Remove from the knowledge", "Quitar del conocimiento"))
+                .setTitle(tr("Documents", "Documentos"))
                 .setItems(names) { _, which ->
-                    lifecycleScope.launch {
-                        if (which == docs.size) store.clear() else store.delete(docs[which].id)
-                        renderKnowledge(store)
+                    if (which == docs.size) {
+                        lifecycleScope.launch { knowledge.clear(); renderKnowledge() }
+                        return@setItems
                     }
+                    val doc = docs[which]
+                    MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle(doc.name)
+                        .setItems(arrayOf(tr("Change topic", "Cambiar de tema"), tr("Remove", "Quitar"))) { _, action ->
+                            lifecycleScope.launch {
+                                if (action == 1) { knowledge.delete(doc.id); renderKnowledge() }
+                                else pickTopic(tr("Topic of ${doc.name}", "Tema de ${doc.name}")) { t ->
+                                    lifecycleScope.launch { knowledge.setTopic(doc.id, t); renderKnowledge() }
+                                }
+                            }
+                        }
+                        .setNegativeButton(tr("Cancel", "Cancelar"), null)
+                        .show()
                 }
                 .setNegativeButton(tr("Cancel", "Cancelar"), null)
                 .show()

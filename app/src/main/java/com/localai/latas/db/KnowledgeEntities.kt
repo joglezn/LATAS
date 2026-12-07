@@ -3,6 +3,7 @@
 
 package com.localai.latas.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -18,7 +19,9 @@ data class KnowledgeDocEntity(
     val pages: Int,
     val chunks: Int,
     val chars: Long,
-    val addedAt: Long
+    val addedAt: Long,
+    /** Collection the document belongs to ("" = none). The user picks a topic to answer from only its documents. */
+    @ColumnInfo(defaultValue = "''") val topic: String = ""
 )
 
 /** One searchable piece of a document. [terms] are its tokens (see Tokenizer), space separated. */
@@ -44,6 +47,9 @@ interface KnowledgeDao {
 
     @Query("SELECT * FROM knowledge_chunks")
     suspend fun allChunks(): List<KnowledgeChunkEntity>
+
+    @Query("UPDATE knowledge_docs SET topic = :topic WHERE id = :docId")
+    suspend fun setTopic(docId: Long, topic: String)
 
     @Query("DELETE FROM knowledge_chunks WHERE docId = :docId")
     suspend fun deleteChunks(docId: Long)
