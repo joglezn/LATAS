@@ -8,6 +8,8 @@ import androidx.room.withTransaction
 import com.localai.latas.db.AppDatabase
 import com.localai.latas.db.MessageEntity
 import com.localai.latas.db.SessionEntity
+import com.localai.latas.knowledge.Hit
+import com.localai.latas.knowledge.KnowledgeStore
 import com.localai.latas.llama.LlamaApiClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,12 +33,18 @@ data class PendingTurn(
  */
 class AdvancedMemoryManager(
     private val db: AppDatabase,
-    private val llamaClient: LlamaApiClient
+    private val llamaClient: LlamaApiClient,
+    /** Offline documents the user added; null = none. */
+    private val knowledge: KnowledgeStore? = null
 ) {
     private val chatDao = db.chatDao()
 
-    /** Builds the prompt for [userPrompt] from memory without writing anything. */
-    suspend fun buildPayload(sessionId: String, userPrompt: String): JSONArray {
+    /**
+     * Builds the prompt for [userPrompt] from memory without writing anything. With [useKnowledge], the pieces of the
+     * user's offline documents that match [userPrompt] go in front of the question (this turn only: the memory keeps
+     * the plain question, see [newTurn]).
+     */
+    suspend fun buildPayload(sessionId: String, userPrompt: String, useKnowledge: Boolean = true, force: Boolean = false): JSONArray {
         val summary = chatDao.getSession(sessionId)?.summary.orEmpty()
         val recent = recentWithinBudget(chatDao.getMessages(sessionId))
 
@@ -50,8 +58,82 @@ class AdvancedMemoryManager(
         for (msg in recent) {
             payload.put(JSONObject().put("role", msg.role).put("content", clip(msg.content, MAX_PROMPT_MESSAGE_CHARS)))
         }
-        payload.put(JSONObject().put("role", "user").put("content", userPrompt))
+        val hits = if (useKnowledge || force) findKnowledge(userPrompt, force) else emptyList()
+        lastHits = hits
+        payload.put(JSONObject().put("role", "user").put("content", if (hits.isEmpty()) userPrompt else withKnowledge(userPrompt, hits, force)))
         return payload
+    }
+
+    /** The pieces given to the model for the prompt built last; [takeSources] hands them over once. */
+    @Volatile private var lastHits: List<Hit> = emptyList()
+
+    /** The documents the last answer drew on, as the line list for the end of the reply ("" if none). Forgets them. */
+    /** True when the prompt built last carries pieces of the documents. */
+    fun hasSources(): Boolean = lastHits.isNotEmpty()
+
+    fun takeSources(): String {
+        val hits = lastHits
+        lastHits = emptyList()
+        return com.localai.latas.knowledge.SourceFooter.build(hits)
+    }
+
+    /** The store of offline documents, if any. */
+    val knowledgeStore: KnowledgeStore? get() = knowledge
+
+    /** Pieces of the offline documents that answer [question]; empty with no documents, with the switch off, or no match. */
+    /** [noModel]: the model is not used at all (no expansion of the question), and the pieces are cut only by the depth, not by the context window. */
+    suspend fun findKnowledge(question: String, force: Boolean = false, noModel: Boolean = false): List<Hit> {
+        val store = knowledge ?: return emptyList()
+        return try {
+            // The depth the user chose, capped by the context window: the history and the answer need room, and every token costs time.
+            val d = if (noModel) store.currentDepth() else store.depthFor(question)
+            store.search(question, limit = d.pieces, maxChars = if (noModel) d.chars else d.maxFor(contextTokens), expansion = if (!noModel && store.thorough && (force && store.hasAnyDocuments() || store.hasDocuments())) expand(question) else "", force = force)
+        } catch (e: Exception) {
+            android.util.Log.w("LATAS_AGENT", "Búsqueda en documentos fallida: ${e.message}")
+            emptyList()
+        }.also { if (it.isNotEmpty()) android.util.Log.i("LATAS_AGENT", "Documentos: ${it.size} fragmentos (${it.joinToString { h -> "${h.docName} p.${h.page}" }})") }
+    }
+
+    @Volatile private var lastExpansion: Pair<String, String>? = null
+
+    /**
+     * Thorough search: the model lists keywords, synonyms and translations of [question], so a document that says
+     * "pressure valve" is found by "válvula de presión". Short (about 40 tokens); kept for the same question, since
+     * the engine asks twice per turn.
+     */
+    private suspend fun expand(question: String): String {
+        lastExpansion?.let { if (it.first == question) return it.second }
+        val req = JSONArray()
+            .put(JSONObject().put("role", "system").put("content",
+                "List 10 search keywords for finding the answer to the user's question in a technical document: the key terms, synonyms, " +
+                    "and their translations into English and Spanish. Reply only with the words separated by commas."))
+            .put(JSONObject().put("role", "user").put("content", clip(question, 400)))
+        val words = try {
+            llamaClient.generateChatCompletion(req, maxTokens = 48, temperature = 0f).trim().take(300)
+        } catch (_: Throwable) {
+            ""
+        }
+        val out = if (isStorableReply(words)) words else ""
+        lastExpansion = question to out
+        android.util.Log.i("LATAS_AGENT", "Búsqueda minuciosa: «${out.take(80)}»")
+        return out
+    }
+
+    private fun withKnowledge(question: String, hits: List<Hit>, only: Boolean = false): String = buildString {
+        append(tr("Excerpts from the user's own documents (their offline knowledge):\n", "Fragmentos de los documentos del usuario (su conocimiento sin conexión):\n"))
+        hits.forEachIndexed { i, h ->
+            append("[").append(i + 1).append("] ").append(h.docName).append(", ").append(tr("page ", "pág. ")).append(h.page).append(":\n")
+            append(h.text).append("\n\n")
+        }
+        if (only) append(tr("Answer the question below ONLY from these excerpts, and mention the document and page. " +
+            "If they do not contain the answer, say that the documents do not say it; do not make it up.\n\nQuestion: ",
+            "Responde a la pregunta de abajo SOLO con estos fragmentos, y menciona el documento y la página. " +
+            "Si no contienen la respuesta, di que los documentos no lo dicen; no te lo inventes.\n\nPregunta: "))
+        else append(tr("Answer the question below using these excerpts when they are relevant, and mention the document and page. " +
+            "If they do not contain the answer, say so and answer from what you know.\n\nQuestion: ",
+            "Responde a la pregunta de abajo usando estos fragmentos cuando sean relevantes, y menciona el documento y la página. " +
+            "Si no contienen la respuesta, dilo y responde con lo que sabes.\n\nPregunta: "))
+        append(question)
     }
 
     /** Starts a turn; pass the result to [commitTurn] once the reply has been sent. */

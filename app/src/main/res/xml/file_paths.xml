@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="shared" path="." />
     <files-path name="chat" path="chat/" />
+    <files-path name="knowledge" path="knowledge/" />
 </paths>

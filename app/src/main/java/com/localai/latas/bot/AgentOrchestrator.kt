@@ -13,6 +13,8 @@ class AgentOrchestrator(
     private val llamaClient: LlamaApiClient,
     private val memoryManager: AdvancedMemoryManager
 ) {
+    private companion object { const val QUOTE_CHARS = 700 }
+
     /** The last answered turn, written to memory by [afterReply] once the reply was sent. */
     private var pendingTurn: PendingTurn? = null
 
@@ -26,6 +28,57 @@ class AgentOrchestrator(
         pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
         return response
     }
+
+    /**
+     * /docs: the answer comes only from the user's offline documents, whatever the switches say. With no document, or none
+     * that matches, nobody is asked: the reply says so (and nothing is written to the memory).
+     */
+    suspend fun processDocsPrompt(sessionId: String, userPrompt: String): String {
+        ContentGuard.checkChat(userPrompt)?.let { pendingTurn = null; return ContentGuard.refusal(it) }
+        pendingTurn = null
+        val store = memoryManager.knowledgeStore
+        if (store == null || !store.hasAnyDocuments())
+            return tr("📚 There are no documents yet. Add PDFs in the app, under \"Offline knowledge\".", "📚 Todavía no hay documentos. Añade PDF en la app, en «Conocimiento sin conexión».")
+        val payload = memoryManager.buildPayload(sessionId, userPrompt, force = true)
+        if (!memoryManager.hasSources()) {
+            val topic = store.activeTopic
+            return tr("📚 Nothing in your documents matches that" + (if (topic.isNotEmpty()) " (topic: $topic)" else "") + ". Try other words" + (if (topic.isNotEmpty()) " or change the topic in the app" else "") + ".",
+                "📚 No hay nada en tus documentos que coincida" + (if (topic.isNotEmpty()) " (tema: $topic)" else "") + ". Prueba con otras palabras" + (if (topic.isNotEmpty()) " o cambia el tema en la app" else "") + ".")
+        }
+        val response = llamaClient.generateChatCompletion(payload)
+        pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
+        return response
+    }
+
+    /**
+     * /cita: the passages of the offline documents that match [question], with their sources, as text; the model is not used, so it
+     * answers at once and cannot get anything wrong. Nothing is written to the memory.
+     */
+    suspend fun quotePassages(question: String): String {
+        val store = memoryManager.knowledgeStore
+        if (store == null || !store.hasAnyDocuments())
+            return tr("📚 There are no documents yet. Add PDFs in the app, under \"Offline knowledge\".", "📚 Todavía no hay documentos. Añade PDF en la app, en «Conocimiento sin conexión».")
+        val hits = memoryManager.findKnowledge(question, force = true, noModel = true)
+        if (hits.isEmpty()) {
+            val topic = store.activeTopic
+            return tr("📚 Nothing in your documents matches that" + (if (topic.isNotEmpty()) " (topic: $topic)" else "") + ". Try other words.",
+                "📚 No hay nada en tus documentos que coincida" + (if (topic.isNotEmpty()) " (tema: $topic)" else "") + ". Prueba con otras palabras.")
+        }
+        val body = hits.mapIndexed { i, h ->
+            val t = h.text.trim().let { if (it.length > QUOTE_CHARS) it.take(QUOTE_CHARS).substringBeforeLast(' ') + "…" else it }
+            "[${i + 1}] «$t»"
+        }.joinToString("\n\n")
+        return tr("📚 Passages from your documents (no model used):", "📚 Pasajes de tus documentos (sin usar el modelo):") + "\n\n" + body + com.localai.latas.knowledge.SourceFooter.build(hits)
+    }
+
+    /** The sources (documents and pages) the last answer used, as text for the end of the reply; "" when it used none. Call once per reply. */
+    fun sourcesFooter(): String = memoryManager.takeSources()
+
+    /** The offline documents (for /source). */
+    fun knowledge() = memoryManager.knowledgeStore
+
+    /** True when the user's offline documents have something on [text]: then the answer comes from them, not from the web. */
+    suspend fun documentsCover(text: String): Boolean = memoryManager.findKnowledge(text).isNotEmpty()
 
     /**
      * Automatic web search, second stage: the text model says whether answering [text] well
@@ -48,7 +101,7 @@ class AgentOrchestrator(
                 "ciencia, recetas, consejos) o una tarea (escribir, traducir, resumir). Responde solo SI o NO.]"
         )
         val t0 = System.currentTimeMillis()
-        val payload = memoryManager.buildPayload(sessionId, ask)
+        val payload = memoryManager.buildPayload(sessionId, ask, useKnowledge = false)
         val answer = try {
             llamaClient.generateChatCompletion(payload, maxTokens = 4, temperature = 0f)
         } catch (_: Throwable) {
@@ -80,7 +133,7 @@ class AgentOrchestrator(
                 "sabes. Cita las fuentes con [1], [2]… Si no contienen la respuesta, dilo."))
         }
         val t0 = System.currentTimeMillis()
-        val payload = memoryManager.buildPayload(sessionId, prompt)
+        val payload = memoryManager.buildPayload(sessionId, prompt, useKnowledge = false)
         val response = llamaClient.generateChatCompletion(payload)
         android.util.Log.i("LATAS_AGENT", "Respuesta con ${sources.size} fuentes web en ${System.currentTimeMillis() - t0} ms")
         pendingTurn = memoryManager.newTurn(sessionId, tr("[Web search] $question", "[Búsqueda web] $question"), response)
@@ -271,7 +324,7 @@ class AgentOrchestrator(
 
     suspend fun processImagePrompt(sessionId: String, userPrompt: String, imagePath: String): String {
         ContentGuard.checkChat(userPrompt)?.let { pendingTurn = null; return ContentGuard.refusal(it) }
-        val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)
+        val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt, useKnowledge = false)
         // The new user message is last; the vision path needs the media marker in it.
         val last = messagesPayload.getJSONObject(messagesPayload.length() - 1)
         last.put("content", "<__media__>\n$userPrompt")

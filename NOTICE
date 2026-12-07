@@ -50,7 +50,8 @@ Included in the repository, with their licence files or headers:
     MIT, converted by the whisper.cpp authors
 Licence texts: the BSD-3-Clause texts of the upscaler are in the licenses/ folder of the repository; the MIT and Apache-2.0 texts are the LICENSE
 files of each vendored tree. For the code that is compiled into the app, all of them are also inside every APK (assets/licenses/third-party/).
-Used through Gradle (not in the repository): AndroidX, Material Components, Kotlin coroutines, Room, OkHttp (Apache-2.0).
+Used through Gradle (not in the repository): AndroidX, Material Components, Kotlin coroutines, Room, OkHttp, PDFBox for Android (com.tom-roush:pdfbox-android, a port of Apache PDFBox; reads the text of PDFs added as offline knowledge) (Apache-2.0).
+In the repository, as data (app/src/main/assets/knowledge/synonyms_*.txt, built by tools/build_synonyms.py): word lists derived from Princeton WordNet 3.0 (WordNet licence) and from the Spanish wordnet of the Multilingual Central Repository (CC BY 3.0, attribution); the texts are in licenses/WORDNET-MCR-SYNONYMS.txt and inside every APK.
 
 NOT in the repository, and not licensed by LATAS:
   - The Google Play edition of LATAS contains no Qualcomm software at all: the build leaves the QAIRT SDK out of that edition. Everything below about

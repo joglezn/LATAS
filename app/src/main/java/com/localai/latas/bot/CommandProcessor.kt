@@ -244,6 +244,9 @@ E.g.: <code>/web petrol price today in Spain</code></blockquote>
 
 🛑 <b>Server</b>
 <blockquote expandable><b>/report [note]</b>: reports the last answer, picture or video (kept only on the phone; the app → Advanced → Reports lets you send it to the developer).
+<b>/cita question</b> (also /quote): shows the passages of your documents that match, with their sources, without running the model: instant, and nothing can be made up.
+<b>/docs question</b> (or start the message with <b>docs:</b>): answers only from your offline documents, even if "Answer using my documents" is off, and says so when they have nothing on it (no guessing, no web search).
+<b>/source N</b>: after an answer that used your documents, sends the page where piece N (shown under the answer) is, with the passage. In the in-app chat, tap the source line instead.
 <b>/stop</b>: shuts down the LATAS server on the phone (you have to start it again from the app).
 <b>/help</b>: this help.</blockquote>
 
@@ -388,6 +391,9 @@ Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
 
 🛑 <b>Servidor</b>
 <blockquote expandable><b>/report [nota]</b>: denuncia la última respuesta, imagen o vídeo (se guarda solo en el teléfono; en la app → Avanzado → Denuncias puedes enviarla al desarrollador).
+<b>/cita pregunta</b> (también /quote): muestra los pasajes de tus documentos que coinciden, con sus fuentes, sin usar el modelo: instantáneo y sin nada inventado.
+<b>/docs pregunta</b> (o empieza el mensaje con <b>docs:</b>): responde solo con tus documentos sin conexión, aunque «Responder usando mis documentos» esté apagado, y avisa si no tienen nada (sin inventar, sin búsqueda web).
+<b>/source N</b>: tras una respuesta que usó tus documentos, envía la página donde está el fragmento N (sale bajo la respuesta) con el pasaje. En el chat de la app, pulsa la línea de la fuente.
 <b>/stop</b>: apaga el servidor LATAS del teléfono (hay que volver a encenderlo desde la app).
 <b>/help</b>: esta ayuda.</blockquote>
 

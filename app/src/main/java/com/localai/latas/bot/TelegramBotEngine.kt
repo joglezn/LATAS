@@ -71,6 +71,8 @@ class TelegramBotEngine(
     private val webSearch = WebSearch(client)
 
     private companion object {
+        /** "docs: question" at the start of a message (any case, a space before the colon allowed). */
+        private val DOCS_PREFIX = Regex("""(?is)^docs\s*:\s*(.*)$""")
         const val TAG = "LATAS_BOT"
         /** Free RAM needed to draw with an NPU model while the text model stays loaded: ≈ 1.5 GB for the model plus ~2 GB for Android. */
         const val KEEP_LLM_MIN_FREE_MIB = 3600L
@@ -241,7 +243,7 @@ class TelegramBotEngine(
                     currentRequest = transcript
                     editOrSend(chatId, statusMsgId, tr("🗣️ You: \"$transcript\"\n\n🧠 Thinking...", "🗣️ Tú: \"$transcript\"\n\n🧠 Pensando..."))
                     val reply = agentOrchestrator.processUserPrompt(sessionId, transcript)
-                    deliverReply(chatId, statusMsgId, "🗣️ \"$transcript\"\n\n$reply" + speedFooter())
+                    deliverReply(chatId, statusMsgId, "🗣️ \"$transcript\"\n\n$reply" + agentOrchestrator.sourcesFooter() + speedFooter())
                 }.onFailure { err ->
                     deliverReply(chatId, statusMsgId, "⚠️ ${err.message}")
                 }
@@ -342,6 +344,16 @@ class TelegramBotEngine(
                     } else {
                         handleVideoRequest(chatId, req, imageSel)
                     }
+                } else if (trimmed.equals("/source", ignoreCase = true) || trimmed.startsWith("/source ", ignoreCase = true)) {
+                    handleSource(chatId, trimmed.substring("/source".length).trim())
+                } else if (trimmed.equals("/docs", ignoreCase = true) || trimmed.startsWith("/docs ", ignoreCase = true)) {
+                    handleDocs(chatId, sessionId, trimmed.substring("/docs".length).trim())
+                } else if (trimmed.equals("/cita", ignoreCase = true) || trimmed.startsWith("/cita ", ignoreCase = true) || trimmed.equals("/quote", ignoreCase = true) || trimmed.startsWith("/quote ", ignoreCase = true)) {
+                    val question = trimmed.substringAfter(' ', "").trim()
+                    if (question.isEmpty()) sendTelegramMessage(chatId, tr("📚 Write what to look for and you get the passages of your documents with their sources, without the model, for example:\n/quote pressure valve inspection", "📚 Escribe qué buscar y recibes los pasajes de tus documentos con sus fuentes, sin usar el modelo, por ejemplo:\n/cita revisión de la válvula de presión"))
+                    else deliverReply(chatId, null, agentOrchestrator.quotePassages(question))
+                } else if (DOCS_PREFIX.matchEntire(trimmed) != null) {
+                    handleDocs(chatId, sessionId, DOCS_PREFIX.matchEntire(trimmed)!!.groupValues[1].trim())
                 } else if (trimmed.equals("/report", ignoreCase = true) || trimmed.startsWith("/report ", ignoreCase = true)) {
                     handleReport(chatId, trimmed.substring("/report".length).trim())
                 } else if (trimmed.equals("/web", ignoreCase = true) || trimmed.startsWith("/web ", ignoreCase = true)) {
@@ -365,7 +377,7 @@ class TelegramBotEngine(
                         handleWebRequest(chatId, sessionId, text, fallbackToChat = true, existingStatusId = statusMsgId)
                     } else {
                         val reply = agentOrchestrator.processUserPrompt(sessionId, text)
-                        deliverReply(chatId, statusMsgId, reply + speedFooter())
+                        deliverReply(chatId, statusMsgId, reply + agentOrchestrator.sourcesFooter() + speedFooter())
                     }
                 }
             }
@@ -1419,7 +1431,8 @@ class TelegramBotEngine(
     private suspend fun wantsWeb(sessionId: String, text: String): Boolean = when (WebIntent.needsWeb(text)) {
         WebIntent.Need.YES -> true
         WebIntent.Need.NO -> false
-        WebIntent.Need.MAYBE -> agentOrchestrator.needsWebSearch(sessionId, text)
+        // A question the user's own documents answer does not go to the internet.
+        WebIntent.Need.MAYBE -> !agentOrchestrator.documentsCover(text) && agentOrchestrator.needsWebSearch(sessionId, text)
     }
 
     /**
@@ -1549,6 +1562,45 @@ class TelegramBotEngine(
         if (!showSpeed()) return ""
         val line = agentOrchestrator.speedLine()
         return if (line.isBlank()) "" else "\n\n$line"
+    }
+
+    /** /docs question, or a message that starts with "docs:": the answer comes only from the offline documents. */
+    private suspend fun handleDocs(chatId: Long, sessionId: String, question: String) {
+        if (question.isEmpty()) {
+            sendTelegramMessage(chatId, tr("📚 Write your question after the command, and the answer comes only from your documents, for example:\n/docs how often is the pressure valve checked?\nor: docs: how often is the pressure valve checked?", "📚 Escribe tu pregunta tras el comando y la respuesta saldrá solo de tus documentos, por ejemplo:\n/docs ¿cada cuánto se revisa la válvula de presión?\no: docs: ¿cada cuánto se revisa la válvula de presión?"))
+            return
+        }
+        val statusMsgId = sendTelegramMessage(chatId, tr("📚 Searching your documents...", "📚 Buscando en tus documentos..."))
+        val reply = agentOrchestrator.processDocsPrompt(sessionId, question)
+        deliverReply(chatId, statusMsgId, reply + agentOrchestrator.sourcesFooter() + speedFooter())
+    }
+
+    /** /source 345: sends the page of the document where piece 345 (from the end of an answer) is, with the passage as caption. */
+    private suspend fun handleSource(chatId: Long, arg: String) {
+        val id = arg.filter { it.isDigit() }.toLongOrNull()
+        val store = agentOrchestrator.knowledge()
+        if (id == null || store == null) {
+            sendTelegramMessage(chatId, tr("Use /source and the piece number shown under an answer, e.g. /source 345.", "Usa /source y el número de fragmento que sale bajo una respuesta, p. ej. /source 345."))
+            return
+        }
+        val found = store.chunk(id)
+        if (found == null) {
+            sendTelegramMessage(chatId, tr("That piece no longer exists (the document was removed or added again).", "Ese fragmento ya no existe (se quitó el documento o se añadió de nuevo)."))
+            return
+        }
+        val (chunk, doc) = found
+        val caption = "${doc.name} · ${tr("p.", "pág.")}${chunk.page}\n\n" + chunk.text.take(900)
+        val original = store.fileOf(doc.id)
+        val image = original?.takeIf { it.extension == "pdf" }?.let {
+            kotlinx.coroutines.withContext(Dispatchers.IO) { com.localai.latas.knowledge.PageRenderer.renderToFile(it, chunk.page, File(cacheDir, "source_${doc.id}_${chunk.page}.jpg"), 1400) }
+        }
+        if (image != null) {
+            try {
+                if (!transport.sendPhoto(chatId, image, caption.take(1000))) sendTelegramMessage(chatId, caption)
+            } finally { image.delete() }
+        } else {
+            sendTelegramMessage(chatId, caption)
+        }
     }
 
     private fun deliverReply(chatId: Long, placeholderMsgId: Int?, fullText: String) {

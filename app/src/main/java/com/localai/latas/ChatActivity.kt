@@ -133,6 +133,8 @@ class ChatActivity : AppCompatActivity() {
             "/video" to tr("/video: short video (shows its options)", "/video: vídeo corto (muestra sus opciones)"),
             "/videop" to tr("/videop: video presentation (shows its options)", "/videop: presentación en vídeo (muestra sus opciones)"),
             "/web" to tr("/web: search the internet", "/web: buscar en internet"),
+            "/cita" to tr("/cita: show the passages of my documents, no model (instant)", "/cita: mostrar los pasajes de mis documentos, sin modelo (instantáneo)"),
+            "/docs" to tr("/docs (or \"docs:\" first): answer only from my offline documents", "/docs (o «docs:» al inicio): responder solo con mis documentos sin conexión"),
             "/report" to tr("/report: report the last answer, picture or video", "/report: denunciar la última respuesta, imagen o vídeo"),
             "/help" to tr("/help: explanation of everything", "/help: explicación de todo"),
             "/stats" to tr("/stats: model, where it runs, memory", "/stats: modelo, dónde corre, memoria"),
@@ -233,7 +235,18 @@ class ChatActivity : AppCompatActivity() {
             if (m.html) {
                 renderHtml(h.msg, m.text)
             } else {
-                h.msg.text = m.text
+                val refs = if (mine) emptyList() else com.localai.latas.knowledge.SourceFooter.parse(m.text)
+                if (refs.isEmpty()) {
+                    h.msg.text = m.text
+                } else {
+                    // The source lines at the end of an answer from the user's documents open the document at that piece.
+                    val sp = SpannableStringBuilder(m.text)
+                    for (r in refs) sp.setSpan(object : ClickableSpan() {
+                        override fun onClick(widget: View) { KnowledgeViewerActivity.open(this@ChatActivity, r.chunkId) }
+                    }, r.start, r.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    h.msg.movementMethod = LinkMovementMethod.getInstance()
+                    h.msg.text = sp
+                }
             }
             h.msg.visibility = if (m.text.isBlank()) View.GONE else View.VISIBLE
 
