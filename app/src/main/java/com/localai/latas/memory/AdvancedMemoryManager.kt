@@ -81,12 +81,13 @@ class AdvancedMemoryManager(
     val knowledgeStore: KnowledgeStore? get() = knowledge
 
     /** Pieces of the offline documents that answer [question]; empty with no documents, with the switch off, or no match. */
-    suspend fun findKnowledge(question: String, force: Boolean = false): List<Hit> {
+    /** [noModel]: the model is not used at all (no expansion of the question), and the pieces are cut only by the depth, not by the context window. */
+    suspend fun findKnowledge(question: String, force: Boolean = false, noModel: Boolean = false): List<Hit> {
         val store = knowledge ?: return emptyList()
         return try {
             // The depth the user chose, capped by the context window: the history and the answer need room, and every token costs time.
             val d = store.currentDepth()
-            store.search(question, limit = d.pieces, maxChars = d.maxFor(contextTokens), expansion = if (store.thorough && (force && store.hasAnyDocuments() || store.hasDocuments())) expand(question) else "", force = force)
+            store.search(question, limit = d.pieces, maxChars = if (noModel) d.chars else d.maxFor(contextTokens), expansion = if (!noModel && store.thorough && (force && store.hasAnyDocuments() || store.hasDocuments())) expand(question) else "", force = force)
         } catch (e: Exception) {
             android.util.Log.w("LATAS_AGENT", "Búsqueda en documentos fallida: ${e.message}")
             emptyList()

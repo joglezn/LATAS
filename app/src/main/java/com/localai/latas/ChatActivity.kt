@@ -133,6 +133,7 @@ class ChatActivity : AppCompatActivity() {
             "/video" to tr("/video: short video (shows its options)", "/video: vídeo corto (muestra sus opciones)"),
             "/videop" to tr("/videop: video presentation (shows its options)", "/videop: presentación en vídeo (muestra sus opciones)"),
             "/web" to tr("/web: search the internet", "/web: buscar en internet"),
+            "/cita" to tr("/cita: show the passages of my documents, no model (instant)", "/cita: mostrar los pasajes de mis documentos, sin modelo (instantáneo)"),
             "/docs" to tr("/docs (or \"docs:\" first): answer only from my offline documents", "/docs (o «docs:» al inicio): responder solo con mis documentos sin conexión"),
             "/report" to tr("/report: report the last answer, picture or video", "/report: denunciar la última respuesta, imagen o vídeo"),
             "/help" to tr("/help: explanation of everything", "/help: explicación de todo"),

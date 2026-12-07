@@ -348,6 +348,10 @@ class TelegramBotEngine(
                     handleSource(chatId, trimmed.substring("/source".length).trim())
                 } else if (trimmed.equals("/docs", ignoreCase = true) || trimmed.startsWith("/docs ", ignoreCase = true)) {
                     handleDocs(chatId, sessionId, trimmed.substring("/docs".length).trim())
+                } else if (trimmed.equals("/cita", ignoreCase = true) || trimmed.startsWith("/cita ", ignoreCase = true) || trimmed.equals("/quote", ignoreCase = true) || trimmed.startsWith("/quote ", ignoreCase = true)) {
+                    val question = trimmed.substringAfter(' ', "").trim()
+                    if (question.isEmpty()) sendTelegramMessage(chatId, tr("📚 Write what to look for and you get the passages of your documents with their sources, without the model, for example:\n/quote pressure valve inspection", "📚 Escribe qué buscar y recibes los pasajes de tus documentos con sus fuentes, sin usar el modelo, por ejemplo:\n/cita revisión de la válvula de presión"))
+                    else deliverReply(chatId, null, agentOrchestrator.quotePassages(question))
                 } else if (DOCS_PREFIX.matchEntire(trimmed) != null) {
                     handleDocs(chatId, sessionId, DOCS_PREFIX.matchEntire(trimmed)!!.groupValues[1].trim())
                 } else if (trimmed.equals("/report", ignoreCase = true) || trimmed.startsWith("/report ", ignoreCase = true)) {
