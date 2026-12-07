@@ -86,7 +86,7 @@ class AdvancedMemoryManager(
         val store = knowledge ?: return emptyList()
         return try {
             // The depth the user chose, capped by the context window: the history and the answer need room, and every token costs time.
-            val d = store.currentDepth()
+            val d = if (noModel) store.currentDepth() else store.depthFor(question)
             store.search(question, limit = d.pieces, maxChars = if (noModel) d.chars else d.maxFor(contextTokens), expansion = if (!noModel && store.thorough && (force && store.hasAnyDocuments() || store.hasDocuments())) expand(question) else "", force = force)
         } catch (e: Exception) {
             android.util.Log.w("LATAS_AGENT", "Búsqueda en documentos fallida: ${e.message}")

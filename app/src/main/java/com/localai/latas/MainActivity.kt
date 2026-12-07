@@ -474,6 +474,12 @@ class MainActivity : AppCompatActivity() {
             isChecked = store.synonyms
             setOnCheckedChangeListener { _, checked -> store.synonyms = checked }
         }
+        findViewById<CompoundButton>(R.id.switchKnowledgeReason).apply {
+            text = tr("Reasoning questions (why, explain, compare…) get more text from the documents: slower, up to ≈ +1300 tokens",
+                "Las preguntas de razonar (por qué, explica, compara…) reciben más texto de los documentos: más lento, hasta ≈ +1300 tokens")
+            isChecked = store.reasonDeeper
+            setOnCheckedChangeListener { _, checked -> store.reasonDeeper = checked }
+        }
         findViewById<CompoundButton>(R.id.switchKnowledgePrecise).apply {
             text = tr("Precise indexing for new files: smaller pieces and word pairs (slower to add). To redo a file, remove it and add it again",
                 "Indexado preciso en archivos nuevos: fragmentos menores y pares de palabras (tarda más al añadir). Para rehacer un archivo, quítalo y añádelo de nuevo")

@@ -78,6 +78,11 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         get() = prefs.getBoolean(PREF_SYNONYMS, false)
         set(v) { prefs.edit().putBoolean(PREF_SYNONYMS, v).apply() }
 
+    /** A question that asks to reason (why, explain, compare…) gets the Deep amount of text, whatever depth is chosen; off by default (slower: ~+1300 prompt tokens). */
+    var reasonDeeper: Boolean
+        get() = prefs.getBoolean(PREF_REASON, false)
+        set(v) { prefs.edit().putBoolean(PREF_REASON, v).apply() }
+
     /** Topic the answers come from ("" = every document). */
     var activeTopic: String
         get() = prefs.getString(PREF_TOPIC, "").orEmpty()
@@ -94,6 +99,9 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
     }
 
     fun currentDepth(): Depth = Depth.of(depth)
+
+    /** The depth for [question]: the chosen one, or Deep when it asks to reason and [reasonDeeper] is on. */
+    fun depthFor(question: String): Depth = if (reasonDeeper && QuestionType.needsReasoning(question)) maxOf(currentDepth(), Depth.DEEP) else currentDepth()
 
     suspend fun documents(): List<KnowledgeDocEntity> = dao.docs()
 
@@ -254,6 +262,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         const val PREF_PRECISE = "KNOWLEDGE_PRECISE"
         const val PREF_THOROUGH = "KNOWLEDGE_THOROUGH"
         const val PREF_SYNONYMS = "KNOWLEDGE_SYNONYMS"
+        const val PREF_REASON = "KNOWLEDGE_REASON_DEEPER"
 
         // The service and the screen each hold a store: they share the index and its version.
         private val mutex = Mutex()
