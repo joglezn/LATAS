@@ -130,6 +130,7 @@ fun main() {
     val closed = socks.count { s -> s != null && try { s.soTimeout = 200; s.getInputStream().read() == -1 } catch (e: java.net.SocketTimeoutException) { false } catch (e: Exception) { true } }
     check(closed >= 5, "connections over the per-address cap are closed at once (closed: $closed of 12)")
     socks.forEach { try { it?.close() } catch (_: Exception) {} }
+    Thread.sleep(1500)   // the server frees the slots when it sees the sockets closed
 
     // authentication
     r = call("$base/v1/models", "GET", null, null, ctx = clientCtx); check(r.status == 401, "no key: ${r.status}")
