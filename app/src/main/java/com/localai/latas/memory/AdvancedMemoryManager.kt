@@ -44,7 +44,7 @@ class AdvancedMemoryManager(
      * user's offline documents that match [userPrompt] go in front of the question (this turn only: the memory keeps
      * the plain question, see [newTurn]).
      */
-    suspend fun buildPayload(sessionId: String, userPrompt: String, useKnowledge: Boolean = true): JSONArray {
+    suspend fun buildPayload(sessionId: String, userPrompt: String, useKnowledge: Boolean = true, force: Boolean = false): JSONArray {
         val summary = chatDao.getSession(sessionId)?.summary.orEmpty()
         val recent = recentWithinBudget(chatDao.getMessages(sessionId))
 
@@ -58,9 +58,9 @@ class AdvancedMemoryManager(
         for (msg in recent) {
             payload.put(JSONObject().put("role", msg.role).put("content", clip(msg.content, MAX_PROMPT_MESSAGE_CHARS)))
         }
-        val hits = if (useKnowledge) findKnowledge(userPrompt) else emptyList()
+        val hits = if (useKnowledge || force) findKnowledge(userPrompt, force) else emptyList()
         lastHits = hits
-        payload.put(JSONObject().put("role", "user").put("content", if (hits.isEmpty()) userPrompt else withKnowledge(userPrompt, hits)))
+        payload.put(JSONObject().put("role", "user").put("content", if (hits.isEmpty()) userPrompt else withKnowledge(userPrompt, hits, force)))
         return payload
     }
 
@@ -68,6 +68,9 @@ class AdvancedMemoryManager(
     @Volatile private var lastHits: List<Hit> = emptyList()
 
     /** The documents the last answer drew on, as the line list for the end of the reply ("" if none). Forgets them. */
+    /** True when the prompt built last carries pieces of the documents. */
+    fun hasSources(): Boolean = lastHits.isNotEmpty()
+
     fun takeSources(): String {
         val hits = lastHits
         lastHits = emptyList()
@@ -78,12 +81,12 @@ class AdvancedMemoryManager(
     val knowledgeStore: KnowledgeStore? get() = knowledge
 
     /** Pieces of the offline documents that answer [question]; empty with no documents, with the switch off, or no match. */
-    suspend fun findKnowledge(question: String): List<Hit> {
+    suspend fun findKnowledge(question: String, force: Boolean = false): List<Hit> {
         val store = knowledge ?: return emptyList()
         return try {
             // The depth the user chose, capped by the context window: the history and the answer need room, and every token costs time.
             val d = store.currentDepth()
-            store.search(question, limit = d.pieces, maxChars = d.maxFor(contextTokens), expansion = if (store.thorough && store.hasDocuments()) expand(question) else "")
+            store.search(question, limit = d.pieces, maxChars = d.maxFor(contextTokens), expansion = if (store.thorough && (force && store.hasAnyDocuments() || store.hasDocuments())) expand(question) else "", force = force)
         } catch (e: Exception) {
             android.util.Log.w("LATAS_AGENT", "Búsqueda en documentos fallida: ${e.message}")
             emptyList()
@@ -115,13 +118,17 @@ class AdvancedMemoryManager(
         return out
     }
 
-    private fun withKnowledge(question: String, hits: List<Hit>): String = buildString {
+    private fun withKnowledge(question: String, hits: List<Hit>, only: Boolean = false): String = buildString {
         append(tr("Excerpts from the user's own documents (their offline knowledge):\n", "Fragmentos de los documentos del usuario (su conocimiento sin conexión):\n"))
         hits.forEachIndexed { i, h ->
             append("[").append(i + 1).append("] ").append(h.docName).append(", ").append(tr("page ", "pág. ")).append(h.page).append(":\n")
             append(h.text).append("\n\n")
         }
-        append(tr("Answer the question below using these excerpts when they are relevant, and mention the document and page. " +
+        if (only) append(tr("Answer the question below ONLY from these excerpts, and mention the document and page. " +
+            "If they do not contain the answer, say that the documents do not say it; do not make it up.\n\nQuestion: ",
+            "Responde a la pregunta de abajo SOLO con estos fragmentos, y menciona el documento y la página. " +
+            "Si no contienen la respuesta, di que los documentos no lo dicen; no te lo inventes.\n\nPregunta: "))
+        else append(tr("Answer the question below using these excerpts when they are relevant, and mention the document and page. " +
             "If they do not contain the answer, say so and answer from what you know.\n\nQuestion: ",
             "Responde a la pregunta de abajo usando estos fragmentos cuando sean relevantes, y menciona el documento y la página. " +
             "Si no contienen la respuesta, dilo y responde con lo que sabes.\n\nPregunta: "))

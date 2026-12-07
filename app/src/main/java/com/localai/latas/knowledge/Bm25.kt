@@ -302,6 +302,8 @@ class Bm25Index private constructor(
         /** Coverage needed with "prioritize my documents" on / off (measured on 71 documents with 2 words required: 0.25 keeps 98.4 % of the real questions and lets 5 of 22 chit-chat questions through; 0.60 keeps 97.5 % and lets 1 of 22). */
         const val COVERAGE_PRIORITY = 0.25
         const val COVERAGE_STRICT = 0.60
+        /** With /docs the user asks for the documents: a piece with any word of the question and a tenth of its weight is enough. */
+        const val COVERAGE_FORCED = 0.10
         /** Weight of a dictionary synonym in the score (the question's own words weigh 1, the model's keywords 0.6). */
         const val SYNONYM_WEIGHT = 0.4
         /** Words of the question that must be in the same piece (fewer if the question has fewer). */

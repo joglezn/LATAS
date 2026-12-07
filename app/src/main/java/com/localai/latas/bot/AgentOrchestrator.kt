@@ -27,6 +27,27 @@ class AgentOrchestrator(
         return response
     }
 
+    /**
+     * /docs: the answer comes only from the user's offline documents, whatever the switches say. With no document, or none
+     * that matches, nobody is asked: the reply says so (and nothing is written to the memory).
+     */
+    suspend fun processDocsPrompt(sessionId: String, userPrompt: String): String {
+        ContentGuard.checkChat(userPrompt)?.let { pendingTurn = null; return ContentGuard.refusal(it) }
+        pendingTurn = null
+        val store = memoryManager.knowledgeStore
+        if (store == null || !store.hasAnyDocuments())
+            return tr("📚 There are no documents yet. Add PDFs in the app, under \"Offline knowledge\".", "📚 Todavía no hay documentos. Añade PDF en la app, en «Conocimiento sin conexión».")
+        val payload = memoryManager.buildPayload(sessionId, userPrompt, force = true)
+        if (!memoryManager.hasSources()) {
+            val topic = store.activeTopic
+            return tr("📚 Nothing in your documents matches that" + (if (topic.isNotEmpty()) " (topic: $topic)" else "") + ". Try other words" + (if (topic.isNotEmpty()) " or change the topic in the app" else "") + ".",
+                "📚 No hay nada en tus documentos que coincida" + (if (topic.isNotEmpty()) " (tema: $topic)" else "") + ". Prueba con otras palabras" + (if (topic.isNotEmpty()) " o cambia el tema en la app" else "") + ".")
+        }
+        val response = llamaClient.generateChatCompletion(payload)
+        pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
+        return response
+    }
+
     /** The sources (documents and pages) the last answer used, as text for the end of the reply; "" when it used none. Call once per reply. */
     fun sourcesFooter(): String = memoryManager.takeSources()
 

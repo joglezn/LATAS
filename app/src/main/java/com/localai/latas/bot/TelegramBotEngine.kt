@@ -344,6 +344,15 @@ class TelegramBotEngine(
                     }
                 } else if (trimmed.equals("/source", ignoreCase = true) || trimmed.startsWith("/source ", ignoreCase = true)) {
                     handleSource(chatId, trimmed.substring("/source".length).trim())
+                } else if (trimmed.equals("/docs", ignoreCase = true) || trimmed.startsWith("/docs ", ignoreCase = true)) {
+                    val question = trimmed.substring("/docs".length).trim()
+                    if (question.isEmpty()) {
+                        sendTelegramMessage(chatId, tr("📚 Write your question after the command, and the answer comes only from your documents, for example:\n/docs how often is the pressure valve checked?", "📚 Escribe tu pregunta tras el comando y la respuesta saldrá solo de tus documentos, por ejemplo:\n/docs ¿cada cuánto se revisa la válvula de presión?"))
+                    } else {
+                        val statusMsgId = sendTelegramMessage(chatId, tr("📚 Searching your documents...", "📚 Buscando en tus documentos..."))
+                        val reply = agentOrchestrator.processDocsPrompt(sessionId, question)
+                        deliverReply(chatId, statusMsgId, reply + agentOrchestrator.sourcesFooter() + speedFooter())
+                    }
                 } else if (trimmed.equals("/report", ignoreCase = true) || trimmed.startsWith("/report ", ignoreCase = true)) {
                     handleReport(chatId, trimmed.substring("/report".length).trim())
                 } else if (trimmed.equals("/web", ignoreCase = true) || trimmed.startsWith("/web ", ignoreCase = true)) {
