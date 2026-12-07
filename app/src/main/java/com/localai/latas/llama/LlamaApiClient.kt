@@ -197,6 +197,7 @@ class LlamaApiClient {
 
     /** File name (no extension) of the loaded model, for the speed line. */
     @Volatile private var loadedModelName: String = ""
+    fun modelName(): String = loadedModelName
 
     /** "libre 4.5 GB, swap 1.8 GB": what the phone has left, which explains many slow runs. */
     private fun memoryNote(): String {

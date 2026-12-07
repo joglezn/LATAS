@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- **Network server mode** (both editions; not in Google Play until the closed test is approved): the model of the phone can be used from a computer through an OpenAI-style API (`/v1/models`, `/v1/chat/completions`) and an experimental Anthropic-style one (`/v1/messages`), with streaming. Key required, HTTPS by default, private addresses only, one request at a time, content rules applied.
+- **Phone-to-phone**: another phone with LATAS can be the chat screen ("Remote client") of the phone that runs the model, over TLS 1.3 with mutual authentication and one-time pairing.
+- Token streaming in the engine.
+- The four connection modes (Telegram, In-app chat, Network server, Remote client) are exclusive.
+
 ## 0.1.0-beta.2 (unreleased)
 
 - The home screen tagline no longer says "on Telegram"; the server status titles ("Loading", "Active", "Off") and the model descriptions follow the app language (some were frozen in Spanish by code that ran once at start).

@@ -94,6 +94,8 @@ class AppHost(private val book: PairingBook, private val throttle: AuthThrottle,
     private val files = HashMap<String, File>()
     /** What the remote phones wrote (Telegram-shaped updates, as strings of JSON); the Android side turns them into JSONObject. */
     val inbox = LinkedBlockingQueue<String>()
+    /** Changes every time the host starts: a phone that remembers event numbers knows they restarted. */
+    val epoch: Long = SecureRandom().nextLong() and Long.MAX_VALUE
     @Volatile var connectedSince = 0L
     var onPaired: (String) -> Unit = {}
 
@@ -138,14 +140,14 @@ class AppHost(private val book: PairingBook, private val throttle: AuthThrottle,
         try {
             when (req.path) {
                 "/app/pair" -> pair(req, resp, peer)
-                "/app/status" -> resp.json(200, Json.write(mapOf("ok" to true, "model" to modelName())))
+                "/app/status" -> resp.json(200, Json.write(mapOf("ok" to true, "model" to modelName(), "epoch" to epoch)))
                 "/app/events" -> {
                     val q = (req.head.query ?: "").split('&').mapNotNull { it.split('=', limit = 2).takeIf { p -> p.size == 2 }?.let { p -> p[0] to p[1] } }.toMap()
                     val after = q["after"]?.toLongOrNull() ?: 0L
                     val wait = (q["wait"]?.toLongOrNull() ?: 0L).coerceIn(0L, 25L) * 1000
                     if (connectedSince == 0L) connectedSince = System.currentTimeMillis()
                     val l = eventsAfter(after, wait)
-                    resp.json(200, "{\"events\":[" + l.joinToString(",") { it.json } + "],\"last\":" + (l.lastOrNull()?.id ?: after) + "}")
+                    resp.json(200, "{\"epoch\":$epoch,\"events\":[" + l.joinToString(",") { it.json } + "],\"last\":" + (l.lastOrNull()?.id ?: after) + "}")
                 }
                 "/app/send" -> {
                     need(req, "POST")
@@ -220,14 +222,20 @@ class AppClient(private val host: String, private val port: Int, private val ctx
         if (st != 200) throw IOException(if (st == 401) "wrong or expired code" else "host answered $st")
         return (Json.parseObject(t)["model"] as? String).orEmpty()
     }
-    fun status(): String { val (st, t) = read(open("/app/status", "GET", 10_000)); if (st != 200) throw IOException("status $st"); return (Json.parseObject(t)["model"] as? String).orEmpty() }
+    fun status(): String {
+        val (st, t) = read(open("/app/status", "GET", 10_000)); if (st != 200) throw IOException("status $st")
+        val m = Json.parseObject(t); hostEpoch = (m["epoch"] as? Long) ?: 0
+        return (m["model"] as? String).orEmpty()
+    }
 
     /** Events after [after] (waits up to [waitSec] seconds). Returns the events and the last id. */
+    @Volatile var hostEpoch: Long = 0
     fun events(after: Long, waitSec: Int): Pair<List<Map<String, Any?>>, Long> {
         val (st, t) = read(open("/app/events?after=$after&wait=$waitSec", "GET", (waitSec + 10) * 1000))
         if (st == 401) throw IOException("not paired (any more)")
         if (st != 200) throw IOException("events $st")
         val m = Json.parseObject(t)
+        hostEpoch = (m["epoch"] as? Long) ?: 0
         @Suppress("UNCHECKED_CAST") val list = (m["events"] as? List<Map<String, Any?>>).orEmpty()
         return list to ((m["last"] as? Long) ?: after)
     }

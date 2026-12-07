@@ -82,6 +82,10 @@ object CertBuilder {
         return seq(tbs, sigAlg, tlv(0x03, byteArrayOf(0) + signature))
     }
 
+    /** The same hash in base64: what `curl --pinnedpubkey sha256//<this>` expects. */
+    fun keyPin(publicKey: PublicKey): String =
+        java.util.Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(publicKey.encoded))
+
     /** SHA-256 of the public key (SubjectPublicKeyInfo), hex with colons: stays the same when the certificate is renewed. */
     fun keyFingerprint(publicKey: PublicKey): String =
         MessageDigest.getInstance("SHA-256").digest(publicKey.encoded).joinToString(":") { "%02X".format(it) }

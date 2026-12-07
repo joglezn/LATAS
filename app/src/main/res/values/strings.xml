@@ -57,6 +57,11 @@
     <string name="chat_deleted">Chat deleted.</string>
     <string name="chat_report_saved">Report saved on the phone (Advanced → Reports).</string>
     <string name="chat_open_chat">Open chat</string>
+    <string name="conn_mode_server">Network server</string>
+    <string name="conn_mode_remote">Remote client</string>
+    <string name="conn_network_settings">Network settings</string>
+    <string name="conn_mode_server_help">No Telegram needed: other devices (computers, other phones with LATAS) use the model of this phone, over your private network. Everything is encrypted or protected by a key.</string>
+    <string name="conn_mode_remote_help">No Telegram needed: this phone is only the chat screen of another phone with LATAS that runs the model. The link is encrypted.</string>
     <string name="conn_mode_inapp">In-app chat</string>
     <string name="conn_mode_inapp_help">No Telegram needed: you talk to LATAS in a chat screen of this app. Nothing is sent to any chat service.</string>
     <string name="chat_commands">Commands</string>

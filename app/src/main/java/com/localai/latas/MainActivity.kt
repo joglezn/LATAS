@@ -131,6 +131,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etChatId: TextInputEditText
     private lateinit var tvConnMode: TextView
     private lateinit var btnOpenChat: MaterialButton
+    private lateinit var btnNetwork: MaterialButton
     private lateinit var tvConnConfigToggle: TextView
     private lateinit var llConnConfig: View
 
@@ -509,6 +510,7 @@ class MainActivity : AppCompatActivity() {
         cardImage = findViewById(R.id.cardImage)
         tvConnMode = findViewById(R.id.tvConnMode)
         btnOpenChat = findViewById(R.id.btnOpenChat)
+        btnNetwork = findViewById(R.id.btnNetwork)
         tvConnConfigToggle = findViewById(R.id.tvConnConfigToggle)
         llConnConfig = findViewById(R.id.llConnConfig)
     }
@@ -828,11 +830,12 @@ class MainActivity : AppCompatActivity() {
     private fun setupConnectionCard() {
         applyConnectionMode()
         tvConnMode.setOnClickListener {
-            val names = arrayOf("Telegram", getString(R.string.conn_mode_inapp))
+            val names = arrayOf("Telegram", getString(R.string.conn_mode_inapp), getString(R.string.conn_mode_server), getString(R.string.conn_mode_remote))
+            val modes = arrayOf(MODE_TELEGRAM, MODE_INAPP, MODE_SERVER, MODE_REMOTE)
             MaterialAlertDialogBuilder(this)
                 .setTitle(tr("Connection mode", "Modo de conexión"))
-                .setSingleChoiceItems(names, if (inAppMode()) 1 else 0) { dialog, which ->
-                    val mode = if (which == 1) MODE_INAPP else MODE_TELEGRAM
+                .setSingleChoiceItems(names, modes.indexOf(connMode()).coerceAtLeast(0)) { dialog, which ->
+                    val mode = modes[which]
                     if (mode != connMode()) {
                         // One mode at a time: switching stops the server; start it again in the new mode.
                         if (TelegramLlamaService.isRunning) {
@@ -848,6 +851,7 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
         btnOpenChat.setOnClickListener { startActivity(Intent(this, ChatActivity::class.java)) }
+        btnNetwork.setOnClickListener { startActivity(Intent(this, NetworkActivity::class.java)) }
         tvConnConfigToggle.setOnClickListener { showConnConfig(!llConnConfig.isVisible) }
     }
 
@@ -855,13 +859,16 @@ class MainActivity : AppCompatActivity() {
     private fun connMode(): String = prefs.getString(PREF_CONN_MODE, null)
         ?: if (com.localai.latas.TokenStore.load(prefs).isNotBlank()) MODE_TELEGRAM else MODE_INAPP
 
-    private fun inAppMode() = connMode() == MODE_INAPP
+    /** The modes that need no bot token and no chat ID. */
+    private fun inAppMode() = connMode() != MODE_TELEGRAM
 
     /** Shows the settings of the chosen mode: the bot token and chat ID for Telegram, only the chat button for the in-app chat. */
     private fun applyConnectionMode() {
         val inApp = inAppMode()
-        tvConnMode.text = (if (inApp) getString(R.string.conn_mode_inapp) else "Telegram") + " ▾"
-        btnOpenChat.isVisible = inApp
+        val m = connMode()
+        tvConnMode.text = (when (m) { MODE_INAPP -> getString(R.string.conn_mode_inapp); MODE_SERVER -> getString(R.string.conn_mode_server); MODE_REMOTE -> getString(R.string.conn_mode_remote); else -> "Telegram" }) + " ▾"
+        btnOpenChat.isVisible = m == MODE_INAPP || m == MODE_REMOTE
+        btnNetwork.isVisible = m == MODE_SERVER || m == MODE_REMOTE
         tvConnConfigToggle.isVisible = !inApp
         if (inApp) llConnConfig.isVisible = false
         else showConnConfig(etBotToken.text.isNullOrBlank() || etChatId.text.isNullOrBlank())
@@ -939,6 +946,13 @@ class MainActivity : AppCompatActivity() {
         }
         if (askForUnrestrictedBattery()) return
 
+        if (connMode() == MODE_REMOTE) {
+            // The screen of another phone: no model here.
+            if (com.localai.latas.net.NetStore(prefs).remoteHost == null) { startActivity(Intent(this, NetworkActivity::class.java)); return }
+            renderServerState(true, tr("⏳ Connecting to the other phone…", "⏳ Conectando con el otro teléfono…"))
+            startForegroundService(Intent(this, TelegramLlamaService::class.java).apply { putExtra("MODE", MODE_REMOTE) })
+            return
+        }
         val inApp = inAppMode()
         val token = if (inApp) "" else etBotToken.text.toString().trim()
         val chatId = if (inApp) com.localai.latas.bot.InAppChat.CHAT_ID else etChatId.text.toString().trim().toLongOrNull() ?: 0L
@@ -983,7 +997,7 @@ class MainActivity : AppCompatActivity() {
         val serviceIntent = Intent(this, TelegramLlamaService::class.java).apply {
             putExtra("BOT_TOKEN", token)
             putExtra("CHAT_ID", chatId)
-            putExtra("MODE", if (inApp) MODE_INAPP else MODE_TELEGRAM)
+            putExtra("MODE", connMode())
             putExtra("MODEL_PATH", modelFile.absolutePath)
             if (mmprojFile != null) putExtra("MMPROJ_PATH", mmprojFile.absolutePath)
         }
@@ -1497,6 +1511,8 @@ class MainActivity : AppCompatActivity() {
         private const val PREF_CONN_MODE = "CONNECTION_MODE"
         private const val MODE_TELEGRAM = "telegram"
         private const val MODE_INAPP = "inapp"
+        private const val MODE_SERVER = "server"
+        private const val MODE_REMOTE = "remote"
         private const val PREF_ADVANCED_OPEN = "ADVANCED_OPEN"
         private const val PREF_LOCAL_MMPROJ = "LOCAL_MMPROJ"
         private const val NO_IMAGE_STATE = "image-off"
