@@ -6,7 +6,7 @@ package com.localai.latas.knowledge
 import com.localai.latas.tr
 
 /**
- * The line list at the end of an answer that used the user's documents: `[1] manual.pdf · p.12 · frag. 345`. Plain text, so it reads
+ * The line list at the end of an answer that used the user's documents: `[1] manual.pdf · p.12 · frag. 345` (`manual.pdf [Pumps] · …` when another document has the same name, with its topic). Plain text, so it reads
  * the same in Telegram and in the chat of the app; in the app each line is a link that opens the viewer ([parse] finds them again),
  * in Telegram `/source 345` sends that page. The number is the id of the piece, which stays valid while the document stays.
  */
@@ -20,7 +20,7 @@ object SourceFooter {
         val unique = hits.filter { it.chunkId > 0 && seen.add(it.docId to it.page) }
         if (unique.isEmpty()) return ""
         return "\n\n" + tr("📚 Sources consulted:", "📚 Fuentes consultadas:") + "\n" + unique.mapIndexed { i, h ->
-            "[${i + 1}] ${h.docName} · " + tr("p.", "pág.") + "${h.page} · " + tr("piece", "frag.") + " ${h.chunkId}"
+            "[${i + 1}] ${h.docName}${if (h.topic.isNotEmpty()) " [${h.topic}]" else ""} · " + tr("p.", "pág.") + "${h.page} · " + tr("piece", "frag.") + " ${h.chunkId}"
         }.joinToString("\n")
     }
 

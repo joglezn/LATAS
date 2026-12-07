@@ -6,7 +6,7 @@ package com.localai.latas.knowledge
 import kotlin.math.ln
 
 /** A piece of a document found for a question. */
-data class Hit(val docName: String, val page: Int, val text: String, val score: Double, val docId: Long = 0, val chunkId: Long = 0)
+data class Hit @JvmOverloads constructor(val docName: String, val page: Int, val text: String, val score: Double, val docId: Long = 0, val chunkId: Long = 0, /** The topic, only when another document has the same name (so a source can be told apart). */ val topic: String = "")
 
 /** One indexed piece with its text, for [InMemoryIndex] (tests and small uses). The app's index never holds the text: see [Bm25Index]. */
 class SearchChunk(val docId: Long, val docName: String, val topic: String, val page: Int, val text: String, val terms: String, val chunkId: Long = 0)
@@ -169,12 +169,13 @@ class Bm25Index private constructor(
      */
     fun toHits(ranked: List<Ranked>, texts: Map<Long, String>): List<Hit> {
         val chosen = ranked.map { it.index }.toSet()
+        val sameName = docNames.groupingBy { it }.eachCount()
         return ranked.mapNotNull { r ->
             val text = texts[r.chunkId] ?: return@mapNotNull null
             val prev = r.index - 1
             val prevText = if (prev >= 0 && prev in chosen && chunkDoc[prev] == r.docIdx) texts[chunkIds[prev]] else null
             val out = if (prevText == null) text else text.drop(overlap(prevText, text)).trimStart()
-            Hit(docNames[r.docIdx], r.page, out, r.score, r.docId, r.chunkId)
+            Hit(docNames[r.docIdx], r.page, out, r.score, r.docId, r.chunkId, if ((sameName[docNames[r.docIdx]] ?: 1) > 1) docTopics[r.docIdx] else "")
         }
     }
 
