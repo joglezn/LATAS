@@ -110,13 +110,15 @@ class Bm25Index private constructor(
         }
         val nameBonus = DoubleArray(docNames.size) { d -> original.sumOf { t -> if (t in nameTerms[d]) nameWeight * idfOf.getValue(t) else 0.0 } }
 
+        // A long question (five words or more) needs three of them in one piece: two coincidences are likelier the more words there are.
+        val needTerms = if (original.size >= LONG_QUESTION) maxOf(minTerms, longTerms) else minTerms
         val scored = ArrayList<Pair<Int, Double>>(touched.size)
         for (j in 0 until touched.size) {
             val ci = touched[j]
             val coverage = maxOf(if (origMass > 0) origHit[ci] / origMass else 0.0, if (extraMass > 0) extraHit[ci] / extraMass else 0.0)
             if (coverage < minCoverage) continue
             // With several words in the question, one lone word matching somewhere is not enough (unless the words the model added carry the match).
-            if (origCount[ci] < minOf(minTerms, original.size) && !(extraMass > 0 && extraHit[ci] / extraMass >= minCoverage)) continue
+            if (origCount[ci] < minOf(needTerms, original.size) && !(extraMass > 0 && extraHit[ci] / extraMass >= minCoverage)) continue
             // Several different words of the question in one piece beat one word repeated (the words the model added do not count here).
             val mult = if (original.isEmpty()) 1.0 else 0.5 + 0.5 * origCount[ci] / original.size
             scored.add(ci to score[ci] * mult + (pairBonus[ci] ?: 0.0) + nameBonus[chunkDoc[ci]])
@@ -294,6 +296,8 @@ class Bm25Index private constructor(
         const val COVERAGE_STRICT = 0.60
         /** Words of the question that must be in the same piece (fewer if the question has fewer). */
         @JvmStatic var minTerms = 2
+        @JvmStatic var longTerms = 3
+        const val LONG_QUESTION = 5
         @JvmStatic var nameWeight = 0.5
         @JvmStatic var docPrior = 0.15
         private const val RELATIVE_CUT = 0.45
