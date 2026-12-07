@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import org.json.JSONArray
 import java.io.File
 
@@ -42,6 +43,7 @@ class LlamaApiClient {
     ): String
 
     private external fun generateNative(prompt: String, maxTokens: Int, temperature: Float): String
+    private external fun generateStreamNative(prompt: String, maxTokens: Int, temperature: Float, listener: TokenListener): String
 
     private external fun generateWithImageNative(
         promptWithMediaMarker: String,
@@ -121,6 +123,30 @@ class LlamaApiClient {
         }
     }
 
+    /**
+     * Like [generateChatCompletion], but [onPiece] receives the clean text piece by piece while the model writes it (it runs on the
+     * generation thread: keep it short). Cancelling the coroutine, or [onPiece] returning false, stops the generation.
+     * Returns the whole text, as the other call does.
+     */
+    suspend fun generateChatCompletionStream(
+        messages: JSONArray,
+        maxTokens: Int = 384,
+        temperature: Float = 0.7f,
+        onPiece: (String) -> Boolean
+    ): String = withContext(Dispatchers.IO) {
+        val job = coroutineContext[kotlinx.coroutines.Job]
+        inferenceMutex.withLock {
+            if (!isModelLoadedNative()) {
+                return@withLock tr("⚠️ The model is not loaded in memory. Start the server in the LATAS app.", "⚠️ El modelo no está cargado en memoria. Inicia el servidor en la app LATAS.")
+            }
+            val formattedPrompt = applyNativeChatTemplate(messages)
+            syncLanguage()
+            generateStreamNative(formattedPrompt, maxTokens, temperature, TokenListener { piece ->
+                (job?.isActive != false) && onPiece(piece)
+            }).trim()
+        }
+    }
+
     suspend fun generateVisionCompletion(
         messages: JSONArray,
         imagePath: String,
@@ -171,6 +197,7 @@ class LlamaApiClient {
 
     /** File name (no extension) of the loaded model, for the speed line. */
     @Volatile private var loadedModelName: String = ""
+    fun modelName(): String = loadedModelName
 
     /** "libre 4.5 GB, swap 1.8 GB": what the phone has left, which explains many slow runs. */
     private fun memoryNote(): String {
@@ -283,4 +310,9 @@ class LlamaApiClient {
             return maxFreqs.count { it > slowest }.coerceIn(2, 8)
         }
     }
+}
+
+/** Called from native code (generateStreamNative) with each piece of clean text; false stops the generation. Name kept in proguard-rules.pro. */
+fun interface TokenListener {
+    fun onToken(piece: String): Boolean
 }

@@ -5,6 +5,7 @@
 
 #include <string>
 #include <vector>
+#include "stream_emitter.h"
 
 namespace latas {
 
@@ -29,10 +30,13 @@ std::string format_chat(
     const std::vector<std::string> & contents
 );
 
+// [sink] (optional): receives the clean text piece by piece while it is generated; returning false stops the generation.
+// The return value is still the whole clean text (as before).
 std::string generate_text(
     const std::string & prompt,
     int max_tokens,
-    float temperature
+    float temperature,
+    const TokenSink * sink = nullptr
 );
 
 std::string generate_with_image(

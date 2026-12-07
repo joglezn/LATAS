@@ -82,6 +82,39 @@ Java_com_localai_latas_llama_LlamaApiClient_generateNative(
     return env->NewStringUTF(output.c_str());
 }
 
+// Streaming: calls TokenListener.onToken(String): Boolean for every piece of clean text; false (or an exception) stops the generation.
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_generateStreamNative(
+        JNIEnv * env,
+        jobject /* this */,
+        jstring promptJ,
+        jint maxTokens,
+        jfloat temperature,
+        jobject listener) {
+    const char * promptCStr = env->GetStringUTFChars(promptJ, nullptr);
+    std::string prompt(promptCStr);
+    env->ReleaseStringUTFChars(promptJ, promptCStr);
+
+    jclass cls = env->GetObjectClass(listener);
+    jmethodID onToken = env->GetMethodID(cls, "onToken", "(Ljava/lang/String;)Z");
+    env->DeleteLocalRef(cls);
+    if (onToken == nullptr) {
+        env->ExceptionClear();
+        std::string output = latas::generate_text(prompt, maxTokens, temperature);
+        return env->NewStringUTF(output.c_str());
+    }
+    latas::TokenSink sink = [&](const std::string & piece) -> bool {
+        jstring js = env->NewStringUTF(piece.c_str());   // pieces are complete UTF-8 (StreamEmitter)
+        if (js == nullptr) { env->ExceptionClear(); return false; }
+        jboolean keep = env->CallBooleanMethod(listener, onToken, js);
+        env->DeleteLocalRef(js);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); return false; }
+        return keep == JNI_TRUE;
+    };
+    std::string output = latas::generate_text(prompt, maxTokens, temperature, &sink);
+    return env->NewStringUTF(output.c_str());
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_localai_latas_llama_LlamaApiClient_generateWithImageNative(
         JNIEnv * env,

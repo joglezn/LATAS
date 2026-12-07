@@ -57,6 +57,11 @@
     <string name="chat_deleted">Chat borrado.</string>
     <string name="chat_report_saved">Denuncia guardada en el móvil (Avanzado → Informes).</string>
     <string name="chat_open_chat">Abrir chat</string>
+    <string name="conn_mode_server">Servidor de red</string>
+    <string name="conn_mode_remote">Cliente remoto</string>
+    <string name="conn_network_settings">Ajustes de red</string>
+    <string name="conn_mode_server_help">No hace falta Telegram: otros dispositivos (ordenadores, otros teléfonos con LATAS) usan el modelo de este teléfono, por tu red privada. Todo va cifrado o protegido con clave.</string>
+    <string name="conn_mode_remote_help">No hace falta Telegram: este teléfono es solo la pantalla de chat de otro teléfono con LATAS que ejecuta el modelo. El enlace va cifrado.</string>
     <string name="conn_mode_inapp">Chat en la app</string>
     <string name="conn_mode_inapp_help">No hace falta Telegram: hablas con LATAS en una pantalla de chat de esta app. No se envía nada a ningún servicio de chat.</string>
     <string name="chat_commands">Comandos</string>

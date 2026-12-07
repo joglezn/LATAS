@@ -1,16 +1,15 @@
 # LATAS (Local AI Tools, Assistant & Server)
 
 
-**An AI assistant that runs on your Android phone and that you talk to from Telegram.** The language model, the voice model and the image models run
-on the phone (CPU, GPU, and the NPU of recent Snapdragons); Telegram is only the chat window. Free software under the AGPL-3.0.
+**An AI assistant that runs on your Android phone.** You talk to it from Telegram, from a chat screen inside the app, from another phone, or you use its model from a
+computer through an OpenAI-style API. The language model, the voice model and the image models run on the phone (CPU, GPU, and the NPU of recent Snapdragons).
+Free software under the AGPL-3.0.
 
-*Resumen en español:* un asistente de IA que funciona en tu móvil Android y se maneja desde Telegram: conversa con memoria, entiende notas de voz y
+*Resumen en español:* un asistente de IA que funciona en tu móvil Android. Lo manejas desde Telegram, desde un chat dentro de la app, desde otro móvil, o usas su modelo
+desde un ordenador con una API estilo OpenAI: conversa con memoria, entiende notas de voz y fotos, busca en internet, dibuja imágenes y hace vídeos, con modelos que
+corren en el propio teléfono. **Es una beta**: mucho de lo nuevo aún no se ha probado en un móvil (tabla de abajo).
 
 **Languages:** English by default; Spanish when the phone's language is Spanish (screens, bot replies, help, prompts). Commands and `/videop` script keys work in both.
-
-**Languages:** English by default; Spanish when the phone's language is Spanish (screens, bot replies, help, prompts). Commands and `/videop` script keys work in both.
-fotos, busca en internet, dibuja imágenes y hace vídeos, con modelos que corren en el propio teléfono. **Es una beta**: mucho de lo nuevo aún no se ha
-probado en un móvil (tabla de abajo).
 
 ## What it does
 
@@ -20,8 +19,9 @@ probado en un móvil (tabla de abajo).
 - **Images:** `/image` (the model writes the prompt) and `/img` (your prompt as typed), with several image models, including ones converted for the
   Snapdragon NPU; image to image from a photo; up to 10 variants; refinement passes.
 - **Video:** `/video` (a short low-frame-rate clip) and `/videop` (a slide presentation planned by the model or written by you).
+- **Connectivity (four exclusive modes):** Telegram, an in-app chat, a **network server** (computers and other phones use the model of this phone) and a **remote client** (this phone is only the screen of another one). See [Connection modes](#connection-modes).
 - **Use and export:** the author does not export LATAS and does not authorise uses contrary to Qualcomm's restrictions on its components (high-risk applications, export-control end uses). See the "Author's statement" in [NOTICE](NOTICE). LATAS is independent of Telegram (it uses your own bot through the Bot API).
-- **Private by design:** nothing goes to the author, no analytics. Telegram sees the chat, though: see [PRIVACY.md](PRIVACY.md).
+- **Private by design:** nothing goes to the author, no analytics. In Telegram mode Telegram sees the chat; in the network modes the traffic stays between your own devices, on your private network: see [PRIVACY.md](PRIVACY.md).
 
 Every command is explained by `/help` in the chat and by the **Ayuda** button of the app.
 
@@ -30,7 +30,7 @@ Every command is explained by `/help` in the chat and by the **Ayuda** button of
 Reported working on the author's phone (Galaxy Z Fold 5, Snapdragon 8 Gen 2, 12 GB): text chat on the CPU and, with an NPU build, partly on the NPU (about 5 × faster prompt
 and 1.3-2 × faster generation than the CPU with Qwen3.5 4B in two runs on this phone; other chips may differ, see "Text model on the NPU"), images with Z-Image, DreamShaper XL and the NPU model DreamShaper 8.
 
-**Not yet run on a phone** (written and compiled, checked on the PC or on Qualcomm's simulator): NPU Cyber, NPU XL (v4) and NPU XL hands (the build with the LoRA), RealVisXL, photo input on the NPU
+**Not yet run on a phone** (written and compiled, checked on the PC or on Qualcomm's simulator): the **network server and the remote client** (the TLS, the API and the pairing are tested on a PC with a fake model, not on phones), token streaming, NPU Cyber, NPU XL (v4) and NPU XL hands (the build with the LoRA), RealVisXL, photo input on the NPU
 (an open problem: at strength 0.3 the picture changed completely), `/video` and `/videop`, `--refine`, Qwen3.5 9B, the 10-variant batches. The list to run before a release is in [docs/release-checklist.md](docs/release-checklist.md). **Do not rely on any of
 it yet.**
 
@@ -42,28 +42,87 @@ it yet.**
   The Snapdragon 8 Gen 5 (SM8845, Hexagon V81) is **experimental**: the NPU text model may work (llama.cpp's Hexagon backend picks its kernels by the DSP's architecture) and
   the two Cyber XL image models have zips and photo-input encoders compiled for it (QNN soc id 97; the other image models do not); none of it was run on a device (`docs/pending.md`).
 - Storage: 2-7 GB per text model, 1-4 GB per image model, downloaded from Hugging Face (not included in the app).
-- A Telegram bot (`@BotFather`) and your numeric chat id (`@userinfobot`).
+- Only for the Telegram mode: a Telegram bot (`@BotFather`) and your numeric chat id (`@userinfobot`). The in-app chat and the network modes need neither.
+- Only for the network modes: both devices on the same private network (Wi-Fi, a VPN such as Tailscale, or the phone's hotspot).
 
 ## Quick start
 
 1. Install the APK (or build it: [BUILDING.md](BUILDING.md)). Release APKs are signed with the author's private key (built and signed by GitHub Actions from a version tag, see [BUILDING.md](BUILDING.md)); never install a *debug* build
    from a source you do not trust.
-2. Open LATAS, enter the **bot token** and **chat id**, pick a model, tap **Iniciar servidor** (missing files are downloaded), and write to your bot.
-3. Try `/help`.
+2. Open LATAS and pick a **connection mode** (the card at the top):
+   - *In-app chat* (default on a new install): pick a model, tap **▶** (missing files are downloaded), tap **Open chat**.
+   - *Telegram*: enter the **bot token** and **chat id**, pick a model, tap **▶**, and write to your bot.
+   - *Network server* / *Remote client*: see [Connection modes](#connection-modes).
+3. Try `/help` (or the **Ayuda** button).
 
 ## Responsible use
 
-The text and image models can produce any kind of content: **neither they nor the app filter it.** The licences of the image models
+The text and image models can produce any kind of content. The app has **content filters** (keyword rules in English and Spanish and a check of photos by the vision
+model; always on in the Google Play edition, on by default and switchable in the GitHub edition), but they are not a guarantee: they stop the clear cases and can also stop innocent
+requests. The protection against sexual content involving minors is **always on, cannot be turned off, and applies to every route**, the API included. The licences of the image models
 (CreativeML Open RAIL-M and Open RAIL++-M) forbid, among other things, harming or exploiting minors, harassment, defamation, deceptive content and
 passing off generated media as real, and they pass these restrictions on to whoever uses the model. Do not use LATAS to make or spread such content, and do
-not draw or edit photos of real people without their consent. You are responsible for what you generate and for following Telegram's terms.
+not draw or edit photos of real people without their consent. You are responsible for what you generate and for following the terms of Telegram (if you use it) and of any program that you connect to the API.
 
 ## Documentation
 
 [BUILDING.md](BUILDING.md) · [PRIVACY.md](PRIVACY.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) ·
+[docs/security-network.md](docs/security-network.md) (security model of the network modes) · [docs/plan-connectivity.md](docs/plan-connectivity.md) (design and decisions) ·
 [docs/modelos.md](docs/modelos.md) (models, licences and what we recommend) · [docs/npu-finetune.md](docs/npu-finetune.md),
 [docs/npu-sdxl.md](docs/npu-sdxl.md), [docs/npu-cyberrealistic.md](docs/npu-cyberrealistic.md) (how the NPU models were made) ·
 [COMMERCIAL.md](COMMERCIAL.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [NOTICE](NOTICE)
+
+---
+
+## Connection modes
+
+One mode at a time (the card at the top of the app; changing it stops the server). Same bot logic in all of them: commands, memory, web, images, video, filters.
+
+| Mode | What it is | Needs |
+|---|---|---|
+| **Telegram** | you write to your own bot | bot token + chat id; Telegram sees the chat |
+| **In-app chat** | a chat screen inside LATAS | nothing; no network |
+| **Network server** | other devices use the model of this phone: a **computer** through an API, and/or **another phone** with LATAS | both devices on the same private network |
+| **Remote client** | this phone is only the chat screen of another phone that runs the model (no model is loaded here) | a paired host phone |
+
+### Network server: API for a computer
+Start the mode with ▶, then **Network settings** shows the address, the **key** and the **certificate**.
+
+- OpenAI style: `GET /v1/models`, `POST /v1/chat/completions` (with and without `stream`).
+- Anthropic style, **experimental**: `POST /v1/messages` (with streaming) and `POST /v1/messages/count_tokens`.
+
+```sh
+# save the certificate shown in the app as latas.pem; KEY is the key shown in the app
+curl --cacert latas.pem https://192.168.1.5:8443/v1/chat/completions \
+  -H "Authorization: Bearer KEY" -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"Hello"}],"stream":true}'
+
+# OpenAI-style programs (Open WebUI, Continue, Aider…)
+OPENAI_BASE_URL=https://192.168.1.5:8443/v1   OPENAI_API_KEY=KEY
+# Claude Code (experimental)
+ANTHROPIC_BASE_URL=https://192.168.1.5:8443  ANTHROPIC_API_KEY=KEY  NODE_EXTRA_CA_CERTS=latas.pem
+```
+
+**Honest limits.** One request at a time (others wait, then get 503). The phone model has a small context (2 000-8 000 tokens) and reads the prompt at roughly 100 tokens per second:
+a prompt that does not fit is refused with a clear error, and very large ones such as Claude Code's (my estimate: 10 000-20 000 tokens) will usually fail or take minutes; the API works best with light
+clients on small tasks. No images over the API, no embeddings, no guarantee that a small model follows tool definitions. If the phone's IP changes, copy the certificate again (the IP is in it).
+
+### Network server / Remote client: phone to phone
+On the host phone: mode *Network server*, ▶, **Network settings → Pair a phone**, copy the code. On the other phone: mode *Remote client*, **Network settings**, paste the code, **Pair**, ▶, **Open chat**.
+The code works once and for 5 minutes, and the host phone asks its owner to **accept** the pairing (name and key fingerprint) before the other phone gets in. **Only one phone can be paired at a time**: to pair another, revoke the current one first (also needed after reinstalling LATAS on the remote phone).
+
+### Security in short
+Details and limits: [docs/security-network.md](docs/security-network.md).
+- **Phone to phone:** TLS 1.3 with mutual authentication, no certificate authority. Each phone has a key made in the Android Keystore (secure hardware when the phone has it, and the screen says which); the remote phone pins the host key from the pairing code and the host lets in only the paired key. Nothing is sent in clear text and nothing goes through any relay.
+- **API:** a 256-bit key (stored encrypted, constant-time check, wrong attempts are slowed and then blocked), HTTPS by default (plain HTTP only if you turn it on, with a warning), listens only on a private Wi-Fi/VPN address and never on mobile data, refuses requests from browsers (`Origin`, wrong `Host`, no CORS), size and time limits, no key or message text in the logs.
+- **Content filters apply on every route;** the protection of minors cannot be skipped through the API.
+- The **Security** card in Network settings shows what protects each connection and the key fingerprints to compare. Not independently audited.
+- **Router note:** use the main Wi-Fi network, not a guest network (those often stop devices from seeing each other); connecting a computer does not affect the computer's own Wi-Fi or internet.
+
+### Tests and status
+The network code that does not depend on Android (HTTP layer, strict JSON, certificates, TLS server, API with a fake model, pairing and the phone-to-phone link) is tested on a PC:
+`tools/test_net_core.sh` (needs only a JDK and the Kotlin compiler that comes with Gradle). **Not yet run on phones** (Keystore signing of the TLS handshake, the service, the screens, speed): see the checklist in [docs/release-checklist.md](docs/release-checklist.md).
+The code is in both editions; the Google Play version will get it in an update after the closed test is approved (privacy policy, data-safety form and foreground-service declaration first).
 
 ---
 
@@ -214,7 +273,7 @@ A large download (an image model) takes a performance core for TLS decryption an
 ## App screen
 
 From top to bottom:
-- **Connection mode** card (today only Telegram; tapping the mode name opens the selector, "Datos de conexión" shows the bot token and chat ID, opened by itself while they are missing) with the server status, and a round **▶ / ■** button next to it to start or stop the server.
+- **Connection mode** card (Telegram, In-app chat, Network server, Remote client; tapping the mode name opens the selector; for Telegram "Datos de conexión" shows the bot token and chat ID, opened by itself while they are missing; for the network modes a **Network settings** button opens the key, certificate, pairing and security screen) with the server status, and a round **▶ / ■** button next to it to start or stop the server.
 - **Text model** card: model list, download / delete, and the vision projector for imported models.
 - Four check boxes: **GPU (texto)**, **Visión**, **NPU** (Snapdragons with an NPU only) and **Imágenes**.
 - **Image model** card, shown while "Imágenes" is on: chips that wrap over several lines (DreamShaper XL, Z-Image, NPU DS, NPU Cyber, NPU XL; NPU 1.5 and 2.1 were removed later); turning "Imágenes" off stops drawing and turning it on brings back the last model. Inside it, **Dibujar en la GPU** draws the CPU image models (DreamShaper XL, Z-Image) on the GPU; it is separate from the text model's GPU box, so it does not change the text model list. `/img … --gpu` or `--cpu` overrides it for one request.

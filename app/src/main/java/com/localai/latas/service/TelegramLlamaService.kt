@@ -45,6 +45,9 @@ class TelegramLlamaService : Service() {
     private val llamaClient by lazy { LlamaApiClient() }
     private val whisperEngine by lazy { WhisperEngine() }
     private var botEngine: TelegramBotEngine? = null
+    private var netHost: com.localai.latas.net.NetworkHost? = null
+    private var remoteBridge: com.localai.latas.net.RemoteBridge? = null
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     /**
@@ -85,10 +88,24 @@ class TelegramLlamaService : Service() {
         val chatId = intent?.getLongExtra("CHAT_ID", 0L)
             ?: prefs.getLong("CHAT_ID", 0L)
         // One connection at a time: Telegram, or the chat screen of the app (no token, no chat ID). A restart without an intent uses the saved mode.
-        val inApp = (intent?.getStringExtra("MODE") ?: prefs.getString("CONNECTION_MODE", null)
-            ?: if (com.localai.latas.TokenStore.load(prefs).isNotBlank()) "telegram" else "inapp") == "inapp"
-        val where = if (inApp) tr("in the app chat", "en el chat de la app") else "Telegram"
-        if (inApp) com.localai.latas.bot.InAppChat.init(this)
+        // The modes are exclusive: telegram, inapp, server (the model serves other phones and computers over the network), remote (this phone is the screen of another one).
+        val mode = intent?.getStringExtra("MODE") ?: prefs.getString("CONNECTION_MODE", null)
+            ?: if (com.localai.latas.TokenStore.load(prefs).isNotBlank()) "telegram" else "inapp"
+        val inApp = mode == "inapp"
+        val serverMode = mode == "server"
+        val remoteMode = mode == "remote"
+        val noToken = inApp || serverMode || remoteMode
+        val where = when (mode) {
+            "inapp" -> tr("in the app chat", "en el chat de la app")
+            "server" -> tr("on the network", "en la red")
+            "remote" -> tr("through the other phone", "a través del otro teléfono")
+            else -> "Telegram"
+        }
+        if (inApp || remoteMode) com.localai.latas.bot.InAppChat.init(this)
+        /** A status line to the place where the user reads: the app chat, Telegram, or nowhere (server mode: the screen of the app shows it). */
+        fun say(msg: String, botToken: String, chatId: Long) {
+            if (inApp) com.localai.latas.bot.InAppChat.addBot(msg) else if (!noToken) notifyTelegram(botToken, chatId, msg)
+        }
         // With a null intent (START_STICKY restart) fall back to the last saved selection.
         val modelPath = intent?.getStringExtra("MODEL_PATH")
             ?: prefs.getString(PREF_MODEL_PATH, null)
@@ -127,7 +144,16 @@ class TelegramLlamaService : Service() {
         updateLiveState(tr("⏳ Loading the model into memory…", "⏳ Cargando el modelo en memoria…"), true)
         startForegroundNotification(tr("Loading the GGUF model into memory...", "Cargando modelo GGUF en memoria..."))
 
-        if ((!inApp && (botToken.isBlank() || chatId == 0L)) || modelPath.isBlank()) {
+        if (remoteMode) {
+            // No model here: this phone is only the screen. The bridge talks to the host over the encrypted link.
+            val bridge = com.localai.latas.net.RemoteBridge(applicationContext, com.localai.latas.net.NetStore(prefs))
+            remoteBridge = bridge
+            bridge.start(serviceScope)
+            val t = tr("Connected as the screen of another phone", "Funcionando como pantalla de otro teléfono")
+            updateNotification(t); updateLiveState(t, true)
+            return START_STICKY
+        }
+        if ((!noToken && (botToken.isBlank() || chatId == 0L)) || modelPath.isBlank()) {
             val msg = tr("⚠️ The credentials or the model are not set.", "⚠️ Faltan credenciales o modelo configurado.")
             updateNotification(msg)
             updateLiveState(msg, false)
@@ -157,7 +183,7 @@ class TelegramLlamaService : Service() {
                 android.util.Log.e("TelegramLlamaService", errorMsg, err)
                 updateNotification(errorMsg)
                 updateLiveState(errorMsg, false)
-                if (inApp) com.localai.latas.bot.InAppChat.addBot(errorMsg) else notifyTelegram(botToken, chatId, errorMsg)
+                say(errorMsg, botToken, chatId)
                 stopSelf()
                 return@launch
             }
@@ -190,8 +216,30 @@ class TelegramLlamaService : Service() {
                 stopSelf()
             }
 
+            // Server mode: the two network listeners start now that the model is loaded.
+            var linkTransport: com.localai.latas.bot.ChatTransport? = null
+            if (serverMode) {
+                acquireWifiLock()
+                val nh = com.localai.latas.net.NetworkHost(prefs, cacheDir, llamaClient) { android.util.Log.i("LATAS_NET", it) }
+                val err = nh.start()
+                if (err != null) {
+                    updateNotification(err); updateLiveState("❌ $err", false)
+                    stopSelf(); return@launch
+                }
+                netHost = nh
+                com.localai.latas.net.NetworkHost.status.value.let { st ->
+                    updateNotification(tr("Network server on ${(st.apiUrl ?: st.linkAddress).orEmpty().substringAfter("://")}", "Servidor de red en ${(st.apiUrl ?: st.linkAddress).orEmpty().substringAfter("://")}"))
+                }
+                if (com.localai.latas.net.NetStore(prefs).linkEnabled) linkTransport = com.localai.latas.bot.RemoteSessionTransport(nh.appHost, cacheDir)
+                updateLiveState(activeText + " · " + (com.localai.latas.net.NetworkHost.status.value.apiUrl ?: ""), true)
+            }
+            if (serverMode && linkTransport == null) {
+                // Only the API for computers is on: there is no chat to run, the model just answers the API.
+                android.util.Log.i("LATAS_SVC", "Servidor de red activo (solo API), sin chat")
+                return@launch
+            }
             botEngine = TelegramBotEngine(
-                transport = if (inApp) com.localai.latas.bot.InAppTransport(cacheDir) else TelegramTransport(botToken, cacheDir),
+                transport = linkTransport ?: if (inApp) com.localai.latas.bot.InAppTransport(cacheDir) else TelegramTransport(botToken, cacheDir),
                 allowedChatId = chatId,
                 cacheDir = cacheDir,
                 agentOrchestrator = orchestrator,
@@ -222,10 +270,10 @@ class TelegramLlamaService : Service() {
             val backend = llamaClient.backendInfo()
             android.util.Log.i("LATAS_SVC", "Ejecución del modelo: $backend")
             val readyMsg = tr("✅ LATAS is active with $modelName$visionTag ($backend). You can write to me now.", "✅ LATAS activo con $modelName$visionTag ($backend). Ya puedes escribirme.")
-            if (inApp) com.localai.latas.bot.InAppChat.addBot(readyMsg) else notifyTelegram(botToken, chatId, readyMsg)
+            say(readyMsg, botToken, chatId)
 
             // 2) Voice-to-text: the Whisper model ships in the APK (copied out once). Voice notes only come from Telegram, so the in-app chat skips it.
-            if (!inApp) launch {
+            if (mode == "telegram") launch {
                 try {
                     val install = whisperInstaller.ensureInstalled()
                     val whisperFile = install.getOrNull()
@@ -264,6 +312,17 @@ class TelegramLlamaService : Service() {
         } catch (t: Throwable) {
             android.util.Log.w("TelegramLlamaService", "No se pudo notificar por Telegram: ${t.message}")
         }
+    }
+
+    /** Keeps the Wi-Fi radio awake while the server runs, so that the phone still answers with the screen off. */
+    private fun acquireWifiLock() {
+        if (wifiLock != null) return
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+            @Suppress("DEPRECATION")
+            val kind = if (android.os.Build.VERSION.SDK_INT >= 29) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            wifiLock = wm.createWifiLock(kind, "LATAS::NetWifiLock").apply { setReferenceCounted(false); acquire() }
+        } catch (_: Throwable) {}
     }
 
     private fun acquireWakeLock() {
@@ -347,6 +406,9 @@ class TelegramLlamaService : Service() {
     override fun onDestroy() {
         android.util.Log.w("LATAS_SVC", "onDestroy: el servicio se detiene")
         try { botEngine?.stop() } catch (_: Throwable) {}
+        try { netHost?.stop() } catch (_: Throwable) {}
+        try { remoteBridge?.stop() } catch (_: Throwable) {}
+        try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (_: Throwable) {}
         try { llamaClient.unload() } catch (_: Throwable) {}
         try { whisperEngine.release() } catch (_: Throwable) {}
         if (wakeLock?.isHeld == true) {

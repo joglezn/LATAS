@@ -131,6 +131,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etChatId: TextInputEditText
     private lateinit var tvConnMode: TextView
     private lateinit var btnOpenChat: MaterialButton
+    private lateinit var btnNetwork: MaterialButton
     private lateinit var tvConnConfigToggle: TextView
     private lateinit var llConnConfig: View
 
@@ -509,6 +510,7 @@ class MainActivity : AppCompatActivity() {
         cardImage = findViewById(R.id.cardImage)
         tvConnMode = findViewById(R.id.tvConnMode)
         btnOpenChat = findViewById(R.id.btnOpenChat)
+        btnNetwork = findViewById(R.id.btnNetwork)
         tvConnConfigToggle = findViewById(R.id.tvConnConfigToggle)
         llConnConfig = findViewById(R.id.llConnConfig)
     }
@@ -828,11 +830,12 @@ class MainActivity : AppCompatActivity() {
     private fun setupConnectionCard() {
         applyConnectionMode()
         tvConnMode.setOnClickListener {
-            val names = arrayOf("Telegram", getString(R.string.conn_mode_inapp))
+            val names = arrayOf("Telegram", getString(R.string.conn_mode_inapp), getString(R.string.conn_mode_server), getString(R.string.conn_mode_remote))
+            val modes = arrayOf(MODE_TELEGRAM, MODE_INAPP, MODE_SERVER, MODE_REMOTE)
             MaterialAlertDialogBuilder(this)
                 .setTitle(tr("Connection mode", "Modo de conexión"))
-                .setSingleChoiceItems(names, if (inAppMode()) 1 else 0) { dialog, which ->
-                    val mode = if (which == 1) MODE_INAPP else MODE_TELEGRAM
+                .setSingleChoiceItems(names, modes.indexOf(connMode()).coerceAtLeast(0)) { dialog, which ->
+                    val mode = modes[which]
                     if (mode != connMode()) {
                         // One mode at a time: switching stops the server; start it again in the new mode.
                         if (TelegramLlamaService.isRunning) {
@@ -848,6 +851,7 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
         btnOpenChat.setOnClickListener { startActivity(Intent(this, ChatActivity::class.java)) }
+        btnNetwork.setOnClickListener { startActivity(Intent(this, NetworkActivity::class.java)) }
         tvConnConfigToggle.setOnClickListener { showConnConfig(!llConnConfig.isVisible) }
     }
 
@@ -855,13 +859,16 @@ class MainActivity : AppCompatActivity() {
     private fun connMode(): String = prefs.getString(PREF_CONN_MODE, null)
         ?: if (com.localai.latas.TokenStore.load(prefs).isNotBlank()) MODE_TELEGRAM else MODE_INAPP
 
-    private fun inAppMode() = connMode() == MODE_INAPP
+    /** The modes that need no bot token and no chat ID. */
+    private fun inAppMode() = connMode() != MODE_TELEGRAM
 
     /** Shows the settings of the chosen mode: the bot token and chat ID for Telegram, only the chat button for the in-app chat. */
     private fun applyConnectionMode() {
         val inApp = inAppMode()
-        tvConnMode.text = (if (inApp) getString(R.string.conn_mode_inapp) else "Telegram") + " ▾"
-        btnOpenChat.isVisible = inApp
+        val m = connMode()
+        tvConnMode.text = (when (m) { MODE_INAPP -> getString(R.string.conn_mode_inapp); MODE_SERVER -> getString(R.string.conn_mode_server); MODE_REMOTE -> getString(R.string.conn_mode_remote); else -> "Telegram" }) + " ▾"
+        btnOpenChat.isVisible = m == MODE_INAPP || m == MODE_REMOTE
+        btnNetwork.isVisible = m == MODE_SERVER || m == MODE_REMOTE
         tvConnConfigToggle.isVisible = !inApp
         if (inApp) llConnConfig.isVisible = false
         else showConnConfig(etBotToken.text.isNullOrBlank() || etChatId.text.isNullOrBlank())
@@ -900,8 +907,9 @@ class MainActivity : AppCompatActivity() {
             tr("🔎 Web: /web or a question about current events (\"Search the web when needed\").<br>", "🔎 Web: /web o una pregunta de actualidad (casilla «Buscar en la web cuando haga falta»).<br>") +
             tr("🚩 /report reports the last answer, picture or video (kept on the phone: Advanced → Reports).<br>", "🚩 /report denuncia la última respuesta, imagen o vídeo (se guarda en el teléfono: Avanzado → Informes).<br>") +
             (if (com.localai.latas.BuildConfig.EDITION_PLAY) "" else tr("⚙️ Setting by command: /sched ays|uniform changes the NPU XL schedule at once (same switch as in \"Images\").<br><br>", "⚙️ Ajuste por comando: /sched ays|uniform cambia el calendario de NPU XL al momento (el mismo interruptor que en «Imágenes»).<br><br>")) +
-            tr("<b>Connection mode</b> (top of the screen): <i>Telegram</i> (you talk to your own bot; needs the bot token and your chat ID) or <i>In-app chat</i> (a chat screen in this app, with no Telegram and no accounts). One at a time: changing the mode stops the server; start it again with ▶.<br>", "<b>Modo de conexión</b> (arriba): <i>Telegram</i> (hablas con tu propio bot; hacen falta el token del bot y tu chat ID) o <i>Chat en la app</i> (una pantalla de chat en esta app, sin Telegram ni cuentas). Uno a la vez: al cambiar de modo se para el servidor; vuelve a iniciarlo con ▶.<br>") +
+            tr("<b>Connection mode</b> (top of the screen): <i>Telegram</i> (you talk to your own bot; needs the bot token and your chat ID), <i>In-app chat</i> (a chat screen in this app, with no Telegram and no accounts), <i>Network server</i> (other devices use the model of this phone) or <i>Remote client</i> (this phone is only the screen of another phone that runs the model). One at a time: changing the mode stops the server; start it again with ▶.<br>", "<b>Modo de conexión</b> (arriba): <i>Telegram</i> (hablas con tu propio bot; hacen falta el token del bot y tu chat ID), <i>Chat en la app</i> (una pantalla de chat en esta app, sin Telegram ni cuentas), <i>Servidor de red</i> (otros dispositivos usan el modelo de este teléfono) o <i>Cliente remoto</i> (este teléfono es solo la pantalla de otro teléfono que ejecuta el modelo). Uno a la vez: al cambiar de modo se para el servidor; vuelve a iniciarlo con ▶.<br>") +
             tr("<b>In-app chat</b>: start the server, tap \"Open chat\" and write. 📎 attaches a photo (the text you write is its caption). \"Report this\" under an answer saves a report on the phone. The menu → \"Delete chat\" erases every message, picture, video and document of the chat, the photos you attached and the conversation memory (reports are kept; delete them in Advanced → Reports). Voice notes are not available there yet.<br><br>", "<b>Chat en la app</b>: inicia el servidor, pulsa «Abrir chat» y escribe. 📎 adjunta una foto (el texto que escribas es su pie). «Denunciar esto» bajo una respuesta guarda una denuncia en el teléfono. El menú → «Borrar chat» elimina todos los mensajes, imágenes, vídeos y documentos del chat, las fotos que adjuntaste y la memoria de la conversación (las denuncias se conservan; bórralas en Avanzado → Informes). Las notas de voz aún no están disponibles ahí.<br><br>") +
+            tr("<b>Network: use the model from a computer or another phone</b><br><b>Before you start</b>: both devices on the same Wi-Fi (the main network of the router, not a guest network: those usually block devices from seeing each other), or both on a VPN such as Tailscale, or the computer connected to this phone's hotspot. The server never listens on mobile data and nothing goes through any server of the developer.<br><b>A computer (API)</b>: 1) choose the mode <i>Network server</i>, 2) press ▶ and wait for the model to load, 3) tap \"Network settings\": it shows the address (for example https://192.168.1.5:8443) and lets you copy the <b>key</b> and the <b>certificate</b>. 4) Save the certificate on the computer as <tt>latas.pem</tt> and use it with the key:<br><tt>curl --cacert latas.pem https://IP:8443/v1/chat/completions -H \"Authorization: Bearer KEY\" -H \"Content-Type: application/json\" -d '{\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}'</tt><br>OpenAI-style programs (Open WebUI, Continue, Aider…): base URL <tt>https://IP:8443/v1</tt> and API key = the key. Claude Code (experimental, Anthropic style): <tt>ANTHROPIC_BASE_URL=https://IP:8443</tt>, <tt>ANTHROPIC_API_KEY=KEY</tt>, <tt>NODE_EXTRA_CA_CERTS=latas.pem</tt>. If the phone's IP changes, copy the certificate again. Turning HTTPS off is possible but the key and the text then travel unencrypted.<br>Limits: one request at a time; the phone model has a small context, so very large prompts (such as Claude Code's) can be refused or take minutes; images are not accepted; the content filters, including the protection of minors, apply to every request.<br><b>Another phone with LATAS</b> (the other phone is only the screen): on the phone that runs the model choose <i>Network server</i>, press ▶, \"Network settings\" → \"Pair a phone\" and copy the code. On the other phone choose <i>Remote client</i>, \"Network settings\", paste the code and tap \"Pair\", then press ▶ and \"Open chat\". The code works once and for 5 minutes, and the host asks you to accept the phone (name and fingerprint) before it gets in: share the code only with that phone. Only <b>one phone</b> can be paired at a time: to pair another, revoke the current one first (also needed after reinstalling LATAS on the remote phone). The link is encrypted end to end and only the paired phone gets in.<br><b>Security</b>: the \"Security\" card in Network settings shows what protects each connection and the fingerprints to compare. Change the key (\"New key\") if you think it leaked: the old one stops working at once.<br><br>", "<b>Red: usar el modelo desde un ordenador u otro teléfono</b><br><b>Antes de empezar</b>: los dos dispositivos en la misma Wi-Fi (la red principal del router, no la de invitados: suelen impedir que los dispositivos se vean), o los dos en una VPN como Tailscale, o el ordenador conectado a la zona Wi-Fi de este teléfono. El servidor nunca escucha en datos móviles y nada pasa por ningún servidor del desarrollador.<br><b>Un ordenador (API)</b>: 1) elige el modo <i>Servidor de red</i>, 2) pulsa ▶ y espera a que cargue el modelo, 3) pulsa «Ajustes de red»: muestra la dirección (por ejemplo https://192.168.1.5:8443) y deja copiar la <b>clave</b> y el <b>certificado</b>. 4) Guarda el certificado en el ordenador como <tt>latas.pem</tt> y úsalo con la clave:<br><tt>curl --cacert latas.pem https://IP:8443/v1/chat/completions -H \"Authorization: Bearer CLAVE\" -H \"Content-Type: application/json\" -d '{\"messages\":[{\"role\":\"user\",\"content\":\"Hola\"}]}'</tt><br>Programas estilo OpenAI (Open WebUI, Continue, Aider…): URL base <tt>https://IP:8443/v1</tt> y clave de API = la clave. Claude Code (experimental, estilo Anthropic): <tt>ANTHROPIC_BASE_URL=https://IP:8443</tt>, <tt>ANTHROPIC_API_KEY=CLAVE</tt>, <tt>NODE_EXTRA_CA_CERTS=latas.pem</tt>. Si cambia la IP del teléfono, copia otra vez el certificado. Se puede desactivar HTTPS, pero entonces la clave y el texto viajan sin cifrar.<br>Límites: una petición a la vez; el modelo del teléfono tiene un contexto pequeño, así que los prompts muy grandes (como los de Claude Code) pueden rechazarse o tardar minutos; no se aceptan imágenes; los filtros de contenido, incluida la protección de menores, se aplican a todas las peticiones.<br><b>Otro teléfono con LATAS</b> (el otro teléfono es solo la pantalla): en el teléfono que ejecuta el modelo elige <i>Servidor de red</i>, pulsa ▶, «Ajustes de red» → «Emparejar un teléfono» y copia el código. En el otro teléfono elige <i>Cliente remoto</i>, «Ajustes de red», pega el código y pulsa «Emparejar»; después ▶ y «Abrir chat». El código vale una vez y 5 minutos, y el anfitrión te pide aceptar el teléfono (nombre y huella) antes de que entre: comparte el código solo con ese teléfono. Solo puede haber <b>un teléfono</b> emparejado a la vez: para emparejar otro, revoca primero el actual (también hace falta tras reinstalar LATAS en el teléfono remoto). El enlace va cifrado de extremo a extremo y solo entra el teléfono emparejado.<br><b>Seguridad</b>: la tarjeta «Seguridad» de los ajustes de red muestra qué protege cada conexión y las huellas para comparar. Cambia la clave («Nueva clave») si crees que se filtró: la anterior deja de funcionar en el acto.<br><br>") +
             tr("<b>Content filters</b>: on by default (Advanced; the protection of minors is always on and cannot be turned off); they refuse sexual content involving minors, explicit sexual content, undressing or fake pictures of real people, graphic violence, hate and self-harm. They are keyword filters: they stop the clear cases and are not a guarantee.<br><br>", "<b>Filtros de contenido</b>: activados por defecto (Avanzado; la protección de menores está siempre activada y no se puede desactivar); rechazan contenido sexual con menores, contenido sexual explícito, desnudar o hacer imágenes falsas de personas reales, violencia gráfica, odio y autolesión. Son filtros de palabras clave: detienen los casos claros y no son una garantía.<br><br>") +
             tr("Everything runs on the phone, without sending data to AI servers.<br><br>", "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>")
         // Android's Html has no <code> (<tt> is monospace) and ignores line breaks; Telegram's expandable blocks show open.
@@ -939,6 +947,13 @@ class MainActivity : AppCompatActivity() {
         }
         if (askForUnrestrictedBattery()) return
 
+        if (connMode() == MODE_REMOTE) {
+            // The screen of another phone: no model here.
+            if (com.localai.latas.net.NetStore(prefs).remoteHost == null) { startActivity(Intent(this, NetworkActivity::class.java)); return }
+            renderServerState(true, tr("⏳ Connecting to the other phone…", "⏳ Conectando con el otro teléfono…"))
+            startForegroundService(Intent(this, TelegramLlamaService::class.java).apply { putExtra("MODE", MODE_REMOTE) })
+            return
+        }
         val inApp = inAppMode()
         val token = if (inApp) "" else etBotToken.text.toString().trim()
         val chatId = if (inApp) com.localai.latas.bot.InAppChat.CHAT_ID else etChatId.text.toString().trim().toLongOrNull() ?: 0L
@@ -983,7 +998,7 @@ class MainActivity : AppCompatActivity() {
         val serviceIntent = Intent(this, TelegramLlamaService::class.java).apply {
             putExtra("BOT_TOKEN", token)
             putExtra("CHAT_ID", chatId)
-            putExtra("MODE", if (inApp) MODE_INAPP else MODE_TELEGRAM)
+            putExtra("MODE", connMode())
             putExtra("MODEL_PATH", modelFile.absolutePath)
             if (mmprojFile != null) putExtra("MMPROJ_PATH", mmprojFile.absolutePath)
         }
@@ -1497,6 +1512,8 @@ class MainActivity : AppCompatActivity() {
         private const val PREF_CONN_MODE = "CONNECTION_MODE"
         private const val MODE_TELEGRAM = "telegram"
         private const val MODE_INAPP = "inapp"
+        private const val MODE_SERVER = "server"
+        private const val MODE_REMOTE = "remote"
         private const val PREF_ADVANCED_OPEN = "ADVANCED_OPEN"
         private const val PREF_LOCAL_MMPROJ = "LOCAL_MMPROJ"
         private const val NO_IMAGE_STATE = "image-off"
