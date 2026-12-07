@@ -115,20 +115,23 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         ) }
         val chars = pieces.sumOf { it.text.length.toLong() }
         var doc = KnowledgeDocEntity(name = read.name, pages = read.pages.size, chunks = pieces.size, chars = chars, addedAt = System.currentTimeMillis(), topic = topic.trim())
+        val replaced = ArrayList<Long>()
         database.withTransaction {
-            // Adding the same file again replaces it.
-            dao.docs().filter { it.name == read.name }.forEach { dao.deleteChunks(it.id); dao.deleteDoc(it.id); fileOf(it.id)?.delete() }
+            // Adding the same file again to the same topic replaces it; the same name in another topic is another document.
+            dao.docs().filter { it.name == read.name && it.topic == doc.topic }.forEach { dao.deleteChunks(it.id); dao.deleteDoc(it.id); replaced.add(it.id) }
             val id = dao.insertDoc(doc)
             doc = doc.copy(id = id)
-            // The original is kept (private to the app) so a source can be opened at its page.
-            try {
-                originalsDir().mkdirs()
-                read.copy.copyTo(File(originalsDir(), "$id." + if (read.isPdf) "pdf" else "txt"), overwrite = true)
-            } catch (_: Exception) { /* without it the viewer still shows the passage */ }
             pieces.chunked(200).forEach { group ->
                 dao.insertChunks(group.map { KnowledgeChunkEntity(docId = id, page = it.page, text = it.text, terms = Tokenizer.terms(it.text).let { t -> if (precise) t + Tokenizer.bigrams(t) else t }.joinToString(" ")) })
             }
         }
+        // Files are touched only once the database has the document, so a failure leaves nothing behind. The original is kept
+        // (private to the app) so a source can be opened at its page; without it the viewer still shows the passage.
+        replaced.forEach { fileOf(it)?.delete() }
+        try {
+            originalsDir().mkdirs()
+            read.copy.copyTo(File(originalsDir(), "${doc.id}." + if (read.isPdf) "pdf" else "txt"), overwrite = true)
+        } catch (_: Exception) { }
         read.copy.delete()
         invalidate()
         doc
@@ -148,8 +151,8 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
     }
 
     suspend fun delete(docId: Long) {
-        fileOf(docId)?.delete()
         database.withTransaction { dao.deleteChunks(docId); dao.deleteDoc(docId) }
+        fileOf(docId)?.delete()
         if (activeTopic.isNotEmpty() && activeTopic !in topics()) activeTopic = ""
         invalidate()
     }
@@ -212,6 +215,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
             val cached = cache
             if (cached != null && cachedVersion == version) return@withLock cached
             val docs = dao.docs()
+            removeOrphans(docs.map { it.id }.toSet())
             val builder = Bm25Index.Builder()
             docs.forEach { builder.addDoc(it.id, it.name, it.topic) }
             // Read in pages, so the whole library is never in memory as text at once.
@@ -227,6 +231,11 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
             cachedVersion = version
             built
         }
+    }
+
+    /** Originals whose document is gone (a crash between the two steps, an old version) are deleted. */
+    private fun removeOrphans(ids: Set<Long>) {
+        originalsDir().listFiles()?.forEach { f -> val id = f.nameWithoutExtension.toLongOrNull(); if (id == null || id !in ids) f.delete() }
     }
 
     private fun invalidate() { version++ }
