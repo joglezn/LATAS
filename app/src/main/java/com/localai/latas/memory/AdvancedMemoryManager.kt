@@ -59,9 +59,23 @@ class AdvancedMemoryManager(
             payload.put(JSONObject().put("role", msg.role).put("content", clip(msg.content, MAX_PROMPT_MESSAGE_CHARS)))
         }
         val hits = if (useKnowledge) findKnowledge(userPrompt) else emptyList()
+        lastHits = hits
         payload.put(JSONObject().put("role", "user").put("content", if (hits.isEmpty()) userPrompt else withKnowledge(userPrompt, hits)))
         return payload
     }
+
+    /** The pieces given to the model for the prompt built last; [takeSources] hands them over once. */
+    @Volatile private var lastHits: List<Hit> = emptyList()
+
+    /** The documents the last answer drew on, as the line list for the end of the reply ("" if none). Forgets them. */
+    fun takeSources(): String {
+        val hits = lastHits
+        lastHits = emptyList()
+        return com.localai.latas.knowledge.SourceFooter.build(hits)
+    }
+
+    /** The store of offline documents, if any. */
+    val knowledgeStore: KnowledgeStore? get() = knowledge
 
     /** Pieces of the offline documents that answer [question]; empty with no documents, with the switch off, or no match. */
     suspend fun findKnowledge(question: String): List<Hit> {

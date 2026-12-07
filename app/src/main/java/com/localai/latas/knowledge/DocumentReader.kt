@@ -13,7 +13,7 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.File
 
 /** What was read from a file: the text of each page (a text file counts as one page) and its name. */
-class ReadDocument(val name: String, val pages: List<String>)
+class ReadDocument(val name: String, val pages: List<String>, /** A copy of the original in the cache folder: the caller keeps it (moves it) or deletes it. */ val copy: File, val isPdf: Boolean)
 
 /** Reads the text out of a PDF (PDFBox for Android) or of a plain text / Markdown file. Nothing leaves the phone. */
 object DocumentReader {
@@ -28,7 +28,7 @@ object DocumentReader {
         val isPdf = name.endsWith(".pdf", true) || context.contentResolver.getType(uri) == "application/pdf"
 
         // A copy in the cache: PDFBox reads a file with little RAM, an InputStream it would load whole.
-        val copy = File(context.cacheDir, "knowledge_import.tmp")
+        val copy = File(context.cacheDir, "knowledge_import_${System.nanoTime()}.tmp")
         try {
             val input = context.contentResolver.openInputStream(uri)
                 ?: throw ReadError(tr("The file could not be opened.", "No se pudo abrir el archivo."))
@@ -47,11 +47,12 @@ object DocumentReader {
             }
             if (!isPdf) {
                 onPage(1, 1)
-                return ReadDocument(name, listOf(copy.readText()))
+                return ReadDocument(name, listOf(copy.readText()), copy, false)
             }
-            return ReadDocument(name, readPdf(context, copy, onPage))
-        } finally {
+            return ReadDocument(name, readPdf(context, copy, onPage), copy, true)
+        } catch (e: Throwable) {
             copy.delete()
+            throw e
         }
     }
 

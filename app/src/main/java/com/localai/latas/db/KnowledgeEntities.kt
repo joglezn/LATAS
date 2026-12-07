@@ -45,6 +45,12 @@ interface KnowledgeDao {
     @Query("SELECT * FROM knowledge_docs ORDER BY addedAt DESC")
     suspend fun docs(): List<KnowledgeDocEntity>
 
+    @Query("SELECT * FROM knowledge_chunks WHERE id = :id")
+    suspend fun chunk(id: Long): KnowledgeChunkEntity?
+
+    @Query("SELECT * FROM knowledge_docs WHERE id = :id")
+    suspend fun doc(id: Long): KnowledgeDocEntity?
+
     @Query("SELECT * FROM knowledge_chunks")
     suspend fun allChunks(): List<KnowledgeChunkEntity>
 

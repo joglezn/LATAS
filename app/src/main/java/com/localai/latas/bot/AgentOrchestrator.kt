@@ -27,6 +27,12 @@ class AgentOrchestrator(
         return response
     }
 
+    /** The sources (documents and pages) the last answer used, as text for the end of the reply; "" when it used none. Call once per reply. */
+    fun sourcesFooter(): String = memoryManager.takeSources()
+
+    /** The offline documents (for /source). */
+    fun knowledge() = memoryManager.knowledgeStore
+
     /** True when the user's offline documents have something on [text]: then the answer comes from them, not from the web. */
     suspend fun documentsCover(text: String): Boolean = memoryManager.findKnowledge(text).isNotEmpty()
 

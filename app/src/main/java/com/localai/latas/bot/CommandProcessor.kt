@@ -244,6 +244,7 @@ E.g.: <code>/web petrol price today in Spain</code></blockquote>
 
 🛑 <b>Server</b>
 <blockquote expandable><b>/report [note]</b>: reports the last answer, picture or video (kept only on the phone; the app → Advanced → Reports lets you send it to the developer).
+<b>/source N</b>: after an answer that used your documents, sends the page where piece N (shown under the answer) is, with the passage. In the in-app chat, tap the source line instead.
 <b>/stop</b>: shuts down the LATAS server on the phone (you have to start it again from the app).
 <b>/help</b>: this help.</blockquote>
 
@@ -388,6 +389,7 @@ Ej: <code>/web precio de la gasolina hoy en España</code></blockquote>
 
 🛑 <b>Servidor</b>
 <blockquote expandable><b>/report [nota]</b>: denuncia la última respuesta, imagen o vídeo (se guarda solo en el teléfono; en la app → Avanzado → Denuncias puedes enviarla al desarrollador).
+<b>/source N</b>: tras una respuesta que usó tus documentos, envía la página donde está el fragmento N (sale bajo la respuesta) con el pasaje. En el chat de la app, pulsa la línea de la fuente.
 <b>/stop</b>: apaga el servidor LATAS del teléfono (hay que volver a encenderlo desde la app).
 <b>/help</b>: esta ayuda.</blockquote>
 

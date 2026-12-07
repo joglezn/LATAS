@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Offline knowledge: PDFs (and text files) the user adds are read, cut into pieces, tokenized and kept in the
@@ -94,32 +95,53 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         onProgress(tr("Tokenizing…", "Tokenizando…"))
         val precise = preciseIndex
         val pieces = Chunker.chunk(read.pages, precise)
-        if (pieces.isEmpty()) throw DocumentReader.ReadError(
+        if (pieces.isEmpty()) { read.copy.delete(); throw DocumentReader.ReadError(
             tr("No text found. A scanned PDF (pictures of pages) has none: it needs OCR first.",
                 "No se encontró texto. Un PDF escaneado (fotos de páginas) no tiene: hace falta pasarlo antes por OCR.")
-        )
+        ) }
         val chars = pieces.sumOf { it.text.length.toLong() }
         var doc = KnowledgeDocEntity(name = read.name, pages = read.pages.size, chunks = pieces.size, chars = chars, addedAt = System.currentTimeMillis(), topic = topic.trim())
         database.withTransaction {
             // Adding the same file again replaces it.
-            dao.docs().filter { it.name == read.name }.forEach { dao.deleteChunks(it.id); dao.deleteDoc(it.id) }
+            dao.docs().filter { it.name == read.name }.forEach { dao.deleteChunks(it.id); dao.deleteDoc(it.id); fileOf(it.id)?.delete() }
             val id = dao.insertDoc(doc)
             doc = doc.copy(id = id)
+            // The original is kept (private to the app) so a source can be opened at its page.
+            try {
+                originalsDir().mkdirs()
+                read.copy.copyTo(File(originalsDir(), "$id." + if (read.isPdf) "pdf" else "txt"), overwrite = true)
+            } catch (_: Exception) { /* without it the viewer still shows the passage */ }
             pieces.chunked(200).forEach { group ->
                 dao.insertChunks(group.map { KnowledgeChunkEntity(docId = id, page = it.page, text = it.text, terms = Tokenizer.terms(it.text).let { t -> if (precise) t + Tokenizer.bigrams(t) else t }.joinToString(" ")) })
             }
         }
+        read.copy.delete()
         invalidate()
         doc
     }
 
+    /** Folder of the original files (`filesDir/knowledge/<id>.pdf|txt`). */
+    fun originalsDir(): File = File(context.applicationContext.filesDir, "knowledge")
+
+    /** The stored original of document [docId], or null if there is none. */
+    fun fileOf(docId: Long): File? = listOf("pdf", "txt").map { File(originalsDir(), "$docId.$it") }.firstOrNull { it.exists() }
+
+    /** A found piece and its document, for the viewer; null if it was removed. */
+    suspend fun chunk(chunkId: Long): Pair<KnowledgeChunkEntity, KnowledgeDocEntity>? {
+        val c = dao.chunk(chunkId) ?: return null
+        val d = dao.doc(c.docId) ?: return null
+        return c to d
+    }
+
     suspend fun delete(docId: Long) {
+        fileOf(docId)?.delete()
         database.withTransaction { dao.deleteChunks(docId); dao.deleteDoc(docId) }
         if (activeTopic.isNotEmpty() && activeTopic !in topics()) activeTopic = ""
         invalidate()
     }
 
     suspend fun clear() {
+        originalsDir().listFiles()?.forEach { it.delete() }
         database.withTransaction { dao.deleteAllChunks(); dao.deleteAllDocs() }
         activeTopic = ""
         invalidate()
@@ -150,7 +172,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
             val docs = dao.docs().associateBy { it.id }
             val built = Bm25Index(chunks.map { c ->
                 val d = docs[c.docId]
-                SearchChunk(c.docId, d?.name ?: "?", d?.topic.orEmpty(), c.page, c.text, c.terms)
+                SearchChunk(c.docId, d?.name ?: "?", d?.topic.orEmpty(), c.page, c.text, c.terms, c.id)
             })
             cache = built
             cachedVersion = version

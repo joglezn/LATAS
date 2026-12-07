@@ -233,7 +233,18 @@ class ChatActivity : AppCompatActivity() {
             if (m.html) {
                 renderHtml(h.msg, m.text)
             } else {
-                h.msg.text = m.text
+                val refs = if (mine) emptyList() else com.localai.latas.knowledge.SourceFooter.parse(m.text)
+                if (refs.isEmpty()) {
+                    h.msg.text = m.text
+                } else {
+                    // The source lines at the end of an answer from the user's documents open the document at that piece.
+                    val sp = SpannableStringBuilder(m.text)
+                    for (r in refs) sp.setSpan(object : ClickableSpan() {
+                        override fun onClick(widget: View) { KnowledgeViewerActivity.open(this@ChatActivity, r.chunkId) }
+                    }, r.start, r.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    h.msg.movementMethod = LinkMovementMethod.getInstance()
+                    h.msg.text = sp
+                }
             }
             h.msg.visibility = if (m.text.isBlank()) View.GONE else View.VISIBLE
 

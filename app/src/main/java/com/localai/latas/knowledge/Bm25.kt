@@ -6,10 +6,10 @@ package com.localai.latas.knowledge
 import kotlin.math.ln
 
 /** A piece of a document found for a question. */
-data class Hit(val docName: String, val page: Int, val text: String, val score: Double)
+data class Hit(val docName: String, val page: Int, val text: String, val score: Double, val docId: Long = 0, val chunkId: Long = 0)
 
 /** One indexed piece: where it comes from and its tokens (space separated, see [Tokenizer]). No Android here, so it can be tested on a PC. */
-class SearchChunk(val docId: Long, val docName: String, val topic: String, val page: Int, val text: String, val terms: String)
+class SearchChunk(val docId: Long, val docName: String, val topic: String, val page: Int, val text: String, val terms: String, val chunkId: Long = 0)
 
 /**
  * BM25 ranking over [chunks]. Built once (term counts per piece), searched for every question.
@@ -107,7 +107,7 @@ class Bm25Index(private val chunks: List<SearchChunk>) {
         return taken.map { (i, s) ->
             val c = chunks[i]
             val prev = if (i > 0 && i - 1 in chosen && chunks[i - 1].docId == c.docId) chunks[i - 1] else null
-            Hit(c.docName, c.page, if (prev == null) c.text else c.text.drop(overlap(prev.text, c.text)).trimStart(), s)
+            Hit(c.docName, c.page, if (prev == null) c.text else c.text.drop(overlap(prev.text, c.text)).trimStart(), s, c.docId, c.chunkId)
         }
     }
 
