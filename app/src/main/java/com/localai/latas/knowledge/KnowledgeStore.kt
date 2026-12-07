@@ -184,12 +184,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
             idx.search(question, limit, maxChars, expansion, topic, if (force) Bm25Index.COVERAGE_FORCED else if (prioritize) Bm25Index.COVERAGE_PRIORITY else Bm25Index.COVERAGE_STRICT, if (force) 1 else Bm25Index.minTerms, syn)
         }
         if (ranked.isEmpty()) return emptyList()
-        // A loose match costs little: the first two pieces and no more than a Fast depth. A clear one gets the depth the user chose.
-        // (With /docs and /cita the user asked for the documents, so nothing is cut.)
-        val chosen = if (force || ranked.first().coverage >= Bm25Index.STRONG_MATCH) ranked else {
-            var chars = 0
-            ranked.take(Depth.FAST.pieces).filterIndexed { i, r -> (i == 0 || chars + r.textLen <= Depth.FAST.chars).also { ok -> if (ok) chars += r.textLen } }
-        }
+        val chosen = ranked
         // Only the pieces chosen are read from the database; a neighbour that was chosen too lets the overlap be trimmed.
         val texts = dao.texts(chosen.map { it.chunkId }).associate { it.id to it.text }
         return idx.toHits(chosen, texts)

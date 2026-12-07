@@ -306,11 +306,6 @@ class Bm25Index private constructor(
         const val COVERAGE_STRICT = 0.60
         /** With /docs the user asks for the documents: a piece with any word of the question and a tenth of its weight is enough. */
         const val COVERAGE_FORCED = 0.10
-        /**
-         * A piece that covers this share of the question's weight is a clear match. Measured: 85 % of in-topic questions have one, and
-         * 3 % of questions about something else. Below it the match is loose and little text is given to the model ([KnowledgeStore.search]).
-         */
-        const val STRONG_MATCH = 0.60
         /** Weight of a dictionary synonym in the score (the question's own words weigh 1, the model's keywords 0.6). */
         const val SYNONYM_WEIGHT = 0.4
         /** Words of the question that must be in the same piece (fewer if the question has fewer). */
