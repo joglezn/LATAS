@@ -194,6 +194,16 @@ Java_com_localai_latas_llama_LlamaApiClient_setLanguageNative(JNIEnv *, jobject,
     latas_es_flag().store(spanish == JNI_TRUE);
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_setForceVisionNative(JNIEnv *, jobject, jboolean v) {
+    latas::set_force_vision(v == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_visionReasonNative(JNIEnv * env, jobject) {
+    return env->NewStringUTF(latas::vision_reason().c_str());
+}
+
 extern "C" JNIEXPORT jint JNICALL
 Java_com_localai_latas_llama_LlamaApiClient_contextSizeNative(JNIEnv *, jobject) {
     return (jint) latas::context_size();

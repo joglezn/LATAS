@@ -71,3 +71,7 @@ First version meant to be published. Beta: a lot of it has not been run on a pho
 3. **`START_STICKY` service recovery** (`TelegramLlamaService.kt`): the token, chat id and model paths are restored from preferences if Android
    restarts the service with a null intent; explicit `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` on Android 14+.
 4. **Clean multimodal history:** `[Imagen enviada]` is stored in the Room history instead of raw media tokens.
+
+- Vision on demand: when the model plus the vision projector do not fit in the free RAM, the text model loads first and the projector is loaded only when a picture arrives (freed afterwards if RAM is tight).
+- Phones with swap on storage ("RAM Plus"): a third of the free swap counts for the RAM check, with a note that it will be slower.
+- Vision: the message now says why it is off; option to keep it with little RAM.

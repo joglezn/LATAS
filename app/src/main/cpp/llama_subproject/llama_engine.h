@@ -70,6 +70,12 @@ std::string bench(int n_prompt, int n_gen);
 
 void unload_model();
 bool is_model_loaded();
+
+// Why the vision projector is not active although it was asked for (empty if it is, or it was not asked for).
+std::string vision_reason();
+
+// Keep the vision projector even when the free RAM is short (set before loading the model).
+void set_force_vision(bool v);
 bool is_vision_loaded();
 
 } // namespace latas

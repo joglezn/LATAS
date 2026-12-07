@@ -122,6 +122,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvMemoryStatus: TextView
     private lateinit var switchWipeOnStart: CompoundButton
     private lateinit var switchShowSpeed: MaterialSwitch
+    private lateinit var switchForceVision: MaterialSwitch
     private lateinit var btnWipeMemory: MaterialButton
 
     private lateinit var tvWhisperStatus: TextView
@@ -345,6 +346,8 @@ class MainActivity : AppCompatActivity() {
         switchVision.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(PREF_VISION, checked).apply()
             renderSelection()
+            // The box is read when the server starts: a running server keeps what it had.
+            if (TelegramLlamaService.isRunning) android.widget.Toast.makeText(this, tr("Stop the server and start it again for this to take effect.", "Para y vuelve a iniciar el servidor para que esto tenga efecto."), android.widget.Toast.LENGTH_LONG).show()
         }
         btnImportModel.setOnClickListener { pickModelLauncher.launch(arrayOf("*/*")) }
         btnShowFiles.setOnClickListener { showModelFiles() }
@@ -365,6 +368,8 @@ class MainActivity : AppCompatActivity() {
         switchShowSpeed.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(TelegramLlamaService.PREF_SHOW_SPEED, checked).apply()
         }
+        switchForceVision.isChecked = prefs.getBoolean(TelegramLlamaService.PREF_FORCE_VISION, false)
+        switchForceVision.setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(TelegramLlamaService.PREF_FORCE_VISION, checked).apply() }
         switchWipeOnStart.isChecked = prefs.getBoolean(TelegramLlamaService.PREF_WIPE_MEMORY_ON_START, false)
         switchWipeOnStart.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(TelegramLlamaService.PREF_WIPE_MEMORY_ON_START, checked).apply()
@@ -484,6 +489,7 @@ class MainActivity : AppCompatActivity() {
         tvMemoryStatus = findViewById(R.id.tvMemoryStatus)
         switchWipeOnStart = findViewById(R.id.switchWipeOnStart)
         switchShowSpeed = findViewById(R.id.switchShowSpeed)
+        switchForceVision = findViewById(R.id.switchForceVision)
         btnWipeMemory = findViewById(R.id.btnWipeMemory)
         tilMmproj = findViewById(R.id.tilMmproj)
         actvMmproj = findViewById(R.id.actvMmproj)
