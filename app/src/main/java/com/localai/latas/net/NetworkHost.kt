@@ -51,20 +51,21 @@ class NetworkHost(private val prefs: SharedPreferences, private val cacheDir: Fi
         val hosts = addrs.mapNotNull { it.hostAddress }.toSet()
         try {
             val cert = NetIdentity.certificate(addrs)
-            val throttle = AuthThrottle()
+            val apiThrottle = AuthThrottle()
+            val linkThrottle = AuthThrottle()   // shared by the pairing handler and the listener of the link
             if (store.apiEnabled) {
                 val key = store.apiKey()
                 val handler = ApiHandler(LlamaBackend(llama), GuardPolicy)
                 val tls = if (store.apiHttps) NetIdentity.serverContext(cert, false) else null
-                api = ApiServer({ q, r, _ -> handler.handle(q, r) }, keyAuth { store.apiKey() }, hosts, tls, log = log, throttle = throttle)
+                api = ApiServer({ q, r, _ -> handler.handle(q, r) }, keyAuth { store.apiKey() }, hosts, tls, log = log, throttle = apiThrottle)
                     .also { it.start(bind, store.apiPort) }
                 check(key.length >= 32)
             }
             if (store.linkEnabled) {
-                val h = AppHost(book, throttle, File(cacheDir, "link_in"), { llama.modelName() })
+                val h = AppHost(book, linkThrottle, File(cacheDir, "link_in"), { llama.modelName() })
                 host = h
                 link = ApiServer({ q, r, p -> h.handle(q, r, p) }, h.authenticate(), hosts, NetIdentity.serverContext(cert, true),
-                    Limits(maxBodyBytes = AppHost.MAX_UPLOAD), requireClientCert = true, log = log, throttle = AuthThrottle(), ownAuthPaths = AppHost.OWN_AUTH_PATHS)
+                    Limits(maxBodyBytes = AppHost.MAX_UPLOAD), requireClientCert = true, log = log, throttle = linkThrottle, ownAuthPaths = AppHost.OWN_AUTH_PATHS)
                     .also { it.start(bind, store.linkPort) }
             }
         } catch (e: Exception) {
