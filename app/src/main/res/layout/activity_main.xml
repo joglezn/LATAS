@@ -587,6 +587,14 @@
                     android:textAppearance="?attr/textAppearanceBodyLarge" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchKnowledgePriority"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:checked="true"
+                    android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchKnowledgeThorough"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

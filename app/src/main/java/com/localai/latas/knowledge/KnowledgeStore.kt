@@ -65,6 +65,14 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         get() = prefs.getBoolean(PREF_THOROUGH, false)
         set(v) { prefs.edit().putBoolean(PREF_THOROUGH, v).apply() }
 
+    /**
+     * Prioritize the offline content: the documents are used even when they match the question loosely (a lower coverage is enough).
+     * Off, only a clear match brings them in, so questions about other things are answered without spending prompt time on them.
+     */
+    var prioritize: Boolean
+        get() = prefs.getBoolean(PREF_PRIORITY, true)
+        set(v) { prefs.edit().putBoolean(PREF_PRIORITY, v).apply() }
+
     /** Topic the answers come from ("" = every document). */
     var activeTopic: String
         get() = prefs.getString(PREF_TOPIC, "").orEmpty()
@@ -159,7 +167,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         if (!enabled) return emptyList()
         val idx = index() ?: return emptyList()
         val topic = activeTopic.ifEmpty { null }
-        val ranked = withContext(Dispatchers.Default) { idx.search(question, limit, maxChars, expansion, topic) }
+        val ranked = withContext(Dispatchers.Default) { idx.search(question, limit, maxChars, expansion, topic, if (prioritize) Bm25Index.COVERAGE_PRIORITY else Bm25Index.COVERAGE_STRICT) }
         if (ranked.isEmpty()) return emptyList()
         // Only the pieces chosen are read from the database; a neighbour that was chosen too lets the overlap be trimmed.
         val texts = dao.texts(ranked.map { it.chunkId }).associate { it.id to it.text }
@@ -218,6 +226,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
     companion object {
         const val PREF_ENABLED = "KNOWLEDGE_ENABLED"
         const val PREF_TOKENIZER = "KNOWLEDGE_TOKENIZER_VERSION"
+        const val PREF_PRIORITY = "KNOWLEDGE_PRIORITY"
         const val PREF_TOPIC = "KNOWLEDGE_TOPIC"
         const val PREF_DEPTH = "KNOWLEDGE_DEPTH"
         const val PREF_PRECISE = "KNOWLEDGE_PRECISE"

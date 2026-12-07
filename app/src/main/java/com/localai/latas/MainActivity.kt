@@ -456,6 +456,12 @@ class MainActivity : AppCompatActivity() {
             isChecked = store.enabled
             setOnCheckedChangeListener { _, checked -> store.enabled = checked }
         }
+        findViewById<CompoundButton>(R.id.switchKnowledgePriority).apply {
+            text = tr("Prioritize my documents: use them even on loose matches. Off: only on clear matches, so other questions answer faster",
+                "Priorizar mis documentos: usarlos aunque coincidan poco. Desactivado: solo si coinciden claramente, y las demás preguntas responden más rápido")
+            isChecked = store.prioritize
+            setOnCheckedChangeListener { _, checked -> store.prioritize = checked }
+        }
         findViewById<CompoundButton>(R.id.switchKnowledgeThorough).apply {
             text = tr("Thorough search: the model expands the question (synonyms, translations; a few seconds slower)",
                 "Búsqueda minuciosa: el modelo amplía la pregunta (sinónimos, traducciones; unos segundos más lenta)")
