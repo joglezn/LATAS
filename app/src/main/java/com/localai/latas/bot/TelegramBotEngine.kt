@@ -71,6 +71,8 @@ class TelegramBotEngine(
     private val webSearch = WebSearch(client)
 
     private companion object {
+        /** "docs: question" at the start of a message (any case, a space before the colon allowed). */
+        private val DOCS_PREFIX = Regex("""(?is)^docs\s*:\s*(.*)$""")
         const val TAG = "LATAS_BOT"
         /** Free RAM needed to draw with an NPU model while the text model stays loaded: ≈ 1.5 GB for the model plus ~2 GB for Android. */
         const val KEEP_LLM_MIN_FREE_MIB = 3600L
@@ -345,14 +347,9 @@ class TelegramBotEngine(
                 } else if (trimmed.equals("/source", ignoreCase = true) || trimmed.startsWith("/source ", ignoreCase = true)) {
                     handleSource(chatId, trimmed.substring("/source".length).trim())
                 } else if (trimmed.equals("/docs", ignoreCase = true) || trimmed.startsWith("/docs ", ignoreCase = true)) {
-                    val question = trimmed.substring("/docs".length).trim()
-                    if (question.isEmpty()) {
-                        sendTelegramMessage(chatId, tr("📚 Write your question after the command, and the answer comes only from your documents, for example:\n/docs how often is the pressure valve checked?", "📚 Escribe tu pregunta tras el comando y la respuesta saldrá solo de tus documentos, por ejemplo:\n/docs ¿cada cuánto se revisa la válvula de presión?"))
-                    } else {
-                        val statusMsgId = sendTelegramMessage(chatId, tr("📚 Searching your documents...", "📚 Buscando en tus documentos..."))
-                        val reply = agentOrchestrator.processDocsPrompt(sessionId, question)
-                        deliverReply(chatId, statusMsgId, reply + agentOrchestrator.sourcesFooter() + speedFooter())
-                    }
+                    handleDocs(chatId, sessionId, trimmed.substring("/docs".length).trim())
+                } else if (DOCS_PREFIX.matchEntire(trimmed) != null) {
+                    handleDocs(chatId, sessionId, DOCS_PREFIX.matchEntire(trimmed)!!.groupValues[1].trim())
                 } else if (trimmed.equals("/report", ignoreCase = true) || trimmed.startsWith("/report ", ignoreCase = true)) {
                     handleReport(chatId, trimmed.substring("/report".length).trim())
                 } else if (trimmed.equals("/web", ignoreCase = true) || trimmed.startsWith("/web ", ignoreCase = true)) {
@@ -1561,6 +1558,17 @@ class TelegramBotEngine(
         if (!showSpeed()) return ""
         val line = agentOrchestrator.speedLine()
         return if (line.isBlank()) "" else "\n\n$line"
+    }
+
+    /** /docs question, or a message that starts with "docs:": the answer comes only from the offline documents. */
+    private suspend fun handleDocs(chatId: Long, sessionId: String, question: String) {
+        if (question.isEmpty()) {
+            sendTelegramMessage(chatId, tr("📚 Write your question after the command, and the answer comes only from your documents, for example:\n/docs how often is the pressure valve checked?\nor: docs: how often is the pressure valve checked?", "📚 Escribe tu pregunta tras el comando y la respuesta saldrá solo de tus documentos, por ejemplo:\n/docs ¿cada cuánto se revisa la válvula de presión?\no: docs: ¿cada cuánto se revisa la válvula de presión?"))
+            return
+        }
+        val statusMsgId = sendTelegramMessage(chatId, tr("📚 Searching your documents...", "📚 Buscando en tus documentos..."))
+        val reply = agentOrchestrator.processDocsPrompt(sessionId, question)
+        deliverReply(chatId, statusMsgId, reply + agentOrchestrator.sourcesFooter() + speedFooter())
     }
 
     /** /source 345: sends the page of the document where piece 345 (from the end of an answer) is, with the passage as caption. */
