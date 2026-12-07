@@ -50,6 +50,10 @@ object AppLinkTest {
         check(try { client(stranger).events(0, 0); false } catch (e: Exception) { true }, "unpaired phone refused")
         // wrong host key: the phone refuses to talk (pinning)
         check(try { client(remote, stranger.fp).status(); false } catch (e: Exception) { true }, "a host with another key is refused by the client")
+        // a stranger cannot make the host take a big body on the pairing path (no memory exhaustion before authentication)
+        check(try { val c = java.net.URL("https://127.0.0.1:$port/app/pair").openConnection() as javax.net.ssl.HttpsURLConnection
+            c.sslSocketFactory = Tls.clientContext(stranger.kp.private, stranger.cert, host.fp).socketFactory; c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+            c.requestMethod = "POST"; c.doOutput = true; c.setFixedLengthStreamingMode(5_000_000); c.outputStream.use { it.write(ByteArray(5_000_000)) }; c.responseCode != 413 } catch (e: Exception) { false }.not(), "pairing path refuses a big body")
         // wrong secret
         check(try { client(remote).pair("wrong-wrong-wrong-wrong", "x"); false } catch (e: Exception) { true }, "wrong secret refused")
         check(book.list().isEmpty(), "nothing saved after a wrong secret")

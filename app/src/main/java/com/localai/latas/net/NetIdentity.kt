@@ -46,6 +46,14 @@ object NetIdentity {
 
     fun privateKey(): PrivateKey { ensure(); return ks().getKey(ALIAS, null) as PrivateKey }
     fun publicKey(): PublicKey { ensure(); return ks().getCertificate(ALIAS).publicKey }
+    /** True if the private key lives in secure hardware (TEE / StrongBox), false if only in Android's software Keystore, null if it cannot be told. */
+    fun hardwareBacked(): Boolean? = try {
+        val k = privateKey()
+        val info = java.security.KeyFactory.getInstance(k.algorithm, PROVIDER).getKeySpec(k, android.security.keystore.KeyInfo::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= 31) info.securityLevel != KeyProperties.SECURITY_LEVEL_SOFTWARE
+        else @Suppress("DEPRECATION") info.isInsideSecureHardware
+    } catch (_: Exception) { null }
+
     fun fingerprint(): String = CertBuilder.keyFingerprint(publicKey())
     fun pin(): String = CertBuilder.keyPin(publicKey())
 

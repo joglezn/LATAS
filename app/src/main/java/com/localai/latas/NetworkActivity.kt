@@ -78,6 +78,64 @@ class NetworkActivity : AppCompatActivity() {
         text = label; isChecked = checked; setOnCheckedChangeListener { _, v -> onChange(v); render() }
     }
 
+    /** One line of the security summary: a green tick (protected), an orange warning (not protected) or grey (information). */
+    private fun secLine(level: Int, t: String): TextView = TextView(this).apply {
+        text = (when (level) { 0 -> "🔒 "; 1 -> "⚠️ "; else -> "ℹ️ " }) + t
+        textSize = 13.5f
+        setTextColor(when (level) { 0 -> 0xFF2E7D32.toInt(); 1 -> 0xFFE65100.toInt(); else -> currentTextColor })
+        setPadding(0, dp(3), 0, dp(3))
+    }
+
+    private fun hardwareLine(): TextView? = when (NetIdentity.hardwareBacked()) {
+        true -> secLine(0, tr("This phone's private key is in secure hardware and cannot be copied out.", "La clave privada de este teléfono está en hardware seguro y no se puede copiar."))
+        false -> secLine(2, tr("This phone's private key is in Android's software Keystore (this phone has no secure hardware for it): it cannot be read by other apps.", "La clave privada de este teléfono está en el Keystore por software de Android (este teléfono no tiene hardware seguro para ello): otras apps no pueden leerla."))
+        null -> null
+    }
+
+    private fun card(vararg lines: View): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setStroke(dp(1), 0x66888888) }
+        lines.forEach { if (it != null) addView(it) }
+        (layoutParams as? ViewGroup.MarginLayoutParams)
+    }
+
+    /** What protects the connections right now, in plain words, with the real fingerprint to compare on the other device. */
+    private fun securityCardServer(st: com.localai.latas.net.NetStatus): View {
+        val v = ArrayList<View>()
+        v.add(text(tr("Security", "Seguridad"), bold = true))
+        if (st.running) {
+            val ip = (st.apiUrl ?: st.linkAddress)?.substringAfter("://")?.substringBefore(':')
+            v.add(secLine(0, tr("Listening only on $ip (your private network). Not reachable from mobile data or the internet.", "Escuchando solo en $ip (tu red privada). No es accesible desde datos móviles ni desde internet.")))
+        } else v.add(secLine(2, tr("Stopped: nothing is listening.", "Parado: no escucha nada.")))
+        if (store.apiEnabled) {
+            if (store.apiHttps) v.add(secLine(0, tr("Computer API: HTTPS (TLS 1.3) and a secret key are required.", "API para ordenadores: se exige HTTPS (TLS 1.3) y una clave secreta.")))
+            else v.add(secLine(1, tr("Computer API: NO encryption. Anyone on this Wi-Fi can read the key and your text.", "API para ordenadores: SIN cifrado. Cualquiera en esta Wi-Fi puede leer la clave y tu texto.")))
+            v.add(secLine(0, tr("Wrong keys are slowed down and then blocked. Web pages in a browser cannot use the API.", "Las claves erróneas se frenan y luego se bloquean. Las páginas web de un navegador no pueden usar la API.")))
+        }
+        if (store.linkEnabled) v.add(secLine(0, tr("Phone link: encrypted end to end (TLS 1.3), both phones prove who they are, only paired phones get in.", "Enlace con teléfonos: cifrado de extremo a extremo (TLS 1.3), los dos teléfonos demuestran quiénes son, solo entran los emparejados.")))
+        v.add(secLine(0, tr("The protection against sexual content involving minors applies to every request and cannot be turned off.", "La protección contra el contenido sexual con menores se aplica a todas las peticiones y no se puede desactivar.")))
+        hardwareLine()?.let { v.add(it) }
+        v.add(secLine(2, tr("Fingerprint of this phone (compare it with the other device):", "Huella de este teléfono (compárala con el otro dispositivo):")))
+        v.add(text(try { NetIdentity.fingerprint() } catch (e: Exception) { "?" }, small = true, mono = true))
+        v.add(secLine(2, tr("Everything runs on your devices: no server of the developer, nothing is sent to anyone else.", "Todo funciona en tus dispositivos: sin servidor del desarrollador, no se envía nada a nadie más.")))
+        return card(*v.toTypedArray())
+    }
+
+    private fun securityCardRemote(rh: NetStore.RemoteHost?): View {
+        val v = ArrayList<View>()
+        v.add(text(tr("Security", "Seguridad"), bold = true))
+        if (rh == null) v.add(secLine(2, tr("Not paired yet. Pairing checks the other phone's key and uses a code that works once for 5 minutes.", "Aún sin emparejar. El emparejamiento comprueba la clave del otro teléfono y usa un código que vale una vez durante 5 minutos.")))
+        else {
+            v.add(secLine(0, tr("Encrypted end to end (TLS 1.3). This phone only talks to the host whose key it checked when pairing; any other is refused.", "Cifrado de extremo a extremo (TLS 1.3). Este teléfono solo habla con el anfitrión cuya clave comprobó al emparejar; cualquier otro se rechaza.")))
+            v.add(secLine(2, tr("Fingerprint of the host (must match the one shown on the host):", "Huella del anfitrión (debe coincidir con la que muestra el anfitrión):")))
+            v.add(text(rh.fingerprint, small = true, mono = true))
+        }
+        hardwareLine()?.let { v.add(it) }
+        v.add(secLine(2, tr("Nothing goes through the developer or any relay: the two phones talk directly.", "Nada pasa por el desarrollador ni por ningún relé: los dos teléfonos hablan directamente.")))
+        return card(*v.toTypedArray())
+    }
+
     // ------------------------------------------------------------------ screen
     private fun render() {
         root.removeAllViews()
@@ -93,6 +151,7 @@ class NetworkActivity : AppCompatActivity() {
         root.addView(text(tr("Network server", "Servidor de red"), bold = true))
         root.addView(text(tr("Other devices use the model that runs on this phone. Nothing goes through any server of the developer: the devices talk to this phone directly, on your private network (Wi-Fi or a VPN such as Tailscale). The server never listens on mobile data.",
             "Otros dispositivos usan el modelo que funciona en este teléfono. Nada pasa por ningún servidor del desarrollador: los dispositivos hablan directamente con este teléfono, en tu red privada (Wi-Fi o una VPN como Tailscale). El servidor nunca escucha en datos móviles."), small = true))
+        root.addView(securityCardServer(st))
         statusView.text = when {
             st.error != null -> "❌ ${st.error}"
             st.running -> tr("● Running", "● Funcionando")
@@ -175,6 +234,7 @@ class NetworkActivity : AppCompatActivity() {
         root.addView(text(tr("This phone is only the chat screen: the model runs on the other phone (the host). Everything between the two phones is encrypted.",
             "Este teléfono es solo la pantalla del chat: el modelo funciona en el otro teléfono (el anfitrión). Todo lo que va entre los dos teléfonos está cifrado."), small = true))
         val rh = store.remoteHost
+        root.addView(securityCardRemote(rh))
         if (rh != null) {
             root.addView(text(tr("Paired with ${rh.host}:${rh.port}${if (rh.model.isNotEmpty()) " (${rh.model})" else ""}", "Emparejado con ${rh.host}:${rh.port}${if (rh.model.isNotEmpty()) " (${rh.model})" else ""}"), bold = true))
             root.addView(text(RemoteBridge.state.value.ifEmpty { tr("Use the Start button of the main screen to connect.", "Usa el botón Iniciar de la pantalla principal para conectar.") }, small = true))

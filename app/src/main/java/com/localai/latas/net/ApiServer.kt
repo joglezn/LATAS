@@ -117,7 +117,8 @@ class ApiServer(
                     }
                     if (head.header("expect")?.equals("100-continue", true) == true) resp.continue100()
                     sock.soTimeout = 30_000
-                    val body = HttpParser.readBody(head, input, limits)
+                    // a path that does its own check runs before anybody is authenticated: it only gets a tiny body (a stranger cannot make the phone hold megabytes)
+                    val body = HttpParser.readBody(head, input, if (head.path in ownAuthPaths) Limits(maxBodyBytes = 4096) else limits)
                     val req = HttpRequest(head, body)
                     sock.soTimeout = 0
                     status = 200   // the handler writes the real status

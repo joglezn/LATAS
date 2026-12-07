@@ -48,6 +48,10 @@ fun main() {
     check(status("GET / HTTP/1.1\r\nHost: a\r\n") == 400, "closed before the blank line")
     check(status("GET / HTTP/1.1\nHost: a\n\n") == 400, "bare LF")
 
+    // slowloris: bytes that trickle in cannot keep the connection for longer than the deadline
+    val slow = object : java.io.InputStream() { var n = 0; override fun read(): Int { Thread.sleep(40); return "GET / HTTP/1.1\r\nX: ".getOrElse(n++ % 20) { 'a' }.code } }
+    check(try { HttpParser.readHead(slow, Limits(headDeadlineMs = 300)); false } catch (e: HttpError) { e.status == 408 }, "slowloris is cut by the head deadline")
+
     // private addresses
     for (ok in listOf("10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "100.64.0.1", "100.127.1.1", "169.254.1.1", "fd7a:115c:a1e0::1", "fe80::1", "::ffff:192.168.1.9"))
         check(NetGuard.isPrivate(InetAddress.getByName(ok)), "private $ok")

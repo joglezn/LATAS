@@ -23,7 +23,9 @@ class Limits(
     val maxHeaderBytes: Int = 16 * 1024,
     val maxHeaders: Int = 64,
     val maxTargetChars: Int = 2048,
-    val maxBodyBytes: Int = 1 * 1024 * 1024
+    val maxBodyBytes: Int = 1 * 1024 * 1024,
+    /** The whole request line and headers must arrive within this time: a client that trickles bytes (slowloris) cannot hold a connection. */
+    val headDeadlineMs: Long = 15_000
 )
 
 class HttpHead(
@@ -50,7 +52,7 @@ object HttpParser {
 
     /** Reads the request line and the headers (not the body). The stream must already have a read timeout. */
     fun readHead(input: InputStream, limits: Limits = Limits()): HttpHead {
-        val raw = readUntilBlankLine(input, limits.maxHeaderBytes)
+        val raw = readUntilBlankLine(input, limits.maxHeaderBytes, System.currentTimeMillis() + limits.headDeadlineMs)
         val text = String(raw, Charsets.ISO_8859_1)
         val lines = text.split("\r\n")
         if (lines.isEmpty() || lines[0].isEmpty()) throw HttpError(400, "bad request")
@@ -113,7 +115,7 @@ object HttpParser {
         return body
     }
 
-    private fun readUntilBlankLine(input: InputStream, max: Int): ByteArray {
+    private fun readUntilBlankLine(input: InputStream, max: Int, deadline: Long): ByteArray {
         val out = ByteArrayOutputStream(512)
         var state = 0   // how much of \r\n\r\n has been seen
         while (true) {
@@ -121,6 +123,7 @@ object HttpParser {
             if (b < 0) throw HttpError(400, "connection closed")
             out.write(b)
             if (out.size() > max) throw HttpError(431, "headers too large")
+            if (System.currentTimeMillis() > deadline) throw HttpError(408, "too slow")
             state = when {
                 b == '\r'.code && (state == 0 || state == 2) -> state + 1
                 b == '\n'.code && (state == 1 || state == 3) -> state + 1

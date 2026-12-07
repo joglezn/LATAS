@@ -227,6 +227,9 @@ class TelegramLlamaService : Service() {
                     stopSelf(); return@launch
                 }
                 netHost = nh
+                com.localai.latas.net.NetworkHost.status.value.let { st ->
+                    updateNotification(tr("Network server on ${(st.apiUrl ?: st.linkAddress).orEmpty().substringAfter("://")}", "Servidor de red en ${(st.apiUrl ?: st.linkAddress).orEmpty().substringAfter("://")}"))
+                }
                 if (com.localai.latas.net.NetStore(prefs).linkEnabled) linkTransport = com.localai.latas.bot.RemoteSessionTransport(nh.appHost, cacheDir)
                 updateLiveState(activeText + " · " + (com.localai.latas.net.NetworkHost.status.value.apiUrl ?: ""), true)
             }
