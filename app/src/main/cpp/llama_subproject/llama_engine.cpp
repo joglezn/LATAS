@@ -3,8 +3,10 @@
 
 #include "llama_engine.h"
 #include "../latas_lang.h"
+#include "stream_emitter.h"
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <mutex>
 #include <algorithm>
 #include <cstdio>
@@ -144,36 +146,7 @@ static void replace_all(std::string & s, const std::string & from, const std::st
 
 // Removes Gemma 4 style "thinking" channels (<|channel>...<channel|>) and
 // stray end-of-turn markers from the generated answer.
-static std::string clean_output(std::string out) {
-    for (;;) {
-        size_t start = out.find("<|channel>");
-        if (start == std::string::npos) break;
-        size_t end = out.find("<channel|>", start);
-        if (end == std::string::npos) {
-            out.erase(start);
-            break;
-        }
-        out.erase(start, end + std::string("<channel|>").size() - start);
-    }
-    // Qwen3 style reasoning block.
-    for (;;) {
-        size_t start = out.find("<think>");
-        if (start == std::string::npos) break;
-        size_t end = out.find("</think>", start);
-        if (end == std::string::npos) {
-            out.erase(start);
-            break;
-        }
-        out.erase(start, end + std::string("</think>").size() - start);
-    }
-    for (const char * stop : {"<turn|>", "<end_of_turn>", "<|im_end|>", "<|endoftext|>"}) {
-        replace_all(out, stop, "");
-    }
-    size_t first = out.find_first_not_of(" \n\r\t");
-    if (first == std::string::npos) return "";
-    size_t last = out.find_last_not_of(" \n\r\t");
-    return out.substr(first, last - first + 1);
-}
+static std::string clean_output(std::string out) { return latas::clean_model_text(std::move(out)); }
 
 template <typename Ctx>
 static auto clear_kv_impl(Ctx * ctx, int) -> decltype(llama_kv_cache_clear(ctx), void()) {
@@ -336,7 +309,8 @@ static std::string run_token_generation_loop(
         llama_pos start_pos,
         int max_tokens,
         float temperature,
-        std::vector<llama_token> * cache_tokens = nullptr) {
+        std::vector<llama_token> * cache_tokens = nullptr,
+        StreamEmitter * emitter = nullptr) {
     auto sparams = llama_sampler_chain_default_params();
     llama_sampler * smpl = llama_sampler_chain_init(sparams);
     llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.9f, 1));
@@ -376,6 +350,8 @@ static std::string run_token_generation_loop(
             }
         }
         if (stop) break;
+        // Streaming: the consumer gets the clean text so far; if it left (returns false) the generation ends.
+        if (emitter && !emitter->push(output)) break;
 
         llama_batch next_batch = llama_batch_get_one(&new_token, 1);
         if (llama_decode(ctx, next_batch) != 0) {
@@ -400,7 +376,9 @@ static std::string run_token_generation_loop(
          secs > 0 ? n_decoded / secs : 0.0, g_abort.load() ? " [aborted]" : "");
     g_last.gen_tokens = n_decoded;
     g_last.gen_s = secs;
-    return clean_output(output);
+    std::string cleaned = clean_output(output);
+    if (emitter) emitter->finish(cleaned);
+    return cleaned;
 }
 
 // Weight types the Adreno OpenCL backend has well-tuned kernels for. K-quants (Q4_K_M etc.)
@@ -1040,7 +1018,8 @@ std::string format_chat(
 std::string generate_text(
         const std::string & prompt,
         int max_tokens,
-        float temperature) {
+        float temperature,
+        const TokenSink * sink) {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
     adapt_threads_locked();
 
@@ -1103,7 +1082,9 @@ std::string generate_text(
     g_last.prompt_tokens = n_prompt - n_keep;  // tokens actually read this time
     g_last.prompt_s = (now_ms() - t_prompt) / 1000.0;
 
-    std::string output = run_token_generation_loop(g_ctx, vocab, n_prompt, max_tokens, temperature, &g_cache_tokens);
+    std::unique_ptr<StreamEmitter> emitter;
+    if (sink) emitter.reset(new StreamEmitter(*sink));
+    std::string output = run_token_generation_loop(g_ctx, vocab, n_prompt, max_tokens, temperature, &g_cache_tokens, emitter.get());
     return output.empty() ? lt("(The model generated no text)", "(El modelo no generó texto)") : output;
 }
 
