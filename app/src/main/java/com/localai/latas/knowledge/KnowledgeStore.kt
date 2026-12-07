@@ -73,6 +73,11 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         get() = prefs.getBoolean(PREF_PRIORITY, true)
         set(v) { prefs.edit().putBoolean(PREF_PRIORITY, v).apply() }
 
+    /** Dictionary synonyms of the question's words help to order the results (a rewording of the same thing is found; nothing extra is let in). Off by default. */
+    var synonyms: Boolean
+        get() = prefs.getBoolean(PREF_SYNONYMS, false)
+        set(v) { prefs.edit().putBoolean(PREF_SYNONYMS, v).apply() }
+
     /** Topic the answers come from ("" = every document). */
     var activeTopic: String
         get() = prefs.getString(PREF_TOPIC, "").orEmpty()
@@ -167,7 +172,10 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         if (!enabled) return emptyList()
         val idx = index() ?: return emptyList()
         val topic = activeTopic.ifEmpty { null }
-        val ranked = withContext(Dispatchers.Default) { idx.search(question, limit, maxChars, expansion, topic, if (prioritize) Bm25Index.COVERAGE_PRIORITY else Bm25Index.COVERAGE_STRICT) }
+        val ranked = withContext(Dispatchers.Default) {
+            val syn = if (synonyms) try { Synonyms.load(context).expand(question) } catch (_: Exception) { "" } else ""
+            idx.search(question, limit, maxChars, expansion, topic, if (prioritize) Bm25Index.COVERAGE_PRIORITY else Bm25Index.COVERAGE_STRICT, synonyms = syn)
+        }
         if (ranked.isEmpty()) return emptyList()
         // Only the pieces chosen are read from the database; a neighbour that was chosen too lets the overlap be trimmed.
         val texts = dao.texts(ranked.map { it.chunkId }).associate { it.id to it.text }
@@ -231,6 +239,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         const val PREF_DEPTH = "KNOWLEDGE_DEPTH"
         const val PREF_PRECISE = "KNOWLEDGE_PRECISE"
         const val PREF_THOROUGH = "KNOWLEDGE_THOROUGH"
+        const val PREF_SYNONYMS = "KNOWLEDGE_SYNONYMS"
 
         // The service and the screen each hold a store: they share the index and its version.
         private val mutex = Mutex()

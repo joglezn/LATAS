@@ -49,11 +49,12 @@ class Bm25Index private constructor(
 
     /**
      * The best [limit] pieces for [question] within [maxChars] of text, empty when nothing matches well. [expansion] is extra text
-     * (keywords the model added) that counts less than the question. With [topic] non-null only pieces of that topic count. A piece must
+     * (keywords the model added) that counts less than the question. [synonyms] (from a dictionary) only reorder the pieces the question's own words
+     * let in: they never make a piece pass, so they add no off-topic matches. With [topic] non-null only pieces of that topic count. A piece must
      * cover [minCoverage] of the question's weight: low = the documents are used on loose matches, high = only on clear ones.
      */
     @JvmOverloads
-    fun search(question: String, limit: Int, maxChars: Int, expansion: String = "", topic: String? = null, minCoverage: Double = Bm25Index.minCoverage, minTerms: Int = Bm25Index.minTerms): List<Ranked> {
+    fun search(question: String, limit: Int, maxChars: Int, expansion: String = "", topic: String? = null, minCoverage: Double = Bm25Index.minCoverage, minTerms: Int = Bm25Index.minTerms, synonyms: String = ""): List<Ranked> {
         if (n == 0) return emptyList()
         val qTerms = Tokenizer.terms(question)
         val weight = LinkedHashMap<String, Double>()
@@ -61,8 +62,9 @@ class Bm25Index private constructor(
         Tokenizer.terms(expansion).forEach { weight.putIfAbsent(it, 0.6) }
         if (weight.isEmpty()) return emptyList()
         val original = qTerms.toSet()
+        val rankOnly = Tokenizer.terms(synonyms).filter { it !in weight }.distinct()
 
-        class QT(val id: Int, val w: Double, val idf: Double, val orig: Boolean)
+        class QT(val id: Int, val w: Double, val idf: Double, val orig: Boolean, val rankOnly: Boolean = false)
         val nD = n.toDouble()
         val qts = ArrayList<QT>()
         val idfOf = HashMap<String, Double>()
@@ -76,6 +78,11 @@ class Bm25Index private constructor(
             // Words of the question that no piece has weigh in as missing, so a chit-chat question whose one rare word is somewhere does not pass.
             if (t in original) origMass += idf else extraMass += idf
             if (id != null) qts.add(QT(id, w, idf, t in original))
+        }
+        for (t in rankOnly) {
+            val id = vocab[t] ?: continue
+            val df = start[id + 1] - start[id]
+            qts.add(QT(id, SYNONYM_WEIGHT, ln(1.0 + (nD - df + 0.5) / (df + 0.5)), false, true))
         }
 
         val topicOk = topic?.let { tp -> BooleanArray(docTopics.size) { docTopics[it] == tp } }
@@ -92,7 +99,7 @@ class Bm25Index private constructor(
                 val f = e and 255
                 if (score[ci] == 0.0) touched.add(ci)
                 score[ci] += q.w * q.idf * (f * (K1 + 1)) / (f + K1 * (1 - B + B * lens[ci] / avgLen))
-                if (q.orig) { origHit[ci] += q.idf; origCount[ci]++ } else extraHit[ci] += q.idf
+                if (q.orig) { origHit[ci] += q.idf; origCount[ci]++ } else if (!q.rankOnly) extraHit[ci] += q.idf
             }
         }
         if (touched.size == 0) return emptyList()
@@ -294,6 +301,8 @@ class Bm25Index private constructor(
         /** Coverage needed with "prioritize my documents" on / off (measured on 71 documents with 2 words required: 0.25 keeps 98.4 % of the real questions and lets 5 of 22 chit-chat questions through; 0.60 keeps 97.5 % and lets 1 of 22). */
         const val COVERAGE_PRIORITY = 0.25
         const val COVERAGE_STRICT = 0.60
+        /** Weight of a dictionary synonym in the score (the question's own words weigh 1, the model's keywords 0.6). */
+        const val SYNONYM_WEIGHT = 0.4
         /** Words of the question that must be in the same piece (fewer if the question has fewer). */
         @JvmStatic var minTerms = 2
         @JvmStatic var longTerms = 3
@@ -322,8 +331,8 @@ class InMemoryIndex(chunks: List<SearchChunk>) {
     }
 
     @JvmOverloads
-    fun search(question: String, limit: Int, maxChars: Int, expansion: String = "", topic: String? = null, minCoverage: Double = Bm25Index.minCoverage, minTerms: Int = Bm25Index.minTerms): List<Hit> {
-        val ranked = index.search(question, limit, maxChars, expansion, topic, minCoverage, minTerms)
+    fun search(question: String, limit: Int, maxChars: Int, expansion: String = "", topic: String? = null, minCoverage: Double = Bm25Index.minCoverage, minTerms: Int = Bm25Index.minTerms, synonyms: String = ""): List<Hit> {
+        val ranked = index.search(question, limit, maxChars, expansion, topic, minCoverage, minTerms, synonyms)
         return index.toHits(ranked, texts)
     }
 }

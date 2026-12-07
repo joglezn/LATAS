@@ -468,6 +468,12 @@ class MainActivity : AppCompatActivity() {
             isChecked = store.thorough
             setOnCheckedChangeListener { _, checked -> store.thorough = checked }
         }
+        findViewById<CompoundButton>(R.id.switchKnowledgeSynonyms).apply {
+            text = tr("Synonyms: also look for words that mean the same (offline dictionary; instant, finds rewordings)",
+                "Sinónimos: buscar también palabras que significan lo mismo (diccionario sin conexión; instantáneo, encuentra otras formas de decirlo)")
+            isChecked = store.synonyms
+            setOnCheckedChangeListener { _, checked -> store.synonyms = checked }
+        }
         findViewById<CompoundButton>(R.id.switchKnowledgePrecise).apply {
             text = tr("Precise indexing for new files: smaller pieces and word pairs (slower to add). To redo a file, remove it and add it again",
                 "Indexado preciso en archivos nuevos: fragmentos menores y pares de palabras (tarda más al añadir). Para rehacer un archivo, quítalo y añádelo de nuevo")

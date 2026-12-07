@@ -602,6 +602,13 @@
                     android:textAppearance="?attr/textAppearanceBodyLarge" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchKnowledgeSynonyms"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchKnowledgePrecise"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
