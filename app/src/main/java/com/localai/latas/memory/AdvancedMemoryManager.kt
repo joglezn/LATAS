@@ -71,10 +71,10 @@ class AdvancedMemoryManager(
     /** True when the prompt built last carries pieces of the documents. */
     fun hasSources(): Boolean = lastHits.isNotEmpty()
 
-    fun takeSources(): String {
+    fun takeSources(reply: String = ""): String {
         val hits = lastHits
         lastHits = emptyList()
-        return com.localai.latas.knowledge.SourceFooter.build(hits)
+        return com.localai.latas.knowledge.SourceFooter.build(hits, reply)
     }
 
     /** The store of offline documents, if any. */

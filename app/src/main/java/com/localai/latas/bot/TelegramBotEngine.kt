@@ -243,7 +243,7 @@ class TelegramBotEngine(
                     currentRequest = transcript
                     editOrSend(chatId, statusMsgId, tr("🗣️ You: \"$transcript\"\n\n🧠 Thinking...", "🗣️ Tú: \"$transcript\"\n\n🧠 Pensando..."))
                     val reply = agentOrchestrator.processUserPrompt(sessionId, transcript)
-                    deliverReply(chatId, statusMsgId, "🗣️ \"$transcript\"\n\n$reply" + agentOrchestrator.sourcesFooter() + speedFooter())
+                    deliverReply(chatId, statusMsgId, "🗣️ \"$transcript\"\n\n$reply" + agentOrchestrator.sourcesFooter(reply) + speedFooter())
                 }.onFailure { err ->
                     deliverReply(chatId, statusMsgId, "⚠️ ${err.message}")
                 }
@@ -377,7 +377,7 @@ class TelegramBotEngine(
                         handleWebRequest(chatId, sessionId, text, fallbackToChat = true, existingStatusId = statusMsgId)
                     } else {
                         val reply = agentOrchestrator.processUserPrompt(sessionId, text)
-                        deliverReply(chatId, statusMsgId, reply + agentOrchestrator.sourcesFooter() + speedFooter())
+                        deliverReply(chatId, statusMsgId, reply + agentOrchestrator.sourcesFooter(reply) + speedFooter())
                     }
                 }
             }
@@ -1572,7 +1572,7 @@ class TelegramBotEngine(
         }
         val statusMsgId = sendTelegramMessage(chatId, tr("📚 Searching your documents...", "📚 Buscando en tus documentos..."))
         val reply = agentOrchestrator.processDocsPrompt(sessionId, question)
-        deliverReply(chatId, statusMsgId, reply + agentOrchestrator.sourcesFooter() + speedFooter())
+        deliverReply(chatId, statusMsgId, reply + agentOrchestrator.sourcesFooter(reply) + speedFooter())
     }
 
     /** /source 345: sends the page of the document where piece 345 (from the end of an answer) is, with the passage as caption. */

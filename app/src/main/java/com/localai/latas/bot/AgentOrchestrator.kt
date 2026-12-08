@@ -72,7 +72,7 @@ class AgentOrchestrator(
     }
 
     /** The sources (documents and pages) the last answer used, as text for the end of the reply; "" when it used none. Call once per reply. */
-    fun sourcesFooter(): String = memoryManager.takeSources()
+    fun sourcesFooter(reply: String = ""): String = memoryManager.takeSources(reply)
 
     /** The offline documents (for /source). */
     fun knowledge() = memoryManager.knowledgeStore

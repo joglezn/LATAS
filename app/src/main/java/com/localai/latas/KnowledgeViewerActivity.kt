@@ -47,7 +47,6 @@ import java.io.File
  */
 class KnowledgeViewerActivity : AppCompatActivity() {
     private lateinit var title: TextView
-    private lateinit var passage: TextView
     private lateinit var page: ImageView
     private lateinit var sheet: FrameLayout
     private lateinit var marks: Marks
@@ -100,11 +99,13 @@ class KnowledgeViewerActivity : AppCompatActivity() {
     /** A vertical scroll view that reports pinch gestures and double taps (the child scrolls sideways). */
     private class ZoomScroll(context: Context, val onScale: (Float) -> Unit) : ScrollView(context) {
         var onDoubleTap: () -> Unit = {}
+        var onTap: () -> Unit = {}
         private val scaler = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(d: android.view.ScaleGestureDetector): Boolean { onScale(d.scaleFactor); return true }
         })
         private val taps = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
             override fun onDoubleTap(e: android.view.MotionEvent): Boolean { onDoubleTap(); return true }
+            override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean { onTap(); return true }
         })
         override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean { scaler.onTouchEvent(ev); taps.onTouchEvent(ev); return scaler.isInProgress || super.onInterceptTouchEvent(ev) }
         override fun onTouchEvent(ev: android.view.MotionEvent): Boolean { scaler.onTouchEvent(ev); taps.onTouchEvent(ev); return if (scaler.isInProgress) true else super.onTouchEvent(ev) }
@@ -114,66 +115,86 @@ class KnowledgeViewerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val dp = resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
-
-        title = TextView(this).apply { setTypeface(typeface, Typeface.BOLD); textSize = 16f; setPadding(px(16), px(10), px(16), px(2)); maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE }
-        passage = TextView(this).apply {
-            textSize = 13f; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-            setBackgroundColor(Color.parseColor("#33FFD54F")); setPadding(px(16), px(6), px(16), px(6))
-            // Folded to two lines so the page gets the room; a tap shows it whole and another folds it again.
-            setOnClickListener { val open = maxLines == 2; maxLines = if (open) Int.MAX_VALUE else 2; ellipsize = if (open) null else TextUtils.TruncateAt.END }
+        val surface = com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurface, Color.WHITE)
+        val onSurface = com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
+        fun chrome(alpha: Int) = Color.argb(alpha, Color.red(surface), Color.green(surface), Color.blue(surface))
+        fun flat(label: String, click: () -> Unit) = TextView(this).apply {
+            text = label; textSize = 20f; setTextColor(onSurface); gravity = Gravity.CENTER
+            minWidth = px(44); minHeight = px(44); setPadding(px(6), 0, px(6), 0); setOnClickListener { click() }
         }
+
+        title = TextView(this).apply { setTypeface(typeface, Typeface.BOLD); textSize = 15f; setTextColor(onSurface); maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE }
         page = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_XY }
         marks = Marks(this)
         sheet = FrameLayout(this).apply {
             addView(page, FrameLayout.LayoutParams(-1, -2))
             addView(marks, FrameLayout.LayoutParams(-1, -1))
         }
-        // The page fits the screen's width; pinching (or double-tapping) zooms and both directions scroll.
+        // The whole sheet fits the screen's width; pinching (or double-tapping) zooms, both directions scroll, a tap hides or shows the controls.
         val zoomable = ZoomScroll(this) { f -> setZoom(zoom * f) }
         zoomable.addView(HorizontalScrollView(this).apply { addView(sheet) })
         zoomable.onDoubleTap = { setZoom(if (zoom > 1.2f) 1f else 2.5f) }
+        zoomable.onTap = { setChrome(!chromeShown) }
         pageBox = zoomable
-        body = TextView(this).apply { textSize = 14f; setTextIsSelectable(true); setPadding(px(16), px(8), px(16), px(16)) }
+        body = TextView(this).apply { textSize = 15f; setLineSpacing(0f, 1.1f); setTextIsSelectable(true); setPadding(px(16), px(64), px(16), px(80)) }
         textScroll = ScrollView(this).apply { addView(body); visibility = View.GONE }
 
-        prev = MaterialButton(this).apply { text = "◀"; setOnClickListener { show(current - 1) } }
-        next = MaterialButton(this).apply { text = "▶"; setOnClickListener { show(current + 1) } }
-        go = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply { setOnClickListener { askPage() } }
-        val searchButton = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "🔍"; setOnClickListener { toggleSearch() }
+        prev = MaterialButton(this).apply { visibility = View.GONE }   // kept for the state below; the pill has its own arrows
+        next = MaterialButton(this).apply { visibility = View.GONE }
+        val back = flat("←") { finish() }
+        val searchButton = flat("🔍") { toggleSearch() }
+        val more = flat("⋮") { }
+        more.setOnClickListener { v ->
+            val menu = android.widget.PopupMenu(this, v)
+            if (pdf != null) menu.menu.add(0, 1, 0, tr("Go to page", "Ir a la página"))
+            menu.menu.add(0, 2, 1, tr("Show the quote", "Ver la cita"))
+            if (pdf != null) menu.menu.add(0, 3, 2, tr("Open in another app", "Abrir en otra app"))
+            menu.setOnMenuItemClickListener { when (it.itemId) { 1 -> askPage(); 2 -> showQuote(); 3 -> openExternal() }; true }
+            menu.show()
         }
-        external = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "↗"; setOnClickListener { openExternal() }
-        }
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(px(8), px(2), px(8), px(2)); gravity = Gravity.CENTER_VERTICAL
-            addView(prev); addView(go, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); addView(next)
-            addView(searchButton); addView(external)
+        topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(chrome(235)); setPadding(px(4), 0, px(4), 0)
+            addView(back); addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = px(4) })
+            addView(searchButton); addView(more)
         }
 
         query = EditText(this).apply {
             hint = tr("Search words", "Buscar palabras"); inputType = InputType.TYPE_CLASS_TEXT; maxLines = 1; imeOptions = EditorInfo.IME_ACTION_SEARCH
-            setSingleLine(true)
+            setSingleLine(true); textSize = 15f
             setOnEditorActionListener { _, a, _ -> if (a == EditorInfo.IME_ACTION_SEARCH) { runSearch(); true } else false }
         }
-        count = TextView(this).apply { textSize = 13f; setPadding(px(6), 0, px(6), 0); minWidth = px(56); gravity = Gravity.CENTER }
-        val up = MaterialButton(this).apply { text = "▲"; setOnClickListener { step(-1) } }
-        val down = MaterialButton(this).apply { text = "▼"; setOnClickListener { step(1) } }
+        count = TextView(this).apply { textSize = 13f; setTextColor(onSurface); setPadding(px(4), 0, px(4), 0); minWidth = px(48); gravity = Gravity.CENTER }
         searchRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(px(8), 0, px(8), px(2)); gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
-            addView(query, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); addView(count); addView(up); addView(down)
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(chrome(235)); setPadding(px(12), 0, px(4), px(4)); visibility = View.GONE
+            addView(query, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); addView(count)
+            addView(flat("▲") { step(-1) }); addView(flat("▼") { step(1) })
         }
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurface, Color.WHITE))
-            addView(title); addView(passage); addView(bar); addView(searchRow)
-            addView(pageBox, LinearLayout.LayoutParams(-1, 0, 1f)); addView(textScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        // A small bar floating at the bottom: previous page, "p. 3 / 120" (tap to go to a page), next page.
+        go = MaterialButton(this)  // not shown: the label lives in [pageLabel]
+        pageLabel = TextView(this).apply { textSize = 14f; setTextColor(onSurface); gravity = Gravity.CENTER; minWidth = px(96); setPadding(px(8), 0, px(8), 0); setOnClickListener { askPage() } }
+        pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = px(24).toFloat(); setColor(chrome(240)); setStroke(px(1), Color.argb(60, 128, 128, 128)) }
+            elevation = px(6).toFloat()
+            addView(flat("◀") { show(current - 1) }.also { pillPrev = it }); addView(pageLabel); addView(flat("▶") { show(current + 1) }.also { pillNext = it })
         }
+        external = MaterialButton(this).apply { visibility = View.GONE }
+
+        val top = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(topBar); addView(searchRow) }
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#FF8A8A8A"))   // the page is white: grey around it in both themes
+            addView(pageBox, FrameLayout.LayoutParams(-1, -1)); addView(textScroll, FrameLayout.LayoutParams(-1, -1))
+            addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+            addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(16) })
+        }
+        chromeViews = listOf(top, pill)
         setContentView(root)
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val b = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.ime())
-            v.setPadding(b.left, b.top, b.right, b.bottom); insets
+            top.setPadding(b.left, b.top, b.right, 0)
+            (pill.layoutParams as FrameLayout.LayoutParams).bottomMargin = b.bottom + px(16)
+            pill.requestLayout(); insets
         }
 
         val chunkId = intent.getLongExtra(EXTRA_CHUNK, -1)
@@ -186,16 +207,17 @@ class KnowledgeViewerActivity : AppCompatActivity() {
             }
             val (chunk, doc) = found
             docName = doc.name
-            passage.text = "“" + chunk.text + "”"
+            quoteText = chunk.text
             // The context marker "[chapter › section] " is not on the page.
             quote = PageText.foldAll(chunk.text.replace(Regex("^\\[[^\\]]{1,200}\\] "), ""))
             quotePage = chunk.page
             val file = store.fileOf(doc.id)
             when {
                 file == null -> {
-                    title.text = "${doc.name} · ${tr("p.", "pág.")}${chunk.page}"; pageBox.visibility = View.GONE
-                    prev.isEnabled = false; next.isEnabled = false; go.isEnabled = false; external.isEnabled = false; searchButton.isEnabled = false
-                    passage.maxLines = Int.MAX_VALUE
+                    // No original stored (added before they were kept): only the quoted passage.
+                    title.text = "${doc.name} · ${tr("p.", "pág.")}${chunk.page}"; pageBox.visibility = View.GONE; textScroll.visibility = View.VISIBLE
+                    pill.visibility = View.GONE; searchButton.visibility = View.GONE
+                    body.text = "“" + chunk.text + "”"
                 }
                 file.extension == "pdf" -> {
                     pdf = file
@@ -207,13 +229,32 @@ class KnowledgeViewerActivity : AppCompatActivity() {
         }
     }
 
+    private lateinit var topBar: View
+    private lateinit var pill: View
+    private lateinit var pageLabel: TextView
+    private lateinit var pillPrev: TextView
+    private lateinit var pillNext: TextView
+    private var chromeViews: List<View> = emptyList()
+    private var chromeShown = true
+    private var quoteText = ""
+
+    private fun setChrome(show: Boolean) {
+        chromeShown = show
+        for (v in chromeViews) v.animate().alpha(if (show) 1f else 0f).withEndAction { v.visibility = if (show) View.VISIBLE else View.GONE }.also { if (show) v.visibility = View.VISIBLE }.start()
+        if (!show) (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(query.windowToken, 0)
+    }
+
+    private fun showQuote() {
+        AlertDialog.Builder(this).setTitle(tr("Quote", "Cita")).setMessage("“$quoteText”").setPositiveButton(tr("Close", "Cerrar"), null).show()
+    }
+
     private fun show(n: Int, scrollTo: PageText.Words? = null) {
         val f = pdf ?: return
         current = n.coerceIn(1, maxOf(pages, 1))
         title.text = docName
-        go.text = "${tr("p.", "pág.")} $current" + if (pages > 0) " / $pages" else ""
-        prev.isEnabled = current > 1
-        next.isEnabled = current < pages
+        pageLabel.text = "${tr("p.", "pág.")} $current" + if (pages > 0) " / $pages" else ""
+        pillPrev.alpha = if (current > 1) 1f else 0.3f
+        pillNext.alpha = if (current < pages) 1f else 0.3f
         marks.list = emptyList(); marks.invalidate()
         // Drawn at up to 3 screen widths so zooming in stays sharp.
         val width = (resources.displayMetrics.widthPixels * 3).coerceAtMost(3000)
@@ -317,7 +358,7 @@ class KnowledgeViewerActivity : AppCompatActivity() {
     private fun showText(file: File, piece: String, name: String) {
         title.text = name
         pageBox.visibility = View.GONE; textScroll.visibility = View.VISIBLE
-        prev.visibility = View.GONE; next.visibility = View.GONE; go.visibility = View.GONE; external.visibility = View.GONE
+        pill.visibility = View.GONE; chromeViews = listOf(topBar)
         textPiece = piece
         lifecycleScope.launch {
             textFile = withContext(Dispatchers.IO) { file.readText() }
