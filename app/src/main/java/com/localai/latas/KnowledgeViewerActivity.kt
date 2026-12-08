@@ -47,10 +47,7 @@ import java.io.File
  */
 class KnowledgeViewerActivity : AppCompatActivity() {
     private lateinit var title: TextView
-    private lateinit var page: ImageView
-    private lateinit var sheet: FrameLayout
-    private lateinit var marks: Marks
-    private lateinit var pageBox: ScrollView
+    private lateinit var pageBox: PageView
     private lateinit var textScroll: ScrollView
     private lateinit var body: TextView
     private lateinit var prev: MaterialButton
@@ -65,7 +62,6 @@ class KnowledgeViewerActivity : AppCompatActivity() {
     private var pages = 0
     private var current = 1
     private var docName = ""
-    private var zoom = 1f
     private var quote: List<String> = emptyList()
     private var quotePage = 0
     private var words: PageText.Words? = null
@@ -77,62 +73,6 @@ class KnowledgeViewerActivity : AppCompatActivity() {
     private var queryWords: List<String> = emptyList()
     private var textFile: String? = null
     private var textPiece = ""
-
-    /** Draws the highlights over the page (rectangles in fractions of the page, so zooming needs no redraw of anything else). */
-    private class Marks(context: Context) : View(context) {
-        class Mark(val l: Float, val t: Float, val r: Float, val b: Float, val color: Int)
-        var list: List<Mark> = emptyList()
-        private val paint = Paint()
-        override fun onDraw(c: Canvas) {
-            for (m in list) { paint.color = m.color; c.drawRect(m.l * width, m.t * height, m.r * width, m.b * height, paint) }
-        }
-    }
-
-    /** Page width = screen width x [z] (1 to 5). */
-    private fun setZoom(z: Float, fx: Float = -1f, fy: Float = -1f) {
-        val old = zoom
-        zoom = z.coerceIn(1f, 5f)
-        val w = (resources.displayMetrics.widthPixels * zoom).toInt()
-        // Zooming around the fingers: the point of the sheet under them stays under them.
-        val keep = fx >= 0 && old > 0f && sheet.width > 0 && sheet.height > 0 && zoom != old
-        val px = if (keep) (hScroll.scrollX + fx) / sheet.width else 0f
-        val py = if (keep) (pageBox.scrollY + fy) / sheet.height else 0f
-        sheet.layoutParams = FrameLayout.LayoutParams(w, FrameLayout.LayoutParams.WRAP_CONTENT)
-        sheet.requestLayout()
-        if (keep) sheet.post { hScroll.scrollTo((px * sheet.width - fx).toInt().coerceAtLeast(0), 0); pageBox.scrollTo(0, (py * sheet.height - fy).toInt().coerceAtLeast(0)) }
-    }
-    private lateinit var hScroll: HorizontalScrollView
-
-    /** A vertical scroll view that reports pinch gestures and double taps (the child scrolls sideways). */
-    private class ZoomScroll(context: Context, val onScale: (Float, Float, Float) -> Unit) : ScrollView(context) {
-        var onDoubleTap: (Float, Float) -> Unit = { _, _ -> }
-        var onTap: () -> Unit = {}
-        private val scaler = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScale(d: android.view.ScaleGestureDetector): Boolean { onScale(d.scaleFactor, d.focusX, d.focusY); return true }
-        })
-        private val taps = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
-            override fun onDoubleTap(e: android.view.MotionEvent): Boolean { onDoubleTap(e.x, e.y); return true }
-            override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean { onTap(); return true }
-        })
-        private var cancelled = false
-        // Every touch passes here first, so the pinch is seen even when a child (the sideways scroller) is already handling the finger.
-        override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-            scaler.onTouchEvent(ev)
-            taps.onTouchEvent(ev)
-            if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) cancelled = false
-            if (scaler.isInProgress) {
-                if (!cancelled) {
-                    cancelled = true
-                    val c = android.view.MotionEvent.obtain(ev); c.action = android.view.MotionEvent.ACTION_CANCEL
-                    super.dispatchTouchEvent(c); c.recycle()
-                }
-                return true
-            }
-            // After a pinch, the fingers that stay down must not scroll until all are lifted.
-            if (cancelled) return true
-            return super.dispatchTouchEvent(ev)
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -147,19 +87,8 @@ class KnowledgeViewerActivity : AppCompatActivity() {
         }
 
         title = TextView(this).apply { setTypeface(typeface, Typeface.BOLD); textSize = 15f; setTextColor(onSurface); maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE }
-        page = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_XY }
-        marks = Marks(this)
-        sheet = FrameLayout(this).apply {
-            addView(page, FrameLayout.LayoutParams(-1, -2))
-            addView(marks, FrameLayout.LayoutParams(-1, -1))
-        }
-        // The whole sheet fits the screen's width; pinching (or double-tapping) zooms, both directions scroll, a tap hides or shows the controls.
-        val zoomable = ZoomScroll(this) { f, x, y -> setZoom(zoom * f, x, y) }
-        hScroll = HorizontalScrollView(this).apply { addView(sheet) }
-        zoomable.addView(hScroll)
-        zoomable.onDoubleTap = { x, y -> setZoom(if (zoom > 1.2f) 1f else 2.5f, x, y) }
-        zoomable.onTap = { setChrome(!chromeShown) }
-        pageBox = zoomable
+        // One view draws the page: it fits the width; pinch and double tap zoom, dragging pans, a tap hides or shows the controls.
+        pageBox = PageView(this).apply { onTap = { setChrome(!chromeShown) } }
         body = TextView(this).apply { textSize = 15f; setLineSpacing(0f, 1.1f); setTextIsSelectable(true); setPadding(px(16), px(64), px(16), px(80)) }
         textScroll = ScrollView(this).apply { addView(body); visibility = View.GONE }
 
@@ -279,15 +208,14 @@ class KnowledgeViewerActivity : AppCompatActivity() {
         pageLabel.text = "${tr("p.", "pág.")} $current" + if (pages > 0) " / $pages" else ""
         pillPrev.alpha = if (current > 1) 1f else 0.3f
         pillNext.alpha = if (current < pages) 1f else 0.3f
-        marks.list = emptyList(); marks.invalidate()
-        pageBox.scrollTo(0, 0); hScroll.scrollTo(0, 0)
+        pageBox.setMarks(emptyList())
         // Drawn at up to 3 screen widths so zooming in stays sharp.
         val width = (resources.displayMetrics.widthPixels * 3).coerceAtMost(3000)
         val shown = current
         lifecycleScope.launch {
             val bmp = withContext(Dispatchers.Default) { PageRenderer.render(f, shown, width) }
             if (shown != current) return@launch
-            if (bmp != null) { page.setImageBitmap(bmp); setZoom(zoom) }
+            if (bmp != null) pageBox.setPage(bmp)
             else Toast.makeText(this@KnowledgeViewerActivity, tr("The page could not be drawn.", "No se pudo dibujar la página."), Toast.LENGTH_SHORT).show()
             val w = withContext(Dispatchers.IO) { PageText.words(this@KnowledgeViewerActivity, f, shown) }
             if (shown != current) return@launch
@@ -299,9 +227,9 @@ class KnowledgeViewerActivity : AppCompatActivity() {
     /** Quote (yellow) and search matches (orange, the current one stronger) on the page being shown. */
     private fun highlight() {
         val w = words ?: return
-        val list = ArrayList<Marks.Mark>()
+        val list = ArrayList<PageView.Mark>()
         fun add(from: Int, to: Int, color: Int) {
-            for (i in from..minOf(to, w.norm.size - 1)) list.add(Marks.Mark(w.box[4 * i], w.box[4 * i + 1], w.box[4 * i + 2], w.box[4 * i + 3], color))
+            for (i in from..minOf(to, w.norm.size - 1)) list.add(PageView.Mark(w.box[4 * i], w.box[4 * i + 1], w.box[4 * i + 2], w.box[4 * i + 3], color))
         }
         var focus = -1
         if (current == quotePage) PageText.locate(w.norm, quote)?.let { add(it.first, it.last, Color.parseColor("#66FFD54F")); focus = it.first }
@@ -310,10 +238,10 @@ class KnowledgeViewerActivity : AppCompatActivity() {
             add(m.second, m.second + queryWords.size - 1, if (cur) Color.parseColor("#B3FF6D00") else Color.parseColor("#66FF9800"))
             if (cur) focus = m.second
         }
-        marks.list = list; marks.invalidate()
+        pageBox.setMarks(list)
         if (focus >= 0 && focus < w.norm.size) {
             val top = w.box[4 * focus + 1]
-            marks.post { pageBox.smoothScrollTo(0, (top * sheet.height - pageBox.height / 4).toInt().coerceAtLeast(0)) }
+            pageBox.post { pageBox.focus(top) }
         }
     }
 
