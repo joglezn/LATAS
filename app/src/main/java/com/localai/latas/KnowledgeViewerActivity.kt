@@ -114,8 +114,24 @@ class KnowledgeViewerActivity : AppCompatActivity() {
             override fun onDoubleTap(e: android.view.MotionEvent): Boolean { onDoubleTap(e.x, e.y); return true }
             override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean { onTap(); return true }
         })
-        override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean { scaler.onTouchEvent(ev); taps.onTouchEvent(ev); return scaler.isInProgress || super.onInterceptTouchEvent(ev) }
-        override fun onTouchEvent(ev: android.view.MotionEvent): Boolean { scaler.onTouchEvent(ev); taps.onTouchEvent(ev); return if (scaler.isInProgress) true else super.onTouchEvent(ev) }
+        private var cancelled = false
+        // Every touch passes here first, so the pinch is seen even when a child (the sideways scroller) is already handling the finger.
+        override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+            scaler.onTouchEvent(ev)
+            taps.onTouchEvent(ev)
+            if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) cancelled = false
+            if (scaler.isInProgress) {
+                if (!cancelled) {
+                    cancelled = true
+                    val c = android.view.MotionEvent.obtain(ev); c.action = android.view.MotionEvent.ACTION_CANCEL
+                    super.dispatchTouchEvent(c); c.recycle()
+                }
+                return true
+            }
+            // After a pinch, the fingers that stay down must not scroll until all are lifted.
+            if (cancelled) return true
+            return super.dispatchTouchEvent(ev)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
