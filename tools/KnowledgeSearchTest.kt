@@ -49,7 +49,24 @@ private fun otherDocs(precise: Boolean): InMemoryIndex {
     return InMemoryIndex(doc(10, "manual_lavadora.pdf", washer) + doc(11, "contrato.pdf", lease) + doc(12, "otro.pdf", listOf("Receta de lentejas. Cocer 40 minutos con agua y sal. Añadir chorizo y laurel.")))
 }
 
+private fun withSynonyms(idx: InMemoryIndex, syn: Synonyms, q: String, limit: Int, maxChars: Int): List<Hit> =
+    idx.search(q, limit, maxChars, "", null, Bm25Index.COVERAGE_PRIORITY, Bm25Index.minTerms, syn.expand(q))
+
 fun main(args: Array<String>) {
+    if (args.isNotEmpty() && args[0] == "syn") {
+        val syn = Synonyms.load(android.content.Context())
+        println("synonyms of the question: " + syn.expand("Cual es la presion recomendada de neumaticos ktm duke 125"))
+        for (precise in listOf(false, true)) {
+            val idx = build(precise)
+            for (q in listOf("Cual es la presion recomendada de neumaticos ktm duke 125", "presión de los neumáticos de la KTM 125 Duke")) {
+                for (limit in listOf(2, 3, 5)) {
+                    val hits = withSynonyms(idx, syn, q, limit, 3000)
+                    println("[${if (precise) "precise" else "standard"}] limit $limit '$q' -> ${hits.map { it.page }} table=${hits.any { it.text.contains("2,2 bar") }}")
+                }
+            }
+        }
+        return
+    }
     if (args.isNotEmpty()) { val idx = build(args[0]=="p"); for (h in idx.search(args[1], 8, 40000, "", null, Bm25Index.COVERAGE_PRIORITY)) println("p${h.page} score=${"%.2f".format(h.score)} cov=${"%.2f".format(h.coverage)} ${h.text.take(400).replace("\n"," ")}"); return }
     for (precise in listOf(false, true)) {
         val idx = build(precise)
