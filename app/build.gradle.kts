@@ -229,6 +229,9 @@ android {
         // Side-by-side test build (-Platas.appIdSuffix=.dev): installs next to the Play/closed-test app
         // without touching it (separate data, own label).
         val idSuffix = (findProperty("latas.appIdSuffix") as String?).orEmpty()
+        // Test builds only: models live in Downloads/LATAS/models (all-files access), shared between test builds. Never in a store build.
+        buildConfigField("boolean", "SHARED_MODELS", if (idSuffix.isNotEmpty()) "true" else "false")
+        manifestPlaceholders["sharedModelsPermission"] = if (idSuffix.isNotEmpty()) "android.permission.MANAGE_EXTERNAL_STORAGE" else "android.permission.INTERNET"
         manifestPlaceholders["appLabel"] = if (idSuffix.isNotEmpty()) "LATAS dev" else "@string/app_name"
         if (idSuffix.isNotEmpty()) applicationIdSuffix = idSuffix
         minSdk = 28

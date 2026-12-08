@@ -50,6 +50,7 @@ import com.localai.latas.image.NpuSupport
 import com.localai.latas.llama.CatalogModel
 import com.localai.latas.llama.DownloadState
 import com.localai.latas.llama.ModelCatalog
+import com.localai.latas.llama.SharedModels
 import com.localai.latas.llama.ModelDownloader
 import com.localai.latas.llama.ModelManager
 import com.localai.latas.memory.AdvancedMemoryManager
@@ -171,6 +172,14 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private var sharedModelsGranted = false
+
+    override fun onResume() {
+        super.onResume()
+        // Access to the shared models folder was just granted (or taken away): rebuild so the model lists use the right folders.
+        if (SharedModels.enabled && ::prefs.isInitialized && SharedModels.granted() != sharedModelsGranted) recreate()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
         enableEdgeToEdge()
@@ -188,8 +197,21 @@ class MainActivity : AppCompatActivity() {
         bindViews()
 
         prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
+        sharedModelsGranted = SharedModels.granted()
+        if (SharedModels.enabled && !sharedModelsGranted) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(tr("Shared models folder", "Carpeta de modelos compartida"))
+                .setMessage(tr(
+                    "This test build keeps its models in Downloads/LATAS/models so other test builds can use them too. Allow \"all files access\" on the next screen. Without it the models stay inside this app.",
+                    "Esta versión de prueba guarda los modelos en Descargas/LATAS/models para que otras versiones de prueba los usen también. Permite el «acceso a todos los archivos» en la pantalla siguiente. Sin él, los modelos se quedan dentro de esta app."))
+                .setPositiveButton(tr("Open settings", "Abrir ajustes")) { _, _ ->
+                    try { startActivity(SharedModels.requestIntent(this)) } catch (_: Exception) { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                }
+                .setNegativeButton(tr("Not now", "Ahora no"), null)
+                .show()
+        }
         downloader = ModelDownloader(this)
-        modelManager = ModelManager(File(filesDir, "models"), listOfNotNull(downloader.modelsDir))
+        modelManager = ModelManager(File(filesDir, "models"), SharedModels.searchDirs(this))
         whisperInstaller = WhisperModelInstaller(this)
         imageManager = ImageModelManager(this)
         // The NPU option only appears on Snapdragons with a published NPU model.
@@ -1299,7 +1321,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Lists every model file and folder (NPU models are folders) the app holds; the system file manager cannot see them. */
     private fun showModelFiles() {
-        val dirs = listOfNotNull(File(filesDir, "models"), downloader.modelsDir).distinct()
+        val dirs = (listOf(File(filesDir, "models")) + SharedModels.searchDirs(this)).distinct()
         val files = dirs.flatMap { d -> d.listFiles()?.toList().orEmpty() }
             .sortedWith(compareByDescending<File> { it.name in retiredModelFiles }.thenBy { it.name.lowercase() })
         if (files.isEmpty()) {

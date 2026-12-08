@@ -202,7 +202,7 @@ class TelegramLlamaService : Service() {
                 android.util.Log.i("LATAS_SVC", "Memoria borrada al iniciar (opción de pruebas)")
             }
             val memoryManager = AdvancedMemoryManager(db, llamaClient, com.localai.latas.knowledge.KnowledgeStore(applicationContext, db))
-            val modelManager = ModelManager(modelsDir, listOfNotNull(getExternalFilesDir(null)?.let { File(it, "models") }))
+            val modelManager = ModelManager(modelsDir, com.localai.latas.llama.SharedModels.searchDirs(applicationContext))
             val orchestrator = AgentOrchestrator(llamaClient, memoryManager)
             val voiceManager = VoiceManager(botToken, cacheDir, whisperEngine)
             val commandProcessor = CommandProcessor(
