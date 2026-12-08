@@ -146,6 +146,7 @@ class KnowledgeViewerActivity : AppCompatActivity() {
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val b = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.ime())
             top.setPadding(b.left, b.top, b.right, 0)
+            top.post { pageBox.setPadsPx(top.height, px(72) + b.bottom) }
             (pill.layoutParams as FrameLayout.LayoutParams).bottomMargin = b.bottom + px(16)
             pill.requestLayout(); insets
         }

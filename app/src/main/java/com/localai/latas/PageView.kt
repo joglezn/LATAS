@@ -56,8 +56,12 @@ class PageView(context: Context) : View(context) {
     private fun pageHeight(): Float { val b = bitmap ?: return 0f; return width.toFloat() * b.height / b.width * scale }
     private fun minX(w: Float) = if (w <= width) ((width - w) / 2).toInt() else (width - w).toInt()
     private fun maxX(w: Float) = if (w <= width) ((width - w) / 2).toInt() else 0
-    private fun minY(h: Float) = if (h <= height) 0 else (height - h).toInt()
-    private fun maxY(h: Float) = 0
+    // The page starts below the top controls and may be scrolled up past the floating ones at the bottom.
+    private var topPad = 0
+    private var bottomPad = 0
+    fun setPadsPx(top: Int, bottom: Int) { topPad = top; bottomPad = bottom; clamp(); invalidate() }
+    private fun minY(h: Float) = if (h + topPad + bottomPad <= height) topPad else (height - h - bottomPad).toInt()
+    private fun maxY(h: Float) = topPad
 
     private fun clamp() {
         val w = pageWidth(); val h = pageHeight()
@@ -76,13 +80,13 @@ class PageView(context: Context) : View(context) {
         clamp(); invalidate()
     }
 
-    fun setPage(b: Bitmap?) { bitmap = b; marks = emptyList(); scroller.forceFinished(true); tx = 0f; ty = 0f; clamp(); invalidate() }
+    fun setPage(b: Bitmap?) { bitmap = b; marks = emptyList(); scroller.forceFinished(true); tx = 0f; ty = topPad.toFloat(); clamp(); invalidate() }
 
     fun setMarks(list: List<Mark>) { marks = list; invalidate() }
 
     /** Scrolls so the point at [fy] (0..1 of the page's height) is a quarter of the way down the view. */
     fun focus(fy: Float) {
-        ty = -(fy * pageHeight() - height / 4f); clamp(); invalidate()
+        ty = topPad - (fy * pageHeight() - (height - topPad) / 4f); clamp(); invalidate()
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { clamp() }

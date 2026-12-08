@@ -103,6 +103,18 @@ object PageText {
             }
             return at..last
         }
-        return null
+        // The page's words may come in another order than the piece's (columns, tables): the densest stretch of the page that has the piece's words.
+        val set = q.toSet()
+        if (set.size < 5) return null
+        val seen = HashSet<String>()
+        val hit = IntArray(words.size) { if (words[it] in set) 1 else 0 }
+        val win = minOf(q.size, words.size)
+        var sum = hit.take(win).sum()
+        var best = sum; var bestAt = 0
+        for (i in 1..words.size - win) { sum += hit[i + win - 1] - hit[i - 1]; if (sum > best) { best = sum; bestAt = i } }
+        if (best < maxOf(5, win * 4 / 10)) return null
+        var first = bestAt; while (hit[first] == 0) first++
+        var last = bestAt + win - 1; while (hit[last] == 0) last--
+        return if (last >= first) first..last else null
     }
 }
