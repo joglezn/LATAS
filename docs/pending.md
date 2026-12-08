@@ -29,6 +29,20 @@ Things decided or found but not done. Move a line out when it is done (and say i
 - Run the release workflow once from a v* tag to check it (it has never run): JDK 21 in the APK job may fail like `jlink` did locally.
 - Five Dependabot branches for the pinned actions.
 
+## Snapdragon 8 Gen 1 (SM8450, Hexagon V69, QNN soc id 36): not supported, with the reasons
+
+Checked with the QAIRT 2.x compiler (`compile_chip.sh <q.dlc> <name> 36 v69 <dir>`), 2026-12-08:
+- The QNN HTP backend knows SM8450 / V69, but **rejects what our recipe uses**: `has incorrect Value 69, expected >= 73`
+  for (a) any 16-bit weights (the 12 sensitive convs of the SD 1.5 UNet, the SDXL overrides, the VAE) and (b) a MatMul with
+  16-bit activations (every attention block). 8-bit weights with 16-bit activations compile for convs (tiny test), and
+  8/8 compiles for the attention MatMul.
+- DreamShaper 8 without the 16-bit weights (GPTQ + per-row, 24 samples) quantizes fine (`unet_q.dlc`, 877 MB) but fails
+  at `node_MatMul_165` when compiled for V69.
+- Text NPU: llama.cpp's Hexagon backend builds only `libggml-htp-v73/75/79/81`; it raises anything below v73 to v73.
+- Open idea (not tried, cannot be tested without an 8 Gen 1): mixed precision, attention MatMul inputs at 8 bits through
+  converter activation overrides taken from a first quantization's encodings. Quality unknown; w8a8 SD 1.5 is normally poor.
+- The app has no entry for SM8450 in `NpuSupport.CHIPSETS`, so that phone uses the CPU/GPU path.
+
 ## Snapdragon 8 Gen 5 (SM8845, Hexagon V81, QNN soc id 97): Honor MagicPad 4 and others
 Status: **text on the NPU: experimental support in the code (untested); images on the NPU: the two Cyber XL zips (768 and 1024 px) compiled for soc 97 are published as `...-sm8845.zip`, experimental, and the app offers them on an SM8845.** Nobody has run either on an SM8845 yet.
 - **Why SM8850 files do not do** (it is a different chip from the 8 Elite Gen 5, same Hexagon V81): a QNN context binary is compiled for one SoC (memory plan, VTCM, units).
