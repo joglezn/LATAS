@@ -82,3 +82,5 @@ First version meant to be published. Beta: a lot of it has not been run on a pho
 - Vision on demand: when the model plus the vision projector do not fit in the free RAM, the text model loads first and the projector is loaded only when a picture arrives (freed afterwards if RAM is tight).
 - Phones with swap on storage ("RAM Plus"): a third of the free swap counts for the RAM check, with a note that it will be slower.
 - Vision: the message now says why it is off; option to keep it with little RAM.
+
+- Offline documents: a question that names the document's subject (e.g. "tyre pressure of the KTM Duke 125") now finds the answer even when that page never repeats the model name; questions for a figure (pressure, torque, capacity...) favour pieces with those units. New PC test `tools/test_knowledge.sh`.
