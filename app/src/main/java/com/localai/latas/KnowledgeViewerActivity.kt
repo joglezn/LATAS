@@ -106,16 +106,12 @@ class KnowledgeViewerActivity : AppCompatActivity() {
     /** A vertical scroll view that reports pinch gestures and double taps (the child scrolls sideways). */
     private class ZoomScroll(context: Context, val onScale: (Float, Float, Float) -> Unit) : ScrollView(context) {
         var onDoubleTap: (Float, Float) -> Unit = { _, _ -> }
-        /** A quick horizontal swipe: -1 = to the left (next), 1 = to the right (previous). Only asked when the sheet is not zoomed. */
-        var onSwipe: (Int) -> Boolean = { false }
         var onTap: () -> Unit = {}
         private val scaler = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(d: android.view.ScaleGestureDetector): Boolean { onScale(d.scaleFactor, d.focusX, d.focusY); return true }
         })
         private val taps = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
             override fun onDoubleTap(e: android.view.MotionEvent): Boolean { onDoubleTap(e.x, e.y); return true }
-            override fun onFling(a: android.view.MotionEvent?, b: android.view.MotionEvent, vx: Float, vy: Float): Boolean =
-                Math.abs(vx) > 1200 && Math.abs(vx) > 2.5f * Math.abs(vy) && onSwipe(if (vx < 0) -1 else 1)
             override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean { onTap(); return true }
         })
         override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean { scaler.onTouchEvent(ev); taps.onTouchEvent(ev); return scaler.isInProgress || super.onInterceptTouchEvent(ev) }
@@ -146,11 +142,6 @@ class KnowledgeViewerActivity : AppCompatActivity() {
         hScroll = HorizontalScrollView(this).apply { addView(sheet) }
         zoomable.addView(hScroll)
         zoomable.onDoubleTap = { x, y -> setZoom(if (zoom > 1.2f) 1f else 2.5f, x, y) }
-        // Swiping sideways turns the page (only while the sheet fits the screen; zoomed in, the same gesture pans it).
-        zoomable.onSwipe = { dir ->
-            if (zoom > 1.05f || pdf == null) false
-            else { val to = current - dir; if (to in 1..pages) { show(to); true } else false }
-        }
         zoomable.onTap = { setChrome(!chromeShown) }
         pageBox = zoomable
         body = TextView(this).apply { textSize = 15f; setLineSpacing(0f, 1.1f); setTextIsSelectable(true); setPadding(px(16), px(64), px(16), px(80)) }
