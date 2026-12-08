@@ -1128,12 +1128,7 @@ class MainActivity : AppCompatActivity() {
             tr("Everything runs on the phone, without sending data to AI servers.<br><br>", "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>")
         // Android's Html has no <code> (<tt> is monospace) and ignores line breaks; Telegram's expandable blocks show open.
         val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")
-        val text = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_COMPACT)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(tr("Help", "Ayuda"))
-            .setMessage(text)
-            .setPositiveButton(tr("Got it", "Entendido"), null)
-            .show()
+        HelpActivity.open(this, html)
     }
 
     private fun renderWhisper(preparing: Boolean) {

@@ -50,6 +50,28 @@ class KnowledgeViewerActivity : AppCompatActivity() {
     private var pages = 0
     private var current = 1
     private var docName = ""
+    private var zoom = 1f
+
+    /** Page width = screen width x [z] (1 to 5). */
+    private fun setZoom(z: Float) {
+        zoom = z.coerceIn(1f, 5f)
+        val w = (resources.displayMetrics.widthPixels * zoom).toInt()
+        page.layoutParams = android.widget.FrameLayout.LayoutParams(w, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT)
+        page.requestLayout()
+    }
+
+    /** A vertical scroll view that reports pinch gestures and double taps (the child scrolls sideways). */
+    private class ZoomScroll(context: Context, val onScale: (Float) -> Unit) : ScrollView(context) {
+        var onDoubleTap: () -> Unit = {}
+        private val scaler = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(d: android.view.ScaleGestureDetector): Boolean { onScale(d.scaleFactor); return true }
+        })
+        private val taps = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: android.view.MotionEvent): Boolean { onDoubleTap(); return true }
+        })
+        override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean { scaler.onTouchEvent(ev); taps.onTouchEvent(ev); return scaler.isInProgress || super.onInterceptTouchEvent(ev) }
+        override fun onTouchEvent(ev: android.view.MotionEvent): Boolean { scaler.onTouchEvent(ev); taps.onTouchEvent(ev); return if (scaler.isInProgress) true else super.onTouchEvent(ev) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,12 +80,17 @@ class KnowledgeViewerActivity : AppCompatActivity() {
 
         title = TextView(this).apply { setTypeface(typeface, Typeface.BOLD); textSize = 16f; setPadding(px(16), px(12), px(16), px(4)) }
         passage = TextView(this).apply {
-            textSize = 13f; setTextIsSelectable(true); maxLines = 7
-            setBackgroundColor(Color.parseColor("#33FFD54F")); setPadding(px(16), px(8), px(16), px(8))
+            textSize = 13f; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+            setBackgroundColor(Color.parseColor("#33FFD54F")); setPadding(px(16), px(6), px(16), px(6))
+            // Folded to two lines so the page gets the room; a tap shows it whole and another folds it again.
+            setOnClickListener { val open = maxLines == 2; maxLines = if (open) Int.MAX_VALUE else 2; ellipsize = if (open) null else android.text.TextUtils.TruncateAt.END }
         }
-        page = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_START }
-        // Both directions scroll: the page is drawn wider than the screen so the small print can be read.
-        pageBox = ScrollView(this).apply { addView(HorizontalScrollView(this@KnowledgeViewerActivity).apply { addView(page) }) }
+        page = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_XY }
+        // The page fits the screen's width; pinching (or double-tapping) zooms and both directions scroll.
+        val zoomable = ZoomScroll(this) { f -> setZoom(zoom * f) }
+        zoomable.addView(HorizontalScrollView(this).apply { addView(page) })
+        pageBox = zoomable
+        zoomable.onDoubleTap = { setZoom(if (zoom > 1.2f) 1f else 2.5f) }
         body = TextView(this).apply { textSize = 14f; setTextIsSelectable(true); setPadding(px(16), px(8), px(16), px(16)) }
         textScroll = ScrollView(this).apply { addView(body); visibility = View.GONE }
         prev = MaterialButton(this).apply { text = "◀"; setOnClickListener { show(current - 1) } }
@@ -118,10 +145,11 @@ class KnowledgeViewerActivity : AppCompatActivity() {
         title.text = "$docName · ${tr("p.", "pág.")}$current" + if (pages > 0) " / $pages" else ""
         prev.isEnabled = current > 1
         next.isEnabled = current < pages
-        val width = (resources.displayMetrics.widthPixels * 2).coerceAtMost(2400)
+        // Drawn at up to 3 screen widths so zooming in stays sharp.
+        val width = (resources.displayMetrics.widthPixels * 3).coerceAtMost(3000)
         lifecycleScope.launch {
             val bmp = withContext(Dispatchers.Default) { PageRenderer.render(f, current, width) }
-            if (bmp != null) page.setImageBitmap(bmp)
+            if (bmp != null) { page.setImageBitmap(bmp); setZoom(zoom) }
             else Toast.makeText(this@KnowledgeViewerActivity, tr("The page could not be drawn.", "No se pudo dibujar la página."), Toast.LENGTH_SHORT).show()
         }
     }
