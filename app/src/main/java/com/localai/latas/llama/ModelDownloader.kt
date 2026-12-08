@@ -43,10 +43,12 @@ class ModelDownloader(context: Context) {
         .build()
 
     /** App-specific external storage: no permission needed and DownloadManager can write here. */
-    val modelsDir: File? = appContext.getExternalFilesDir(null)?.let { File(it, "models") }?.apply { mkdirs() }
+    val modelsDir: File? get() = SharedModels.dir() ?: appContext.getExternalFilesDir(null)?.let { File(it, "models") }?.apply { mkdirs() }
 
-    fun modelFile(m: CatalogModel): File? = modelsDir?.let { File(it, "${m.id}.gguf") }
-    fun mmprojFile(m: CatalogModel): File? = modelsDir?.let { File(it, "mmproj-${m.id}.gguf") }
+    /** Every folder a downloaded model may be in (test builds: the shared folder and the app's own). */
+    private fun dirs(): List<File> = SharedModels.searchDirs(appContext)
+    fun modelFile(m: CatalogModel): File? = dirs().map { File(it, "${m.id}.gguf") }.firstOrNull { it.exists() } ?: modelsDir?.let { File(it, "${m.id}.gguf") }
+    fun mmprojFile(m: CatalogModel): File? = dirs().map { File(it, "mmproj-${m.id}.gguf") }.firstOrNull { it.exists() } ?: modelsDir?.let { File(it, "mmproj-${m.id}.gguf") }
 
     fun isDownloaded(m: CatalogModel): Boolean {
         val model = modelFile(m) ?: return false
