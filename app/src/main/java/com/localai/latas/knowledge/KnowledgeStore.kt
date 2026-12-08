@@ -187,7 +187,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         val idx = index() ?: return emptyList()
         val topic = activeTopic.ifEmpty { null }
         val ranked = withContext(Dispatchers.Default) {
-            val syn = if (synonyms) try { Synonyms.load(context).expand(question) } catch (_: Exception) { "" } else ""
+            val syn = if (synonyms) try { Synonyms.load(context).expand(question, known = idx::hasTerm) } catch (_: Exception) { "" } else ""
             idx.search(question, limit, maxChars, expansion, topic, if (force) Bm25Index.COVERAGE_FORCED else if (prioritize) Bm25Index.COVERAGE_PRIORITY else Bm25Index.COVERAGE_STRICT, if (force) 1 else Bm25Index.minTerms, syn)
         }
         if (ranked.isEmpty()) return emptyList()

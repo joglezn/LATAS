@@ -195,10 +195,17 @@ class Bm25Index private constructor(
             val text = texts[r.chunkId] ?: return@mapNotNull null
             val prev = r.index - 1
             val prevText = if (prev >= 0 && prev in chosen && chunkDoc[prev] == r.docIdx) texts[chunkIds[prev]] else null
-            val out = if (prevText == null) text else text.drop(overlap(prevText, text)).trimStart()
+            val out = if (prevText == null) text else {
+                // The context marker "[chapter › section] " that a piece may start with is not part of the overlap: it stays, the repeated body goes.
+                val m = MARKER.find(text)
+                val head = m?.value ?: ""
+                head + text.drop(head.length).let { body -> body.drop(overlap(prevText.removePrefixMarker(), body)).trimStart() }
+            }
             Hit(docNames[r.docIdx], r.page, out, r.score, r.docId, r.chunkId, if ((sameName[docNames[r.docIdx]] ?: 1) > 1) docTopics[r.docIdx] else "", r.coverage)
         }
     }
+
+    private fun String.removePrefixMarker(): String = MARKER.find(this)?.let { drop(it.value.length) } ?: this
 
     /** Length of the longest tail of [a] (20 to 300 characters) that [b] starts with, or 0. */
     private fun overlap(a: String, b: String): Int {
@@ -209,6 +216,9 @@ class Bm25Index private constructor(
         }
         return 0
     }
+
+    /** True if some piece has the (already stemmed) [term]. */
+    fun hasTerm(term: String): Boolean = vocab.containsKey(term)
 
     private fun lowerBound(key: Long): Int {
         var lo = 0
@@ -344,6 +354,7 @@ class Bm25Index private constructor(
         @JvmStatic var nameWeight = 0.5
         @JvmStatic var docPrior = 0.15
         private const val RELATIVE_CUT = 0.45
+        private val MARKER = Regex("^\\[[^\\]]{1,200}\\] ")
         private const val PAIR_BONUS = 1.5
     }
 }
@@ -351,6 +362,7 @@ class Bm25Index private constructor(
 /** An index plus the texts, all in memory: what the tests (and small uses) need. The app keeps the texts in its database instead. */
 class InMemoryIndex(chunks: List<SearchChunk>) {
     private val index: Bm25Index
+    fun hasTerm(term: String) = index.hasTerm(term)
     private val texts = HashMap<Long, String>()
 
     init {
