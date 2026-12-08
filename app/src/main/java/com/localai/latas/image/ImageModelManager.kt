@@ -173,6 +173,7 @@ enum class ImageVariant(
         npu = true,
         guidance = 7.0f,
         npuUrl = "https://huggingface.co/jaygensi/dreamshaper-8-npu/resolve/main/dreamshaper8-npu-{soc}.zip",
+        npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, compiled for soc 97, not run on a device
         licence = "CreativeML OpenRAIL-M"
     ),
     // CyberRealistic v9 (Cyberdelia's photorealistic fine-tune of SD 1.5) converted by LATAS for the NPU (docs/npu-cyberrealistic.md):
