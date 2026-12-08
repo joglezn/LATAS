@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.1.0-beta.3
+
+- **Phones without i8mm now work:** a tester with a Snapdragon 865/888-class phone got "CPU not compatible: missing i8mm". The app now ships a second build of the engine (dotprod + fp16 only) and picks it at run time; phones with i8mm keep the faster one. The minimum is now ARMv8.2 with dotprod and fp16. The error after a second attempt now shows the real cause.
 - **Network server mode** (both editions; not in Google Play until the closed test is approved): the model of the phone can be used from a computer through an OpenAI-style API (`/v1/models`, `/v1/chat/completions`) and an experimental Anthropic-style one (`/v1/messages`), with streaming. Key required, HTTPS by default, private addresses only, one request at a time, content rules applied.
 - **Phone-to-phone**: another phone with LATAS can be the chat screen ("Remote client") of the phone that runs the model, over TLS 1.3 with mutual authentication and one-time pairing.
 - Token streaming in the engine.

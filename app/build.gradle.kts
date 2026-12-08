@@ -62,7 +62,7 @@ val latasQnnSdk: File? = (if (latasPlay) null else ((findProperty("latas.qnnSdk"
 val latasHexagonArchs = listOf(73, 75, 79, 81)
 
 
-fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: String, extraArgs: List<String> = emptyList()) {
+fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: String, extraArgs: List<String> = emptyList(), packagedAs: String = soFileName) {
     val nativeBuildDir = File(buildDir, "latas_native/$prefix/$latasAbi")
 
     val configure = tasks.register<Exec>("latas${prefix}Configure") {
@@ -99,11 +99,18 @@ fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: 
         description = "Copy $soFileName into the jniLibs source dir for APK packaging"
         dependsOn(build)
         from(File(nativeBuildDir, soFileName))
+        rename { if (it == soFileName) packagedAs else it }
         into(File(latasJniLibsRoot, latasAbi))
     }
 }
 
 registerNativeSubproject("Llama", "llama_subproject", "liblatas_llama.so", listOf("-DLATAS_PLAY=${if (latasPlay) "ON" else "OFF"}"))
+// Same engine for CPUs without i8mm (dotprod + fp16 only). Only the CPU kernels differ; libggml-base.so is the same file in both builds.
+registerNativeSubproject(
+    "LlamaCompat", "llama_subproject", "liblatas_llama.so",
+    listOf("-DLATAS_PLAY=${if (latasPlay) "ON" else "OFF"}", "-DLATAS_ARM_ARCH=armv8.2-a+dotprod+fp16"),
+    packagedAs = "liblatas_llama_compat.so"
+)
 
 // libggml-base.so (ggml's core, built from the sources in this repository): shared so the Hexagon plugin that llama.cpp
 // publishes can load against the same ggml. The plugin itself is downloaded by the app, it is not in the APK.
@@ -337,7 +344,7 @@ android {
 }
 
 tasks.named("preBuild") {
-    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasThirdPartyLicences, latasGgmlBase, latasDownloadWhisper)
+    dependsOn("latasLlamaPackage", "latasLlamaCompatPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasThirdPartyLicences, latasGgmlBase, latasDownloadWhisper)
 }
 
 dependencies {
