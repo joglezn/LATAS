@@ -39,11 +39,7 @@ class Bm25Index private constructor(
     private val postings: IntArray,
     private val bigrams: LongArray,
     /** Per document: sorted term ids of its first pieces (cover, title, list of models): what the document is about. */
-    private val docIdentity: Array<IntArray>,
-    /** Per piece: the kinds of unit it shows (see QuestionType.valueKinds), as a bit mask. */
-    private val chunkValue: IntArray,
-    /** Per piece: how many unit words it has (a table of figures has many, a stray mention one). */
-    private val chunkUnits: IntArray
+    private val docIdentity: Array<IntArray>
 ) {
     val size: Int get() = n
     private val avgLen: Double = if (n == 0) 1.0 else lens.average().coerceAtLeast(1.0)
@@ -103,7 +99,6 @@ class Bm25Index private constructor(
         val origCount = IntArray(n)
         val identityHit = DoubleArray(n)   // of origHit, the part that is a word naming the document
         val identityHitCount = IntArray(n)
-        val topicTf = IntArray(n)          // how many times the question's words (not the ones naming the document) occur in the piece
         val touched = IntList()
         for (q in qts) {
             for (k in start[q.id] until start[q.id + 1]) {
@@ -116,7 +111,7 @@ class Bm25Index private constructor(
                 var w = q.w
                 if (q.orig) {
                     origHit[ci] += q.idf; origCount[ci]++
-                    if (identityCount[chunkDoc[ci]] > 0 && java.util.Arrays.binarySearch(docIdentity[chunkDoc[ci]], q.id) >= 0) { identityHit[ci] += q.idf; identityHitCount[ci]++; w *= IDENTITY_WEIGHT } else topicTf[ci] += f
+                    if (identityCount[chunkDoc[ci]] > 0 && java.util.Arrays.binarySearch(docIdentity[chunkDoc[ci]], q.id) >= 0) { identityHit[ci] += q.idf; identityHitCount[ci]++; w *= IDENTITY_WEIGHT }
                 } else if (!q.rankOnly) extraHit[ci] += q.idf
                 score[ci] += w * q.idf * (f * (K1 + 1)) / (f + K1 * (1 - B + B * lens[ci] / avgLen))
             }
@@ -137,7 +132,6 @@ class Bm25Index private constructor(
         val nameBonus = DoubleArray(docNames.size) { d -> original.sumOf { t -> if (t in nameTerms[d]) nameWeight * idfOf.getValue(t) else 0.0 } }
 
         // A long question (five words or more) needs three of them in one piece: two coincidences are likelier the more words there are.
-        val wantsValue = QuestionType.valueKinds(question)
         val needTerms = if (original.size >= LONG_QUESTION) maxOf(minTerms, longTerms) else minTerms
         val scored = ArrayList<Pair<Int, Double>>(touched.size)
         val covOf = HashMap<Int, Double>()
@@ -155,11 +149,7 @@ class Bm25Index private constructor(
             // Several different words of the question in one piece beat one word repeated (the words the model added do not count here).
             val mult = if (original.isEmpty()) 1.0 else 0.5 + 0.5 * (origCount[ci] + nameCount) / original.size
             covOf[ci] = coverage
-            // A question for a figure ("what pressure...") is likelier answered by a piece that has units than by a warning that only names the topic.
-            // A piece that is about the question's words (they are a big share of it) beats one that mentions them once in passing.
-            val density = 1.0 + DENSITY_BOOST * minOf(1.0, topicTf[ci].toDouble() / maxOf(lens[ci], 1) / DENSITY_FULL)
-            val figure = density * if ((wantsValue and chunkValue[ci]) != 0) 1.0 + VALUE_BOOST * minOf(chunkUnits[ci], 4) else 1.0
-            scored.add(ci to score[ci] * mult * figure + (pairBonus[ci] ?: 0.0) + nameBonus[chunkDoc[ci]])
+            scored.add(ci to score[ci] * mult + (pairBonus[ci] ?: 0.0) + nameBonus[chunkDoc[ci]])
         }
         if (scored.isEmpty()) return emptyList()
         if (docPrior > 0.0) {
@@ -237,8 +227,6 @@ class Bm25Index private constructor(
         private val chunkDoc = IntList()
         private val identity = ArrayList<java.util.TreeSet<Int>>()
         private val chunksOfDoc = ArrayList<Int>()
-        private val value = IntList()
-        private val unitCount = IntList()
         private val chunkPage = IntList()
         private val chunkIds = LongList()
         private val textLen = IntList()
@@ -262,8 +250,6 @@ class Bm25Index private constructor(
             var m = 0
             var len = 0
             var i = 0
-            var unitKinds = 0
-            var units = 0
             while (i < terms.length) {
                 var j = terms.indexOf(' ', i)
                 if (j < 0) j = terms.length
@@ -272,7 +258,6 @@ class Bm25Index private constructor(
                     if (tok.indexOf('_') >= 0) {
                         bigrams.add((tok.hashCode().toLong() shl 32) or ci.toLong())
                     } else {
-                        UNIT_KIND[tok]?.let { unitKinds = unitKinds or it; units++ }
                         val id = vocab.getOrPut(tok) { vocab.size }
                         if (m == scratch.size) scratch = scratch.copyOf(m * 2)
                         scratch[m++] = id
@@ -290,7 +275,6 @@ class Bm25Index private constructor(
                 pairs.add((scratch[k].toLong() shl 32) or ((ci shl 8) or minOf(e - k, 255)).toLong())
                 k = e
             }
-            value.add(unitKinds); unitCount.add(units)
             chunksOfDoc[d] = chunksOfDoc[d] + 1
             chunkDoc.add(d); chunkPage.add(page); chunkIds.add(chunkId); textLen.add(textLength); lens.add(len)
         }
@@ -313,7 +297,7 @@ class Bm25Index private constructor(
             return Bm25Index(
                 chunkDoc.size, chunkDoc.toArray(), chunkPage.toArray(), chunkIds.toArray(), textLen.toArray(), lens.toArray(),
                 docIdList.toArray(), docNameList.toTypedArray(), docTopicList.toTypedArray(), vocab, start, postings, b.copyOf(u),
-                Array(identity.size) { identity[it].toIntArray() }, value.toArray(), unitCount.toArray()
+                Array(identity.size) { identity[it].toIntArray() }
             )
         }
     }
@@ -337,15 +321,6 @@ class Bm25Index private constructor(
 
     companion object {
         /** Pieces at the start of a document whose words say what the document is about (cover, title, models it covers). */
-        /** Per unit word in a piece (up to 4): 1 unit = x1.5, 4 or more = x3. */
-        private const val VALUE_BOOST = 0.5
-        /** Up to +50 % for a piece where the question's words are a tenth of all its words. */
-        private const val DENSITY_BOOST = 0.5
-        private const val DENSITY_FULL = 0.10
-        /** Unit word -> bit mask of the kinds of figure it belongs to (the same order as QuestionType.units). */
-        private val UNIT_KIND: Map<String, Int> = HashMap<String, Int>().also { m ->
-            QuestionType.units.forEachIndexed { i, set -> set.forEach { u -> m[u] = (m[u] ?: 0) or (1 shl i) } }
-        }
         private const val IDENTITY_PIECES = 3
         /** Weight in the score of a question word that names the document (see IDENTITY_PIECES) when the piece is of that document. */
         private const val IDENTITY_WEIGHT = 0.25

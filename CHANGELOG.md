@@ -83,4 +83,4 @@ First version meant to be published. Beta: a lot of it has not been run on a pho
 - Phones with swap on storage ("RAM Plus"): a third of the free swap counts for the RAM check, with a note that it will be slower.
 - Vision: the message now says why it is off; option to keep it with little RAM.
 
-- Offline documents: a question that names the document's subject (e.g. "tyre pressure of the KTM Duke 125") now finds the answer even when that page never repeats the model name; questions for a figure (pressure, torque, capacity...) favour pieces with those units. New PC test `tools/test_knowledge.sh`.
+- Offline documents: words of a question that name the document itself (a product, a model, the parties of a contract) count as found in every page of that document, so a page with the answer that never repeats them is no longer discarded; new PC test `tools/test_knowledge.sh` (two kinds of documents besides the manual).

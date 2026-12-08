@@ -6,5 +6,5 @@ G=$(ls -d ~/.gradle/wrapper/dists/gradle-8.11.1-bin/*/gradle-8.11.1/lib | head -
 OUT=${TMPDIR:-/tmp}/knowledge_test; rm -rf "$OUT"; mkdir -p "$OUT"
 K=app/src/main/java/com/localai/latas/knowledge
 java -cp "$G/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -cp "$G/kotlin-stdlib-2.0.20.jar" \
-  $K/Tokenizer.kt $K/Chunker.kt $K/QuestionType.kt $K/Bm25.kt tools/KnowledgeSearchTest.kt -d "$OUT" 2>&1 | grep -v "^warning" || true
+  $K/Tokenizer.kt $K/Chunker.kt $K/Bm25.kt tools/KnowledgeSearchTest.kt -d "$OUT" 2>&1 | grep -v "^warning" || true
 java -cp "$OUT:$G/kotlin-stdlib-2.0.20.jar" KnowledgeSearchTestKt
