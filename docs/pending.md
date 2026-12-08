@@ -44,7 +44,7 @@ Checked with the QAIRT 2.x compiler (`compile_chip.sh <q.dlc> <name> 36 v69 <dir
 - The app has no entry for SM8450 in `NpuSupport.CHIPSETS`, so that phone uses the CPU/GPU path.
 
 ## Snapdragon 8 Gen 5 (SM8845, Hexagon V81, QNN soc id 97): Honor MagicPad 4 and others
-Status: **text on the NPU: experimental support in the code (untested); images on the NPU: the two Cyber XL zips (768 and 1024 px) compiled for soc 97 are published as `...-sm8845.zip`, experimental, and the app offers them on an SM8845.** Nobody has run either on an SM8845 yet.
+Status: **text on the NPU: experimental support in the code (untested); images on the NPU: the two Cyber XL zips (768 and 1024 px) and the two SD 1.5 ones (DreamShaper 8, CyberRealistic) compiled for soc 97 are published as `...-sm8845.zip`, experimental, and the app offers them on an SM8845. Still missing for soc 97: the three DreamShaper XL options (768, hands, 1024) and the SD 1.5 VAE encoder (photo input on the SD 1.5 options).** DreamShaper 8's SM8845 UNet is the build without 16-bit layers (about 1.4 % error instead of 0.9 %); CyberRealistic's has the 12 16-bit convs like the other chips. Nobody has run either on an SM8845 yet.
 - **Why SM8850 files do not do** (it is a different chip from the 8 Elite Gen 5, same Hexagon V81): a QNN context binary is compiled for one SoC (memory plan, VTCM, units).
   Compiled for SM8850 and run on SM8845, the DSP rejects it ("Skel failed to process context binary", err 5005, then 1002 MEM_ALLOC_FAIL):
   https://github.com/google-ai-edge/LiteRT/issues/7516 (closed in October with "SM8845 has been added", no confirmation that it works). The SNPE device table

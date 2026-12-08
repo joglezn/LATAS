@@ -192,6 +192,7 @@ enum class ImageVariant(
         npu = true,
         guidance = 6.5f,
         npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-npu/resolve/main/cyberrealistic-npu-{soc}.zip",
+        npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, compiled for soc 97, not run on a device
         licence = "CreativeML OpenRAIL-M"
     ),
     // DreamShaper XL v2 Turbo (SDXL, openrail++) converted by LATAS for the NPU (docs/npu-sdxl.md): 768 px, 4 steps,
