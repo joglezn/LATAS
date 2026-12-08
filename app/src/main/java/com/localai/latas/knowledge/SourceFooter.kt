@@ -13,8 +13,28 @@ import com.localai.latas.tr
 object SourceFooter {
     private val line = Regex("""^\[(\d+)] (.+?) · (?:p\.|pág\.)\s*(\d+) · (?:frag\.|piece)\s*(\d+)[ \t]*$""", RegexOption.MULTILINE)
 
-    /** One entry per document page (the best piece of it); empty when [hits] is. */
-    fun build(hits: List<Hit>): String {
+    /**
+     * The pieces the answer actually drew on. A piece is credited with the words of the answer that are in it and in no other piece
+     * (a figure, a name, a term only that passage has); the pieces with at least half of the best credit stay, so an answer found in
+     * one passage cites that passage alone. If no piece has anything of its own, or [reply] is empty, all of them stay.
+     */
+    fun usedBy(hits: List<Hit>, reply: String): List<Hit> {
+        if (hits.size < 2 || reply.isBlank()) return hits
+        val answer = Tokenizer.terms(reply).toSet()
+        val terms = hits.map { h -> Tokenizer.terms(h.text.replace(Regex("^\\[[^\\]]{1,200}\\] "), "")).toSet() }
+        val credit = hits.indices.map { i ->
+            val others = HashSet<String>()
+            terms.forEachIndexed { j, t -> if (j != i) others.addAll(t) }
+            terms[i].count { it in answer && it !in others }
+        }
+        val best = credit.max()
+        if (best < 1) return hits
+        return hits.filterIndexed { i, _ -> credit[i] * 2 >= best }
+    }
+
+    /** One entry per document page (the best piece of it); empty when [hits] is. With [reply], only the pieces it drew on. */
+    fun build(all: List<Hit>, reply: String = ""): String {
+        val hits = usedBy(all, reply)
         if (hits.isEmpty()) return ""
         val seen = HashSet<Pair<Long, Int>>()
         val unique = hits.filter { it.chunkId > 0 && seen.add(it.docId to it.page) }
