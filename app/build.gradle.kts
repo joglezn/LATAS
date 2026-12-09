@@ -240,10 +240,10 @@ android {
         if (idSuffix.isNotEmpty()) applicationIdSuffix = idSuffix
         minSdk = 28
         targetSdk = 36
-        versionCode = 8
+        versionCode = 9
         // Public numbering starts at 0.x (first public beta). versionCode is an internal counter that only has to grow: it only goes up (6 was the
-        // first test build, 7 the second, 8 the third) so that phones with test builds can update without uninstalling (Android refuses a lower versionCode).
-        versionName = "0.1.0-beta.3"
+        // first test build, 7 the second, 8 the third, 9 the fourth) so that phones with test builds can update without uninstalling (Android refuses a lower versionCode).
+        versionName = "0.1.0-beta.4"
         buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
         // A label for test builds (-Platas.build=108), shown in /stats so it is clear which APK is installed.
         buildConfigField("String", "TEST_BUILD", "\"" + ((findProperty("latas.build") as String?) ?: "dev") + "\"")
