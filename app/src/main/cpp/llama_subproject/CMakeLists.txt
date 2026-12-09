@@ -18,7 +18,12 @@ set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 # Tensor G3+, Exynos 2400). dotprod + fp16 + i8mm enable the fast int8 kernels and
 # Q4 weight repacking. SVE is left off: Qualcomm disables it on its cores.
 # LlamaApiClient checks these features at runtime before loading the library.
-set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16+i8mm" CACHE STRING "" FORCE)
+# The build runs twice: the default (with i8mm) and a "compat" variant (-DLATAS_ARM_ARCH=armv8.2-a+dotprod+fp16) for phones
+# that have dotprod/fp16 but not i8mm (Snapdragon 865/888/7 Gen 1 and similar). LlamaApiClient picks one at run time.
+if(NOT LATAS_ARM_ARCH)
+    set(LATAS_ARM_ARCH "armv8.2-a+dotprod+fp16+i8mm")
+endif()
+set(GGML_CPU_ARM_ARCH "${LATAS_ARM_ARCH}" CACHE STRING "" FORCE)
 set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)

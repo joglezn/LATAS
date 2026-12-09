@@ -174,8 +174,9 @@ class TelegramLlamaService : Service() {
                     loadLlm(modelPath, mmprojPath, chosenAccel, libDir)
                 } catch (t: Throwable) {
                     // Errors thrown in LlamaApiClient's static init arrive wrapped in ExceptionInInitializerError.
-                    val root = t.cause ?: t
-                    Result.failure(IllegalStateException(root.message ?: tr("Native library not available: $root", "Librería nativa no disponible: $root")))
+                    // A second attempt gives NoClassDefFoundError -> ExceptionInInitializerError -> real cause, so walk the chain.
+                    val msg = generateSequence(t) { it.cause }.mapNotNull { it.message }.lastOrNull()
+                    Result.failure(IllegalStateException(msg ?: tr("Native library not available: $t", "Librería nativa no disponible: $t")))
                 }
             }
 

@@ -62,7 +62,7 @@ val latasQnnSdk: File? = (if (latasPlay) null else ((findProperty("latas.qnnSdk"
 val latasHexagonArchs = listOf(73, 75, 79, 81)
 
 
-fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: String, extraArgs: List<String> = emptyList()) {
+fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: String, extraArgs: List<String> = emptyList(), packagedAs: String = soFileName) {
     val nativeBuildDir = File(buildDir, "latas_native/$prefix/$latasAbi")
 
     val configure = tasks.register<Exec>("latas${prefix}Configure") {
@@ -99,11 +99,18 @@ fun registerNativeSubproject(prefix: String, subprojectDir: String, soFileName: 
         description = "Copy $soFileName into the jniLibs source dir for APK packaging"
         dependsOn(build)
         from(File(nativeBuildDir, soFileName))
+        rename { if (it == soFileName) packagedAs else it }
         into(File(latasJniLibsRoot, latasAbi))
     }
 }
 
 registerNativeSubproject("Llama", "llama_subproject", "liblatas_llama.so", listOf("-DLATAS_PLAY=${if (latasPlay) "ON" else "OFF"}"))
+// Same engine for CPUs without i8mm (dotprod + fp16 only). Only the CPU kernels differ; libggml-base.so is the same file in both builds.
+registerNativeSubproject(
+    "LlamaCompat", "llama_subproject", "liblatas_llama.so",
+    listOf("-DLATAS_PLAY=${if (latasPlay) "ON" else "OFF"}", "-DLATAS_ARM_ARCH=armv8.2-a+dotprod+fp16"),
+    packagedAs = "liblatas_llama_compat.so"
+)
 
 // libggml-base.so (ggml's core, built from the sources in this repository): shared so the Hexagon plugin that llama.cpp
 // publishes can load against the same ggml. The plugin itself is downloaded by the app, it is not in the APK.
@@ -233,10 +240,10 @@ android {
         if (idSuffix.isNotEmpty()) applicationIdSuffix = idSuffix
         minSdk = 28
         targetSdk = 36
-        versionCode = 8
+        versionCode = 9
         // Public numbering starts at 0.x (first public beta). versionCode is an internal counter that only has to grow: it only goes up (6 was the
-        // first test build, 7 the second, 8 the third) so that phones with test builds can update without uninstalling (Android refuses a lower versionCode).
-        versionName = "0.1.0-beta.3"
+        // first test build, 7 the second, 8 the third, 9 the fourth) so that phones with test builds can update without uninstalling (Android refuses a lower versionCode).
+        versionName = "0.1.0-beta.4"
         buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
         // A label for test builds (-Platas.build=108), shown in /stats so it is clear which APK is installed.
         buildConfigField("String", "TEST_BUILD", "\"" + ((findProperty("latas.build") as String?) ?: "dev") + "\"")
@@ -337,7 +344,7 @@ android {
 }
 
 tasks.named("preBuild") {
-    dependsOn("latasLlamaPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasThirdPartyLicences, latasGgmlBase, latasDownloadWhisper)
+    dependsOn("latasLlamaPackage", "latasLlamaCompatPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasThirdPartyLicences, latasGgmlBase, latasDownloadWhisper)
 }
 
 dependencies {

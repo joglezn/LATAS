@@ -11,7 +11,7 @@
 | Network | first build only | downloads the Whisper voice model (`ggml-base-q5_1.bin`, 57 MB) into `.latas-cache/` (git-ignored) |
 | Qualcomm AI Runtime (QAIRT) 2.51 | optional | only for the NPU image models; free "Community" download that asks you to accept Qualcomm's licence |
 
-The app is `arm64-v8a` only and needs Android 9 (API 28) or newer; the native code is compiled for `armv8.2-a+dotprod+fp16+i8mm`.
+The app is `arm64-v8a` only and needs Android 9 (API 28) or newer; the native text engine is built twice, `armv8.2-a+dotprod+fp16+i8mm` and a compat build `armv8.2-a+dotprod+fp16` for CPUs without i8mm (chosen at run time).
 
 ## Building on Windows
 

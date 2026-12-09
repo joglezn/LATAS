@@ -269,22 +269,23 @@ class LlamaApiClient {
 
     companion object {
 
-        /** CPU features the native library is compiled for (see llama_subproject/CMakeLists.txt). */
-        private val REQUIRED_CPU_FEATURES = listOf("asimddp", "fphp", "asimdhp", "i8mm")
+        /** CPU features every build needs (see llama_subproject/CMakeLists.txt). */
+        private val BASE_CPU_FEATURES = listOf("asimddp", "fphp", "asimdhp")
 
         init {
             // Without this check an older CPU would crash with SIGILL on the first matmul.
-            val missing = missingCpuFeatures()
+            val missing = missingCpuFeatures(BASE_CPU_FEATURES)
             if (missing.isNotEmpty()) {
                 throw UnsupportedOperationException(
-                    "CPU no compatible: faltan instrucciones ${missing.joinToString()} " +
-                        tr("(an ARMv8.6+/ARMv9 processor is required, e.g. Snapdragon 8 Gen 2 or newer).", "(se requiere un procesador ARMv8.6+/ARMv9, p. ej. Snapdragon 8 Gen 2 o superior).")
+                    tr("Incompatible CPU: missing instructions ${missing.joinToString()} (an ARMv8.2+ processor with dotprod and fp16 is required, e.g. Snapdragon 855 or newer).",
+                        "CPU no compatible: faltan instrucciones ${missing.joinToString()} (se requiere un procesador ARMv8.2+ con dotprod y fp16, p. ej. Snapdragon 855 o superior).")
                 )
             }
-            System.loadLibrary("latas_llama")
+            // The faster build uses i8mm (ARMv8.6+); phones without it get the same engine compiled without it.
+            System.loadLibrary(if (missingCpuFeatures(listOf("i8mm")).isEmpty()) "latas_llama" else "latas_llama_compat")
         }
 
-        private fun missingCpuFeatures(): List<String> {
+        private fun missingCpuFeatures(required: List<String>): List<String> {
             val features = try {
                 File("/proc/cpuinfo").readLines()
                     .filter { it.startsWith("Features") }
@@ -294,7 +295,7 @@ class LlamaApiClient {
             }
             if (features.isEmpty()) return emptyList()
             // Every core must support them, since threads can be scheduled anywhere.
-            return REQUIRED_CPU_FEATURES.filter { f -> features.any { f !in it } }
+            return required.filter { f -> features.any { f !in it } }
         }
 
         /**
