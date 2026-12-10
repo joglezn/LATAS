@@ -66,3 +66,8 @@ Owner requirement (2026-12-07): **phone to phone must be 100 % private and encry
 - Everything is untested on a phone until phase 5.
 - How Open WebUI and Continue react to a server that is slow to answer; timeouts will need tuning.
 - Whether a phone on mobile data behind carrier NAT can be reached: no, by design (private network or VPN only).
+
+## Pendiente (anotado, sin hacer)
+
+- **Teléfono a teléfono en redes distintas (Tailscale / WireGuard).** Hoy `NetStore.privateAddresses()` pone primero la Wi-Fi y `NetworkHost.start` escucha solo en esa dirección (`addrs.first()`); el código QR lleva esa misma dirección. Con una VPN en medio, el otro móvil no llega. Cambio previsto: escuchar en todas las direcciones privadas (rechazando clientes que no sean de red privada), poner en el QR la dirección de la VPN cuando exista y dejar elegir si hay varias. Sin probar: hacen falta dos móviles con Tailscale en redes distintas.
+- **Sin router.** Bluetooth sería la única opción que nunca toca la Wi-Fi (poca velocidad, bien para texto); Wi-Fi Direct es rápido pero en algunos móviles hace perder la Wi-Fi. Decisión de momento: misma red Wi-Fi.
