@@ -61,6 +61,9 @@ jobs:
 
   sign:
     needs: build
+    permissions:
+      contents: read
+      actions: write   # only to delete the unsigned artifact at the end
     # The signing secrets live in this environment, which only v* tags can use.
     environment: release
     if: github.repository == 'joglezn/LATAS'
@@ -94,6 +97,15 @@ jobs:
           name: latas-release-apk
           path: app-release.apk
           if-no-files-found: error
+
+      # Only the signed file should stay downloadable: remove the unsigned intermediate once signing and verification passed.
+      - name: Delete the unsigned artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name=="latas-unsigned-apk") | .id')
+          [ -n "$id" ] && gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
 
   # ---------------------------------------------------------------------------------------------------------------
   # Google Play bundle (edition "play", Whisper model in the install-time asset pack). Same two-job split and the same
@@ -139,6 +151,9 @@ jobs:
 
   sign-play:
     needs: build-play
+    permissions:
+      contents: read
+      actions: write   # only to delete the unsigned artifact at the end
     environment: release
     if: github.repository == 'joglezn/LATAS'
     runs-on: ubuntu-latest
@@ -170,3 +185,12 @@ jobs:
           name: latas-play-aab
           path: app-release-play.aab
           if-no-files-found: error
+
+      # Only the signed file should stay downloadable: remove the unsigned intermediate once signing and verification passed.
+      - name: Delete the unsigned artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name=="latas-unsigned-aab") | .id')
+          [ -n "$id" ] && gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
