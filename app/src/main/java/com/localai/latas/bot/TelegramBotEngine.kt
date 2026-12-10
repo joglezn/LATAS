@@ -172,7 +172,11 @@ class TelegramBotEngine(
         try {
             val chatId = update.optJSONObject("message")?.optJSONObject("chat")?.optLong("id") ?: return
             if (chatId == allowedChatId) {
-                sendTelegramMessage(chatId, tr("⚠️ Internal error: ${t.javaClass.simpleName}: ${t.message}", "⚠️ Error interno: ${t.javaClass.simpleName}: ${t.message}"))
+                // An error in a class initializer arrives as ExceptionInInitializerError: null; the cause and the place say what broke.
+                val chain = generateSequence(t) { it.cause }.take(4).joinToString(" ← ") { "${it.javaClass.simpleName}${it.message?.let { m -> ": " + m.take(160) } ?: ""}" }
+                val where = generateSequence(t) { it.cause }.last().stackTrace.firstOrNull { it.className.startsWith("com.localai") }?.let { "\n@ ${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }.orEmpty()
+                Log.e(TAG, "Error interno", t)
+                sendTelegramMessage(chatId, tr("⚠️ Internal error: $chain$where", "⚠️ Error interno: $chain$where"))
             }
         } catch (_: Throwable) {
         }
