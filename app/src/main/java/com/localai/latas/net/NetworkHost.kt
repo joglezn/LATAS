@@ -45,8 +45,11 @@ class NetworkHost(private val prefs: SharedPreferences, private val cacheDir: Fi
 
     val appHost: AppHost get() = host ?: error("not started")
 
-    /** Starts what is switched on. Returns an error text for the screen, or null. */
-    fun start(): String? {
+    /**
+     * Starts the listeners of the mode: [withApi] = the API for computers ("API for computers" mode), [withLink] = the link with other phones
+     * ("Phone host" mode). The two modes are separate. Returns an error text for the screen, or null.
+     */
+    fun start(withApi: Boolean, withLink: Boolean): String? {
         stop()
         val addrs = NetStore.privateAddresses()
         if (addrs.isEmpty()) return fail(tr("There is no Wi-Fi or private network: connect the phone to the same Wi-Fi as the other device (or to a VPN such as Tailscale).",
@@ -57,7 +60,7 @@ class NetworkHost(private val prefs: SharedPreferences, private val cacheDir: Fi
             val cert = NetIdentity.certificate(addrs)
             val apiThrottle = AuthThrottle()
             val linkThrottle = AuthThrottle()   // shared by the pairing handler and the listener of the link
-            if (store.apiEnabled) {
+            if (withApi) {
                 val key = store.apiKey()
                 val handler = ApiHandler(LlamaBackend(llama), GuardPolicy)
                 val tls = if (store.apiHttps) NetIdentity.serverContext(cert, false) else null
@@ -65,7 +68,7 @@ class NetworkHost(private val prefs: SharedPreferences, private val cacheDir: Fi
                     .also { it.start(bind, store.apiPort) }
                 check(key.length >= 32)
             }
-            if (store.linkEnabled) {
+            if (withLink) {
                 val h = AppHost(book, linkThrottle, File(cacheDir, "link_in"), { llama.modelName() })
                 host = h
                 h.approvePairing = { name, fp ->

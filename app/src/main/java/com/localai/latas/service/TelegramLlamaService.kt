@@ -93,12 +93,15 @@ class TelegramLlamaService : Service() {
         val mode = intent?.getStringExtra("MODE") ?: prefs.getString("CONNECTION_MODE", null)
             ?: if (com.localai.latas.TokenStore.load(prefs).isNotBlank()) "telegram" else "inapp"
         val inApp = mode == "inapp"
-        val serverMode = mode == "server"
+        val apiMode = mode == "server"      // API for computers (OpenAI / Anthropic style)
+        val hostMode = mode == "host"       // phone host: another phone with LATAS is the chat screen
+        val serverMode = apiMode || hostMode
         val remoteMode = mode == "remote"
         val noToken = inApp || serverMode || remoteMode
         val where = when (mode) {
             "inapp" -> tr("in the app chat", "en el chat de la app")
-            "server" -> tr("on the network", "en la red")
+            "server" -> tr("as an API on the network", "como API en la red")
+            "host" -> tr("for the other phone", "para el otro teléfono")
             "remote" -> tr("through the other phone", "a través del otro teléfono")
             else -> "Telegram"
         }
@@ -223,7 +226,7 @@ class TelegramLlamaService : Service() {
             if (serverMode) {
                 acquireWifiLock()
                 val nh = com.localai.latas.net.NetworkHost(prefs, cacheDir, llamaClient) { android.util.Log.i("LATAS_NET", it) }
-                val err = nh.start()
+                val err = nh.start(withApi = apiMode, withLink = hostMode)
                 if (err != null) {
                     updateNotification(err); updateLiveState("❌ $err", false)
                     stopSelf(); return@launch
@@ -232,7 +235,7 @@ class TelegramLlamaService : Service() {
                 com.localai.latas.net.NetworkHost.status.value.let { st ->
                     updateNotification(tr("Network server on ${(st.apiUrl ?: st.linkAddress).orEmpty().substringAfter("://")}", "Servidor de red en ${(st.apiUrl ?: st.linkAddress).orEmpty().substringAfter("://")}"))
                 }
-                if (com.localai.latas.net.NetStore(prefs).linkEnabled) linkTransport = com.localai.latas.bot.RemoteSessionTransport(nh.appHost, cacheDir)
+                if (hostMode) linkTransport = com.localai.latas.bot.RemoteSessionTransport(nh.appHost, cacheDir)
                 updateLiveState(activeText + " · " + (com.localai.latas.net.NetworkHost.status.value.apiUrl ?: ""), true)
             }
             if (serverMode && linkTransport == null) {

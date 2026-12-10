@@ -364,6 +364,13 @@ dependencies {
     // Reads the text of PDFs added as offline knowledge (Apache-2.0).
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     ksp("androidx.room:room-compiler:$roomVersion")
+    // QR code to pair two phones: zxing core draws and reads it (Apache-2.0); CameraX only gives it the camera frames (Apache-2.0). No Google Play services.
+    implementation("com.google.zxing:core:3.5.3")
+    val cameraxVersion = "1.3.4"
+    implementation("androidx.camera:camera-core:$cameraxVersion")
+    implementation("androidx.camera:camera-camera2:$cameraxVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
+    implementation("androidx.camera:camera-view:$cameraxVersion")
 }
 
 // The NPU text plugin that the app downloads must match the ggml in this repository: assets/hexagon-plugin.json records which
