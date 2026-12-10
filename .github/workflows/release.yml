@@ -107,6 +107,16 @@ jobs:
           id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name=="latas-unsigned-apk") | .id')
           [ -n "$id" ] && gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
 
+      # Only the latest release stays downloadable: remove the artifacts of earlier runs (signed or not).
+      - name: Delete artifacts from earlier runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq ".artifacts[] | select((.name | startswith(\"latas-\")) and .workflow_run.id != $GITHUB_RUN_ID) | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" --silent || true; done
+
   # ---------------------------------------------------------------------------------------------------------------
   # Google Play bundle (edition "play", Whisper model in the install-time asset pack). Same two-job split and the same
   # `release` environment and secrets as the APK. Whatever key is in those secrets signs the bundle: ideally the Play UPLOAD key
@@ -194,3 +204,13 @@ jobs:
           set -euo pipefail
           id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name=="latas-unsigned-aab") | .id')
           [ -n "$id" ] && gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+
+      # Only the latest release stays downloadable: remove the artifacts of earlier runs (signed or not).
+      - name: Delete artifacts from earlier runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq ".artifacts[] | select((.name | startswith(\"latas-\")) and .workflow_run.id != $GITHUB_RUN_ID) | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" --silent || true; done
