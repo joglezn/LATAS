@@ -108,3 +108,35 @@ BM25 alone, 3 pieces, same 979 questions, harness numbers (per-document cap and 
 
 With 5 pieces: A 259 against 243, B 452 against 448. So the dictionary synonyms already recover about 4 points of the paraphrased questions; the
 embeddings add about 12 more on top (see above). Not measured: the "thorough search" mode, where the chat model rewrites the question (needs a chat model).
+
+## Licence and cost of adding the embeddings model to the app (research, nothing implemented)
+
+**Licence (checked on huggingface.co on 2026-12-11)**
+- `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (118 M parameters, 384 dimensions, 50+ languages): licence **Apache-2.0**, declared by its authors.
+  The GGUF conversion used here, `mykor/paraphrase-multilingual-MiniLM-L12-v2.gguf`, also declares Apache-2.0 (same base model).
+- Not verified: the licences of the data the model was trained on (the card does not list them). This is the same open question as for any
+  model; the weights themselves carry Apache-2.0. Apache-2.0 asks to keep the licence text and attribution: it would go to `licenses/` and `NOTICE`.
+- `intfloat/multilingual-e5-small` and `BAAI/bge-m3` are MIT, but the e5 GGUF tried here has no licence tag and gave 0/21 (bad conversion), and bge-m3 is
+  568 M parameters (too big). Another MIT/Apache option would mean converting it ourselves.
+- Compatible with `AGENTS.md` (no GPL-2.0-only, non-commercial or proprietary models), allowed in both editions (no Qualcomm component).
+
+**Size**
+- GGUF Q8_0 132 MB, Q4_K_M 125 MB, Q2_K 121 MB: quantising barely helps because 96 M of the 118 M parameters are the 250 000-word multilingual
+  vocabulary. A smaller file would need a model with the vocabulary trimmed to Spanish and English (a conversion of our own).
+- RAM while loaded: about 200 MB (estimate). It would be loaded only while indexing or searching.
+
+**Time (PC measured, phone estimated)**
+- PC, 4 threads: 71 ms per piece. A 500-page PDF is about 1500 pieces, so about 2 minutes here; a phone is likely 1-3 times slower, so 2-6 minutes
+  per such document, in the background (not measured on a phone).
+- A question: one embedding (tens of ms) plus one dot product per piece: 100 000 pieces is about 40 million multiplications, negligible.
+- The model was trained on 128 tokens; the pieces (about 650 characters, 170-200 tokens) are longer. The measurements used 512 tokens and still
+  worked; smaller pieces for the embeddings might do better (not tried).
+
+**Work in the app (nothing exists yet)**
+- The JNI layer (`llama_jni.cpp`) has no embeddings function: it needs a context with embeddings and mean pooling, a batch call, and the
+  tokenizer of this model (it works in the vendored llama.cpp, as `llama-embedding` showed).
+- A table of vectors per piece (384 values; int8 is 384 bytes per piece, 0.6 MB per 1500 pieces), a version flag so libraries imported before
+  are embedded on demand, indexing in the background with progress, and fusion with BM25 plus a minimum similarity (0.5 measured, to be tuned).
+- Optional download from huggingface.co like the other models (`ModelDownloader`, with the integrity check for huggingface.co files); no new permission.
+- Documentation: `NOTICE` and `licenses/` (Apache-2.0), `PRIVACY.md` (a new download; the embeddings stay on the phone), `docs/google-play.md`, `CHANGELOG.md`, English and Spanish texts.
+- Everything must be tested on a real phone (indexing time, battery, memory, quality with real documents).
