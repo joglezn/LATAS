@@ -9,6 +9,17 @@ Things decided or found but not done. Move a line out when it is done (and say i
 - Help text (/help and the app help) now explains masks, the connection modes, the in-app chat and the filters. Everything left in the plan: dependency (MediaPipe tasks-vision 0.10.29), automatic masks, keep/only composition, then tap and brush in the chat.
 - Read the MediaPipe privacy notice and the model cards (licences) before shipping.
 
+## Offline documents: embeddings search (possible future improvement, measured, not started)
+- Add a dense index (embeddings of every piece) next to BM25 and fuse both rankings. Measured on a PC with 979 questions over 92 documents (`tools/rag_eval/README.md`):
+  questions that reuse the document's words: BM25 90 %, fusion 87 % (no significant change; 5 pieces: 92 % against 94 %); questions with other words (paraphrases):
+  BM25 49 %, fusion 61 % with 3 pieces (55 % against 68 % with 5). The dictionary synonyms already in the app add about 4 points of that; embeddings about 12 more.
+- Candidate model: `paraphrase-multilingual-MiniLM-L12-v2` (Apache-2.0, 118 M parameters, 125-132 MB as GGUF, no smaller quantisation helps because of the vocabulary).
+  Training-data licences not verified. Embeddings of a question that no document answers always return something: it needs a minimum similarity (0.5 measured, to be tuned).
+- Work: an embeddings function in the JNI (`llama_jni.cpp` has none), a table of vectors per piece, background indexing for libraries already imported (about 70 ms per piece on a PC,
+  not measured on a phone), an optional download, `NOTICE` / `licenses/` / `PRIVACY.md` / `docs/google-play.md` / `CHANGELOG.md`, Spanish and English texts, tests on a real phone.
+- Before starting: look at real questions that fail today, to see how many are paraphrases (for questions with the document's words it gains nothing). The mode where the chat model
+  rewrites the question ("thorough search") may close part of the gap without a new model: not measured.
+
 ## Web search
 - Automatic web search for stock prices often finds nothing (prices are loaded by JavaScript, DuckDuckGo sometimes fails and the fallback is Wikipedia). Look at the log or add a quotes source (changes PRIVACY.md and the Play data-safety form).
 
