@@ -57,7 +57,7 @@ private fun withSynonyms(idx: InMemoryIndex, syn: Synonyms, q: String, limit: In
  * Recall on paraphrased questions over real articles: tools/rag_eval (questions.tsv + fetch_corpus.py).
  * A question counts as found when one of the returned pieces contains its gold phrase.
  */
-private fun ragEval(corpusDir: String, questionsFile: String, dumpFile: String?) {
+private fun ragEval(corpusDir: String, questionsFile: String, dumpFile: String?, chunksFile: String? = null) {
     val syn = Synonyms.load(android.content.Context())
     val files = java.io.File(corpusDir).listFiles { f -> f.name.endsWith(".txt") }!!.sortedBy { it.name }
     val questions = java.io.File(questionsFile).readLines().filter { it.isNotBlank() }.map { it.split("\t") }
@@ -85,6 +85,12 @@ private fun ragEval(corpusDir: String, questionsFile: String, dumpFile: String?)
             line.append("  limit $limit/$chars chars: $found/${questions.size}")
         }
         println(line)
+        if (chunksFile != null && !precise) {
+            // Every piece of the index as one JSON string per line, for tools/rag_eval/dense.py (embeddings of the whole index).
+            java.io.File(chunksFile).printWriter(Charsets.UTF_8).use { w ->
+                for (c in chunks) w.println("\"" + c.text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\"")
+            }
+        }
         if (dumpFile != null && !precise) {
             // Top 30 pieces per question with the loosest gates, for the embeddings prototype (tools/rag_eval/rerank.py).
             fun js(x: String) = "\"" + x.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
@@ -99,7 +105,7 @@ private fun ragEval(corpusDir: String, questionsFile: String, dumpFile: String?)
 }
 
 fun main(args: Array<String>) {
-    if (args.isNotEmpty() && args[0] == "rag") { ragEval(args[1], args[2], args.getOrNull(3)); return }
+    if (args.isNotEmpty() && args[0] == "rag") { ragEval(args[1], args[2], args.getOrNull(3), args.getOrNull(4)); return }
     if (args.isNotEmpty() && args[0] == "syn") {
         val syn = Synonyms.load(android.content.Context())
         println("synonyms of the question: " + syn.expand("Cual es la presion recomendada de neumaticos ktm duke 125"))
