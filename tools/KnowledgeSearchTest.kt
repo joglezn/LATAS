@@ -60,7 +60,7 @@ private fun otherDocs(precise: Boolean): InMemoryIndex {
 }
 
 private fun withSynonyms(idx: InMemoryIndex, syn: Synonyms, q: String, limit: Int, maxChars: Int): List<Hit> =
-    idx.search(q, limit, maxChars, "", null, Bm25Index.COVERAGE_PRIORITY, Bm25Index.minTerms, syn.expand(q, known = idx::hasTerm))
+    idx.search(q, limit, maxChars, "", null, Bm25Index.COVERAGE_PRIORITY, Bm25Index.minTerms, if (System.getenv("NOSYN") != null) "" else syn.expand(q, known = idx::hasTerm))
 
 
 /**

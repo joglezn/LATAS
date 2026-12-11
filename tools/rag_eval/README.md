@@ -96,3 +96,15 @@ Results (MiniLM multilingual Q8; BM25 is the app's own search with its gates; fu
   than a topic spread over several pieces; gold = one sentence, not "the passage that answers"; Wikipedia style; Spanish mostly, some English;
   no measurement on a phone; the on-subject-but-unanswerable and off-topic questions are in the smaller sets above.
 - Embedding the 6830 pieces took 486 s on 4 PC threads (71 ms per piece).
+
+### Effect of the dictionary synonyms (WordNet expansion that the app already applies; `NOSYN=1` turns it off in the harness)
+
+BM25 alone, 3 pieces, same 979 questions, harness numbers (per-document cap and 2400-character limit, so a little below the `dense.py` ones):
+
+| | with synonyms | without |
+|---|---|---|
+| A, paraphrased (490) | 226 (46 %) | 208 (42 %) |
+| B, natural (489) | 435 (89 %) | 435 (89 %) |
+
+With 5 pieces: A 259 against 243, B 452 against 448. So the dictionary synonyms already recover about 4 points of the paraphrased questions; the
+embeddings add about 12 more on top (see above). Not measured: the "thorough search" mode, where the chat model rewrites the question (needs a chat model).
