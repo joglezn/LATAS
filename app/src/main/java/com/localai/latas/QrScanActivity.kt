@@ -50,6 +50,7 @@ class QrScanActivity : AppCompatActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var preview: PreviewView
     @Volatile private var done = false
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) startCamera() else { toast(tr("Without the camera the code cannot be scanned. You can paste it instead.", "Sin la cámara no se puede escanear el código. Puedes pegarlo en su lugar.")); finish() }
@@ -71,6 +72,8 @@ class QrScanActivity : AppCompatActivity() {
             addView(hint, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         }
         setContentView(root)
+        // The camera does not stay on forever: after a minute without a code it closes.
+        handler.postDelayed({ if (!done) { toast(tr("No QR code found. Try again, or paste the code as text.", "No se encontró ningún código QR. Inténtalo de nuevo, o pega el código como texto.")); finish() } }, 60_000)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
         else askCamera.launch(Manifest.permission.CAMERA)
     }
@@ -107,5 +110,5 @@ class QrScanActivity : AppCompatActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
-    override fun onDestroy() { super.onDestroy(); executor.shutdown() }
+    override fun onDestroy() { super.onDestroy(); handler.removeCallbacksAndMessages(null); executor.shutdown() }
 }

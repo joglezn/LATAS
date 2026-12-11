@@ -13,7 +13,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * The chat of the "Network server" mode when another phone with LATAS is the screen: what the bot says becomes events that the remote phones
+ * The chat of the "Phone host" mode when another phone with LATAS is the screen: what the bot says becomes events that the remote phones
  * collect over the encrypted link ([AppHost]); what they write comes back through [AppHost.inbox].
  */
 class RemoteSessionTransport(private val host: AppHost, private val cacheDir: File) : ChatTransport {

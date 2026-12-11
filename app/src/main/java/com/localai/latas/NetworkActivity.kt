@@ -43,9 +43,10 @@ class NetworkActivity : AppCompatActivity() {
     private var codeDialog: androidx.appcompat.app.AlertDialog? = null
     private var askDialog: androidx.appcompat.app.AlertDialog? = null
     /** Pairs with the code the camera read; set by the "Remote client" screen. */
-    private var pairFromScan: ((String) -> Unit)? = null
+    private var scanned: String? = null
+    // The result can arrive before the screen is drawn again (Android may have recreated it): keep it and pair as soon as the "Remote client" screen exists.
     private val scan = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
-        r.data?.getStringExtra(QrScanActivity.EXTRA_TEXT)?.let { pairFromScan?.invoke(it) }
+        r.data?.getStringExtra(QrScanActivity.EXTRA_TEXT)?.let { scanned = it; render() }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -279,6 +280,8 @@ class NetworkActivity : AppCompatActivity() {
         codeDialog = MaterialAlertDialogBuilder(this).setTitle(tr("Pair a phone", "Emparejar un teléfono")).setView(body)
             .setPositiveButton(tr("Copy as text", "Copiar como texto")) { _, _ -> copy("LATAS code", code) }
             .setNegativeButton(tr("Close", "Cerrar"), null).show()
+        // The QR holds the one-time secret: screenshots and screen recordings must not capture it.
+        codeDialog?.window?.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     private fun renderRemote() {
@@ -316,7 +319,7 @@ class NetworkActivity : AppCompatActivity() {
                 if (msg == null) render() else result.text = tr("Could not pair: $msg. Check that both phones are on the same network and that the code is fresh.", "No se pudo emparejar: $msg. Comprueba que los dos teléfonos están en la misma red y que el código es reciente.")
             }
         }
-        pairFromScan = { pairWith(it) }
+        scanned?.let { scanned = null; pairWith(it) }
         root.addView(text(tr("Pair with the host phone: on the host choose \"Phone host\", start it and press \"Pair a phone\". Then scan its QR code here.",
             "Emparejar con el teléfono anfitrión: en el anfitrión elige «Anfitrión de teléfono», inícialo y pulsa «Emparejar un teléfono». Después escanea aquí su código QR."), small = true))
         root.addView(button(tr("Scan the QR code", "Escanear el código QR")) { scan.launch(Intent(this, QrScanActivity::class.java)) })

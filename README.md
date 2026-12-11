@@ -30,7 +30,7 @@ Every command is explained by `/help` in the chat and by the **Ayuda** button of
 Reported working on the author's phone (Galaxy Z Fold 5, Snapdragon 8 Gen 2, 12 GB): text chat on the CPU and, with an NPU build, partly on the NPU (about 5 × faster prompt
 and 1.3-2 × faster generation than the CPU with Qwen3.5 4B in two runs on this phone; other chips may differ, see "Text model on the NPU"), images with Z-Image, DreamShaper XL and the NPU model DreamShaper 8.
 
-**Not yet run on a phone** (written and compiled, checked on the PC or on Qualcomm's simulator): the **network server and the remote client** (the TLS, the API and the pairing are tested on a PC with a fake model, not on phones), token streaming, NPU Cyber, NPU XL (v4) and NPU XL hands (the build with the LoRA), RealVisXL, photo input on the NPU
+**Not yet run on a phone** (written and compiled, checked on the PC or on Qualcomm's simulator): the **API for computers, phone host and remote client** (the TLS, the API and the pairing are tested on a PC with a fake model, not on phones; the QR scanning with the camera and the source viewer of a host phone have not run on a phone either), token streaming, NPU Cyber, NPU XL (v4) and NPU XL hands (the build with the LoRA), RealVisXL, photo input on the NPU
 (an open problem: at strength 0.3 the picture changed completely), `/video` and `/videop`, `--refine`, Qwen3.5 9B, the 10-variant batches. The list to run before a release is in [docs/release-checklist.md](docs/release-checklist.md). **Do not rely on any of
 it yet.**
 

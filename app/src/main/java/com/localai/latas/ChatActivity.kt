@@ -242,7 +242,11 @@ class ChatActivity : AppCompatActivity() {
                     // The source lines at the end of an answer from the user's documents open the document at that piece.
                     val sp = SpannableStringBuilder(m.text)
                     for (r in refs) sp.setSpan(object : ClickableSpan() {
-                        override fun onClick(widget: View) { KnowledgeViewerActivity.open(this@ChatActivity, r.chunkId) }
+                        override fun onClick(widget: View) {
+                            // Connected to a host phone, the numbers belong to ITS documents: the viewer fetches them from there.
+                            if (getSharedPreferences("latas_prefs", MODE_PRIVATE).getString("CONNECTION_MODE", null) == "remote") KnowledgeViewerActivity.openRemote(this@ChatActivity, r.chunkId)
+                            else KnowledgeViewerActivity.open(this@ChatActivity, r.chunkId)
+                        }
                     }, r.start, r.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     h.msg.movementMethod = LinkMovementMethod.getInstance()
                     h.msg.text = sp

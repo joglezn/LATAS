@@ -233,9 +233,17 @@ class TelegramLlamaService : Service() {
                 }
                 netHost = nh
                 com.localai.latas.net.NetworkHost.status.value.let { st ->
-                    updateNotification(tr("Network server on ${(st.apiUrl ?: st.linkAddress).orEmpty().substringAfter("://")}", "Servidor de red en ${(st.apiUrl ?: st.linkAddress).orEmpty().substringAfter("://")}"))
+                    val addr = (st.apiUrl ?: st.linkAddress).orEmpty().substringAfter("://")
+                    updateNotification(if (hostMode) tr("Phone host on $addr", "Anfitrión de teléfono en $addr") else tr("API for computers on $addr", "API para ordenadores en $addr"))
                 }
-                if (hostMode) linkTransport = com.localai.latas.bot.RemoteSessionTransport(nh.appHost, cacheDir)
+                if (hostMode) {
+                    linkTransport = com.localai.latas.bot.RemoteSessionTransport(nh.appHost, cacheDir)
+                    // The other phone can open the document behind a source of an answer: it asks this phone for the passage and the original file.
+                    val ks = memoryManager.knowledgeStore
+                    if (ks != null) nh.appHost.sourceProvider = { id ->
+                        kotlinx.coroutines.runBlocking { ks.chunk(id) }?.let { (c, d) -> ks.fileOf(d.id).let { f -> com.localai.latas.net.SourceInfo(d.name, c.page, c.text, f?.extension == "pdf", f) } }
+                    }
+                }
                 updateLiveState(activeText + " · " + (com.localai.latas.net.NetworkHost.status.value.apiUrl ?: ""), true)
             }
             if (serverMode && linkTransport == null) {
@@ -256,6 +264,7 @@ class TelegramLlamaService : Service() {
                 },
                 showSpeed = { prefs.getBoolean(PREF_SHOW_SPEED, true) },
                 autoWeb = { prefs.getBoolean(PREF_AUTO_WEB, true) },
+                online = { com.localai.latas.net.Online.isAvailable(applicationContext) },
                 ensureDecoder = { v ->
                     val m = com.localai.latas.image.ImageModelManager(this@TelegramLlamaService)
                     if (m.ensureDecoderNow(v)) m.decoderFile(v) else null

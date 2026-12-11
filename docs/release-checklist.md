@@ -33,16 +33,19 @@ the release notes as "known problem" or the feature is hidden.
 - [ ] The log has no bot token after a day of use.
 - [ ] Screen off for an hour: the server still answers.
 
-## Network modes (server and remote client)
+## Network modes (API for computers, phone host and remote client)
 - [ ] `tools/test_net_core.sh` passes on the PC.
-- [ ] Server mode starts on a phone: the Keystore signs the TLS handshake (if not, the server must refuse to start, not fall back); the "Security" card shows the key location and the fingerprint.
+- [ ] "API for computers" mode starts on a phone: the Keystore signs the TLS handshake (if not, the server must refuse to start, not fall back); the "Security" card shows the key location and the fingerprint.
 - [ ] A computer on the same Wi-Fi: `curl --cacert latas.pem https://IP:8443/v1/models` with the key works; without the key, with a wrong key, and over plain HTTP (when HTTPS is on) it does not; five wrong keys block the address.
 - [ ] Streaming: `stream:true` shows text piece by piece; stopping the client stops the generation; a second request waits and then is answered.
 - [ ] A prompt larger than the context is refused with a clear error; a request that mentions sexual content involving minors is refused through the API (OpenAI and Anthropic routes).
 - [ ] Open WebUI (or Continue) works against `/v1`; Claude Code against the Anthropic variables: note what happens (expected: large prompts refused or slow).
-- [ ] Two phones: pairing works once; a second pairing is refused while one is paired; revoking the paired phone cuts it at once; a pairing code expires after 5 minutes; a wrong host key is refused by the remote phone.
+- [ ] Two phones: in "Phone host" the pairing QR is shown; in "Remote client" "Scan the QR code" asks for the camera only then, reads it and pairs (the host asks to accept). Refusing the camera permission leaves the paste field working; the scanner closes by itself after a minute; the QR dialog cannot be screenshotted. The app installs on a device without a camera. Pairing works once; a second pairing is refused while one is paired; revoking the paired phone cuts it at once; a pairing code expires after 5 minutes; a wrong host key is refused by the remote phone.
 - [ ] The remote phone shows replies, edits, photos and videos from the host; photos sent from the remote phone arrive; reconnects after Wi-Fi drops.
-- [ ] Screen off for an hour in server mode: the server still answers (Wi-Fi lock); the notification shows the address.
+- [ ] Tapping a source under an answer in the remote phone opens the host's PDF at that page with the quote (and a text file or a missing original shows the passage); the second tap on the same document does not download it again.
+- [ ] Turn off Wi-Fi and data on the host: a question that would trigger the automatic web search is answered without waiting, and `/web` says there is no connection at once.
+- [ ] A phone that had the old "Network server" mode with a paired phone sees the notice once and, in "Phone host", the paired phone still connects.
+- [ ] Screen off for an hour in "API for computers" and "Phone host": the server still answers (Wi-Fi lock); the notification shows the address.
 - [ ] Changing the connection mode stops the server; the modes never run together.
 
 ## Release steps

@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.net.InetAddress
 
-/** What the "Network server" mode is doing, for the screen. */
+/** What the "API for computers" / "Phone host" modes are doing, for the screen. */
 data class NetStatus(
     val running: Boolean = false,
     /** Base URL of the API for computers ("https://192.168.1.5:8443"), or null if it is off. */
@@ -23,7 +23,7 @@ data class NetStatus(
 )
 
 /**
- * Starts and stops the two listeners of the Network server mode on the private address of the phone:
+ * Starts and stops the listeners of the "API for computers" and "Phone host" modes on the private address of the phone:
  * the API for computers (key + HTTPS) and the phone-to-phone link (mutual TLS). Each can be switched off in the settings.
  */
 class NetworkHost(private val prefs: SharedPreferences, private val cacheDir: File, private val llama: LlamaApiClient, private val log: (String) -> Unit) {
