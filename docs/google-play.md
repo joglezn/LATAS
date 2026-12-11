@@ -7,6 +7,8 @@ Two editions are built from the same source (`-Platas.edition=github|play`, defa
 | Qualcomm QAIRT runtime and NPU image models | optional (build with `-Platas.qnnSdk`) | **never**: the build ignores the SDK in this edition and leaves out the NPU upscaler models; no Qualcomm code or licence file is in the bundle, no NPU image models are offered |
 | Text on the NPU (plugin downloaded from llama.cpp) | yes | **no** (Play forbids downloading executable code; the code that loads it is not even compiled) |
 | Content filters | on by default, a switch in Advanced turns them off (after a confirmation); **the protection against sexual content involving minors and the check of photos for children stay on, they cannot be turned off** | always on, no switch |
+| `CAMERA` | declared (`uses-feature camera required=false`: the app installs without a camera) | declared, same: only to scan the pairing QR code of the other phone ("Remote client" mode); the picture is not recorded, saved or sent |
+| `ACCESS_NETWORK_STATE` | declared | declared: only to know if there is an internet connection (the web search is skipped without one) |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | declared | **not declared**: the app opens the system battery settings screen |
 | Whisper voice model | in the APK | in an install-time asset pack (`:whisper_pack`) so the base module stays under Play's 200 MB limit |
 
@@ -43,7 +45,7 @@ Then `./gradlew :app:bundleRelease` is enough. Anyone else who builds the code h
 
 - **Privacy policy URL:** https://gist.github.com/joglezn/7917232e4b2f97acfb2302b47ecb33c8 (a GitHub gist with the text of `PRIVACY.md`, English and Spanish; keep both copies in step). The app also shows it (Advanced → Privacy policy → Open online).
 - **Data safety form:** the app collects nothing for the author. Data leaves the phone only to: Telegram (your own bot: messages, photos and voice notes you send and the replies),
-  Hugging Face (model downloads; IP address and file requested), and optionally a web search (`/web`, only when you use it). Nothing is shared with the author, no analytics, no ads.
+  Hugging Face (model downloads; IP address and file requested), and optionally a web search (`/web`, only when you use it). The camera is used only to scan a pairing QR code and its picture is never recorded or sent (not "collected" data). Nothing is shared with the author, no analytics, no ads.
   Data in transit is encrypted (HTTPS). The bot token is stored encrypted on the phone.
 - **Foreground service (`specialUse`, `TelegramLlamaService`):** declare it and explain: "the app is a self-hosted Telegram bot server; it must keep running while the screen is off to answer
   the user's messages; there is no standard foreground service type for it". Play asks for a short video of the feature (start the server, send a message from Telegram, get the reply).

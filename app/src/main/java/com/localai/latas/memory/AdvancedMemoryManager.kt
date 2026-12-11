@@ -88,8 +88,11 @@ class AdvancedMemoryManager(
             // The depth the user chose, capped by the context window: the history and the answer need room, and every token costs time.
             val d = if (noModel) store.currentDepth() else store.depthFor(question)
             store.search(question, limit = d.pieces, maxChars = if (noModel) d.chars else d.maxFor(contextTokens), expansion = if (!noModel && store.thorough && (force && store.hasAnyDocuments() || store.hasDocuments())) expand(question) else "", force = force)
-        } catch (e: Exception) {
-            android.util.Log.w("LATAS_AGENT", "Búsqueda en documentos fallida: ${e.message}")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Also errors of a class initializer: a broken search must not take the answer down with it.
+            android.util.Log.w("LATAS_AGENT", "Búsqueda en documentos fallida: ${e.javaClass.simpleName} ${e.message} / ${e.cause}", e)
             emptyList()
         }.also { if (it.isNotEmpty()) android.util.Log.i("LATAS_AGENT", "Documentos: ${it.size} fragmentos (${it.joinToString { h -> "${h.docName} p.${h.page}" }})") }
     }

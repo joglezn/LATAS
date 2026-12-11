@@ -28,10 +28,8 @@ class NetStore(private val prefs: SharedPreferences) {
         /** The key in memory: every request is checked against it, and asking the Keystore each time would let a stranger make the phone work by sending wrong keys. */
         @Volatile private var cachedKey: String? = null
         private const val P_KEY = "NET_API_KEY_ENC"
-        const val P_API_ON = "NET_API_ENABLED"       // computer API on in the server mode
         const val P_API_HTTPS = "NET_API_HTTPS"      // HTTPS (default) or plain HTTP
         const val P_API_PORT = "NET_API_PORT"
-        const val P_LINK_ON = "NET_LINK_ENABLED"     // phone-to-phone link on in the server mode
         const val P_LINK_PORT = "NET_LINK_PORT"
         const val P_PAIRED = "NET_PAIRED"            // the paired phones (host side)
         const val P_REMOTE = "NET_REMOTE_HOST"       // the host this phone is paired with (remote client side): host, port, fingerprint
@@ -83,10 +81,8 @@ class NetStore(private val prefs: SharedPreferences) {
         return k
     }
 
-    var apiEnabled: Boolean get() = prefs.getBoolean(P_API_ON, true); set(v) { prefs.edit().putBoolean(P_API_ON, v).apply() }
     var apiHttps: Boolean get() = prefs.getBoolean(P_API_HTTPS, true); set(v) { prefs.edit().putBoolean(P_API_HTTPS, v).apply() }
     var apiPort: Int get() = prefs.getInt(P_API_PORT, DEFAULT_API_PORT); set(v) { prefs.edit().putInt(P_API_PORT, v.coerceIn(1024, 65535)).apply() }
-    var linkEnabled: Boolean get() = prefs.getBoolean(P_LINK_ON, true); set(v) { prefs.edit().putBoolean(P_LINK_ON, v).apply() }
     var linkPort: Int get() = prefs.getInt(P_LINK_PORT, DEFAULT_LINK_PORT); set(v) { prefs.edit().putInt(P_LINK_PORT, v.coerceIn(1024, 65535)).apply() }
 
     /** Host side: the paired phones. Fingerprints are public information, so plain preferences are enough. */

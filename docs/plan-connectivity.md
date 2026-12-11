@@ -53,7 +53,7 @@ Owner requirement (2026-12-07): **phone to phone must be 100 % private and encry
 ## Play
 - Code in both editions; the Play upload waits for the closed test. Then: privacy policy (the server, the key, that data goes to the devices the owner pairs and to nobody else), data-safety form, foreground-service text, and a new video that shows the server.
 - The local-network permission of Android 17 (not required for target 36) is to be checked before raising the target.
-- No new permissions in the first version (the pairing code is typed or pasted, no camera). A QR code would add the camera permission: later, if wanted.
+- The first version had no new permissions (the pairing code was typed or pasted). Beta.4 added the QR code, which needs the camera permission (asked only when scanning) and `ACCESS_NETWORK_STATE` (to skip the web search without internet).
 
 ## Phases
 1. Streaming in the engine (needs a phone test: the old calls must behave the same).
@@ -66,3 +66,12 @@ Owner requirement (2026-12-07): **phone to phone must be 100 % private and encry
 - Everything is untested on a phone until phase 5.
 - How Open WebUI and Continue react to a server that is slow to answer; timeouts will need tuning.
 - Whether a phone on mobile data behind carrier NAT can be reached: no, by design (private network or VPN only).
+
+## Update (beta.4): the modes were split
+
+The "Network server" mode of the decisions above became two exclusive modes: **API for computers** (OpenAI/Anthropic-style API, key and HTTPS) and **Phone host** (another phone with LATAS is the chat screen), so there are five modes in total (Telegram, In-app chat, API for computers, Phone host, Remote client). Pairing two phones is done with a QR code (the pairing code as text still works). The rest of this plan is the original design; where it says "Network server", read the mode that applies.
+
+## Pending (noted, not done)
+
+- **Phone to phone on different networks (Tailscale / WireGuard).** Today `NetStore.privateAddresses()` puts the Wi-Fi first and `NetworkHost.start` listens only on that address (`addrs.first()`); the QR code carries the same address. With a VPN in between, the other phone cannot reach it. Planned change: listen on all private addresses (still refusing clients that are not on a private network), put the VPN address in the QR when there is one, and let the user choose when there are several. Untested: it needs two phones with Tailscale on different networks.
+- **Without a router.** Bluetooth would be the only option that never touches Wi-Fi (slow, fine for text); Wi-Fi Direct is fast but on some phones it drops the Wi-Fi. For now the decision is: same Wi-Fi network.

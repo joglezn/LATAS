@@ -39,6 +39,8 @@ class TelegramBotEngine(
     private val showSpeed: () -> Boolean = { false },
     /** Search the web by itself when a message needs current information (keywords, then the model decides). */
     private val autoWeb: () -> Boolean = { false },
+    /** Whether there is a working internet connection; without one the web search is not tried. */
+    private val online: () -> Boolean = { true },
     /** Downloads the image model's tiny decoder now if missing; returns its file, or null if that failed. */
     private val ensureDecoder: suspend (com.localai.latas.image.ImageVariant) -> File? = { null },
     private val ensureNpuEncoder: suspend (Int) -> File? = { null },
@@ -172,7 +174,11 @@ class TelegramBotEngine(
         try {
             val chatId = update.optJSONObject("message")?.optJSONObject("chat")?.optLong("id") ?: return
             if (chatId == allowedChatId) {
-                sendTelegramMessage(chatId, tr("⚠️ Internal error: ${t.javaClass.simpleName}: ${t.message}", "⚠️ Error interno: ${t.javaClass.simpleName}: ${t.message}"))
+                // An error in a class initializer arrives as ExceptionInInitializerError: null; the cause and the place say what broke.
+                val chain = generateSequence(t) { it.cause }.take(4).joinToString(" ← ") { "${it.javaClass.simpleName}${it.message?.let { m -> ": " + m.take(160) } ?: ""}" }
+                val where = generateSequence(t) { it.cause }.last().stackTrace.firstOrNull { it.className.startsWith("com.localai") }?.let { "\n@ ${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }.orEmpty()
+                Log.e(TAG, "Error interno", t)
+                sendTelegramMessage(chatId, tr("⚠️ Internal error: $chain$where", "⚠️ Error interno: $chain$where"))
             }
         } catch (_: Throwable) {
         }
@@ -1428,7 +1434,7 @@ class TelegramBotEngine(
     }
 
     /** Automatic web search: keywords first; for other questions the text model decides. */
-    private suspend fun wantsWeb(sessionId: String, text: String): Boolean = when (WebIntent.needsWeb(text)) {
+    private suspend fun wantsWeb(sessionId: String, text: String): Boolean = if (!online()) false else when (WebIntent.needsWeb(text)) {
         WebIntent.Need.YES -> true
         WebIntent.Need.NO -> false
         // A question the user's own documents answer does not go to the internet.
@@ -1448,6 +1454,12 @@ class TelegramBotEngine(
     ) {
         // /web and the automatic search: a search for sexual content involving minors does not go out (always, filters on or off).
         ContentGuard.checkChat(query)?.let { sendTelegramMessage(chatId, ContentGuard.refusal(it)); return }
+        if (!online()) {
+            // No connection: do not wait for timeouts. An explicit search says so; an automatic one never gets here (see wantsWeb).
+            val msg = tr("📴 There is no internet connection on this phone, so I cannot search the web. Try again when it is back.", "📴 Este teléfono no tiene conexión a internet, así que no puedo buscar en la web. Inténtalo de nuevo cuando vuelva.")
+            if (existingStatusId != null) editOrSend(chatId, existingStatusId, msg) else sendTelegramMessage(chatId, msg)
+            return
+        }
         val searching = tr("🔎 Searching the internet: «${query.take(120)}»…", "🔎 Buscando en internet: «${query.take(120)}»…")
         val statusId = if (existingStatusId != null) existingStatusId.also { editOrSend(chatId, it, searching) }
             else sendTelegramMessage(chatId, searching)

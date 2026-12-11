@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.net.InetAddress
 
-/** What the "Network server" mode is doing, for the screen. */
+/** What the "API for computers" / "Phone host" modes are doing, for the screen. */
 data class NetStatus(
     val running: Boolean = false,
     /** Base URL of the API for computers ("https://192.168.1.5:8443"), or null if it is off. */
@@ -23,7 +23,7 @@ data class NetStatus(
 )
 
 /**
- * Starts and stops the two listeners of the Network server mode on the private address of the phone:
+ * Starts and stops the listeners of the "API for computers" and "Phone host" modes on the private address of the phone:
  * the API for computers (key + HTTPS) and the phone-to-phone link (mutual TLS). Each can be switched off in the settings.
  */
 class NetworkHost(private val prefs: SharedPreferences, private val cacheDir: File, private val llama: LlamaApiClient, private val log: (String) -> Unit) {
@@ -45,8 +45,11 @@ class NetworkHost(private val prefs: SharedPreferences, private val cacheDir: Fi
 
     val appHost: AppHost get() = host ?: error("not started")
 
-    /** Starts what is switched on. Returns an error text for the screen, or null. */
-    fun start(): String? {
+    /**
+     * Starts the listeners of the mode: [withApi] = the API for computers ("API for computers" mode), [withLink] = the link with other phones
+     * ("Phone host" mode). The two modes are separate. Returns an error text for the screen, or null.
+     */
+    fun start(withApi: Boolean, withLink: Boolean): String? {
         stop()
         val addrs = NetStore.privateAddresses()
         if (addrs.isEmpty()) return fail(tr("There is no Wi-Fi or private network: connect the phone to the same Wi-Fi as the other device (or to a VPN such as Tailscale).",
@@ -57,7 +60,7 @@ class NetworkHost(private val prefs: SharedPreferences, private val cacheDir: Fi
             val cert = NetIdentity.certificate(addrs)
             val apiThrottle = AuthThrottle()
             val linkThrottle = AuthThrottle()   // shared by the pairing handler and the listener of the link
-            if (store.apiEnabled) {
+            if (withApi) {
                 val key = store.apiKey()
                 val handler = ApiHandler(LlamaBackend(llama), GuardPolicy)
                 val tls = if (store.apiHttps) NetIdentity.serverContext(cert, false) else null
@@ -65,7 +68,7 @@ class NetworkHost(private val prefs: SharedPreferences, private val cacheDir: Fi
                     .also { it.start(bind, store.apiPort) }
                 check(key.length >= 32)
             }
-            if (store.linkEnabled) {
+            if (withLink) {
                 val h = AppHost(book, linkThrottle, File(cacheDir, "link_in"), { llama.modelName() })
                 host = h
                 h.approvePairing = { name, fp ->

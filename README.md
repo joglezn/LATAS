@@ -19,7 +19,7 @@ corren en el propio teléfono. **Es una beta**: mucho de lo nuevo aún no se ha 
 - **Images:** `/image` (the model writes the prompt) and `/img` (your prompt as typed), with several image models, including ones converted for the
   Snapdragon NPU; image to image from a photo; up to 10 variants; refinement passes.
 - **Video:** `/video` (a short low-frame-rate clip) and `/videop` (a slide presentation planned by the model or written by you).
-- **Connectivity (four exclusive modes):** Telegram, an in-app chat, a **network server** (computers and other phones use the model of this phone) and a **remote client** (this phone is only the screen of another one). See [Connection modes](#connection-modes).
+- **Connectivity (five exclusive modes):** Telegram, an in-app chat, an **API for computers** (OpenAI style), a **phone host** (another phone is the screen, paired with a QR code) and a **remote client** (this phone is only the screen of another one). See [Connection modes](#connection-modes).
 - **Use and export:** the author does not export LATAS and does not authorise uses contrary to Qualcomm's restrictions on its components (high-risk applications, export-control end uses). See the "Author's statement" in [NOTICE](NOTICE). LATAS is independent of Telegram (it uses your own bot through the Bot API).
 - **Private by design:** nothing goes to the author, no analytics. In Telegram mode Telegram sees the chat; in the network modes the traffic stays between your own devices, on your private network: see [PRIVACY.md](PRIVACY.md).
 
@@ -30,7 +30,7 @@ Every command is explained by `/help` in the chat and by the **Ayuda** button of
 Reported working on the author's phone (Galaxy Z Fold 5, Snapdragon 8 Gen 2, 12 GB): text chat on the CPU and, with an NPU build, partly on the NPU (about 5 × faster prompt
 and 1.3-2 × faster generation than the CPU with Qwen3.5 4B in two runs on this phone; other chips may differ, see "Text model on the NPU"), images with Z-Image, DreamShaper XL and the NPU model DreamShaper 8.
 
-**Not yet run on a phone** (written and compiled, checked on the PC or on Qualcomm's simulator): the **network server and the remote client** (the TLS, the API and the pairing are tested on a PC with a fake model, not on phones), token streaming, NPU Cyber, NPU XL (v4) and NPU XL hands (the build with the LoRA), RealVisXL, photo input on the NPU
+**Not yet run on a phone** (written and compiled, checked on the PC or on Qualcomm's simulator): the **API for computers, phone host and remote client** (the TLS, the API and the pairing are tested on a PC with a fake model, not on phones; the QR scanning with the camera and the source viewer of a host phone have not run on a phone either), token streaming, NPU Cyber, NPU XL (v4) and NPU XL hands (the build with the LoRA), RealVisXL, photo input on the NPU
 (an open problem: at strength 0.3 the picture changed completely), `/video` and `/videop`, `--refine`, Qwen3.5 9B, the 10-variant batches. The list to run before a release is in [docs/release-checklist.md](docs/release-checklist.md). **Do not rely on any of
 it yet.**
 
@@ -52,7 +52,7 @@ it yet.**
 2. Open LATAS and pick a **connection mode** (the card at the top):
    - *In-app chat* (default on a new install): pick a model, tap **▶** (missing files are downloaded), tap **Open chat**.
    - *Telegram*: enter the **bot token** and **chat id**, pick a model, tap **▶**, and write to your bot.
-   - *Network server* / *Remote client*: see [Connection modes](#connection-modes).
+   - *API for computers* / *Phone host* / *Remote client*: see [Connection modes](#connection-modes).
 3. Try `/help` (or the **Ayuda** button).
 
 ## Responsible use
@@ -82,10 +82,11 @@ One mode at a time (the card at the top of the app; changing it stops the server
 |---|---|---|
 | **Telegram** | you write to your own bot | bot token + chat id; Telegram sees the chat |
 | **In-app chat** | a chat screen inside LATAS | nothing; no network |
-| **Network server** | other devices use the model of this phone: a **computer** through an API, and/or **another phone** with LATAS | both devices on the same private network |
+| **API for computers** | computers and tools use the model of this phone through an OpenAI-style API (and an experimental Anthropic-style one) | both devices on the same private network |
+| **Phone host** | another phone with LATAS is the chat screen and uses the model of this phone; paired by QR code | both phones on the same private network |
 | **Remote client** | this phone is only the chat screen of another phone that runs the model (no model is loaded here) | a paired host phone |
 
-### Network server: API for a computer
+### API for computers
 Start the mode with ▶, then **Network settings** shows the address, the **key** and the **certificate**.
 
 - OpenAI style: `GET /v1/models`, `POST /v1/chat/completions` (with and without `stream`).
@@ -107,8 +108,8 @@ ANTHROPIC_BASE_URL=https://192.168.1.5:8443  ANTHROPIC_API_KEY=KEY  NODE_EXTRA_C
 a prompt that does not fit is refused with a clear error, and very large ones such as Claude Code's (my estimate: 10 000-20 000 tokens) will usually fail or take minutes; the API works best with light
 clients on small tasks. No images over the API, no embeddings, no guarantee that a small model follows tool definitions. If the phone's IP changes, copy the certificate again (the IP is in it).
 
-### Network server / Remote client: phone to phone
-On the host phone: mode *Network server*, ▶, **Network settings → Pair a phone**, copy the code. On the other phone: mode *Remote client*, **Network settings**, paste the code, **Pair**, ▶, **Open chat**.
+### Phone host / Remote client: phone to phone
+On the host phone: mode *Phone host*, ▶, **Network settings → Pair a phone**: it shows a **QR code**. On the other phone: mode *Remote client*, **Network settings → Scan the QR code** (the camera is only used for this; without one, paste the code as text), ▶, **Open chat**.
 The code works once and for 5 minutes, and the host phone asks its owner to **accept** the pairing (name and key fingerprint) before the other phone gets in. **Only one phone can be paired at a time**: to pair another, revoke the current one first (also needed after reinstalling LATAS on the remote phone).
 
 ### Security in short
@@ -273,7 +274,7 @@ A large download (an image model) takes a performance core for TLS decryption an
 ## App screen
 
 From top to bottom:
-- **Connection mode** card (Telegram, In-app chat, Network server, Remote client; tapping the mode name opens the selector; for Telegram "Datos de conexión" shows the bot token and chat ID, opened by itself while they are missing; for the network modes a **Network settings** button opens the key, certificate, pairing and security screen) with the server status, and a round **▶ / ■** button next to it to start or stop the server.
+- **Connection mode** card (Telegram, In-app chat, API for computers, Phone host, Remote client; tapping the mode name opens the selector; for Telegram "Datos de conexión" shows the bot token and chat ID, opened by itself while they are missing; for the network modes a **Network settings** button opens the key, certificate, pairing and security screen) with the server status, and a round **▶ / ■** button next to it to start or stop the server.
 - **Text model** card: model list, download / delete, and the vision projector for imported models.
 - Four check boxes: **GPU (texto)**, **Visión**, **NPU** (Snapdragons with an NPU only) and **Imágenes**.
 - **Image model** card, shown while "Imágenes" is on: chips that wrap over several lines (DreamShaper XL, Z-Image, NPU DS, NPU Cyber, NPU XL; NPU 1.5 and 2.1 were removed later); turning "Imágenes" off stops drawing and turning it on brings back the last model. Inside it, **Dibujar en la GPU** draws the CPU image models (DreamShaper XL, Z-Image) on the GPU; it is separate from the text model's GPU box, so it does not change the text model list. `/img … --gpu` or `--cpu` overrides it for one request.

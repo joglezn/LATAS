@@ -51,6 +51,9 @@ class PairingCode(val host: String, val port: Int, val hostFingerprint: String, 
     }
 }
 
+/** A passage of the host's offline documents and where it comes from, for a remote phone that taps a source in the chat. */
+class SourceInfo(val name: String, val page: Int, val text: String, val isPdf: Boolean, val file: File?)
+
 /** Who may talk to the host: the paired fingerprints, and the one-time pairing secret. */
 class PairingBook(private val store: PairedStore, private val now: () -> Long = { System.currentTimeMillis() }) {
     private val rnd = SecureRandom()
@@ -113,6 +116,8 @@ class AppHost(private val book: PairingBook, private val throttle: AuthThrottle,
     val epoch: Long = SecureRandom().nextLong() and Long.MAX_VALUE
     @Volatile var connectedSince = 0L
     var onPaired: (String) -> Unit = {}
+    /** Looks up a piece of the host's offline documents by its number (the one in the sources under an answer); null if it does not exist. Set by the app. */
+    var sourceProvider: (Long) -> SourceInfo? = { null }
     /**
      * Asked when a phone with a valid code wants to pair: shows the owner its name and key fingerprint and waits (the app: up to 60 s) for
      * Accept or Reject. A code that leaks (sent by a messenger) is then not enough to get in: the owner of the host sees who is asking.
@@ -192,6 +197,14 @@ class AppHost(private val book: PairingBook, private val throttle: AuthThrottle,
                     File(filesDir, "up_$name").writeBytes(req.body)
                     resp.json(200, Json.write(mapOf("file" to name)))
                 }
+                "/app/source" -> {
+                    // A paired phone asks for the document behind a source of an answer: the passage, its page and the original file (to show it with the quote).
+                    val q = (req.head.query ?: "").split('&').mapNotNull { it.split('=', limit = 2).takeIf { p -> p.size == 2 }?.let { p -> p[0] to p[1] } }.toMap()
+                    val id = q["chunk"]?.toLongOrNull() ?: throw HttpError(400, "bad request")
+                    val s = sourceProvider(id) ?: throw HttpError(404, "no such source")
+                    val f = s.file?.takeIf { it.exists() }
+                    resp.json(200, Json.write(mapOf("name" to s.name, "page" to s.page.toLong(), "text" to s.text, "pdf" to s.isPdf, "size" to (f?.length() ?: 0L), "mtime" to (f?.lastModified() ?: 0L), "file" to f?.let { offerFile(it) })))
+                }
                 "/app/unpair" -> { need(req, "POST"); peer.certFingerprint()?.let { book.revoke(it) }; resp.json(200, "{\"ok\":true}") }
                 else -> if (req.path.startsWith("/app/file/")) {
                     val f = synchronized(lock) { files[req.path.removePrefix("/app/file/")] }
@@ -264,6 +277,13 @@ class AppClient(private val host: String, private val port: Int, private val ctx
         @Suppress("UNCHECKED_CAST") val list = (m["events"] as? List<Map<String, Any?>>).orEmpty()
         return list to ((m["last"] as? Long) ?: after)
     }
+    /** The document behind source [chunkId] of an answer: name, page, text, "pdf", "size", "mtime" and "file" (an id for [download]; null if the host has no original). */
+    fun source(chunkId: Long): Map<String, Any?>? {
+        val (st, t) = read(open("/app/source?chunk=$chunkId", "GET", 15_000))
+        if (st == 404) return null
+        if (st != 200) throw IOException("source $st")
+        return Json.parseObject(t)
+    }
     fun send(text: String, uploadedFile: String? = null) {
         val (st, _) = post("/app/send", Json.write(mapOf("text" to text, "file" to uploadedFile)).toByteArray(), "application/json")
         if (st != 200) throw IOException("send $st")
@@ -276,7 +296,7 @@ class AppClient(private val host: String, private val port: Int, private val ctx
     }
     fun download(id: String, dest: File): Boolean {
         val c = open("/app/file/" + id.replace(Regex("[^A-Za-z0-9]"), ""), "GET", 120_000)
-        if (c.responseCode != 200) return false
+        if (c.responseCode != 200) { c.disconnect(); return false }
         // a file from the host is capped (a damaged or hostile host cannot fill this phone)
         var total = 0L
         dest.outputStream().use { o -> c.inputStream.use { i ->

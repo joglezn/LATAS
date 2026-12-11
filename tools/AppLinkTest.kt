@@ -109,6 +109,13 @@ object AppLinkTest {
         val fid = appHost.offerFile(out)
         val dl = File(tmp, "dl.bin"); check(rc.download(fid, dl) && dl.readBytes().contentEquals(out.readBytes()), "download works")
         check(!rc.download("nope", File(tmp, "x")), "unknown file id refused")
+        // the document behind a source: the passage plus the original file, only for paired phones
+        val srcFile = File(tmp, "doc.pdf").apply { writeBytes(ByteArray(5000) { 7 }) }
+        appHost.sourceProvider = { id -> if (id == 42L) SourceInfo("manual.pdf", 12, "the quoted passage ñ", true, srcFile) else null }
+        val si = rc.source(42)!!
+        check(si["name"] == "manual.pdf" && si["page"] == 12L && si["text"] == "the quoted passage ñ" && si["pdf"] == true && si["size"] == 5000L, "source info: $si")
+        val sdl = File(tmp, "src.pdf"); check(rc.download(si["file"] as String, sdl) && sdl.readBytes().contentEquals(srcFile.readBytes()), "source file downloads intact")
+        check(rc.source(7) == null, "unknown source is a 404, not an error")
         // path tricks
         check(try { rc.send("x", "../../etc/passwd"); false } catch (e: Exception) { true }, "upload name cannot escape the folder")
 

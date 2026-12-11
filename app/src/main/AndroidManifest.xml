@@ -1,10 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To know whether there is a working internet connection (the web search is skipped without one). Nothing is read about the network except that. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Only to scan the pairing QR code of the other phone (QrScanActivity). Nothing is recorded or sent. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Asks to leave LATAS out of battery optimisation: otherwise Android can confine the server to
          the slow cores while the screen is off (seen: CPUs 0-2 only, 0.09 tok/s). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -47,6 +52,10 @@
 
         <activity
             android:name=".HelpActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".QrScanActivity"
             android:exported="false" />
 
         <activity

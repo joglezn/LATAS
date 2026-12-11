@@ -152,34 +152,71 @@ class KnowledgeViewerActivity : AppCompatActivity() {
         }
 
         val chunkId = intent.getLongExtra(EXTRA_CHUNK, -1)
+        val remote = intent.getBooleanExtra(EXTRA_REMOTE, false)
         lifecycleScope.launch {
-            val store = KnowledgeStore(this@KnowledgeViewerActivity, AppDatabase.getDatabase(this@KnowledgeViewerActivity))
-            val found = store.chunk(chunkId)
-            if (found == null) {
-                Toast.makeText(this@KnowledgeViewerActivity, tr("That source no longer exists (the document was removed or added again).", "Esa fuente ya no existe (se quitó el documento o se añadió de nuevo)."), Toast.LENGTH_LONG).show()
-                finish(); return@launch
+            // The passage, its page and the original file: from this phone's documents, or (Remote client mode) from the host phone.
+            val src: Source? = if (remote) loadRemote(chunkId) else {
+                val store = KnowledgeStore(this@KnowledgeViewerActivity, AppDatabase.getDatabase(this@KnowledgeViewerActivity))
+                store.chunk(chunkId)?.let { (chunk, doc) -> Source(doc.name, chunk.page, chunk.text, store.fileOf(doc.id)) }
             }
-            val (chunk, doc) = found
-            docName = doc.name
-            quoteText = chunk.text
+            if (src == null) { finish(); return@launch }
+            docName = src.name
+            quoteText = src.text
             // The context marker "[chapter › section] " is not on the page.
-            quote = PageText.foldAll(chunk.text.replace(Regex("^\\[[^\\]]{1,200}\\] "), ""))
-            quotePage = chunk.page
-            val file = store.fileOf(doc.id)
+            quote = PageText.foldAll(src.text.replace(Regex("^\\[[^\\]]{1,200}\\] "), ""))
+            quotePage = src.page
+            val file = src.file
             when {
                 file == null -> {
                     // No original stored (added before they were kept): only the quoted passage.
-                    title.text = "${doc.name} · ${tr("p.", "pág.")}${chunk.page}"; pageBox.visibility = View.GONE; textScroll.visibility = View.VISIBLE
+                    title.text = "${src.name} · ${tr("p.", "pág.")}${src.page}"; pageBox.visibility = View.GONE; textScroll.visibility = View.VISIBLE
                     pill.visibility = View.GONE; searchButton.visibility = View.GONE
-                    body.text = "“" + chunk.text + "”"
+                    body.text = "“" + src.text + "”"
                 }
                 file.extension == "pdf" -> {
                     pdf = file
                     pages = withContext(Dispatchers.IO) { PageRenderer.pageCount(file) }
-                    show(chunk.page)
+                    show(src.page)
                 }
-                else -> showText(file, chunk.text, doc.name)
+                else -> showText(file, src.text, src.name)
             }
+        }
+    }
+
+    private class Source(val name: String, val page: Int, val text: String, val file: File?)
+
+    /** Remote client mode: asks the host phone for the document behind the source and keeps a copy of its file in the cache. Null (with a message) if it fails. */
+    private suspend fun loadRemote(chunkId: Long): Source? = withContext(Dispatchers.IO) {
+        fun say(en: String, es: String) = runOnUiThread { Toast.makeText(this@KnowledgeViewerActivity, tr(en, es), Toast.LENGTH_LONG).show() }
+        val rh = com.localai.latas.net.NetStore(getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)).remoteHost
+        if (rh == null) { say("This phone is not paired with a host.", "Este teléfono no está emparejado con un anfitrión."); return@withContext null }
+        try {
+            val client = com.localai.latas.net.AppClient(rh.host, rh.port, com.localai.latas.net.NetIdentity.clientContext(com.localai.latas.net.NetIdentity.certificate(emptyList(), 3650), rh.fingerprint))
+            val info = client.source(chunkId)
+            if (info == null) { say("That source no longer exists on the host phone (the document was removed or added again).", "Esa fuente ya no existe en el teléfono anfitrión (se quitó el documento o se añadió de nuevo)."); return@withContext null }
+            val name = info["name"] as? String ?: "document"
+            val page = ((info["page"] as? Long) ?: 1L).toInt()
+            val text = info["text"] as? String ?: ""
+            var file: File? = null
+            val fid = info["file"] as? String
+            if (fid != null) {
+                // A copy per document (name and size), so the next source of the same document does not download it again.
+                val dir = File(cacheDir, "remote_sources").also { it.mkdirs() }
+                dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 7 * 86_400_000L }?.forEach { it.delete() }
+                val ext = if (info["pdf"] == true) "pdf" else "txt"
+                val key = java.security.MessageDigest.getInstance("SHA-256").digest("$name|${info["size"]}|${info["mtime"]}".toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+                val dest = File(dir, "$key.$ext")
+                if (!dest.exists() || dest.length() != (info["size"] as? Long ?: -1L)) {
+                    val part = File(dir, "$key.${System.nanoTime()}.part")
+                    // The copy is kept only if it arrived complete (the size the host announced).
+                    if (client.download(fid, part) && part.length() == (info["size"] as? Long ?: -1L) && part.renameTo(dest)) Unit else { part.delete(); say("The document could not be downloaded from the host phone.", "No se pudo descargar el documento del teléfono anfitrión."); return@withContext null }
+                }
+                file = dest
+            }
+            Source(name, page, text, file)
+        } catch (e: Exception) {
+            say("The host phone could not be reached (${e.message ?: e.javaClass.simpleName}).", "No se pudo conectar con el teléfono anfitrión (${e.message ?: e.javaClass.simpleName}).")
+            null
         }
     }
 
@@ -362,7 +399,11 @@ class KnowledgeViewerActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_CHUNK = "chunk"
+        private const val EXTRA_REMOTE = "remote"
         fun open(context: Context, chunkId: Long) =
             context.startActivity(Intent(context, KnowledgeViewerActivity::class.java).putExtra(EXTRA_CHUNK, chunkId))
+        /** The source of an answer that came from the host phone (Remote client mode): the document is fetched from the host. */
+        fun openRemote(context: Context, chunkId: Long) =
+            context.startActivity(Intent(context, KnowledgeViewerActivity::class.java).putExtra(EXTRA_CHUNK, chunkId).putExtra(EXTRA_REMOTE, true))
     }
 }
