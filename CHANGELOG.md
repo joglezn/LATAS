@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-beta.4
+## Unreleased
 
 - **Separate modes for phones and for computers.** "Network server" is now two modes: **API for computers** (OpenAI/Anthropic-style API with key and HTTPS) and **Phone host** (another phone with LATAS is the chat screen). Each has its own screen in Network settings. The on/off switches inside the old mode are gone.
 - **Pairing two phones with a QR code.** The host shows a QR code (valid 5 minutes, works once) and the remote client scans it; pasting the code as text still works for phones without a camera. The camera permission is asked only when you tap "Scan the QR code"; the picture is never recorded or sent. New libraries: zxing core and CameraX (both Apache-2.0), no Google Play services.
@@ -9,6 +9,8 @@
 - **No internet, no web search.** Without a working connection the automatic web search is skipped (the answer is not delayed by it) and `/web` says at once that there is no connection. New permission `ACCESS_NETWORK_STATE` (it asks nothing; it only tells whether there is internet).
 - **Telegram:** an internal error now shows the real cause and place instead of `ExceptionInInitializerError: null`, and a failing documents search no longer takes the answer down.
 - The QR code of the pairing dialog cannot be screenshotted, and the scanner closes by itself after a minute.
+
+## 0.1.0-beta.4
 
 - **Phones without i8mm now work:** a tester with a Snapdragon 865/888-class phone got "CPU not compatible: missing i8mm". The app now ships a second build of the engine (dotprod + fp16 only) and picks it at run time; phones with i8mm keep the faster one. The minimum is now ARMv8.2 with dotprod and fp16. The error after a second attempt now shows the real cause.
 
