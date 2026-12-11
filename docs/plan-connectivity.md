@@ -53,7 +53,7 @@ Owner requirement (2026-12-07): **phone to phone must be 100 % private and encry
 ## Play
 - Code in both editions; the Play upload waits for the closed test. Then: privacy policy (the server, the key, that data goes to the devices the owner pairs and to nobody else), data-safety form, foreground-service text, and a new video that shows the server.
 - The local-network permission of Android 17 (not required for target 36) is to be checked before raising the target.
-- No new permissions in the first version (the pairing code is typed or pasted, no camera). A QR code would add the camera permission: later, if wanted.
+- The first version had no new permissions (the pairing code was typed or pasted). Beta.4 added the QR code, which needs the camera permission (asked only when scanning) and `ACCESS_NETWORK_STATE` (to skip the web search without internet).
 
 ## Phases
 1. Streaming in the engine (needs a phone test: the old calls must behave the same).

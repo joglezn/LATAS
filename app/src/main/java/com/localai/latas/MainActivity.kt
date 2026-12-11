@@ -1050,11 +1050,11 @@ class MainActivity : AppCompatActivity() {
         try {
             if (prefs.getBoolean("NOTICE_MODE_SPLIT", false) || connMode() != MODE_SERVER) return
             if (com.localai.latas.net.NetStore(prefs).pairedStore.load().isEmpty()) return
-            prefs.edit().putBoolean("NOTICE_MODE_SPLIT", true).apply()
             MaterialAlertDialogBuilder(this)
                 .setTitle(tr("The network mode changed", "El modo de red ha cambiado"))
                 .setMessage(tr("\"Network server\" is now two modes. This phone is in \"API for computers\" (OpenAI-style API), and the link with your paired phone is no longer there.\n\nTo keep using it as the host of the other phone, choose \"Phone host\" in the connection mode. Update LATAS on the other phone too, and pair again with the QR code if it asks.",
                     "«Servidor de red» ahora son dos modos. Este teléfono está en «API para ordenadores» (API estilo OpenAI) y el enlace con tu teléfono emparejado ya no está ahí.\n\nPara seguir usándolo como anfitrión del otro teléfono, elige «Anfitrión de teléfono» en el modo de conexión. Actualiza también LATAS en el otro teléfono y vuelve a emparejar con el código QR si te lo pide."))
+                .setOnDismissListener { prefs.edit().putBoolean("NOTICE_MODE_SPLIT", true).apply() }
                 .setPositiveButton(tr("Understood", "Entendido"), null).show()
         } catch (_: Exception) { }
     }

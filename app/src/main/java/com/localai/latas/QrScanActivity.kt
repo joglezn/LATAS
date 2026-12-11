@@ -99,6 +99,7 @@ class QrScanActivity : AppCompatActivity() {
                     val text = result?.text
                     if (text != null && !done) {
                         done = true
+                        analysis.clearAnalyzer()
                         runOnUiThread { setResult(RESULT_OK, Intent().putExtra(EXTRA_TEXT, text)); finish() }
                     }
                 } finally { img.close() }

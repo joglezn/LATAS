@@ -203,7 +203,7 @@ class AppHost(private val book: PairingBook, private val throttle: AuthThrottle,
                     val id = q["chunk"]?.toLongOrNull() ?: throw HttpError(400, "bad request")
                     val s = sourceProvider(id) ?: throw HttpError(404, "no such source")
                     val f = s.file?.takeIf { it.exists() }
-                    resp.json(200, Json.write(mapOf("name" to s.name, "page" to s.page.toLong(), "text" to s.text, "pdf" to s.isPdf, "size" to (f?.length() ?: 0L), "file" to f?.let { offerFile(it) })))
+                    resp.json(200, Json.write(mapOf("name" to s.name, "page" to s.page.toLong(), "text" to s.text, "pdf" to s.isPdf, "size" to (f?.length() ?: 0L), "mtime" to (f?.lastModified() ?: 0L), "file" to f?.let { offerFile(it) })))
                 }
                 "/app/unpair" -> { need(req, "POST"); peer.certFingerprint()?.let { book.revoke(it) }; resp.json(200, "{\"ok\":true}") }
                 else -> if (req.path.startsWith("/app/file/")) {
@@ -277,7 +277,7 @@ class AppClient(private val host: String, private val port: Int, private val ctx
         @Suppress("UNCHECKED_CAST") val list = (m["events"] as? List<Map<String, Any?>>).orEmpty()
         return list to ((m["last"] as? Long) ?: after)
     }
-    /** The document behind source [chunkId] of an answer: name, page, text, "pdf", "size" and "file" (an id for [download]; null if the host has no original). */
+    /** The document behind source [chunkId] of an answer: name, page, text, "pdf", "size", "mtime" and "file" (an id for [download]; null if the host has no original). */
     fun source(chunkId: Long): Map<String, Any?>? {
         val (st, t) = read(open("/app/source?chunk=$chunkId", "GET", 15_000))
         if (st == 404) return null
@@ -296,7 +296,7 @@ class AppClient(private val host: String, private val port: Int, private val ctx
     }
     fun download(id: String, dest: File): Boolean {
         val c = open("/app/file/" + id.replace(Regex("[^A-Za-z0-9]"), ""), "GET", 120_000)
-        if (c.responseCode != 200) return false
+        if (c.responseCode != 200) { c.disconnect(); return false }
         // a file from the host is capped (a damaged or hostile host cannot fill this phone)
         var total = 0L
         dest.outputStream().use { o -> c.inputStream.use { i ->

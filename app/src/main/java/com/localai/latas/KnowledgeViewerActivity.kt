@@ -204,11 +204,12 @@ class KnowledgeViewerActivity : AppCompatActivity() {
                 val dir = File(cacheDir, "remote_sources").also { it.mkdirs() }
                 dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 7 * 86_400_000L }?.forEach { it.delete() }
                 val ext = if (info["pdf"] == true) "pdf" else "txt"
-                val key = java.security.MessageDigest.getInstance("SHA-256").digest("$name|${info["size"]}".toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+                val key = java.security.MessageDigest.getInstance("SHA-256").digest("$name|${info["size"]}|${info["mtime"]}".toByteArray()).take(8).joinToString("") { "%02x".format(it) }
                 val dest = File(dir, "$key.$ext")
                 if (!dest.exists() || dest.length() != (info["size"] as? Long ?: -1L)) {
-                    val part = File(dir, "$key.part")
-                    if (client.download(fid, part)) part.renameTo(dest) else { part.delete(); say("The document could not be downloaded from the host phone.", "No se pudo descargar el documento del teléfono anfitrión."); return@withContext null }
+                    val part = File(dir, "$key.${System.nanoTime()}.part")
+                    // The copy is kept only if it arrived complete (the size the host announced).
+                    if (client.download(fid, part) && part.length() == (info["size"] as? Long ?: -1L) && part.renameTo(dest)) Unit else { part.delete(); say("The document could not be downloaded from the host phone.", "No se pudo descargar el documento del teléfono anfitrión."); return@withContext null }
                 }
                 file = dest
             }
