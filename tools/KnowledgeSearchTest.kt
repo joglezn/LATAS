@@ -98,18 +98,25 @@ private fun ragEval(corpusDir: String, questionsFile: String, dumpFile: String?,
         if (chunksFile != null && !precise) {
             // Every piece of the index as one JSON string per line, for tools/rag_eval/dense.py (embeddings of the whole index).
             java.io.File(chunksFile).printWriter(Charsets.UTF_8).use { w ->
-                for (c in chunks) w.println("\"" + c.text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\"")
+                for (c in chunks) w.println("[" + "\"" + c.docName.replace("\"", "") + "\",\"" + c.text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\"]")
             }
         }
         if (dumpFile != null && !precise) {
-            // Top 30 pieces per question with the loosest gates, for the embeddings prototype (tools/rag_eval/rerank.py).
+            // Top 30 pieces per question with the same gates as the app, for the embeddings prototype (tools/rag_eval/rerank.py).
             fun js(x: String) = "\"" + x.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
             val out = java.io.File(dumpFile).printWriter(Charsets.UTF_8)
             for (q in questions) {
-                val hits = idx.search(q[1], 30, 1_000_000, "", null, Bm25Index.COVERAGE_FORCED, 1, syn.expand(q[1], known = idx::hasTerm))
+                val hits = idx.search(q[1], 30, 1_000_000, "", null, Bm25Index.COVERAGE_PRIORITY, Bm25Index.minTerms, syn.expand(q[1], known = idx::hasTerm))
                 out.println("{\"q\":${js(q[1])},\"gold\":${js(q[2])},\"c\":[" + hits.joinToString(",") { js(it.text) } + "]}")
             }
             out.close()
+            // What the app's own search (its normal gates) returns for each question.
+            val real = java.io.File("$dumpFile.real").printWriter(Charsets.UTF_8)
+            for (q in questions) {
+                val hits = withSynonyms(idx, syn, q[1], 3, 2400)
+                real.println("{\"q\":${js(q[1])},\"hits\":[" + hits.joinToString(",") { "[${js(it.docName)},${it.page},${js("%.2f".format(it.coverage))},${js(it.text.take(160))}]" } + "]}")
+            }
+            real.close()
         }
     }
 }

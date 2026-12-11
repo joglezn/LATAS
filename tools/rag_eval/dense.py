@@ -10,7 +10,8 @@ Reports the time to embed the index, and recall@k for dense alone and for dense 
 import json, os, subprocess, sys, tempfile, time
 
 exe, model, chunks_f, questions_f, cands_f = sys.argv[1:6]
-e5 = len(sys.argv) > 6 and sys.argv[6] == "e5"
+e5 = "e5" in sys.argv[6:]
+show = "show" in sys.argv[6:]
 SEP = "<#sep#>"
 
 def embed(texts):
@@ -22,7 +23,8 @@ def embed(texts):
     if out.returncode != 0: raise SystemExit(out.stderr[-800:])
     return [d["embedding"] for d in json.loads(out.stdout)["data"]]
 
-chunks = [json.loads(l) for l in open(chunks_f, encoding="utf-8")]
+rows_ = [json.loads(l) for l in open(chunks_f, encoding="utf-8")]
+docs = [r[0] for r in rows_]; chunks = [r[1] for r in rows_]
 cache = chunks_f + "." + os.path.basename(model) + ".emb.json"
 if os.path.exists(cache):
     vecs, secs = json.load(open(cache))
@@ -55,6 +57,13 @@ for q, qv, cd in zip(questions, qvecs, cands):
         if i is not None and i not in bm: bm.append(i)
     rank_b = {i: n for n, i in enumerate(bm)}
     fused = sorted(set(dense[:100]) | set(bm), key=lambda i: -(1 / (60 + rank_b.get(i, 1000)) + 1 / (60 + rank_d[i])))
+    if show:
+        real = json.loads(open(cands_f + ".real", encoding="utf-8").readlines()[len(top1) - 1])["hits"]
+        snip = lambda i: chunks[i][:110].replace("\n", " ")
+        print("Q:", q[1])
+        print("   BM25 (app): " + (f"{real[0][0]} p{real[0][1]} cov {real[0][2]}: {real[0][3][:90]!r}" if real else "nothing"))
+        print(f"   dense     : {docs[dense[0]]} cos {top1[-1]:.2f}: {snip(dense[0])!r}")
+        print(f"   fused     : {docs[fused[0]]}: {snip(fused[0])!r}")
     for name, order in (("bm25", bm), ("dense", dense), ("dense+bm25", fused)):
         for k in ks:
             if any(gold in chunks[i] for i in order[:k]): hit[name][k] += 1

@@ -42,19 +42,27 @@ Cost on a 4-thread PC: 133 s to embed the 1629 pieces of the 22 articles (82 ms 
 A question is one embedding plus 1629 dot products. Not measured: a phone, questions that share their words with the text (where BM25 is
 already good and fusion must not make it worse), and a larger library. multilingual-e5-small gave 0/21 in this setup (probably a bad GGUF conversion): disregard it.
 
-### Step 1 of the dense index: more questions, lexical questions, off-topic questions (25 documents, 1762 pieces, MiniLM Q8, 3 pieces)
+### Dense index, step 1 (25 documents, 1762 pieces, MiniLM Q8; the candidates are the app's own ranking, same gates)
 
-| Question set | BM25 (the app's search) | Dense only | Dense + BM25 |
+Questions found among the first 3 pieces (among the first piece in brackets):
+
+| Question set | BM25 (the app) | Dense only | Dense + BM25 |
 |---|---|---|---|
-| `questions.tsv`: 21 hard paraphrases | 7 | 10 | 11 |
-| `questions_paraphrased2.tsv`: 21 paraphrases, easier | 13 | 11 | 14 |
-| `questions_lexical.tsv`: 27 questions sharing words with the text (incl. KTM, washing machine, lease) | 24 | 17 | 23 |
-| All 69 | 44 | 38 | 48 |
+| `questions.tsv`: 21 hard paraphrases | 7 (7) | 10 (6) | 11 (7) |
+| `questions_paraphrased2.tsv`: 21 paraphrases | 13 (11) | 11 (5) | 15 (12) |
+| `questions_paraphrased3.tsv`: 22 paraphrases | 10 (6) | 8 (5) | 11 (5) |
+| `questions_lexical.tsv`: 27 sharing words with the text (incl. KTM manual, washing machine, lease) | 22 (21) | 17 (14) | 23 (18) |
+| **All 91** | **52 (45)** | **46 (30)** | **60 (42)** |
 
-- The fusion helps where BM25 fails (hard paraphrases) and is neutral where BM25 already works (one question fewer on the lexical set).
-  Dense alone is worse than BM25 on lexical questions, so BM25 must stay.
-- `questions_offtopic.tsv` (18 questions that no document answers): BM25's own gates return something for 5 (two of them match the washing
-  machine / manual by name, as the existing tests accept); dense always returns something. The best cosine of the on-topic questions is
-  0.45-0.82, that of the off-topic ones 0.23-0.76 (median 0.44): a minimum of 0.5 would drop 13 of the 18 off-topic questions and 4 of the 69
-  real ones. Dense results would need such a threshold (and it would have to be tuned on more data).
-- Embedding the index: 125 s for 1762 pieces on 4 PC threads (71 ms per piece); not measured on a phone.
+- Fusion (reciprocal rank fusion of both rankings) adds 8 of 91 with 3 pieces; with 5 pieces the gap is similar. It helps on paraphrases and is
+  neutral on lexical questions, but the very first piece is worse (42 against 45): the app passes 3-5 pieces, so this matters little.
+  Dense alone is worse than BM25, so BM25 must stay.
+- Run `dense.py ... show` on `questions_offtopic.tsv` (18 questions no document answers) and `questions_unanswerable.tsv` (20 questions about the
+  articles' subjects whose answer is not in them) to see what each returns:
+  - **Off-topic:** BM25 (its normal gates) returns nothing for 13 of 18 and a piece for 5, mostly by a single shared word ("mundial", "precio",
+    "rueda"). Dense always returns a piece (cosine 0.23-0.76, median 0.44; 5 above 0.5). Without a threshold dense would put junk in the prompt;
+    with 0.5 it drops 13 of the 18, and also 6 of the 91 real questions.
+  - **On subject, no answer:** BM25 returns a piece for 13 of 20 and dense for 20 of 20 (cosine 0.54-0.75, one at 0.28), always from the right
+    document and never with the answer. Their cosines overlap those of answerable questions (0.45-0.82), so no threshold separates them: saying
+    "the documents do not say" stays the job of the chat model, as today.
+- Embedding the index: about 125-145 s for 1762 pieces on 4 PC threads (71-82 ms per piece); not measured on a phone.
