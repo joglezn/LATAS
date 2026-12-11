@@ -66,3 +66,33 @@ Questions found among the first 3 pieces (among the first piece in brackets):
     document and never with the answer. Their cosines overlap those of answerable questions (0.45-0.82), so no threshold separates them: saying
     "the documents do not say" stays the job of the chat model, as today.
 - Embedding the index: about 125-145 s for 1762 pieces on 4 PC threads (71-82 ms per piece); not measured on a phone.
+
+## Large evaluation (979 questions, 92 documents, 6830 pieces): `questions_big.tsv`
+
+How it was made, so it can be repeated or criticised:
+1. `fetch_corpus.py` (all 98 titles; 92 downloaded: a few came back empty) plus the KTM manual, washing machine manual and lease as text files.
+2. `make_batches.py`: about 10 random sentences per article (80-230 characters, no references or lists, unique 32-character gold span), 979 in all,
+   split in 10 batch files. Half are style A, half style B.
+3. Ten independent language-model agents (Claude Haiku) each wrote one question per sentence of a batch, without seeing the search results.
+   Style A: "strict paraphrase: the same fact with different words (synonyms, descriptions, other structure); keep names and numbers only if needed;
+   do not copy other content words". Style B: "as a real user would type it; reusing words is fine". Measured overlap (question words of more than
+   3 letters that are also in the sentence): A 19 %, B 63 %.
+4. `tools/test_knowledge.sh rag <corpus> questions_big.tsv cands.jsonl chunks.jsonl`, then `dense.py` (needs numpy). A question counts as found
+   when one of the first k pieces holds the 32-character gold span (9 of the 979 spans fall across a piece boundary and can never count).
+
+Results (MiniLM multilingual Q8; BM25 is the app's own search with its gates; fusion = reciprocal rank fusion of BM25 and dense):
+
+| | BM25 @3 | dense @3 | fusion @3 | BM25 @5 | fusion @5 |
+|---|---|---|---|---|---|
+| A, paraphrased (490) | 240 (49 %) | 213 (43 %) | **297 (61 %)** | 268 (55 %) | **333 (68 %)** |
+| B, natural (489) | **439 (90 %)** | 284 (58 %) | 427 (87 %) | 451 (92 %) | 459 (94 %) |
+| All (979) | 679 (69 %) | 497 (51 %) | **724 (74 %)** | 719 (73 %) | **792 (81 %)** |
+
+- Paraphrased questions: fusion finds 75 that BM25 misses and loses 18 (sign test p < 1e-8); 95 % intervals BM25 45-53 %, fusion 56-65 %.
+- Natural questions: with 3 pieces fusion finds 20 that BM25 misses and loses 32 (p = 0.13, not significant); with 5 pieces 19 against 11.
+  The first piece is worse with fusion (71 % against 81 %).
+- Dense alone is clearly worse than BM25 (51 % against 69 % with 3 pieces).
+- Limits: the questions come from one language model, which tends to be clearer than real users; sentences with a unique fact are easier to find
+  than a topic spread over several pieces; gold = one sentence, not "the passage that answers"; Wikipedia style; Spanish mostly, some English;
+  no measurement on a phone; the on-subject-but-unanswerable and off-topic questions are in the smaller sets above.
+- Embedding the 6830 pieces took 486 s on 4 PC threads (71 ms per piece).
