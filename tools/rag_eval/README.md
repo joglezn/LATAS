@@ -12,6 +12,19 @@ Real-world questions are often like that, and a plain BM25 index is weakest ther
    and `keisuke-miyako/multilingual-e5-small-gguf-q8_0` (132 MB). Their licences were not checked: do that before shipping any.
 
 `ideas-1-2.patch` is the measured, **not adopted** change to `Bm25.kt`: neighbouring pieces of the best matches as extra candidates (idea 1)
-and diversity by question words not yet covered (idea 2). Both were neutral on this set (see the commit message), so the app does not use them.
+and diversity by question words not yet covered (idea 2). Both were neutral on this set, so the app does not use them.
 
 `questions.tsv`: article, question, gold phrase (tab separated). The set is small (21): a difference of one or two questions is noise.
+
+## Results (21 questions, 22 articles, one run)
+
+| | recall with 3 pieces | with 5 pieces |
+|---|---|---|
+| Current search (standard / precise indexing) | 7 / 8 | 8 / 9 |
+| + neighbouring pieces (idea 1) | same | same |
+| + diversity (idea 2) | 8 / 8 | 8 / 9 |
+| Reranking the 30 best BM25 candidates with MiniLM multilingual (idea 3) | 9 | 10 |
+| Same with multilingual-e5-small | 4 | 5 |
+
+The gold phrase is among the 30 best candidates for only 11 of the 21 questions, so reranking cannot pass 11/21; the rest needs
+embeddings of every piece at import time. Embedding time on a PC was about 200 ms per piece including model loading, not representative of a phone.

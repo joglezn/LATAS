@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 """Prototype of idea 3: rerank the BM25 candidates of each question with a small GGUF embeddings model, on a PC.
 
 Usage: rerank.py <llama-embedding> <model.gguf> <cands.jsonl> [e5]

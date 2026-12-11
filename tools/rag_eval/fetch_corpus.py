@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 """Downloads the public Wikipedia articles used by tools/rag_eval/questions.tsv (text under CC BY-SA 4.0: not kept in the repository).
 Usage: fetch_corpus.py <output dir>"""
 import json, os, sys, time, urllib.parse, urllib.request
