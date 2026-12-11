@@ -52,7 +52,54 @@ private fun otherDocs(precise: Boolean): InMemoryIndex {
 private fun withSynonyms(idx: InMemoryIndex, syn: Synonyms, q: String, limit: Int, maxChars: Int): List<Hit> =
     idx.search(q, limit, maxChars, "", null, Bm25Index.COVERAGE_PRIORITY, Bm25Index.minTerms, syn.expand(q, known = idx::hasTerm))
 
+
+/**
+ * Recall on paraphrased questions over real articles: tools/rag_eval (questions.tsv + fetch_corpus.py).
+ * A question counts as found when one of the returned pieces contains its gold phrase.
+ */
+private fun ragEval(corpusDir: String, questionsFile: String, dumpFile: String?) {
+    val syn = Synonyms.load(android.content.Context())
+    val files = java.io.File(corpusDir).listFiles { f -> f.name.endsWith(".txt") }!!.sortedBy { it.name }
+    val questions = java.io.File(questionsFile).readLines().filter { it.isNotBlank() }.map { it.split("\t") }
+    for (precise in listOf(false, true)) {
+        val chunks = ArrayList<SearchChunk>()
+        files.forEachIndexed { i, f ->
+            // Pseudo-pages of about 3000 characters, cut at paragraph ends, like the pages of a PDF.
+            val pages = ArrayList<String>(); val cur = StringBuilder()
+            for (para in f.readText().split("\n")) {
+                if (cur.length + para.length > 3000 && cur.isNotEmpty()) { pages.add(cur.toString()); cur.setLength(0) }
+                cur.append(para).append('\n')
+            }
+            if (cur.isNotBlank()) pages.add(cur.toString())
+            for (p in Chunker.chunk(pages, precise)) {
+                val t = Tokenizer.terms(p.text)
+                chunks.add(SearchChunk((i + 1).toLong(), f.name, "", p.page, p.text, (if (precise) t + Tokenizer.bigrams(t) else t).joinToString(" ")))
+            }
+        }
+        val idx = InMemoryIndex(chunks)
+        println("[${if (precise) "precise" else "standard"}] ${files.size} documents, ${chunks.size} pieces, ${questions.size} questions")
+        val line = StringBuilder("  recall:")
+        for ((limit, chars) in listOf(2 to 1200, 3 to 2400, 5 to 4500)) {
+            var found = 0
+            for (q in questions) if (withSynonyms(idx, syn, q[1], limit, chars).any { it.text.contains(q[2]) }) found++
+            line.append("  limit $limit/$chars chars: $found/${questions.size}")
+        }
+        println(line)
+        if (dumpFile != null && !precise) {
+            // Top 30 pieces per question with the loosest gates, for the embeddings prototype (tools/rag_eval/rerank.py).
+            fun js(x: String) = "\"" + x.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
+            val out = java.io.File(dumpFile).printWriter(Charsets.UTF_8)
+            for (q in questions) {
+                val hits = idx.search(q[1], 30, 1_000_000, "", null, Bm25Index.COVERAGE_FORCED, 1, syn.expand(q[1], known = idx::hasTerm))
+                out.println("{\"q\":${js(q[1])},\"gold\":${js(q[2])},\"c\":[" + hits.joinToString(",") { js(it.text) } + "]}")
+            }
+            out.close()
+        }
+    }
+}
+
 fun main(args: Array<String>) {
+    if (args.isNotEmpty() && args[0] == "rag") { ragEval(args[1], args[2], args.getOrNull(3)); return }
     if (args.isNotEmpty() && args[0] == "syn") {
         val syn = Synonyms.load(android.content.Context())
         println("synonyms of the question: " + syn.expand("Cual es la presion recomendada de neumaticos ktm duke 125"))
