@@ -3,7 +3,7 @@
 Measures how often the search finds the passage when the question shares (almost) no words with it.
 Real-world questions are often like that, and a plain BM25 index is weakest there.
 
-1. `python3 tools/rag_eval/fetch_corpus.py /tmp/corpus` downloads 22 public Wikipedia articles (CC BY-SA 4.0, not stored here).
+1. `python3 tools/rag_eval/fetch_corpus.py /tmp/corpus` downloads public Wikipedia articles (98 titles; the first 22 are enough for the small sets). Their text is CC BY-SA 4.0 and is not stored here.
 2. `tools/test_knowledge.sh rag /tmp/corpus tools/rag_eval/questions.tsv [cands.jsonl]` indexes them like the app does (standard and precise
    indexing, with synonyms) and prints how many of the 21 questions have a piece holding the gold phrase among the first 2 / 3 / 5 pieces.
    With a third file it also writes the 30 best candidates per question.
@@ -140,3 +140,9 @@ embeddings add about 12 more on top (see above). Not measured: the "thorough sea
 - Optional download from huggingface.co like the other models (`ModelDownloader`, with the integrity check for huggingface.co files); no new permission.
 - Documentation: `NOTICE` and `licenses/` (Apache-2.0), `PRIVACY.md` (a new download; the embeddings stay on the phone), `docs/google-play.md`, `CHANGELOG.md`, English and Spanish texts.
 - Everything must be tested on a real phone (indexing time, battery, memory, quality with real documents).
+
+## Attribution
+
+The question files keep only a short reference phrase (about 32 characters) taken from each Wikipedia article, as the gold answer. Those fragments are
+from Spanish and English Wikipedia (https://es.wikipedia.org, https://en.wikipedia.org), licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/);
+the article titles are in `fetch_corpus.py` and the authors in each article's history. The questions themselves were written for this evaluation.
