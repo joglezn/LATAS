@@ -1,0 +1,125 @@
+diff --git a/app/src/main/java/com/localai/latas/knowledge/Bm25.kt b/app/src/main/java/com/localai/latas/knowledge/Bm25.kt
+index 4f3082a..12e0848 100644
+--- a/app/src/main/java/com/localai/latas/knowledge/Bm25.kt
++++ b/app/src/main/java/com/localai/latas/knowledge/Bm25.kt
+@@ -66,13 +66,14 @@ class Bm25Index private constructor(
+         val original = qTerms.toSet()
+         val rankOnly = Tokenizer.terms(synonyms).filter { it !in weight }.distinct()
+ 
+-        class QT(val id: Int, val w: Double, val idf: Double, val orig: Boolean, val rankOnly: Boolean = false)
++        class QT(val id: Int, val w: Double, val idf: Double, val orig: Boolean, val rankOnly: Boolean = false, val bit: Int = -1)
+         // Words of the question that name the document itself (the model of a motorbike, the product): they are on its cover and then
+         // hardly ever again, so a piece with the answer does not repeat them. For the pieces of that document they count as found.
+         val identityMass = DoubleArray(docIdentity.size)
+         val identityCount = IntArray(docIdentity.size)
+         val nD = n.toDouble()
+         val qts = ArrayList<QT>()
++        val bitIdf = DoubleArray(64)
+         val idfOf = HashMap<String, Double>()
+         var origMass = 0.0
+         var extraMass = 0.0
+@@ -83,7 +84,7 @@ class Bm25Index private constructor(
+             idfOf[t] = idf
+             // Words of the question that no piece has weigh in as missing, so a chit-chat question whose one rare word is somewhere does not pass.
+             if (t in original) origMass += idf else extraMass += idf
+-            if (id != null) qts.add(QT(id, w, idf, t in original))
++            if (id != null) { val bit = qts.size.takeIf { it < 64 } ?: -1; if (bit >= 0) bitIdf[bit] = idf; qts.add(QT(id, w, idf, t in original, false, bit)) }
+             if (id != null && t in original) for (d in docIdentity.indices) if (java.util.Arrays.binarySearch(docIdentity[d], id) >= 0) { identityMass[d] += idf; identityCount[d]++ }
+         }
+         for (t in rankOnly) {
+@@ -100,6 +101,7 @@ class Bm25Index private constructor(
+         val identityHit = DoubleArray(n)   // of origHit, the part that is a word naming the document
+         val identityHitCount = IntArray(n)
+         val touched = IntList()
++        val mask = LongArray(n)   // which words of the question each piece has (for diversity)
+         for (q in qts) {
+             for (k in start[q.id] until start[q.id + 1]) {
+                 val e = postings[k]
+@@ -107,6 +109,7 @@ class Bm25Index private constructor(
+                 if (topicOk != null && !topicOk[chunkDoc[ci]]) continue
+                 val f = e and 255
+                 if (score[ci] == 0.0) touched.add(ci)
++                if (q.bit >= 0) mask[ci] = mask[ci] or (1L shl q.bit)
+                 // A word that names the document weighs little in its own pieces: it says which document, not which passage.
+                 var w = q.w
+                 if (q.orig) {
+@@ -163,23 +166,55 @@ class Bm25Index private constructor(
+         val best = scored.first().second
+         if (best < minScore) return emptyList()
+ 
++        if (neighbours) {
++            // The answer is often split across two pieces: the piece before or after a top match comes along, ranked a little under it
++            // (and above weak matches that only share a word). They never come from another document.
++            val known = HashSet<Int>(); for (p in scored) known.add(p.first)
++            val extra = ArrayList<Pair<Int, Double>>()
++            for (k in 0 until minOf(NEIGHBOUR_OF, scored.size)) {
++                val (ci, sc) = scored[k]
++                for (nb in intArrayOf(ci - 1, ci + 1)) {
++                    if (nb < 0 || nb >= n || chunkDoc[nb] != chunkDoc[ci]) continue
++                    if (known.add(nb)) { extra.add(nb to sc * NEIGHBOUR_SCORE); covOf[nb] = (covOf[ci] ?: 0.0) * NEIGHBOUR_SCORE }
++                }
++            }
++            if (extra.isNotEmpty()) { scored.addAll(extra); scored.sortByDescending { it.second } }
++        }
++
+         // Pieces of several documents: no document takes more than half the places while others match too.
+         val perDocCap = maxOf(1, (limit + 1) / 2)
+         val taken = ArrayList<Pair<Int, Double>>()
+         val perDoc = HashMap<Int, Int>()
+         var chars = 0
++        var covered = 0L
+         fun fits(ci: Int) = taken.isEmpty() || chars + textLen[ci] <= maxChars
+-        for (p in scored) {
+-            if (taken.size >= limit || p.second < best * RELATIVE_CUT) break
+-            val d = chunkDoc[p.first]
+-            if ((perDoc[d] ?: 0) >= perDocCap || !fits(p.first)) continue
+-            taken.add(p); perDoc.merge(d, 1, Int::plus); chars += textLen[p.first]
++        // With diversity a piece is worth less the fewer of the question's words it adds to the ones the chosen pieces already have
++        // (never below 60 %), so four copies of one passage do not push out the passage that answers the other half.
++        fun worth(ci: Int, sc: Double): Double {
++            if (!diversify || mask[ci] == 0L) return sc
++            var all = 0.0; var fresh = 0.0
++            val m = mask[ci]
++            for (b in 0 until 64) if ((m ushr b) and 1L == 1L) { all += bitIdf[b]; if ((covered ushr b) and 1L == 0L) fresh += bitIdf[b] }
++            return if (all <= 0.0) sc else sc * (DIVERSITY_FLOOR + (1 - DIVERSITY_FLOOR) * fresh / all)
+         }
+-        for (p in scored) { // free places go to the best of what is left
+-            if (taken.size >= limit || p.second < best * RELATIVE_CUT) break
+-            if (taken.any { it.first == p.first } || !fits(p.first)) continue
+-            taken.add(p); chars += textLen[p.first]
++        val pool = scored.take(POOL)
++        fun pick(capped: Boolean) {
++            while (taken.size < limit) {
++                var bestK = -1; var bestW = 0.0
++                for (k in pool.indices) {
++                    val p = pool[k]
++                    if (taken.any { it.first == p.first } || !fits(p.first)) continue
++                    if (capped && (perDoc[chunkDoc[p.first]] ?: 0) >= perDocCap) continue
++                    val w = worth(p.first, p.second)
++                    if (w > bestW) { bestW = w; bestK = k }
++                }
++                if (bestK < 0 || bestW < best * RELATIVE_CUT) break
++                val p = pool[bestK]
++                taken.add(p); perDoc.merge(chunkDoc[p.first], 1, Int::plus); chars += textLen[p.first]; covered = covered or mask[p.first]
++            }
+         }
++        pick(true)
++        pick(false) // free places go to the best of what is left
+         taken.sortByDescending { it.second }
+         return taken.map { (ci, s) -> Ranked(ci, chunkDoc[ci], docIds[chunkDoc[ci]], chunkPage[ci], chunkIds[ci], s, textLen[ci], covOf[ci] ?: 0.0) }
+     }
+@@ -356,6 +391,14 @@ class Bm25Index private constructor(
+         private const val RELATIVE_CUT = 0.45
+         private val MARKER = Regex("^\\[[^\\]]{1,200}\\] ")
+         private const val PAIR_BONUS = 1.5
++        /** The piece before and after each of the best matches are candidates too, with this share of its score. */
++        @JvmStatic var neighbours = true
++        private const val NEIGHBOUR_OF = 2
++        private const val NEIGHBOUR_SCORE = 0.6
++        /** A piece that adds none of the question's words the chosen ones lack keeps this share of its score. */
++        @JvmStatic var diversify = true
++        private const val DIVERSITY_FLOOR = 0.6
++        private const val POOL = 200
+     }
+ }
+ 

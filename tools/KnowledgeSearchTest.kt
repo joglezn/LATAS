@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Jorge González Núñez (https://github.com/joglezn) - LATAS, see NOTICE and LICENSE
 // Runs the knowledge search (Tokenizer, Chunker, Bm25) on a PC: tools/test_knowledge.sh
 import com.localai.latas.knowledge.*
 
@@ -30,29 +32,106 @@ private fun build(precise: Boolean): InMemoryIndex {
     return InMemoryIndex(chunks + other)
 }
 
+private fun washerPages(): List<String> {
+    val washer = ArrayList<String>()
+    washer.add("Manual de instrucciones\nLavadora Bosch WAG28\nSerie 6, carga frontal. Lea este manual antes de usar el aparato.")
+    for (i in 2..39) washer.add("$i Instrucciones de seguridad, instalación y limpieza del filtro de la bomba. No use el aparato con el cable dañado. Limpie el cajón del detergente cada mes y deje la puerta abierta tras el lavado.")
+    washer.add("Programas\nEco 40-60: temperatura 40 °C o 60 °C, carga 8 kg, consumo de agua 49 litros, duración 3 h 30 min.\nAlgodón: consumo de agua 62 litros, duración 2 h 10 min.\nRápido 15 min: consumo de agua 28 litros.")
+    for (i in 41..60) washer.add("$i Averías frecuentes: la lavadora no centrifuga, el agua no se vacía, error E18. Revise la manguera de desagüe y el filtro.")
+    return washer
+}
+
+private fun leasePages(): List<String> {
+    val lease = ArrayList<String>()
+    lease.add("CONTRATO DE ARRENDAMIENTO DE VIVIENDA\nentre don Luis Pérez y doña Ana García\nEn Madrid, a 1 de marzo de 2024.")
+    for (i in 2..5) lease.add("$i Cláusula $i. El arrendatario cuidará la vivienda con la diligencia debida, no realizará obras sin permiso y permitirá las visitas de revisión. Los gastos de comunidad corresponden al propietario.")
+    lease.add("Cláusula sexta. Fianza. A la firma el arrendatario entregará dos mensualidades de renta en concepto de fianza, que serán devueltas al término del contrato si la vivienda está en buen estado.")
+    for (i in 7..12) lease.add("$i Cláusula $i. Duración de cinco años, prórroga anual y resolución por impago. Jurisdicción de los tribunales de Madrid.")
+    return lease
+}
+
 /** Other kinds of documents: the question names the subject (a product, a contract), the page with the answer does not. */
 private fun otherDocs(precise: Boolean): InMemoryIndex {
     fun doc(id: Long, name: String, pages: List<String>) = Chunker.chunk(pages, precise).map { p ->
         val t = Tokenizer.terms(p.text)
         SearchChunk(id, name, "", p.page, p.text, (if (precise) t + Tokenizer.bigrams(t) else t).joinToString(" "))
     }
-    val washer = ArrayList<String>()
-    washer.add("Manual de instrucciones\nLavadora Bosch WAG28\nSerie 6, carga frontal. Lea este manual antes de usar el aparato.")
-    for (i in 2..39) washer.add("$i Instrucciones de seguridad, instalación y limpieza del filtro de la bomba. No use el aparato con el cable dañado. Limpie el cajón del detergente cada mes y deje la puerta abierta tras el lavado.")
-    washer.add("Programas\nEco 40-60: temperatura 40 °C o 60 °C, carga 8 kg, consumo de agua 49 litros, duración 3 h 30 min.\nAlgodón: consumo de agua 62 litros, duración 2 h 10 min.\nRápido 15 min: consumo de agua 28 litros.")
-    for (i in 41..60) washer.add("$i Averías frecuentes: la lavadora no centrifuga, el agua no se vacía, error E18. Revise la manguera de desagüe y el filtro.")
-    val lease = ArrayList<String>()
-    lease.add("CONTRATO DE ARRENDAMIENTO DE VIVIENDA\nentre don Luis Pérez y doña Ana García\nEn Madrid, a 1 de marzo de 2024.")
-    for (i in 2..5) lease.add("$i Cláusula $i. El arrendatario cuidará la vivienda con la diligencia debida, no realizará obras sin permiso y permitirá las visitas de revisión. Los gastos de comunidad corresponden al propietario.")
-    lease.add("Cláusula sexta. Fianza. A la firma el arrendatario entregará dos mensualidades de renta en concepto de fianza, que serán devueltas al término del contrato si la vivienda está en buen estado.")
-    for (i in 7..12) lease.add("$i Cláusula $i. Duración de cinco años, prórroga anual y resolución por impago. Jurisdicción de los tribunales de Madrid.")
+    val washer = washerPages()
+    val lease = leasePages()
     return InMemoryIndex(doc(10, "manual_lavadora.pdf", washer) + doc(11, "contrato.pdf", lease) + doc(12, "otro.pdf", listOf("Receta de lentejas. Cocer 40 minutos con agua y sal. Añadir chorizo y laurel.")))
 }
 
 private fun withSynonyms(idx: InMemoryIndex, syn: Synonyms, q: String, limit: Int, maxChars: Int): List<Hit> =
-    idx.search(q, limit, maxChars, "", null, Bm25Index.COVERAGE_PRIORITY, Bm25Index.minTerms, syn.expand(q, known = idx::hasTerm))
+    idx.search(q, limit, maxChars, "", null, Bm25Index.COVERAGE_PRIORITY, Bm25Index.minTerms, if (System.getenv("NOSYN") != null) "" else syn.expand(q, known = idx::hasTerm))
+
+
+/**
+ * Recall on paraphrased questions over real articles: tools/rag_eval (questions.tsv + fetch_corpus.py).
+ * A question counts as found when one of the returned pieces contains its gold phrase.
+ */
+private fun ragEval(corpusDir: String, questionsFile: String, dumpFile: String?, chunksFile: String? = null) {
+    val syn = Synonyms.load(android.content.Context())
+    val files = java.io.File(corpusDir).listFiles { f -> f.name.endsWith(".txt") }!!.sortedBy { it.name }
+    val questions = java.io.File(questionsFile).readLines().filter { it.isNotBlank() }.map { it.split("\t") }
+    for (precise in listOf(false, true)) {
+        val chunks = ArrayList<SearchChunk>()
+        files.forEachIndexed { i, f ->
+            // Pseudo-pages of about 3000 characters, cut at paragraph ends, like the pages of a PDF.
+            val pages = ArrayList<String>(); val cur = StringBuilder()
+            for (para in f.readText().split("\n")) {
+                if (cur.length + para.length > 3000 && cur.isNotEmpty()) { pages.add(cur.toString()); cur.setLength(0) }
+                cur.append(para).append('\n')
+            }
+            if (cur.isNotBlank()) pages.add(cur.toString())
+            for (p in Chunker.chunk(pages, precise)) {
+                val t = Tokenizer.terms(p.text)
+                chunks.add(SearchChunk((i + 1).toLong(), f.name, "", p.page, p.text, (if (precise) t + Tokenizer.bigrams(t) else t).joinToString(" ")))
+            }
+        }
+        val idx = InMemoryIndex(chunks)
+        println("[${if (precise) "precise" else "standard"}] ${files.size} documents, ${chunks.size} pieces, ${questions.size} questions")
+        val line = StringBuilder("  recall:")
+        for ((limit, chars) in listOf(2 to 1200, 3 to 2400, 5 to 4500)) {
+            var found = 0; var answered = 0
+            for (q in questions) { val h = withSynonyms(idx, syn, q[1], limit, chars); if (h.isNotEmpty()) answered++; if (h.any { it.text.contains(q[2]) }) found++ }
+            line.append("  limit $limit/$chars chars: found $found/${questions.size}, returned something for $answered")
+        }
+        println(line)
+        if (chunksFile != null && !precise) {
+            // Every piece of the index as one JSON string per line, for tools/rag_eval/dense.py (embeddings of the whole index).
+            java.io.File(chunksFile).printWriter(Charsets.UTF_8).use { w ->
+                for (c in chunks) w.println("[" + "\"" + c.docName.replace("\"", "") + "\",\"" + c.text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\"]")
+            }
+        }
+        if (dumpFile != null && !precise) {
+            // Top 30 pieces per question with the same gates as the app, for the embeddings prototype (tools/rag_eval/rerank.py).
+            fun js(x: String) = "\"" + x.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
+            val out = java.io.File(dumpFile).printWriter(Charsets.UTF_8)
+            for (q in questions) {
+                val hits = idx.search(q[1], 30, 1_000_000, "", null, Bm25Index.COVERAGE_PRIORITY, Bm25Index.minTerms, syn.expand(q[1], known = idx::hasTerm))
+                out.println("{\"q\":${js(q[1])},\"gold\":${js(q[2])},\"c\":[" + hits.joinToString(",") { js(it.text) } + "]}")
+            }
+            out.close()
+            // What the app's own search (its normal gates) returns for each question.
+            val real = java.io.File("$dumpFile.real").printWriter(Charsets.UTF_8)
+            for (q in questions) {
+                val hits = withSynonyms(idx, syn, q[1], 3, 2400)
+                real.println("{\"q\":${js(q[1])},\"hits\":[" + hits.joinToString(",") { "[${js(it.docName)},${it.page},${js("%.2f".format(it.coverage))},${js(it.text.take(160))}]" } + "]}")
+            }
+            real.close()
+        }
+    }
+}
 
 fun main(args: Array<String>) {
+    if (args.isNotEmpty() && args[0] == "writesyn") {
+        // The documents of the other tests as text files (the KTM manual, a washing machine manual, a lease), to put next to the articles.
+        java.io.File(args[1], "syn_ktm_manual.txt").writeText(ktmPages().joinToString("\n"))
+        java.io.File(args[1], "syn_lavadora_bosch.txt").writeText(washerPages().joinToString("\n"))
+        java.io.File(args[1], "syn_contrato.txt").writeText(leasePages().joinToString("\n"))
+        return
+    }
+    if (args.isNotEmpty() && args[0] == "rag") { ragEval(args[1], args[2], args.getOrNull(3), args.getOrNull(4)); return }
     if (args.isNotEmpty() && args[0] == "syn") {
         val syn = Synonyms.load(android.content.Context())
         println("synonyms of the question: " + syn.expand("Cual es la presion recomendada de neumaticos ktm duke 125"))
