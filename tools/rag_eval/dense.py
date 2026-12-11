@@ -42,10 +42,12 @@ qvecs = embed([("query: " if e5 else "") + q[1] for q in questions])
 cos = lambda a, b: sum(x * y for x, y in zip(a, b))
 ks = (1, 2, 3, 5)
 hit = {n: {k: 0 for k in ks} for n in ("bm25", "dense", "dense+bm25")}
+top1 = []
 for q, qv, cd in zip(questions, qvecs, cands):
     gold = q[2]
     dense = sorted(range(len(chunks)), key=lambda i: -cos(qv, vecs[i]))
     rank_d = {i: n for n, i in enumerate(dense)}
+    top1.append(cos(qv, vecs[dense[0]]))
     # The search trims the repeated overlap of a piece, so a candidate is a part of its piece's text.
     bm = []
     for t in cd["c"]:
@@ -58,3 +60,4 @@ for q, qv, cd in zip(questions, qvecs, cands):
             if any(gold in chunks[i] for i in order[:k]): hit[name][k] += 1
 n = len(questions)
 for name in hit: print(f"  {name:10s} " + "  ".join(f"@{k}: {hit[name][k]}/{n}" for k in ks))
+print("  best cosine of each question: min %.2f  median %.2f  max %.2f   (values: %s)" % (min(top1), sorted(top1)[len(top1)//2], max(top1), " ".join("%.2f" % x for x in sorted(top1))))
