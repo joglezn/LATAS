@@ -39,7 +39,7 @@ class NetStore(private val prefs: SharedPreferences) {
         const val DEFAULT_LINK_PORT = 8444
 
         /** The private addresses of this phone on Wi-Fi/Ethernet/VPN, not the mobile data ones. */
-        fun privateAddresses(): List<InetAddress> {
+        fun privateAddresses(lanOnly: Boolean = false): List<InetAddress> {
             val out = ArrayList<Pair<Int, InetAddress>>()
             try {
                 for (ni in NetworkInterface.getNetworkInterfaces()) {
@@ -48,7 +48,9 @@ class NetStore(private val prefs: SharedPreferences) {
                     if (n.startsWith("rmnet") || n.startsWith("ccmni") || n.startsWith("v4-") || n.startsWith("clat") || n.startsWith("dummy") || n.startsWith("pdp")) continue   // mobile data
                     for (a in ni.inetAddresses) {
                         if (a.isLoopbackAddress || a.isLinkLocalAddress) continue
-                        if (a.address.size == 4 && NetGuard.isPrivate(a)) out.add((if (n.startsWith("wlan") || n.startsWith("eth")) 0 else 1) to a)
+                        val lan = n.startsWith("wlan") || n.startsWith("eth")
+                        if (lanOnly && !lan) continue   // no VPN, hotspot or peer-to-peer interfaces
+                        if (a.address.size == 4 && NetGuard.isPrivate(a)) out.add((if (lan) 0 else 1) to a)
                     }
                 }
             } catch (_: Exception) {}

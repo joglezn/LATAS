@@ -35,6 +35,9 @@ class RemoteBridge(private val context: Context, private val store: NetStore) {
         job?.cancel()
         job = scope.launch(Dispatchers.IO) {
             var wait = 2000L
+            var unreachable = 0       // failures in a row that look like "the host is not at this address"
+            var lastSearch = 0L
+            var searches = 0          // searches in a row that found nothing: the pause grows (1, 5, then 30 minutes)
             while (isActive) {
                 val rh = store.remoteHost
                 if (rh == null) { _state.value = tr("Not paired: use the pairing code of the other phone.", "Sin emparejar: usa el código de emparejamiento del otro teléfono."); return@launch }
@@ -45,7 +48,7 @@ class RemoteBridge(private val context: Context, private val store: NetStore) {
                     val model = client.status()
                     if (client.hostEpoch != store.remoteEpoch) { store.remoteEpoch = client.hostEpoch; store.remoteAfter = 0 }
                     _state.value = tr("Connected to ${model.ifEmpty { "the other phone" }}", "Conectado a ${model.ifEmpty { "el otro teléfono" }}")
-                    wait = 2000L
+                    wait = 2000L; searches = 0; unreachable = 0
                     val sender = launch { sendLoop(client) }
                     try {
                         while (isActive) {
@@ -57,6 +60,27 @@ class RemoteBridge(private val context: Context, private val store: NetStore) {
                 } catch (e: Exception) {
                     if (!isActive) break
                     _state.value = tr("Reconnecting… (${e.message ?: e.javaClass.simpleName})", "Reconectando… (${e.message ?: e.javaClass.simpleName})")
+                    // The router may have given the host another address: look for the phone with the pinned key in this network (at most once a minute).
+                    val gone = e is java.net.ConnectException || e is java.net.SocketTimeoutException || e is java.net.NoRouteToHostException || e is javax.net.ssl.SSLException
+                    unreachable = if (gone) unreachable + 1 else 0
+                    if (unreachable >= 2 && System.currentTimeMillis() - lastSearch > (listOf(60_000L, 300_000L, 1_800_000L)[minOf(searches, 2)])) {
+                        lastSearch = System.currentTimeMillis()
+                        _state.value = tr("Looking for the other phone on this network…", "Buscando el otro teléfono en esta red…")
+                        val cur = store.remoteHost
+                        val ip = if (cur == null) null else try {
+                            // Only the network the host was last seen in (same /24 as its saved address), over Wi-Fi or Ethernet; cancelling the bridge stops the probes.
+                            kotlinx.coroutines.runInterruptible {
+                                HostFinder.find(HostFinder.candidates(NetStore.privateAddresses(lanOnly = true), around = cur.host), cur.port,
+                                    NetIdentity.clientContext(NetIdentity.certificate(emptyList(), 3650), cur.fingerprint), skip = cur.host)
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+                        if (cur != null && ip != null) {
+                            store.remoteHost = NetStore.RemoteHost(ip, cur.port, cur.fingerprint, cur.model)
+                            unreachable = 0; wait = 2000L; searches = 0
+                            continue
+                        }
+                        searches++
+                    }
                     delay(wait); wait = minOf(wait * 2, 30_000L)
                 }
             }

@@ -8,6 +8,7 @@
 - **Sources from a host phone open its PDF.** In "Remote client" mode, tapping a source under an answer fetches the document from the host and opens it at that page with the quote highlighted, like in the in-app chat (the copy is kept in the cache, so the next source of the same document opens at once).
 - **No internet, no web search.** Without a working connection the automatic web search is skipped (the answer is not delayed by it) and `/web` says at once that there is no connection. New permission `ACCESS_NETWORK_STATE` (it asks nothing; it only tells whether there is internet).
 - **Telegram:** an internal error now shows the real cause and place instead of `ExceptionInInitializerError: null`, and a failing documents search no longer takes the answer down.
+- **The remote client finds the host again.** If the router gives the host phone another address, the client looks for it in the Wi-Fi/Ethernet network where it was last seen (same /24 as the saved address, saved port) by the fingerprint of its key and reconnects by itself (at most once a minute, then every 5 and 30 minutes while it is not found); a device with another key is never accepted. No need to pair again.
 - The QR code of the pairing dialog cannot be screenshotted, and the scanner closes by itself after a minute.
 
 ## 0.1.0-beta.4
