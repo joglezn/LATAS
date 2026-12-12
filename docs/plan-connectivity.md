@@ -73,7 +73,7 @@ The "Network server" mode of the decisions above became two exclusive modes: **A
 
 ## Done after beta.4: the client finds the host again
 
-The remote client stores the host as address + port + key fingerprint. When connecting fails twice in a row (connection refused, timeout, no route, a TLS error) it probes the other addresses of the /24 networks of its own private Wi-Fi/Ethernet address on the saved port (`HostFinder`, 32 parallel probes of 0.7 s, at most once a minute, 12 s budget); only the host whose key matches the pinned fingerprint answers (the pinned check refuses any other device before the client sends its certificate), and the new address is saved. It does not cross networks (a different router needs Tailscale/WireGuard, below).
+The remote client stores the host as address + port + key fingerprint. When connecting fails twice in a row (connection refused, timeout, no route, a TLS error) it probes the other addresses of the /24 network of the saved host address, if one of its own Wi-Fi/Ethernet addresses (not VPN, hotspot or mobile data) is in that network, on the saved port (`HostFinder`, 32 parallel probes of 0.7 s, 12 s budget; pauses of 1, 5 and 30 minutes between searches that find nothing, and cancelled with the bridge); only the host whose key matches the pinned fingerprint answers (the pinned check refuses any other device before the client sends its certificate), and the new address is saved. It does not cross networks: if the router itself changed (another /24), pair again; between different routers it needs Tailscale/WireGuard, below.
 
 ## Pending (noted, not done)
 

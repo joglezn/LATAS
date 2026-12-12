@@ -138,6 +138,8 @@ object AppLinkTest {
             }
             check(HostFinder.candidates(listOf(InetAddress.getByName("192.168.1.7"))).let { it.size == 253 && "192.168.1.7" !in it && "192.168.1.1" in it && "192.168.1.254" in it }, "candidates: the other 253 addresses of the /24")
             check(HostFinder.candidates(listOf(InetAddress.getByName("8.8.8.8"), InetAddress.getByName("127.0.0.1"))).isEmpty(), "candidates: no public addresses")
+            check(HostFinder.candidates(listOf(InetAddress.getByName("192.168.1.7"), InetAddress.getByName("10.0.0.5")), around = "192.168.1.20").let { it.size == 253 && it.all { a -> a.startsWith("192.168.1.") } }, "candidates: only the network of the saved address")
+            check(HostFinder.candidates(listOf(InetAddress.getByName("192.168.1.7")), around = "192.168.0.20").isEmpty(), "candidates: another network than the saved one is not searched")
             decoy.stop()
         }
         book.revoke(remote.fp)

@@ -15,15 +15,20 @@ import javax.net.ssl.SSLContext
  * No Android classes: tested on a PC (tools/AppLinkTest.kt).
  */
 object HostFinder {
-    /** Never more addresses than this (four /24 networks at most). */
-    private const val MAX_CANDIDATES = 1016
+    /** Never more addresses than this (two /24 networks at most): 508 probes fit in the time budget. */
+    private const val MAX_CANDIDATES = 508
 
-    /** The other addresses of the /24 networks of [mine] (only private IPv4 ones, as the pairing itself accepts), in text form. */
-    fun candidates(mine: List<InetAddress>): List<String> {
+    /**
+     * The other addresses of the /24 networks of [mine] (only private IPv4 ones, as the pairing itself accepts), in text form.
+     * With [around] (the last known address of the host) only the network that address belongs to: a different network is not searched.
+     */
+    fun candidates(mine: List<InetAddress>, around: String? = null): List<String> {
         val out = LinkedHashSet<String>()
+        val prefix = around?.substringBeforeLast('.', "")
         for (a in mine) {
             val b = a.address
             if (b.size != 4 || !NetGuard.isPrivate(a)) continue
+            if (prefix != null && "${b[0].toInt() and 255}.${b[1].toInt() and 255}.${b[2].toInt() and 255}" != prefix) continue
             val own = b[3].toInt() and 255
             for (i in 1..254) if (i != own && out.size < MAX_CANDIDATES) out.add("${b[0].toInt() and 255}.${b[1].toInt() and 255}.${b[2].toInt() and 255}.$i")
         }
