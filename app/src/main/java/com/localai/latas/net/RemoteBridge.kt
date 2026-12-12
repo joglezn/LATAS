@@ -35,6 +35,8 @@ class RemoteBridge(private val context: Context, private val store: NetStore) {
         job?.cancel()
         job = scope.launch(Dispatchers.IO) {
             var wait = 2000L
+            var unreachable = 0       // failures in a row that look like "the host is not at this address"
+            var lastSearch = 0L
             while (isActive) {
                 val rh = store.remoteHost
                 if (rh == null) { _state.value = tr("Not paired: use the pairing code of the other phone.", "Sin emparejar: usa el código de emparejamiento del otro teléfono."); return@launch }
@@ -57,6 +59,23 @@ class RemoteBridge(private val context: Context, private val store: NetStore) {
                 } catch (e: Exception) {
                     if (!isActive) break
                     _state.value = tr("Reconnecting… (${e.message ?: e.javaClass.simpleName})", "Reconectando… (${e.message ?: e.javaClass.simpleName})")
+                    // The router may have given the host another address: look for the phone with the pinned key in this network (at most once a minute).
+                    val gone = e is java.net.ConnectException || e is java.net.SocketTimeoutException || e is java.net.NoRouteToHostException || e is javax.net.ssl.SSLException
+                    unreachable = if (gone) unreachable + 1 else 0
+                    if (unreachable >= 2 && System.currentTimeMillis() - lastSearch > 60_000L) {
+                        lastSearch = System.currentTimeMillis()
+                        _state.value = tr("Looking for the other phone on this network…", "Buscando el otro teléfono en esta red…")
+                        val cur = store.remoteHost
+                        val ip = if (cur == null) null else try {
+                            HostFinder.find(HostFinder.candidates(NetStore.privateAddresses()), cur.port,
+                                NetIdentity.clientContext(NetIdentity.certificate(emptyList(), 3650), cur.fingerprint), skip = cur.host)
+                        } catch (_: Exception) { null }
+                        if (cur != null && ip != null) {
+                            store.remoteHost = NetStore.RemoteHost(ip, cur.port, cur.fingerprint, cur.model)
+                            unreachable = 0; wait = 2000L
+                            continue
+                        }
+                    }
                     delay(wait); wait = minOf(wait * 2, 30_000L)
                 }
             }

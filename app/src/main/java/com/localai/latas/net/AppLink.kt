@@ -235,13 +235,13 @@ class AppHost(private val book: PairingBook, private val throttle: AuthThrottle,
 }
 
 /** The remote side: talks to the host over TLS, pinned to the host key. */
-class AppClient(private val host: String, private val port: Int, private val ctx: SSLContext) {
+class AppClient(private val host: String, private val port: Int, private val ctx: SSLContext, private val connectMs: Int = 8000) {
     private val MAX_DOWNLOAD = 200L * 1024 * 1024
     private fun open(path: String, method: String, readTimeoutMs: Int): HttpsURLConnection {
         val c = URL("https://$host:$port$path").openConnection() as HttpsURLConnection
         c.sslSocketFactory = ctx.socketFactory
         c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }   // identity is the pinned key, not a name
-        c.requestMethod = method; c.connectTimeout = 8000; c.readTimeout = readTimeoutMs
+        c.requestMethod = method; c.connectTimeout = connectMs; c.readTimeout = readTimeoutMs
         return c
     }
     private fun read(c: HttpsURLConnection): Pair<Int, String> {
@@ -259,6 +259,11 @@ class AppClient(private val host: String, private val port: Int, private val ctx
         val (st, t) = post("/app/pair", Json.write(mapOf("secret" to secret, "name" to deviceName)).toByteArray(), "application/json")
         if (st != 200) throw IOException(if (st == 401) "wrong or expired code" else "host answered $st")
         return (Json.parseObject(t)["model"] as? String).orEmpty()
+    }
+    /** True if the host with the pinned key answers here and still knows this phone (used to find the host again at another address). */
+    fun probe(): Boolean {
+        val c = open("/app/status", "GET", 3000)
+        return try { c.responseCode == 200 } finally { c.disconnect() }
     }
     fun status(): String {
         val (st, t) = read(open("/app/status", "GET", 10_000)); if (st != 200) throw IOException("status $st")

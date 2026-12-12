@@ -120,6 +120,26 @@ object AppLinkTest {
         check(try { rc.send("x", "../../etc/passwd"); false } catch (e: Exception) { true }, "upload name cannot escape the folder")
 
         // revoke: the phone is out at once
+        // the host changes its address: the client finds it again by the fingerprint of its key
+        run {
+            val decoyPhone = phone()
+            val decoyThrottle = AuthThrottle()
+            val decoy = ApiServer({ q, r, p -> appHost.handle(q, r, p) }, appHost.authenticate(), setOf("127.0.0.2"),
+                Tls.serverContext(decoyPhone.kp.private, decoyPhone.cert, true), Limits(maxBodyBytes = AppHost.MAX_UPLOAD), requireClientCert = true, throttle = decoyThrottle,
+                ownAuthPaths = AppHost.OWN_AUTH_PATHS, isPrivate = { NetGuard.isPrivate(it) || it.isLoopbackAddress })
+            decoy.start(InetAddress.getByName("127.0.0.2"), port)
+            val ctx = Tls.clientContext(remote.kp.private, remote.cert, host.fp)
+            val list = listOf("127.0.0.3", "127.0.0.2", "127.0.0.1")
+            check(book.isAuthorized(remote.fp), "(the remote phone is paired here)")
+            run {
+                check(HostFinder.find(list, port, ctx) == "127.0.0.1", "the host is found at its new address by its key")
+                check(HostFinder.find(list, port, ctx, skip = "127.0.0.1") == null, "a device with another key is never taken for the host")
+                check(HostFinder.find(listOf("127.0.0.3", "127.0.0.4"), port, ctx, budgetMs = 3000) == null, "nothing found when the host is not on the list")
+            }
+            check(HostFinder.candidates(listOf(InetAddress.getByName("192.168.1.7"))).let { it.size == 253 && "192.168.1.7" !in it && "192.168.1.1" in it && "192.168.1.254" in it }, "candidates: the other 253 addresses of the /24")
+            check(HostFinder.candidates(listOf(InetAddress.getByName("8.8.8.8"), InetAddress.getByName("127.0.0.1"))).isEmpty(), "candidates: no public addresses")
+            decoy.stop()
+        }
         book.revoke(remote.fp)
         check(try { rc.events(0, 0); false } catch (e: Exception) { true }, "revoked phone refused")
         // too many wrong secrets: the address is blocked even for a right one
