@@ -322,7 +322,7 @@ class NetworkActivity : AppCompatActivity() {
                         val model = client.pair(code.secret, android.os.Build.MODEL ?: "phone")
                         store.remoteHost = NetStore.RemoteHost(code.host, code.port, code.hostFingerprint, model); store.remoteAfter = 0; store.remoteEpoch = 0
                         null
-                    } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
+                    } catch (e: Exception) { "${e.javaClass.simpleName}${e.message?.let { m -> ": $m" } ?: ""} (${code.host}:${code.port})" }
                 }
                 pairing = false
                 pairMessage = if (msg == null) null else tr("Could not pair: $msg. Check that both phones are on the same network and that the code is fresh.", "No se pudo emparejar: $msg. Comprueba que los dos teléfonos están en la misma red y que el código es reciente.")
