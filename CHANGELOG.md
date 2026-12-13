@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fix: pairing two phones failed with `SSLHandshakeException`.** The key that identifies the phone on the network was created without the permission Android needs to sign the TLS handshake with it. It is now created with it. The old key is replaced at the first start, so **phones paired with beta.5 must pair again** (and the certificate of the API for computers must be copied again, because its fingerprint changes).
+
 - **Pairing with the QR code shows what happens.** After scanning, "Pairing…" and any error ("Could not pair: …") stayed invisible because the screen was drawn again and the message was lost; now they show at the top of the "Remote client" screen and as a message. The remote phone also waits up to 75 s for the host (the host gives its owner 60 s to accept), instead of giving up after 30 s.
 
 ## 0.1.0-beta.5
