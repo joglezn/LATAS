@@ -37,6 +37,21 @@
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tabsMain"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:background="@android:color/transparent"
+            app:tabGravity="fill"
+            app:tabMode="fixed" />
+
+        <LinearLayout
+            android:id="@+id/pageMain"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
         <!-- ============ Connection mode + start/stop ============ -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -400,9 +415,24 @@
                     android:layout_height="wrap_content"
                     android:text="@string/image_model" />
 
-                <!-- Chips instead of a single row of buttons: with seven options the labels did not fit. -->
+                <!-- Compact dropdown; it mirrors the chips below (hidden), which keep the selection logic. -->
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/tilImageModel"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                        android:id="@+id/actvImageModel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="none" />
+                </com.google.android.material.textfield.TextInputLayout>
+
                 <com.google.android.material.chip.ChipGroup
                     android:id="@+id/toggleImageModel"
+                    android:visibility="gone"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
@@ -595,6 +625,23 @@
                     android:checked="true"
                     android:textAppearance="?attr/textAppearanceBodyLarge" />
 
+                <TextView
+                    android:id="@+id/tvKnowledgeOptionsToggle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:padding="8dp"
+                    android:textAppearance="?attr/textAppearanceTitleSmall"
+                    android:textColor="?attr/colorPrimary" />
+
+                <LinearLayout
+                    android:id="@+id/llKnowledgeOptions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchKnowledgePriority"
                     android:layout_width="match_parent"
@@ -632,18 +679,21 @@
                     android:textAppearance="?attr/textAppearanceBodyLarge" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnKnowledgeDepth"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnKnowledgeTopic"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnKnowledgeDepth"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp" />
+                
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -669,6 +719,25 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnHelp"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="12dp"
+            android:text="@string/help_button"
+            app:cornerRadius="18dp" />
+
+        </LinearLayout>
+
+        <!-- ============ Settings tab ============ -->
+        <LinearLayout
+            android:id="@+id/pageSettings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
         <!-- ============ Memory / help ============ -->
         <com.google.android.material.checkbox.MaterialCheckBox
             android:id="@+id/switchWipeOnStart"
@@ -687,18 +756,12 @@
             android:text="@string/check_auto_web"
             android:textAppearance="?attr/textAppearanceBodyLarge" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnHelp"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginTop="12dp"
-            android:text="@string/help_button"
-            app:cornerRadius="18dp" />
+        
 
         <!-- ============ Advanced (collapsed) ============ -->
         <TextView
             android:id="@+id/tvAdvancedHeader"
+            android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
@@ -712,8 +775,11 @@
             android:id="@+id/llAdvanced"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone">
+            android:orientation="vertical">
+
+            <!-- Each group is a header row that opens or closes its body (wired in setupAccordions). -->
+            <TextView android:id="@+id/hdrData" style="@style/Latas.AccordionHeader" />
+            <LinearLayout android:id="@+id/bodyData" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
 
             <com.google.android.material.card.MaterialCardView
                 style="@style/Latas.Card"
@@ -772,8 +838,20 @@
                         android:layout_marginTop="8dp"
                         android:text="@string/wipe_memory"
                         app:icon="@drawable/ic_delete" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnDataDocs"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:icon="@drawable/ic_delete" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+
+            <TextView android:id="@+id/hdrAccel" style="@style/Latas.AccordionHeader" />
+            <LinearLayout android:id="@+id/bodyAccel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
 
             <com.google.android.material.card.MaterialCardView
                 style="@style/Latas.Card"
@@ -861,6 +939,11 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            </LinearLayout>
+
+            <TextView android:id="@+id/hdrTools" style="@style/Latas.AccordionHeader" />
+            <LinearLayout android:id="@+id/bodyTools" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnImportModel"
                 style="@style/Widget.Material3.Button.TextButton"
@@ -890,6 +973,11 @@
                 android:text="@string/npu_kernels_test_note"
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
+
+            </LinearLayout>
+
+            <TextView android:id="@+id/hdrPrivacy" style="@style/Latas.AccordionHeader" />
+            <LinearLayout android:id="@+id/bodyPrivacy" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnReports"
@@ -933,6 +1021,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/view_log" />
+            </LinearLayout>
+        </LinearLayout>
+
         </LinearLayout>
 
     </LinearLayout>

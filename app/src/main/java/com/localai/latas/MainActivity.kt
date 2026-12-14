@@ -232,6 +232,7 @@ class MainActivity : AppCompatActivity() {
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
             ?: lastImageVariant()))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
+            syncImageDropdown()
             val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             if (!checkImage.isChecked) return@setOnCheckedStateChangeListener
             val v = when (checkedId) {
@@ -262,6 +263,7 @@ class MainActivity : AppCompatActivity() {
                 val last = lastImageVariant()
                 imageManager.select(last)
                 toggleImageModel.check(chipFor(last))
+                syncImageDropdown()
             } else {
                 imageManager.select(null)
             }
@@ -348,6 +350,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        syncImageDropdown()
         modelAdapter = ModelOptionAdapter()
         actvModel.setAdapter(modelAdapter)
         actvModel.setOnItemClickListener { _, _, position, _ ->
@@ -1135,17 +1138,87 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupHelpAndAdvanced() {
         findViewById<View>(R.id.btnHelp).setOnClickListener { showHelp() }
-        val header = findViewById<TextView>(R.id.tvAdvancedHeader)
-        val body = findViewById<View>(R.id.llAdvanced)
-        fun apply(open: Boolean) {
-            body.isVisible = open
-            header.text = if (open) tr("Advanced ▾", "Avanzado ▾") else tr("Advanced ▸", "Avanzado ▸")
+        setupTabs()
+        setupAccordions()
+        // Documents: the search options are folded away so the card stays short.
+        val optBody = findViewById<View>(R.id.llKnowledgeOptions)
+        val optHeader = findViewById<TextView>(R.id.tvKnowledgeOptionsToggle)
+        fun applyOpts(open: Boolean) {
+            optBody.isVisible = open
+            optHeader.text = (if (open) "▾ " else "▸ ") + tr("Search options", "Opciones de búsqueda")
         }
-        apply(prefs.getBoolean(PREF_ADVANCED_OPEN, false))
-        header.setOnClickListener {
-            val open = !body.isVisible
-            prefs.edit().putBoolean(PREF_ADVANCED_OPEN, open).apply()
-            apply(open)
+        applyOpts(false)
+        optHeader.setOnClickListener { applyOpts(!optBody.isVisible) }
+        // The same document manager as the card's "Manage" button, next to the memory wipe.
+        findViewById<MaterialButton>(R.id.btnDataDocs).apply {
+            text = tr("Manage or delete documents", "Gestionar o borrar documentos")
+            setOnClickListener { manageKnowledge() }
+        }
+    }
+
+    /** "Main" and "Settings" tabs: the screen is two short pages instead of one long scroll. */
+    private fun setupTabs() {
+        val tabs = findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabsMain)
+        val main = findViewById<View>(R.id.pageMain)
+        val settings = findViewById<View>(R.id.pageSettings)
+        val scroll = findViewById<androidx.core.widget.NestedScrollView>(R.id.scrollRoot)
+        tabs.addTab(tabs.newTab().setText(tr("Main", "Principal")))
+        tabs.addTab(tabs.newTab().setText(tr("Settings", "Configuración")))
+        fun show(i: Int) {
+            main.isVisible = i == 0
+            settings.isVisible = i == 1
+            scroll.scrollTo(0, 0)
+            prefs.edit().putInt(PREF_TAB, i).apply()
+        }
+        tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) = show(tab.position)
+            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+        })
+        val start = prefs.getInt(PREF_TAB, 0).coerceIn(0, 1)
+        tabs.getTabAt(start)?.select()
+        show(start)
+    }
+
+    /** Settings groups: a header row opens or closes its body, one at a time, so the page never becomes a long list. */
+    private fun setupAccordions() {
+        val groups = listOf(
+            Triple(R.id.hdrData, R.id.bodyData, tr("🧠 Memory and data", "🧠 Memoria y datos")),
+            Triple(R.id.hdrAccel, R.id.bodyAccel, tr("⚡ Voice and acceleration", "⚡ Voz y aceleración")),
+            Triple(R.id.hdrTools, R.id.bodyTools, tr("🛠️ Models and tools", "🛠️ Modelos y herramientas")),
+            Triple(R.id.hdrPrivacy, R.id.bodyPrivacy, tr("🔒 Privacy, filters and legal", "🔒 Privacidad, filtros y legal"))
+        )
+        fun open(openId: Int?) {
+            groups.forEach { (h, b, t) ->
+                val isOpen = b == openId
+                findViewById<View>(b).isVisible = isOpen
+                findViewById<TextView>(h).text = (if (isOpen) "▾  " else "▸  ") + t
+            }
+            prefs.edit().putInt(PREF_SETTINGS_OPEN, openId ?: 0).apply()
+        }
+        groups.forEach { (h, b, _) ->
+            findViewById<View>(h).setOnClickListener { open(if (findViewById<View>(b).isVisible) null else b) }
+        }
+        val saved = prefs.getInt(PREF_SETTINGS_OPEN, 0)
+        open(groups.firstOrNull { it.second == saved }?.second)
+    }
+
+    /** Keeps the compact image-model dropdown in step with the (hidden) chips that hold the selection. */
+    private fun syncImageDropdown() {
+        val actv = findViewById<MaterialAutoCompleteTextView>(R.id.actvImageModel)
+        val chips = (0 until toggleImageModel.childCount).mapNotNull { toggleImageModel.getChildAt(it) as? com.google.android.material.chip.Chip }
+            .filter { it.isVisible }
+        val checked = toggleImageModel.checkedChipId
+        val labels = chips.map { it.text.toString() + if (!it.isEnabled && it.id != checked) tr("  (not available)", "  (no disponible)") else "" }
+        actv.setAdapter(NoFilterArrayAdapter(this, labels))
+        actv.setText(chips.firstOrNull { it.id == checked }?.text?.toString().orEmpty(), false)
+        actv.setOnItemClickListener { _, _, pos, _ ->
+            val chip = chips[pos]
+            if (chip.isEnabled) toggleImageModel.check(chip.id)
+            else {
+                actv.setText(chips.firstOrNull { it.id == checked }?.text?.toString().orEmpty(), false)
+                Toast.makeText(this, NpuSupport.accelUnsupportedReason() ?: tr("Not available on this phone.", "No disponible en este teléfono."), Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -1167,8 +1240,27 @@ class MainActivity : AppCompatActivity() {
             tr("<b>Content filters</b>: on by default (Advanced; the protection of minors is always on and cannot be turned off); they refuse sexual content involving minors, explicit sexual content, undressing or fake pictures of real people, graphic violence, hate and self-harm. They are keyword filters: they stop the clear cases and are not a guarantee.<br><br>", "<b>Filtros de contenido</b>: activados por defecto (Avanzado; la protección de menores está siempre activada y no se puede desactivar); rechazan contenido sexual con menores, contenido sexual explícito, desnudar o hacer imágenes falsas de personas reales, violencia gráfica, odio y autolesión. Son filtros de palabras clave: detienen los casos claros y no son una garantía.<br><br>") +
             tr("Everything runs on the phone, without sending data to AI servers.<br><br>", "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>")
         // Android's Html has no <code> (<tt> is monospace) and ignores line breaks; Telegram's expandable blocks show open.
-        val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")
-        HelpActivity.open(this, html)
+        // The help opens as a list of folded sections (no endless scroll): the app guide first, then each command group.
+        val sections = mutableListOf<Pair<String, String>>()
+        intro.split(Regex("(?<=<br><br>)(?=<b>)")).forEach { part ->
+            val title = Regex("<b>(.*?)</b>").find(part)?.groupValues?.get(1)?.trim()?.trimEnd(':') ?: return@forEach
+            sections += title to part.removePrefix("<b>$title</b>").trimStart(':', ' ').removePrefix("<br>").removeSuffix("<br><br>")
+        }
+        var curTitle: String? = null
+        val cur = StringBuilder()
+        fun flush() {
+            curTitle?.let { sections += it to cur.toString().trim().replace("\n", "<br>") }
+            cur.setLength(0)
+        }
+        com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>")
+            .replace(Regex("<blockquote[^>]*>"), "").replace("</blockquote>", "").lines().forEach { line ->
+                val t = line.trim()
+                val heading = t.isNotEmpty() && t[0].code > 0x2000 && t.endsWith("</b>") && t.indexOf("<b>") in 1..4
+                if (heading) { flush(); curTitle = t.replace(Regex("<[^>]+>"), "").trim() } else cur.append(line).append('\n')
+            }
+        flush()
+        sections.removeAll { it.second.isBlank() }
+        HelpActivity.open(this, sections)
     }
 
     private fun renderWhisper(preparing: Boolean) {
@@ -1764,7 +1856,8 @@ class MainActivity : AppCompatActivity() {
         private const val MODE_SERVER = "server"   // API for computers (OpenAI / Anthropic style)
         private const val MODE_HOST = "host"       // phone host: another phone with LATAS is the screen
         private const val MODE_REMOTE = "remote"
-        private const val PREF_ADVANCED_OPEN = "ADVANCED_OPEN"
+        private const val PREF_TAB = "MAIN_TAB"
+        private const val PREF_SETTINGS_OPEN = "SETTINGS_OPEN_GROUP"
         private const val PREF_LOCAL_MMPROJ = "LOCAL_MMPROJ"
         private const val NO_IMAGE_STATE = "image-off"
     }
