@@ -55,9 +55,9 @@
     <string name="chat_open_video">▶ Play video</string>
     <string name="chat_open_file">Open file</string>
     <string name="chat_delete_title">Delete the whole chat?</string>
-    <string name="chat_delete_body">This deletes every message of this chat, every picture, video and document it made, the photos you attached, and the conversation memory. It cannot be undone. Reports you already made are kept (delete them in Advanced → Reports).</string>
+    <string name="chat_delete_body">This deletes every message of this chat, every picture, video and document it made, the photos you attached, and the conversation memory. It cannot be undone. Reports you already made are kept (delete them in Settings → Privacy → Reports).</string>
     <string name="chat_deleted">Chat deleted.</string>
-    <string name="chat_report_saved">Report saved on the phone (Advanced → Reports).</string>
+    <string name="chat_report_saved">Report saved on the phone (Settings → Privacy → Reports).</string>
     <string name="chat_open_chat">Open chat</string>
     <string name="conn_mode_server">API for computers (OpenAI)</string>
     <string name="conn_mode_host">Phone host</string>

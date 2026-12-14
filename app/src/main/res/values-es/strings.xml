@@ -55,9 +55,9 @@
     <string name="chat_open_video">▶ Reproducir vídeo</string>
     <string name="chat_open_file">Abrir archivo</string>
     <string name="chat_delete_title">¿Borrar todo el chat?</string>
-    <string name="chat_delete_body">Se borran todos los mensajes de este chat, todas las imágenes, vídeos y documentos que generó, las fotos que adjuntaste y la memoria de la conversación. No se puede deshacer. Las denuncias que ya hiciste se conservan (bórralas en Avanzado → Informes).</string>
+    <string name="chat_delete_body">Se borran todos los mensajes de este chat, todas las imágenes, vídeos y documentos que generó, las fotos que adjuntaste y la memoria de la conversación. No se puede deshacer. Las denuncias que ya hiciste se conservan (bórralas en Configuración → Privacidad → Informes).</string>
     <string name="chat_deleted">Chat borrado.</string>
-    <string name="chat_report_saved">Denuncia guardada en el móvil (Avanzado → Informes).</string>
+    <string name="chat_report_saved">Denuncia guardada en el móvil (Configuración → Privacidad → Informes).</string>
     <string name="chat_open_chat">Abrir chat</string>
     <string name="conn_mode_server">API para ordenadores (OpenAI)</string>
     <string name="conn_mode_host">Anfitrión de teléfono</string>
