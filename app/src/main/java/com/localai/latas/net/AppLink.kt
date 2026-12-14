@@ -256,8 +256,8 @@ class AppClient(private val host: String, private val port: Int, private val ctx
 
     /** Pairs this phone with the host. Returns the model name, or throws. */
     fun pair(secret: String, deviceName: String): String {
-        val (st, t) = post("/app/pair", Json.write(mapOf("secret" to secret, "name" to deviceName)).toByteArray(), "application/json")
-        if (st != 200) throw IOException(if (st == 401) "wrong or expired code" else "host answered $st")
+        val (st, t) = post("/app/pair", Json.write(mapOf("secret" to secret, "name" to deviceName)).toByteArray(), "application/json", 75_000)   // the host waits up to 60 s for its owner to accept
+        if (st != 200) throw IOException(if (st == 401) "wrong or expired code" else if (st == 403) "the host did not accept the pairing" else "host answered $st")
         return (Json.parseObject(t)["model"] as? String).orEmpty()
     }
     /** True if the host with the pinned key answers here and still knows this phone (used to find the host again at another address). */

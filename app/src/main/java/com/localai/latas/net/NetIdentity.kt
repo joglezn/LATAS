@@ -26,10 +26,19 @@ import javax.security.auth.x500.X500Principal
  * self-signed certificate built from it ([CertBuilder]). The same key is used for the phone-to-phone link and for the HTTPS of the API.
  */
 object NetIdentity {
-    private const val ALIAS = "latas_net_key"
+    // "latas_net_key" (beta.5) was made without DIGEST_NONE: Android signs the TLS handshake with "ECDSA without digest" and the Keystore refused it (SSLHandshakeException).
+    private const val OLD_ALIAS = "latas_net_key"
+    private const val ALIAS = "latas_net_key2"
     private const val PROVIDER = "AndroidKeyStore"
 
     private fun ks(): KeyStore = KeyStore.getInstance(PROVIDER).apply { load(null) }
+
+    /** Replaces the key of beta.5 by one that works in TLS. True if the old key was there (and so every pairing made with it is void). */
+    @Synchronized fun migrate(): Boolean = try {
+        val old = ks().containsAlias(OLD_ALIAS)
+        if (old) ks().deleteEntry(OLD_ALIAS)
+        ensure(); old
+    } catch (_: Exception) { false }
 
     @Synchronized private fun ensure() {
         if (ks().containsAlias(ALIAS)) return
@@ -37,7 +46,7 @@ object NetIdentity {
         kpg.initialize(
             KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
                 .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
+                .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
                 .setCertificateSubject(X500Principal("CN=LATAS"))
                 .build()
         )

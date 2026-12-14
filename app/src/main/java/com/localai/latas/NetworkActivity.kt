@@ -44,6 +44,9 @@ class NetworkActivity : AppCompatActivity() {
     private var askDialog: androidx.appcompat.app.AlertDialog? = null
     /** Pairs with the code the camera read; set by the "Remote client" screen. */
     private var scanned: String? = null
+    /** What the pairing says ("Pairing…" or the error). Kept here, not in a view: the screen is drawn again (onResume, state changes) and a view would be lost. */
+    private var pairMessage: String? = null
+    private var pairing = false
     // The result can arrive before the screen is drawn again (Android may have recreated it): keep it and pair as soon as the "Remote client" screen exists.
     private val scan = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringExtra(QrScanActivity.EXTRA_TEXT)?.let { scanned = it; render() }
@@ -302,31 +305,39 @@ class NetworkActivity : AppCompatActivity() {
                 }
             })
         }
-        val result = text("", small = true)
         fun pairWith(raw: String) {
+            if (pairing) return
             val code = PairingCode.parse(raw)
-            if (code == null) { result.text = tr("That is not a valid code (it must come from the host phone, on your private network).", "Ese código no es válido (debe venir del teléfono anfitrión, en tu red privada)."); return }
-            result.text = tr("Pairing…", "Emparejando…")
+            if (code == null) {
+                pairMessage = tr("That is not a valid code (it must come from the host phone, on your private network).", "Ese código no es válido (debe venir del teléfono anfitrión, en tu red privada).")
+                Toast.makeText(this, pairMessage, Toast.LENGTH_LONG).show(); return
+            }
+            pairing = true
+            pairMessage = tr("Pairing… the host phone will ask you to accept this phone (keep its \"Network\" screen open).", "Emparejando… el teléfono anfitrión te pedirá aceptar este teléfono (mantén abierta su pantalla «Red»).")
             lifecycleScope.launch {
                 val msg = withContext(Dispatchers.IO) {
                     try {
+                        // The host waits up to 60 s for its owner to accept: wait longer than that.
                         val client = AppClient(code.host, code.port, NetIdentity.clientContext(NetIdentity.certificate(emptyList(), 3650), code.hostFingerprint))
                         val model = client.pair(code.secret, android.os.Build.MODEL ?: "phone")
                         store.remoteHost = NetStore.RemoteHost(code.host, code.port, code.hostFingerprint, model); store.remoteAfter = 0; store.remoteEpoch = 0
                         null
-                    } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
+                    } catch (e: Exception) { "${e.javaClass.simpleName}${e.message?.let { m -> ": $m" } ?: ""} (${code.host}:${code.port})" }
                 }
-                if (msg == null) render() else result.text = tr("Could not pair: $msg. Check that both phones are on the same network and that the code is fresh.", "No se pudo emparejar: $msg. Comprueba que los dos teléfonos están en la misma red y que el código es reciente.")
+                pairing = false
+                pairMessage = if (msg == null) null else tr("Could not pair: $msg. Check that both phones are on the same network and that the code is fresh.", "No se pudo emparejar: $msg. Comprueba que los dos teléfonos están en la misma red y que el código es reciente.")
+                if (msg != null) Toast.makeText(this@NetworkActivity, pairMessage, Toast.LENGTH_LONG).show()
+                render()
             }
         }
         scanned?.let { scanned = null; pairWith(it) }
+        pairMessage?.let { root.addView(text(it, bold = true)) }
         root.addView(text(tr("Pair with the host phone: on the host choose \"Phone host\", start it and press \"Pair a phone\". Then scan its QR code here.",
             "Emparejar con el teléfono anfitrión: en el anfitrión elige «Anfitrión de teléfono», inícialo y pulsa «Emparejar un teléfono». Después escanea aquí su código QR."), small = true))
         root.addView(button(tr("Scan the QR code", "Escanear el código QR")) { scan.launch(Intent(this, QrScanActivity::class.java)) })
         root.addView(text(tr("No camera? Paste the code of the host phone instead:", "¿Sin cámara? Pega en su lugar el código del teléfono anfitrión:"), small = true))
         val et = EditText(this).apply { hint = "latas://pair?…"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE; minLines = 2 }
         root.addView(et)
-        root.addView(button(tr("Pair", "Emparejar")) { pairWith(et.text.toString()) })
-        root.addView(result)
+        root.addView(button(tr("Pair", "Emparejar")) { pairWith(et.text.toString()); render() })
     }
 }

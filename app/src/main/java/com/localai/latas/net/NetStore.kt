@@ -23,6 +23,10 @@ import javax.crypto.spec.GCMParameterSpec
  * and, unlike the token, never in plain text: if the Keystore cannot be used the key is not saved and the server does not start.
  */
 class NetStore(private val prefs: SharedPreferences) {
+    init {
+        // The identity key changed (beta.5 key could not do TLS): the pairings made with the old one cannot work any more.
+        if (NetIdentity.migrate()) prefs.edit().remove(P_PAIRED).remove(P_REMOTE).remove(P_EPOCH).remove(P_AFTER).apply()
+    }
     companion object {
         private const val ALIAS = "latas_net_secret_key"
         /** The key in memory: every request is checked against it, and asking the Keystore each time would let a stranger make the phone work by sending wrong keys. */
