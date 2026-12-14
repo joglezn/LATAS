@@ -3,6 +3,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- To know whether there is a working internet connection (the web search is skipped without one). Nothing is read about the network except that. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Test builds only (-Platas.appIdSuffix): shared models folder. In every other build this resolves to INTERNET again. -->
+    <uses-permission android:name="${sharedModelsPermission}" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

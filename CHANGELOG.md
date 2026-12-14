@@ -109,3 +109,4 @@ First version meant to be published. Beta: a lot of it has not been run on a pho
 - Vision: the message now says why it is off; option to keep it with little RAM.
 
 - Offline documents: words of a question that name the document itself (a product, a model, the parties of a contract) count as found in every page of that document, so a page with the answer that never repeats them is no longer discarded; new PC test `tools/test_knowledge.sh` (two kinds of documents besides the manual).
+- Test builds (`-Platas.appIdSuffix`) keep their models in Downloads/LATAS/models (all-files access) so test builds share them. Store builds are unchanged and never ask for that permission.
