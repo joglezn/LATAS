@@ -11,9 +11,46 @@ import com.localai.latas.memory.PendingTurn
 
 class AgentOrchestrator(
     private val llamaClient: LlamaApiClient,
-    private val memoryManager: AdvancedMemoryManager
+    private val memoryManager: AdvancedMemoryManager,
+    /** "High effort": a second pass of the model checks the answers that rest on sources (web pages, the user's documents). Off by default. */
+    private val highEffort: () -> Boolean = { false }
 ) {
-    private companion object { const val QUOTE_CHARS = 700 }
+    private companion object { const val QUOTE_CHARS = 700; const val VERIFY_SOURCE_CHARS = 6000 }
+
+    /**
+     * High effort, second pass: the model gets the question, the first answer and the sources it was built from, and is asked to check
+     * every claim against them. Returns the first answer when everything is supported (or when the second pass fails or is unreadable),
+     * otherwise the corrected answer with a note. Costs one more generation, so it only runs when the switch is on and there are sources.
+     */
+    private suspend fun verify(question: String, draft: String, sources: String): String {
+        if (!highEffort() || sources.isBlank() || draft.isBlank() || draft.startsWith("⚠️")) return draft
+        val t0 = System.currentTimeMillis()
+        val prompt = tr(
+            "Question: $question\n\nSources:\n${sources.take(VERIFY_SOURCE_CHARS)}\n\nDraft answer:\n$draft\n\n" +
+                "[Internal instruction. Check every claim of the draft answer against the sources. If every claim is supported by them, reply with exactly: OK. " +
+                "Otherwise reply with the corrected answer only: remove what the sources do not support or mark it \"(not confirmed by the sources)\", " +
+                "keep the citations [1], [2]… and the language of the draft. Do not add anything the sources do not say.]",
+            "Pregunta: $question\n\nFuentes:\n${sources.take(VERIFY_SOURCE_CHARS)}\n\nBorrador de respuesta:\n$draft\n\n" +
+                "[Instrucción interna. Comprueba cada afirmación del borrador contra las fuentes. Si todas están respaldadas por ellas, responde exactamente: OK. " +
+                "Si no, responde solo con la respuesta corregida: quita lo que las fuentes no respaldan o márcalo con \"(no confirmado por las fuentes)\", " +
+                "conserva las citas [1], [2]… y el idioma del borrador. No añadas nada que las fuentes no digan.]"
+        )
+        val messages = org.json.JSONArray()
+            .put(org.json.JSONObject().put("role", "system").put("content", tr("You are a strict fact checker. You only use the sources you are given.", "Eres un verificador de datos estricto. Solo usas las fuentes que se te dan.")))
+            .put(org.json.JSONObject().put("role", "user").put("content", prompt))
+        val checked = try {
+            llamaClient.generateChatCompletion(messages, maxTokens = 512, temperature = 0.1f).trim()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            ""
+        }
+        val norm = checked.trimStart('*', '"', '«', ' ').uppercase()
+        val unchanged = checked.isBlank() || checked.startsWith("⚠️") || (norm.startsWith("OK") && norm.length <= 12)
+        android.util.Log.i("LATAS_AGENT", "Esfuerzo alto: ${if (unchanged) "sin cambios" else "respuesta corregida (${checked.length} caracteres)"} en ${System.currentTimeMillis() - t0} ms")
+        if (unchanged) return draft
+        return checked + "\n\n" + tr("🔍 High effort: corrected in a second pass against the sources.", "🔍 Esfuerzo alto: corregida en una segunda pasada contra las fuentes.")
+    }
 
     /** The last answered turn, written to memory by [afterReply] once the reply was sent. */
     private var pendingTurn: PendingTurn? = null
@@ -23,7 +60,8 @@ class AgentOrchestrator(
         val t0 = System.currentTimeMillis()
         val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)
         android.util.Log.i("LATAS_AGENT", "Contexto preparado (${messagesPayload.length()} mensajes) en ${System.currentTimeMillis() - t0} ms; generando…")
-        val response = llamaClient.generateChatCompletion(messagesPayload)
+        var response = llamaClient.generateChatCompletion(messagesPayload)
+        response = verify(userPrompt, response, memoryManager.sourcesText())
         android.util.Log.i("LATAS_AGENT", "Respuesta lista: ${response.length} caracteres, ${System.currentTimeMillis() - t0} ms en total")
         pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
         return response
@@ -45,7 +83,7 @@ class AgentOrchestrator(
             return tr("📚 Nothing in your documents matches that" + (if (topic.isNotEmpty()) " (topic: $topic)" else "") + ". Try other words" + (if (topic.isNotEmpty()) " or change the topic in the app" else "") + ".",
                 "📚 No hay nada en tus documentos que coincida" + (if (topic.isNotEmpty()) " (tema: $topic)" else "") + ". Prueba con otras palabras" + (if (topic.isNotEmpty()) " o cambia el tema en la app" else "") + ".")
         }
-        val response = llamaClient.generateChatCompletion(payload)
+        val response = verify(userPrompt, llamaClient.generateChatCompletion(payload), memoryManager.sourcesText())
         pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
         return response
     }
@@ -134,7 +172,8 @@ class AgentOrchestrator(
         }
         val t0 = System.currentTimeMillis()
         val payload = memoryManager.buildPayload(sessionId, prompt, useKnowledge = false)
-        val response = llamaClient.generateChatCompletion(payload)
+        val webText = sources.mapIndexed { i, s -> "[${i + 1}] ${s.title}\n${s.text}" }.joinToString("\n\n")
+        val response = verify(question, llamaClient.generateChatCompletion(payload), webText)
         android.util.Log.i("LATAS_AGENT", "Respuesta con ${sources.size} fuentes web en ${System.currentTimeMillis() - t0} ms")
         pendingTurn = memoryManager.newTurn(sessionId, tr("[Web search] $question", "[Búsqueda web] $question"), response)
         return response

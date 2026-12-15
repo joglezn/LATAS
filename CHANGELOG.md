@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **High effort (new option, off by default).** In Settings, "High effort" makes the model check, in a second pass, the answers that rest on sources: web search results and your offline documents. It reads the draft answer against those sources and corrects what they do not support (marked with a note). It costs one more generation per such answer, so replies take longer; answers without sources are not affected. Not yet tested on a phone.
+
 - **Friendlier main screen.** The app now has two tabs, **Main** and **Settings**, instead of one long page. The image model is picked from a compact dropdown (instead of eleven chips), the document search options are folded under "Search options", and Settings is grouped into four sections that open one at a time (memory and data, voice and acceleration, models and tools, privacy and legal). The delete buttons for memory and documents sit together under "Memory and data". The help is a list of folded sections instead of one endless page.
 
 - **Fix: pairing two phones failed with `SSLHandshakeException`.** The key that identifies the phone on the network was created without the permission Android needs to sign the TLS handshake with it. It is now created with it. The old key is replaced at the first start, so **phones paired with beta.5 must pair again** (and the certificate of the API for computers must be copied again, because its fingerprint changes).

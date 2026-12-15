@@ -71,6 +71,9 @@ class AdvancedMemoryManager(
     /** True when the prompt built last carries pieces of the documents. */
     fun hasSources(): Boolean = lastHits.isNotEmpty()
 
+    /** The text of the pieces of the last prompt, numbered like the model saw them, for the high-effort second pass ("" if none). Does not forget them. */
+    fun sourcesText(): String = lastHits.mapIndexed { i, h -> "[${i + 1}] ${h.docName} p.${h.page}\n${h.text.trim()}" }.joinToString("\n\n")
+
     fun takeSources(reply: String = ""): String {
         val hits = lastHits
         lastHits = emptyList()

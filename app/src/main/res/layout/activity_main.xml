@@ -756,6 +756,14 @@
             android:text="@string/check_auto_web"
             android:textAppearance="?attr/textAppearanceBodyLarge" />
 
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/checkHighEffort"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="@string/check_high_effort"
+            android:textAppearance="?attr/textAppearanceBodyLarge" />
+
         
 
         <!-- ============ Advanced (collapsed) ============ -->

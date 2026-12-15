@@ -432,6 +432,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        findViewById<CompoundButton>(R.id.checkHighEffort).apply {
+            isChecked = prefs.getBoolean(TelegramLlamaService.PREF_HIGH_EFFORT, false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(TelegramLlamaService.PREF_HIGH_EFFORT, checked).apply()
+            }
+        }
+
         // Memory counts while the screen is visible (the bot writes to it in the background).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

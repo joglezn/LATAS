@@ -207,7 +207,7 @@ class TelegramLlamaService : Service() {
             }
             val memoryManager = AdvancedMemoryManager(db, llamaClient, com.localai.latas.knowledge.KnowledgeStore(applicationContext, db))
             val modelManager = ModelManager(modelsDir, com.localai.latas.llama.SharedModels.searchDirs(applicationContext))
-            val orchestrator = AgentOrchestrator(llamaClient, memoryManager)
+            val orchestrator = AgentOrchestrator(llamaClient, memoryManager, highEffort = { prefs.getBoolean(PREF_HIGH_EFFORT, false) })
             val voiceManager = VoiceManager(botToken, cacheDir, whisperEngine)
             val commandProcessor = CommandProcessor(
                 memoryManager = memoryManager,
@@ -466,6 +466,8 @@ class TelegramLlamaService : Service() {
         const val PREF_SHOW_SPEED = "SHOW_SPEED"
         /** Search the web by itself when a question needs current information (on by default). */
         const val PREF_AUTO_WEB = "AUTO_WEB_SEARCH"
+        /** High effort: a second pass of the model checks answers that rest on web pages or documents (off by default; costs one more generation). */
+        const val PREF_HIGH_EFFORT = "HIGH_EFFORT"
         /** Draw with the GPU (OpenCL) on the CPU image models; separate from the text model's GPU setting. */
         const val PREF_IMAGE_GPU = "IMAGE_GPU"
         /** NPU XL sampling schedule: "ays" (default, Align Your Steps) or "uniform" (evenly spaced timesteps). Read at every picture, so a change applies at once. */
