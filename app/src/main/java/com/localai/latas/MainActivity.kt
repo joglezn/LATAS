@@ -232,6 +232,7 @@ class MainActivity : AppCompatActivity() {
         toggleImageModel.check(chipFor(imageManager.selectedVariant()
             ?: lastImageVariant()))
         toggleImageModel.setOnCheckedStateChangeListener { _, checkedIds ->
+            syncImageDropdown()
             val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             if (!checkImage.isChecked) return@setOnCheckedStateChangeListener
             val v = when (checkedId) {
@@ -262,6 +263,7 @@ class MainActivity : AppCompatActivity() {
                 val last = lastImageVariant()
                 imageManager.select(last)
                 toggleImageModel.check(chipFor(last))
+                syncImageDropdown()
             } else {
                 imageManager.select(null)
             }
@@ -348,6 +350,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        syncImageDropdown()
         modelAdapter = ModelOptionAdapter()
         actvModel.setAdapter(modelAdapter)
         actvModel.setOnItemClickListener { _, _, position, _ ->
@@ -1135,17 +1138,87 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupHelpAndAdvanced() {
         findViewById<View>(R.id.btnHelp).setOnClickListener { showHelp() }
-        val header = findViewById<TextView>(R.id.tvAdvancedHeader)
-        val body = findViewById<View>(R.id.llAdvanced)
-        fun apply(open: Boolean) {
-            body.isVisible = open
-            header.text = if (open) tr("Advanced ▾", "Avanzado ▾") else tr("Advanced ▸", "Avanzado ▸")
+        setupTabs()
+        setupAccordions()
+        // Documents: the search options are folded away so the card stays short.
+        val optBody = findViewById<View>(R.id.llKnowledgeOptions)
+        val optHeader = findViewById<TextView>(R.id.tvKnowledgeOptionsToggle)
+        fun applyOpts(open: Boolean) {
+            optBody.isVisible = open
+            optHeader.text = (if (open) "▾ " else "▸ ") + tr("Search options", "Opciones de búsqueda")
         }
-        apply(prefs.getBoolean(PREF_ADVANCED_OPEN, false))
-        header.setOnClickListener {
-            val open = !body.isVisible
-            prefs.edit().putBoolean(PREF_ADVANCED_OPEN, open).apply()
-            apply(open)
+        applyOpts(false)
+        optHeader.setOnClickListener { applyOpts(!optBody.isVisible) }
+        // The same document manager as the card's "Manage" button, next to the memory wipe.
+        findViewById<MaterialButton>(R.id.btnDataDocs).apply {
+            text = tr("Manage or delete documents", "Gestionar o borrar documentos")
+            setOnClickListener { manageKnowledge() }
+        }
+    }
+
+    /** "Main" and "Settings" tabs: the screen is two short pages instead of one long scroll. */
+    private fun setupTabs() {
+        val tabs = findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabsMain)
+        val main = findViewById<View>(R.id.pageMain)
+        val settings = findViewById<View>(R.id.pageSettings)
+        val scroll = findViewById<androidx.core.widget.NestedScrollView>(R.id.scrollRoot)
+        tabs.addTab(tabs.newTab().setText(tr("Main", "Principal")))
+        tabs.addTab(tabs.newTab().setText(tr("Settings", "Configuración")))
+        fun show(i: Int) {
+            main.isVisible = i == 0
+            settings.isVisible = i == 1
+            scroll.scrollTo(0, 0)
+            prefs.edit().putInt(PREF_TAB, i).apply()
+        }
+        tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) = show(tab.position)
+            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+        })
+        val start = prefs.getInt(PREF_TAB, 0).coerceIn(0, 1)
+        tabs.getTabAt(start)?.select()
+        show(start)
+    }
+
+    /** Settings groups: a header row opens or closes its body, one at a time, so the page never becomes a long list. */
+    private fun setupAccordions() {
+        val groups = listOf(
+            Triple(R.id.hdrData, R.id.bodyData, tr("🧠 Memory and data", "🧠 Memoria y datos")),
+            Triple(R.id.hdrAccel, R.id.bodyAccel, tr("⚡ Voice and acceleration", "⚡ Voz y aceleración")),
+            Triple(R.id.hdrTools, R.id.bodyTools, tr("🛠️ Models and tools", "🛠️ Modelos y herramientas")),
+            Triple(R.id.hdrPrivacy, R.id.bodyPrivacy, tr("🔒 Privacy, filters and legal", "🔒 Privacidad, filtros y legal"))
+        )
+        fun open(openId: Int?) {
+            groups.forEach { (h, b, t) ->
+                val isOpen = b == openId
+                findViewById<View>(b).isVisible = isOpen
+                findViewById<TextView>(h).text = (if (isOpen) "▾  " else "▸  ") + t
+            }
+            prefs.edit().putInt(PREF_SETTINGS_OPEN, openId ?: 0).apply()
+        }
+        groups.forEach { (h, b, _) ->
+            findViewById<View>(h).setOnClickListener { open(if (findViewById<View>(b).isVisible) null else b) }
+        }
+        val saved = prefs.getInt(PREF_SETTINGS_OPEN, 0)
+        open(groups.firstOrNull { it.second == saved }?.second)
+    }
+
+    /** Keeps the compact image-model dropdown in step with the (hidden) chips that hold the selection. */
+    private fun syncImageDropdown() {
+        val actv = findViewById<MaterialAutoCompleteTextView>(R.id.actvImageModel)
+        val chips = (0 until toggleImageModel.childCount).mapNotNull { toggleImageModel.getChildAt(it) as? com.google.android.material.chip.Chip }
+            .filter { it.isVisible }
+        val checked = toggleImageModel.checkedChipId
+        val labels = chips.map { it.text.toString() + if (!it.isEnabled && it.id != checked) tr("  (not available)", "  (no disponible)") else "" }
+        actv.setAdapter(NoFilterArrayAdapter(this, labels))
+        actv.setText(chips.firstOrNull { it.id == checked }?.text?.toString().orEmpty(), false)
+        actv.setOnItemClickListener { _, _, pos, _ ->
+            val chip = chips[pos]
+            if (chip.isEnabled) toggleImageModel.check(chip.id)
+            else {
+                actv.setText(chips.firstOrNull { it.id == checked }?.text?.toString().orEmpty(), false)
+                Toast.makeText(this, NpuSupport.accelUnsupportedReason() ?: tr("Not available on this phone.", "No disponible en este teléfono."), Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -1159,16 +1232,35 @@ class MainActivity : AppCompatActivity() {
             tr("🎨 Draw: \"draw an astronaut cat\", /image or /img (\"Images\" check box and a downloaded model).<br>", "🎨 Dibujar: «dibuja un gato astronauta», /image o /img (casilla «Imágenes» y un modelo descargado).<br>") +
             tr("🎬 Video: /video with a topic, with your slides already written, or with a photo; /videop makes a presentation.<br>", "🎬 Vídeo: /video con un tema, con tus diapositivas ya escritas o con una foto; /videop crea una presentación.<br>") +
             tr("🔎 Web: /web or a question about current events (\"Search the web when needed\").<br>", "🔎 Web: /web o una pregunta de actualidad (casilla «Buscar en la web cuando haga falta»).<br>") +
-            tr("🚩 /report reports the last answer, picture or video (kept on the phone: Advanced → Reports).<br>", "🚩 /report denuncia la última respuesta, imagen o vídeo (se guarda en el teléfono: Avanzado → Informes).<br>") +
-            (if (com.localai.latas.BuildConfig.EDITION_PLAY) "" else tr("⚙️ Setting by command: /sched ays|uniform changes the NPU XL schedule at once (same switch as in \"Images\").<br><br>", "⚙️ Ajuste por comando: /sched ays|uniform cambia el calendario de NPU XL al momento (el mismo interruptor que en «Imágenes»).<br><br>")) +
+            tr("🚩 /report reports the last answer, picture or video (kept on the phone: Settings → Privacy → Reports).<br>", "🚩 /report denuncia la última respuesta, imagen o vídeo (se guarda en el teléfono: Configuración → Privacidad → Informes).<br>") +
+            (if (com.localai.latas.BuildConfig.EDITION_PLAY) "" else tr("⚙️ Setting by command: /sched ays|uniform changes the NPU XL schedule at once (same switch as in \"Images\").<br>", "⚙️ Ajuste por comando: /sched ays|uniform cambia el calendario de NPU XL al momento (el mismo interruptor que en «Imágenes»).<br>")) + "<br><br>" +
             tr("<b>Connection mode</b> (top of the screen): <i>Telegram</i> (you talk to your own bot; needs the bot token and your chat ID), <i>In-app chat</i> (a chat screen in this app, with no Telegram and no accounts), <i>API for computers</i> (computers and tools use the model of this phone through an OpenAI-style API), <i>Phone host</i> (another phone with LATAS is the screen and uses the model of this phone) or <i>Remote client</i> (this phone is only the screen of another phone that runs the model). One at a time: changing the mode stops the server; start it again with ▶.<br>", "<b>Modo de conexión</b> (arriba): <i>Telegram</i> (hablas con tu propio bot; hacen falta el token del bot y tu chat ID), <i>Chat en la app</i> (una pantalla de chat en esta app, sin Telegram ni cuentas), <i>API para ordenadores</i> (ordenadores y herramientas usan el modelo de este teléfono con una API estilo OpenAI), <i>Anfitrión de teléfono</i> (otro teléfono con LATAS es la pantalla y usa el modelo de este teléfono) o <i>Cliente remoto</i> (este teléfono es solo la pantalla de otro teléfono que ejecuta el modelo). Uno a la vez: al cambiar de modo se para el servidor; vuelve a iniciarlo con ▶.<br>") +
-            tr("<b>In-app chat</b>: start the server, tap \"Open chat\" and write. 📎 attaches a photo (the text you write is its caption). \"Report this\" under an answer saves a report on the phone. The menu → \"Delete chat\" erases every message, picture, video and document of the chat, the photos you attached and the conversation memory (reports are kept; delete them in Advanced → Reports). Voice notes are not available there yet.<br><br>", "<b>Chat en la app</b>: inicia el servidor, pulsa «Abrir chat» y escribe. 📎 adjunta una foto (el texto que escribas es su pie). «Denunciar esto» bajo una respuesta guarda una denuncia en el teléfono. El menú → «Borrar chat» elimina todos los mensajes, imágenes, vídeos y documentos del chat, las fotos que adjuntaste y la memoria de la conversación (las denuncias se conservan; bórralas en Avanzado → Informes). Las notas de voz aún no están disponibles ahí.<br><br>") +
+            tr("<b>In-app chat</b>: start the server, tap \"Open chat\" and write. 📎 attaches a photo (the text you write is its caption). \"Report this\" under an answer saves a report on the phone. The menu → \"Delete chat\" erases every message, picture, video and document of the chat, the photos you attached and the conversation memory (reports are kept; delete them in Settings → Privacy → Reports). Voice notes are not available there yet.<br><br>", "<b>Chat en la app</b>: inicia el servidor, pulsa «Abrir chat» y escribe. 📎 adjunta una foto (el texto que escribas es su pie). «Denunciar esto» bajo una respuesta guarda una denuncia en el teléfono. El menú → «Borrar chat» elimina todos los mensajes, imágenes, vídeos y documentos del chat, las fotos que adjuntaste y la memoria de la conversación (las denuncias se conservan; bórralas en Configuración → Privacidad → Informes). Las notas de voz aún no están disponibles ahí.<br><br>") +
             tr("<b>Network: use the model from a computer or another phone</b><br><b>Before you start</b>: both devices on the same Wi-Fi (the main network of the router, not a guest network: those usually block devices from seeing each other), or both on a VPN such as Tailscale, or the computer connected to this phone's hotspot. The server never listens on mobile data and nothing goes through any server of the developer.<br><b>A computer (API)</b>: 1) choose the mode <i>API for computers</i>, 2) press ▶ and wait for the model to load, 3) tap \"Network settings\": it shows the address (for example https://192.168.1.5:8443) and lets you copy the <b>key</b> and the <b>certificate</b>. 4) Save the certificate on the computer as <tt>latas.pem</tt> and use it with the key:<br><tt>curl --cacert latas.pem https://IP:8443/v1/chat/completions -H \"Authorization: Bearer KEY\" -H \"Content-Type: application/json\" -d '{\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}'</tt><br>OpenAI-style programs (Open WebUI, Continue, Aider…): base URL <tt>https://IP:8443/v1</tt> and API key = the key. Claude Code (experimental, Anthropic style): <tt>ANTHROPIC_BASE_URL=https://IP:8443</tt>, <tt>ANTHROPIC_API_KEY=KEY</tt>, <tt>NODE_EXTRA_CA_CERTS=latas.pem</tt>. If the phone's IP changes, copy the certificate again. Turning HTTPS off is possible but the key and the text then travel unencrypted.<br>Limits: one request at a time; the phone model has a small context, so very large prompts (such as Claude Code's) can be refused or take minutes; images are not accepted; the content filters, including the protection of minors, apply to every request.<br><b>Another phone with LATAS</b> (the other phone is only the screen): on the phone that runs the model choose <i>Phone host</i>, press ▶, \"Network settings\" → \"Pair a phone\": it shows a <b>QR code</b>. On the other phone choose <i>Remote client</i>, \"Network settings\" → \"Scan the QR code\" (if there is no camera you can paste the code as text), then press ▶ and \"Open chat\". The code works once and for 5 minutes, and the host asks you to accept the phone (name and fingerprint) before it gets in: share the code only with that phone. Only <b>one phone</b> can be paired at a time: to pair another, revoke the current one first (also needed after reinstalling LATAS on the remote phone). The link is encrypted end to end and only the paired phone gets in.<br><b>Security</b>: the \"Security\" card in Network settings shows what protects each connection and the fingerprints to compare. Change the key (\"New key\") if you think it leaked: the old one stops working at once.<br><br>", "<b>Red: usar el modelo desde un ordenador u otro teléfono</b><br><b>Antes de empezar</b>: los dos dispositivos en la misma Wi-Fi (la red principal del router, no la de invitados: suelen impedir que los dispositivos se vean), o los dos en una VPN como Tailscale, o el ordenador conectado a la zona Wi-Fi de este teléfono. El servidor nunca escucha en datos móviles y nada pasa por ningún servidor del desarrollador.<br><b>Un ordenador (API)</b>: 1) elige el modo <i>API para ordenadores</i>, 2) pulsa ▶ y espera a que cargue el modelo, 3) pulsa «Ajustes de red»: muestra la dirección (por ejemplo https://192.168.1.5:8443) y deja copiar la <b>clave</b> y el <b>certificado</b>. 4) Guarda el certificado en el ordenador como <tt>latas.pem</tt> y úsalo con la clave:<br><tt>curl --cacert latas.pem https://IP:8443/v1/chat/completions -H \"Authorization: Bearer CLAVE\" -H \"Content-Type: application/json\" -d '{\"messages\":[{\"role\":\"user\",\"content\":\"Hola\"}]}'</tt><br>Programas estilo OpenAI (Open WebUI, Continue, Aider…): URL base <tt>https://IP:8443/v1</tt> y clave de API = la clave. Claude Code (experimental, estilo Anthropic): <tt>ANTHROPIC_BASE_URL=https://IP:8443</tt>, <tt>ANTHROPIC_API_KEY=CLAVE</tt>, <tt>NODE_EXTRA_CA_CERTS=latas.pem</tt>. Si cambia la IP del teléfono, copia otra vez el certificado. Se puede desactivar HTTPS, pero entonces la clave y el texto viajan sin cifrar.<br>Límites: una petición a la vez; el modelo del teléfono tiene un contexto pequeño, así que los prompts muy grandes (como los de Claude Code) pueden rechazarse o tardar minutos; no se aceptan imágenes; los filtros de contenido, incluida la protección de menores, se aplican a todas las peticiones.<br><b>Otro teléfono con LATAS</b> (el otro teléfono es solo la pantalla): en el teléfono que ejecuta el modelo elige <i>Anfitrión de teléfono</i>, pulsa ▶, «Ajustes de red» → «Emparejar un teléfono»: muestra un <b>código QR</b>. En el otro teléfono elige <i>Cliente remoto</i>, «Ajustes de red» → «Escanear el código QR» (sin cámara puedes pegar el código como texto); después ▶ y «Abrir chat». El código vale una vez y 5 minutos, y el anfitrión te pide aceptar el teléfono (nombre y huella) antes de que entre: comparte el código solo con ese teléfono. Solo puede haber <b>un teléfono</b> emparejado a la vez: para emparejar otro, revoca primero el actual (también hace falta tras reinstalar LATAS en el teléfono remoto). El enlace va cifrado de extremo a extremo y solo entra el teléfono emparejado.<br><b>Seguridad</b>: la tarjeta «Seguridad» de los ajustes de red muestra qué protege cada conexión y las huellas para comparar. Cambia la clave («Nueva clave») si crees que se filtró: la anterior deja de funcionar en el acto.<br><br>") +
-            tr("<b>Content filters</b>: on by default (Advanced; the protection of minors is always on and cannot be turned off); they refuse sexual content involving minors, explicit sexual content, undressing or fake pictures of real people, graphic violence, hate and self-harm. They are keyword filters: they stop the clear cases and are not a guarantee.<br><br>", "<b>Filtros de contenido</b>: activados por defecto (Avanzado; la protección de menores está siempre activada y no se puede desactivar); rechazan contenido sexual con menores, contenido sexual explícito, desnudar o hacer imágenes falsas de personas reales, violencia gráfica, odio y autolesión. Son filtros de palabras clave: detienen los casos claros y no son una garantía.<br><br>") +
+            tr("<b>Content filters</b>: on by default (Settings; the protection of minors is always on and cannot be turned off); they refuse sexual content involving minors, explicit sexual content, undressing or fake pictures of real people, graphic violence, hate and self-harm. They are keyword filters: they stop the clear cases and are not a guarantee.<br><br>", "<b>Filtros de contenido</b>: activados por defecto (Configuración; la protección de menores está siempre activada y no se puede desactivar); rechazan contenido sexual con menores, contenido sexual explícito, desnudar o hacer imágenes falsas de personas reales, violencia gráfica, odio y autolesión. Son filtros de palabras clave: detienen los casos claros y no son una garantía.<br><br>") +
             tr("Everything runs on the phone, without sending data to AI servers.<br><br>", "Todo funciona en el teléfono, sin enviar datos a servidores de IA.<br><br>")
         // Android's Html has no <code> (<tt> is monospace) and ignores line breaks; Telegram's expandable blocks show open.
-        val html = intro + com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>").replace("\n", "<br>")
-        HelpActivity.open(this, html)
+        // The help opens as a list of folded sections (no endless scroll): the app guide first, then each command group.
+        val sections = mutableListOf<Pair<String, String>>()
+        intro.split(Regex("(?<=<br><br>)(?=<b>)")).forEach { part ->
+            val title = Regex("<b>(.*?)</b>").find(part)?.groupValues?.get(1)?.trim()?.trimEnd(':') ?: return@forEach
+            sections += title to part.removePrefix("<b>$title</b>").trimStart(':', ' ').removePrefix("<br>").removeSuffix("<br><br>")
+        }
+        var curTitle: String? = null
+        val cur = StringBuilder()
+        fun flush() {
+            curTitle?.let { sections += it to cur.toString().trim().replace("\n", "<br>") }
+            cur.setLength(0)
+        }
+        com.localai.latas.bot.CommandProcessor.HELP_HTML.replace("<code>", "<tt>").replace("</code>", "</tt>")
+            .replace(Regex("<blockquote[^>]*>"), "").replace("</blockquote>", "").lines().forEach { line ->
+                val t = line.trim()
+                val heading = t.isNotEmpty() && t[0].code > 0x2000 && t.endsWith("</b>") && t.indexOf("<b>") in 1..4
+                if (heading) { flush(); curTitle = t.replace(Regex("<[^>]+>"), "").trim() } else cur.append(line).append('\n')
+            }
+        flush()
+        sections.removeAll { it.second.isBlank() }
+        HelpActivity.open(this, sections)
     }
 
     private fun renderWhisper(preparing: Boolean) {
@@ -1527,7 +1619,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Button in Advanced: downloads (after asking) llama.cpp's Hexagon plugin and this chip's NPU kernels, which the text model needs
+     * Button in Settings → Models and tools: downloads (after asking) llama.cpp's Hexagon plugin and this chip's NPU kernels, which the text model needs
      * for the NPU; pressed when they are installed it deletes them.
      */
     private fun setupNpuKernelsTest() {
@@ -1764,7 +1856,8 @@ class MainActivity : AppCompatActivity() {
         private const val MODE_SERVER = "server"   // API for computers (OpenAI / Anthropic style)
         private const val MODE_HOST = "host"       // phone host: another phone with LATAS is the screen
         private const val MODE_REMOTE = "remote"
-        private const val PREF_ADVANCED_OPEN = "ADVANCED_OPEN"
+        private const val PREF_TAB = "MAIN_TAB"
+        private const val PREF_SETTINGS_OPEN = "SETTINGS_OPEN_GROUP"
         private const val PREF_LOCAL_MMPROJ = "LOCAL_MMPROJ"
         private const val NO_IMAGE_STATE = "image-off"
     }
