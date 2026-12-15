@@ -55,7 +55,12 @@ class AgentOrchestrator(
     /** The last answered turn, written to memory by [afterReply] once the reply was sent. */
     private var pendingTurn: PendingTurn? = null
 
-    suspend fun processUserPrompt(sessionId: String, userPrompt: String): String {
+    /**
+     * [remember] false: the turn is answered but not written to the memory or the summary. Used when a tool failed before this answer
+     * (a web search with no results): the answer then rests on what the model knows, which may be out of date, and it should not become
+     * "history" that later answers and summaries build on.
+     */
+    suspend fun processUserPrompt(sessionId: String, userPrompt: String, remember: Boolean = true): String {
         ContentGuard.checkChat(userPrompt)?.let { pendingTurn = null; return ContentGuard.refusal(it) }
         val t0 = System.currentTimeMillis()
         val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)
@@ -63,7 +68,7 @@ class AgentOrchestrator(
         var response = llamaClient.generateChatCompletion(messagesPayload)
         response = verify(userPrompt, response, memoryManager.sourcesText())
         android.util.Log.i("LATAS_AGENT", "Respuesta lista: ${response.length} caracteres, ${System.currentTimeMillis() - t0} ms en total")
-        pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
+        pendingTurn = if (remember) memoryManager.newTurn(sessionId, userPrompt, response) else null
         return response
     }
 

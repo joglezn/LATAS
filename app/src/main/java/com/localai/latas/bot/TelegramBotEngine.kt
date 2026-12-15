@@ -1467,7 +1467,8 @@ class TelegramBotEngine(
         if (sources.isEmpty()) {
             if (fallbackToChat) {
                 editOrSend(chatId, statusId, tr("🧠 No results on the internet; I will answer with what I know…", "🧠 Sin resultados en internet; respondo con lo que sé…"))
-                val reply = agentOrchestrator.processUserPrompt(sessionId, query)
+                // The search failed: answer, but keep this turn out of the memory and the summaries.
+                val reply = agentOrchestrator.processUserPrompt(sessionId, query, remember = false)
                 deliverReply(chatId, statusId, reply + speedFooter())
             } else {
                 editOrSend(chatId, statusId, tr("⚠️ The search returned no results (no connection?). Try other words.", "⚠️ La búsqueda no devolvió resultados (¿sin conexión?). Prueba con otras palabras."))
