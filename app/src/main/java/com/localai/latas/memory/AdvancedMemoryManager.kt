@@ -44,7 +44,7 @@ class AdvancedMemoryManager(
      * user's offline documents that match [userPrompt] go in front of the question (this turn only: the memory keeps
      * the plain question, see [newTurn]).
      */
-    suspend fun buildPayload(sessionId: String, userPrompt: String, useKnowledge: Boolean = true, force: Boolean = false): JSONArray {
+    suspend fun buildPayload(sessionId: String, userPrompt: String, useKnowledge: Boolean = true, force: Boolean = false, expandQuery: Boolean = false): JSONArray {
         val summary = chatDao.getSession(sessionId)?.summary.orEmpty()
         val recent = recentWithinBudget(chatDao.getMessages(sessionId))
 
@@ -58,7 +58,7 @@ class AdvancedMemoryManager(
         for (msg in recent) {
             payload.put(JSONObject().put("role", msg.role).put("content", clip(msg.content, MAX_PROMPT_MESSAGE_CHARS)))
         }
-        val hits = if (useKnowledge || force) findKnowledge(userPrompt, force) else emptyList()
+        val hits = if (useKnowledge || force) findKnowledge(userPrompt, force, expandQuery = expandQuery) else emptyList()
         lastHits = hits
         payload.put(JSONObject().put("role", "user").put("content", if (hits.isEmpty()) userPrompt else withKnowledge(userPrompt, hits, force)))
         return payload
@@ -85,12 +85,12 @@ class AdvancedMemoryManager(
 
     /** Pieces of the offline documents that answer [question]; empty with no documents, with the switch off, or no match. */
     /** [noModel]: the model is not used at all (no expansion of the question), and the pieces are cut only by the depth, not by the context window. */
-    suspend fun findKnowledge(question: String, force: Boolean = false, noModel: Boolean = false): List<Hit> {
+    suspend fun findKnowledge(question: String, force: Boolean = false, noModel: Boolean = false, expandQuery: Boolean = false): List<Hit> {
         val store = knowledge ?: return emptyList()
         return try {
             // The depth the user chose, capped by the context window: the history and the answer need room, and every token costs time.
             val d = if (noModel) store.currentDepth() else store.depthFor(question)
-            store.search(question, limit = d.pieces, maxChars = if (noModel) d.chars else d.maxFor(contextTokens), expansion = if (!noModel && store.thorough && (force && store.hasAnyDocuments() || store.hasDocuments())) expand(question) else "", force = force)
+            store.search(question, limit = d.pieces, maxChars = if (noModel) d.chars else d.maxFor(contextTokens), expansion = if (!noModel && (store.thorough || expandQuery) && (force && store.hasAnyDocuments() || store.hasDocuments())) expand(question) else "", force = force)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -136,13 +136,11 @@ class AdvancedMemoryManager(
             "Responde a la pregunta de abajo SOLO con estos fragmentos, y menciona el documento y la página. " +
             "Si no contienen la respuesta, di que los documentos no lo dicen; no te lo inventes.\n\nPregunta: "))
         else append(tr("Answer the question below using these excerpts when they are relevant, and mention the document and page. " +
-            "If they do not contain the answer, say clearly that the documents do not say it. You may add general knowledge only after saying that, " +
-            "marked as not coming from the documents, and never state a number, value or specification (pressures, torques, capacities, dates, prices) that is not written in the excerpts. " +
-            "An excerpt that is about a different thing than the question asks does not answer it.\n\nQuestion: ",
+            "If they do not contain the answer to the question (an excerpt about a different thing than the question asks does not answer it), " +
+            "reply with ONLY the exact text $NOT_IN_DOCUMENTS and nothing else. Never state a number, value or specification (pressures, torques, capacities, dates, prices) that is not written in the excerpts.\n\nQuestion: ",
             "Responde a la pregunta de abajo usando estos fragmentos cuando sean relevantes, y menciona el documento y la página. " +
-            "Si no contienen la respuesta, di claramente que los documentos no lo dicen. Puedes añadir conocimiento general solo después de decirlo, " +
-            "indicando que no viene de los documentos, y nunca des un número, valor o especificación (presiones, pares de apriete, capacidades, fechas, precios) que no esté escrito en los fragmentos. " +
-            "Un fragmento que trata de otra cosa distinta de la que pregunta el usuario no responde a la pregunta.\n\nPregunta: "))
+            "Si no contienen la respuesta a la pregunta (un fragmento que trata de otra cosa distinta de la que se pregunta no la responde), " +
+            "responde SOLO con el texto exacto $NOT_IN_DOCUMENTS y nada más. Nunca des un número, valor o especificación (presiones, pares de apriete, capacidades, fechas, precios) que no esté escrito en los fragmentos.\n\nPregunta: "))
         append(question)
     }
 
@@ -271,6 +269,8 @@ class AdvancedMemoryManager(
          * values below are the original ones; a larger window (8192 when the phone's RAM allows it) keeps more history.
          */
         @Volatile var contextTokens: Int = 4096
+        /** What the model answers when the pieces of the user's documents do not hold the answer (see [withKnowledge]). */
+        const val NOT_IN_DOCUMENTS = "NOT_IN_DOCUMENTS"
 
         /** Messages sent verbatim with every prompt; older ones live only in the summary. */
         val keepRecent: Int get() = if (contextTokens >= 8192) 10 else 6

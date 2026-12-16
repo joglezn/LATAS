@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Documents first, then the web.** When the pieces found in your documents do not hold the answer, the model now says so with a fixed marker instead of making something up. LATAS then looks again with the question expanded by the model (synonyms and translations, as "Thorough search" does) and, if that still fails, searches the web (when automatic web search is on and there is a connection); otherwise it answers from the model's own knowledge and says that your documents do not say it. Costs one more generation only when the first answer misses. Not yet tested on a phone.
+
 - **Fewer invented figures from your documents.** When the pieces found in your documents do not hold the answer, the model is now told to say so clearly, to mark anything it adds from general knowledge as not coming from the documents, and never to give a number or specification that is not written in them. Answers that use your documents are also generated at a lower temperature (0.2) so the model sticks to the text. Not yet tested on a phone.
 
 - **Failed searches no longer pollute the memory.** When the automatic web search returns nothing and the bot answers from what the model knows, that turn is no longer saved to the memory or the automatic summary (replies that are errors were already not saved).

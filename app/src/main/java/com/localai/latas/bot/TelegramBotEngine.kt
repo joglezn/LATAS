@@ -382,8 +382,14 @@ class TelegramBotEngine(
                     if (autoWeb() && wantsWeb(sessionId, text)) {
                         handleWebRequest(chatId, sessionId, text, fallbackToChat = true, existingStatusId = statusMsgId)
                     } else {
-                        val reply = agentOrchestrator.processUserPrompt(sessionId, text)
-                        deliverReply(chatId, statusMsgId, reply + agentOrchestrator.sourcesFooter(reply) + speedFooter())
+                        // If the documents do not hold the answer and the web search is allowed, search the web instead of making it up.
+                        val webOk = autoWeb() && online()
+                        val reply = agentOrchestrator.processUserPrompt(sessionId, text, deferToWeb = webOk)
+                        if (webOk && agentOrchestrator.takeDocsMissed()) {
+                            handleWebRequest(chatId, sessionId, text, fallbackToChat = true, existingStatusId = statusMsgId)
+                        } else {
+                            deliverReply(chatId, statusMsgId, reply + agentOrchestrator.sourcesFooter(reply) + speedFooter())
+                        }
                     }
                 }
             }
@@ -1468,7 +1474,7 @@ class TelegramBotEngine(
             if (fallbackToChat) {
                 editOrSend(chatId, statusId, tr("🧠 No results on the internet; I will answer with what I know…", "🧠 Sin resultados en internet; respondo con lo que sé…"))
                 // The search failed: answer, but keep this turn out of the memory and the summaries.
-                val reply = agentOrchestrator.processUserPrompt(sessionId, query, remember = false)
+                val reply = agentOrchestrator.processUserPrompt(sessionId, query, remember = false, useDocs = false)
                 deliverReply(chatId, statusId, reply + speedFooter())
             } else {
                 editOrSend(chatId, statusId, tr("⚠️ The search returned no results (no connection?). Try other words.", "⚠️ La búsqueda no devolvió resultados (¿sin conexión?). Prueba con otras palabras."))

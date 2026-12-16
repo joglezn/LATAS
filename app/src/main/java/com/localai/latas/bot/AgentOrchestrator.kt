@@ -60,17 +60,45 @@ class AgentOrchestrator(
      * (a web search with no results): the answer then rests on what the model knows, which may be out of date, and it should not become
      * "history" that later answers and summaries build on.
      */
-    suspend fun processUserPrompt(sessionId: String, userPrompt: String, remember: Boolean = true): String {
+    suspend fun processUserPrompt(sessionId: String, userPrompt: String, remember: Boolean = true, useDocs: Boolean = true, deferToWeb: Boolean = false): String {
         ContentGuard.checkChat(userPrompt)?.let { pendingTurn = null; return ContentGuard.refusal(it) }
+        docsMissed = false
         val t0 = System.currentTimeMillis()
-        val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)
+        var messagesPayload = memoryManager.buildPayload(sessionId, userPrompt, useKnowledge = useDocs)
         android.util.Log.i("LATAS_AGENT", "Contexto preparado (${messagesPayload.length()} mensajes) en ${System.currentTimeMillis() - t0} ms; generando…")
         // With pieces of the user's documents in the prompt the answer must stick to them: a low temperature makes the model invent less.
-        var response = if (memoryManager.hasSources()) llamaClient.generateChatCompletion(messagesPayload, temperature = 0.2f) else llamaClient.generateChatCompletion(messagesPayload)
+        suspend fun generate(p: org.json.JSONArray) = if (memoryManager.hasSources()) llamaClient.generateChatCompletion(p, temperature = 0.2f) else llamaClient.generateChatCompletion(p)
+        var response = generate(messagesPayload)
+        if (memoryManager.hasSources() && isNotInDocuments(response)) {
+            // The pieces found do not hold the answer. First look again with the question expanded by the model (synonyms, translations: the
+            // manual may say "tyres" where the user wrote "pressure of the bike"); only then give the documents up.
+            val first = memoryManager.sourcesText()
+            messagesPayload = memoryManager.buildPayload(sessionId, userPrompt, expandQuery = true)
+            val retry = if (memoryManager.hasSources() && memoryManager.sourcesText() != first) generate(messagesPayload) else response
+            android.util.Log.i("LATAS_AGENT", "Documentos sin respuesta; segunda búsqueda ampliada: ${if (isNotInDocuments(retry)) "tampoco" else "respuesta encontrada"}")
+            response = retry
+        }
+        if (memoryManager.hasSources() && isNotInDocuments(response)) {
+            docsMissed = true
+            memoryManager.takeSources()
+            if (deferToWeb) { pendingTurn = null; return "" }
+            // No web search possible: answer without the documents, saying so, so the user knows where the answer comes from.
+            val plain = llamaClient.generateChatCompletion(memoryManager.buildPayload(sessionId, userPrompt, useKnowledge = false))
+            response = tr("📚 Your documents do not say it; this is from the model's general knowledge (it may be wrong):\n\n", "📚 Tus documentos no lo dicen; esto es conocimiento general del modelo (puede equivocarse):\n\n") + plain
+        }
         response = verify(userPrompt, response, memoryManager.sourcesText())
         android.util.Log.i("LATAS_AGENT", "Respuesta lista: ${response.length} caracteres, ${System.currentTimeMillis() - t0} ms en total")
         pendingTurn = if (remember) memoryManager.newTurn(sessionId, userPrompt, response) else null
         return response
+    }
+
+    /** True when the last [processUserPrompt] found the user's documents without the answer (the caller may search the web instead). Call once. */
+    fun takeDocsMissed(): Boolean = docsMissed.also { docsMissed = false }
+    @Volatile private var docsMissed = false
+
+    private fun isNotInDocuments(reply: String): Boolean {
+        val t = reply.trim().trimStart('*', '"', '«', '`', ' ').uppercase()
+        return t.startsWith(AdvancedMemoryManager.NOT_IN_DOCUMENTS) || (t.length < 60 && t.contains(AdvancedMemoryManager.NOT_IN_DOCUMENTS))
     }
 
     /**
