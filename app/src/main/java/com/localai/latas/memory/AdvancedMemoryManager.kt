@@ -136,9 +136,13 @@ class AdvancedMemoryManager(
             "Responde a la pregunta de abajo SOLO con estos fragmentos, y menciona el documento y la página. " +
             "Si no contienen la respuesta, di que los documentos no lo dicen; no te lo inventes.\n\nPregunta: "))
         else append(tr("Answer the question below using these excerpts when they are relevant, and mention the document and page. " +
-            "If they do not contain the answer, say so and answer from what you know.\n\nQuestion: ",
+            "If they do not contain the answer, say clearly that the documents do not say it. You may add general knowledge only after saying that, " +
+            "marked as not coming from the documents, and never state a number, value or specification (pressures, torques, capacities, dates, prices) that is not written in the excerpts. " +
+            "An excerpt that is about a different thing than the question asks does not answer it.\n\nQuestion: ",
             "Responde a la pregunta de abajo usando estos fragmentos cuando sean relevantes, y menciona el documento y la página. " +
-            "Si no contienen la respuesta, dilo y responde con lo que sabes.\n\nPregunta: "))
+            "Si no contienen la respuesta, di claramente que los documentos no lo dicen. Puedes añadir conocimiento general solo después de decirlo, " +
+            "indicando que no viene de los documentos, y nunca des un número, valor o especificación (presiones, pares de apriete, capacidades, fechas, precios) que no esté escrito en los fragmentos. " +
+            "Un fragmento que trata de otra cosa distinta de la que pregunta el usuario no responde a la pregunta.\n\nPregunta: "))
         append(question)
     }
 

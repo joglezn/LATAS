@@ -65,7 +65,8 @@ class AgentOrchestrator(
         val t0 = System.currentTimeMillis()
         val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)
         android.util.Log.i("LATAS_AGENT", "Contexto preparado (${messagesPayload.length()} mensajes) en ${System.currentTimeMillis() - t0} ms; generando…")
-        var response = llamaClient.generateChatCompletion(messagesPayload)
+        // With pieces of the user's documents in the prompt the answer must stick to them: a low temperature makes the model invent less.
+        var response = if (memoryManager.hasSources()) llamaClient.generateChatCompletion(messagesPayload, temperature = 0.2f) else llamaClient.generateChatCompletion(messagesPayload)
         response = verify(userPrompt, response, memoryManager.sourcesText())
         android.util.Log.i("LATAS_AGENT", "Respuesta lista: ${response.length} caracteres, ${System.currentTimeMillis() - t0} ms en total")
         pendingTurn = if (remember) memoryManager.newTurn(sessionId, userPrompt, response) else null
@@ -88,7 +89,7 @@ class AgentOrchestrator(
             return tr("📚 Nothing in your documents matches that" + (if (topic.isNotEmpty()) " (topic: $topic)" else "") + ". Try other words" + (if (topic.isNotEmpty()) " or change the topic in the app" else "") + ".",
                 "📚 No hay nada en tus documentos que coincida" + (if (topic.isNotEmpty()) " (tema: $topic)" else "") + ". Prueba con otras palabras" + (if (topic.isNotEmpty()) " o cambia el tema en la app" else "") + ".")
         }
-        val response = verify(userPrompt, llamaClient.generateChatCompletion(payload), memoryManager.sourcesText())
+        val response = verify(userPrompt, llamaClient.generateChatCompletion(payload, temperature = 0.2f), memoryManager.sourcesText())
         pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
         return response
     }

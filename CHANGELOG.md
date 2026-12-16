@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fewer invented figures from your documents.** When the pieces found in your documents do not hold the answer, the model is now told to say so clearly, to mark anything it adds from general knowledge as not coming from the documents, and never to give a number or specification that is not written in them. Answers that use your documents are also generated at a lower temperature (0.2) so the model sticks to the text. Not yet tested on a phone.
+
 - **Failed searches no longer pollute the memory.** When the automatic web search returns nothing and the bot answers from what the model knows, that turn is no longer saved to the memory or the automatic summary (replies that are errors were already not saved).
 
 - **High effort (new option, off by default).** In Settings, "High effort" makes the model check, in a second pass, the answers that rest on sources: web search results and your offline documents. It reads the draft answer against those sources and corrects what they do not support (marked with a note). It costs one more generation per such answer, so replies take longer; answers without sources are not affected. Not yet tested on a phone.
