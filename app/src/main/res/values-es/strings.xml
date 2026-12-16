@@ -23,6 +23,7 @@
     <string name="check_image_schedule">NPU XL: calendario Align Your Steps (apagado = pasos espaciados por igual). También /sched en Telegram; se aplica al momento</string>
     <string name="check_fresh_start">Empezar sin memoria en cada inicio</string>
     <string name="check_auto_web">Buscar en internet cuando haga falta</string>
+    <string name="check_high_effort">Esfuerzo alto: el modelo comprueba en una segunda pasada las respuestas que usan páginas web o tus documentos (más lento)</string>
     <string name="help_button">Ayuda: qué hace el bot y sus comandos</string>
     <string name="advanced">Avanzado ▸</string>
     <string name="memory_title">Memoria de conversación</string>
