@@ -117,7 +117,7 @@ class ApiHandler(private val backend: ApiBackend, private val policy: ApiPolicy)
 
     private fun temp(v: Any?): Float = ((v as? Number)?.toFloat() ?: 0.7f).coerceIn(0f, 2f)
     private fun topP(v: Any?): Float? = (v as? Number)?.toFloat()?.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f)
-    private fun seed(v: Any?): Long? = (v as? Number)?.toLong()?.takeIf { it >= 0 }?.and(0xFFFFFFFFL)
+    private fun seed(v: Any?): Long? = (v as? Number)?.toLong()?.takeIf { it >= 0 }?.and(0x7FFFFFFFL)
 
     /** Builds the list for the chat template: one system message first, roles alternating, the safety rule appended. */
     private fun build(system: List<String>, turns: List<Pair<String, String>>, maxTokens: Int, temperature: Float, stream: Boolean, topP: Float? = null, seed: Long? = null): Job {

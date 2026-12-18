@@ -27,8 +27,7 @@ class AgentOrchestrator(
         val t0 = System.currentTimeMillis()
         val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)
         android.util.Log.i("LATAS_AGENT", "Contexto preparado (${messagesPayload.length()} mensajes) en ${System.currentTimeMillis() - t0} ms; generando…")
-        val response = if (memoryManager.hasSources()) llamaClient.generateChatCompletion(messagesPayload, temperature = DOCS_TEMPERATURE)
-            else llamaClient.generateChatCompletion(messagesPayload)
+        val response = llamaClient.generateChatCompletion(messagesPayload, temperature = if (memoryManager.hasSources()) DOCS_TEMPERATURE else 0.7f)
         android.util.Log.i("LATAS_AGENT", "Respuesta lista: ${response.length} caracteres, ${System.currentTimeMillis() - t0} ms en total")
         pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
         return response

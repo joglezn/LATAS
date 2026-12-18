@@ -31,7 +31,7 @@ std::string format_chat(
     const std::vector<std::string> & contents
 );
 
-/** Sampling settings besides the temperature. Set before a generation with [set_sampling]; [reset_sampling] restores the defaults. */
+/** Sampling settings besides the temperature. Set before a generation with [set_sampling] (the defaults are these values). */
 struct Sampling {
     float top_p = 0.9f;          // nucleus sampling (1.0 = off)
     int top_k = 40;              // 0 = off

@@ -117,11 +117,11 @@ class LlamaApiClient {
         }
     }
 
-    /** Sampling besides the temperature. The defaults match the engine's; [seed] < 0 is random. Values are clamped. */
+    /** Sampling besides the temperature. The defaults must match `latas::Sampling` in llama_engine.h; [seed] < 0 is random. Values are clamped. */
     data class Sampling(val topP: Float = 0.9f, val topK: Int = 40, val minP: Float = 0.05f, val repeatPenalty: Float = 1.1f, val seed: Long = -1L)
 
     /** Sends [this] to the engine; call it under [inferenceMutex], right before generating. */
-    private fun Sampling.apply() = setSamplingNative(topP.coerceIn(0.05f, 1f), topK.coerceIn(0, 200), minP.coerceIn(0f, 1f), repeatPenalty.coerceIn(1f, 2f), seed)
+    private fun Sampling.pushToEngine() = setSamplingNative(topP.coerceIn(0.05f, 1f), topK.coerceIn(0, 200), minP.coerceIn(0f, 1f), repeatPenalty.coerceIn(1f, 2f), seed)
 
     suspend fun generateChatCompletion(
         messages: JSONArray,
@@ -135,7 +135,7 @@ class LlamaApiClient {
             }
             val formattedPrompt = applyNativeChatTemplate(messages)
             syncLanguage()
-            sampling.apply()
+            sampling.pushToEngine()
             generateNative(formattedPrompt, maxTokens, temperature).trim()
         }
     }
@@ -159,7 +159,7 @@ class LlamaApiClient {
             }
             val formattedPrompt = applyNativeChatTemplate(messages)
             syncLanguage()
-            sampling.apply()
+            sampling.pushToEngine()
             generateStreamNative(formattedPrompt, maxTokens, temperature, TokenListener { piece ->
                 (job?.isActive != false) && onPiece(piece)
             }).trim()
@@ -178,7 +178,7 @@ class LlamaApiClient {
             }
             val formattedPrompt = applyNativeChatTemplate(messages)
             syncLanguage()
-            Sampling().apply()
+            Sampling().pushToEngine()
             val small = downscaledCopy(imagePath)
             try {
                 generateWithImageNative(formattedPrompt, small ?: imagePath, maxTokens, temperature).trim()
