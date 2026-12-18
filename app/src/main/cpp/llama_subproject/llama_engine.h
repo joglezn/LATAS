@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 #include "stream_emitter.h"
@@ -29,6 +30,16 @@ std::string format_chat(
     const std::vector<std::string> & roles,
     const std::vector<std::string> & contents
 );
+
+/** Sampling settings besides the temperature. Set before a generation with [set_sampling]; [reset_sampling] restores the defaults. */
+struct Sampling {
+    float top_p = 0.9f;          // nucleus sampling (1.0 = off)
+    int top_k = 40;              // 0 = off
+    float min_p = 0.05f;         // 0 = off
+    float repeat_penalty = 1.1f; // over the last 64 generated tokens; 1.0 = off
+    int64_t seed = -1;           // < 0: random
+};
+void set_sampling(const Sampling & s);
 
 // [sink] (optional): receives the clean text piece by piece while it is generated; returning false stops the generation.
 // The return value is still the whole clean text (as before).

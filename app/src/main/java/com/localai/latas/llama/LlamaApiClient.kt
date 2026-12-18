@@ -42,6 +42,7 @@ class LlamaApiClient {
         contents: Array<String>
     ): String
 
+    private external fun setSamplingNative(topP: Float, topK: Int, minP: Float, repeatPenalty: Float, seed: Long)
     private external fun generateNative(prompt: String, maxTokens: Int, temperature: Float): String
     private external fun generateStreamNative(prompt: String, maxTokens: Int, temperature: Float, listener: TokenListener): String
 
@@ -116,10 +117,17 @@ class LlamaApiClient {
         }
     }
 
+    /** Sampling besides the temperature. The defaults match the engine's; [seed] < 0 is random. Values are clamped. */
+    data class Sampling(val topP: Float = 0.9f, val topK: Int = 40, val minP: Float = 0.05f, val repeatPenalty: Float = 1.1f, val seed: Long = -1L)
+
+    /** Sends [this] to the engine; call it under [inferenceMutex], right before generating. */
+    private fun Sampling.apply() = setSamplingNative(topP.coerceIn(0.05f, 1f), topK.coerceIn(0, 200), minP.coerceIn(0f, 1f), repeatPenalty.coerceIn(1f, 2f), seed)
+
     suspend fun generateChatCompletion(
         messages: JSONArray,
         maxTokens: Int = 384,
-        temperature: Float = 0.7f
+        temperature: Float = 0.7f,
+        sampling: Sampling = Sampling()
     ): String = withContext(Dispatchers.IO) {
         inferenceMutex.withLock {
             if (!isModelLoadedNative()) {
@@ -127,6 +135,7 @@ class LlamaApiClient {
             }
             val formattedPrompt = applyNativeChatTemplate(messages)
             syncLanguage()
+            sampling.apply()
             generateNative(formattedPrompt, maxTokens, temperature).trim()
         }
     }
@@ -140,6 +149,7 @@ class LlamaApiClient {
         messages: JSONArray,
         maxTokens: Int = 384,
         temperature: Float = 0.7f,
+        sampling: Sampling = Sampling(),
         onPiece: (String) -> Boolean
     ): String = withContext(Dispatchers.IO) {
         val job = coroutineContext[kotlinx.coroutines.Job]
@@ -149,6 +159,7 @@ class LlamaApiClient {
             }
             val formattedPrompt = applyNativeChatTemplate(messages)
             syncLanguage()
+            sampling.apply()
             generateStreamNative(formattedPrompt, maxTokens, temperature, TokenListener { piece ->
                 (job?.isActive != false) && onPiece(piece)
             }).trim()
@@ -167,6 +178,7 @@ class LlamaApiClient {
             }
             val formattedPrompt = applyNativeChatTemplate(messages)
             syncLanguage()
+            Sampling().apply()
             val small = downscaledCopy(imagePath)
             try {
                 generateWithImageNative(formattedPrompt, small ?: imagePath, maxTokens, temperature).trim()

@@ -67,6 +67,25 @@ Java_com_localai_latas_llama_LlamaApiClient_formatChatNative(
     return env->NewStringUTF(formatted.c_str());
 }
 
+// Sampling besides the temperature; applies to the next generations (the caller holds the inference lock). seed < 0: random.
+extern "C" JNIEXPORT void JNICALL
+Java_com_localai_latas_llama_LlamaApiClient_setSamplingNative(
+        JNIEnv * /* env */,
+        jobject /* this */,
+        jfloat topP,
+        jint topK,
+        jfloat minP,
+        jfloat repeatPenalty,
+        jlong seed) {
+    latas::Sampling s;
+    s.top_p = topP;
+    s.top_k = topK;
+    s.min_p = minP;
+    s.repeat_penalty = repeatPenalty;
+    s.seed = seed;
+    latas::set_sampling(s);
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_localai_latas_llama_LlamaApiClient_generateNative(
         JNIEnv * env,
