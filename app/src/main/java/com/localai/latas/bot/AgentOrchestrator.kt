@@ -13,7 +13,11 @@ class AgentOrchestrator(
     private val llamaClient: LlamaApiClient,
     private val memoryManager: AdvancedMemoryManager
 ) {
-    private companion object { const val QUOTE_CHARS = 700 }
+    private companion object {
+        const val QUOTE_CHARS = 700
+        /** An answer built on pieces of the user's documents wants the facts copied right, not varied: a bench on a PC (200 questions) lost ~5 points at 0.7 against 0. */
+        const val DOCS_TEMPERATURE = 0.3f
+    }
 
     /** The last answered turn, written to memory by [afterReply] once the reply was sent. */
     private var pendingTurn: PendingTurn? = null
@@ -23,7 +27,8 @@ class AgentOrchestrator(
         val t0 = System.currentTimeMillis()
         val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)
         android.util.Log.i("LATAS_AGENT", "Contexto preparado (${messagesPayload.length()} mensajes) en ${System.currentTimeMillis() - t0} ms; generando…")
-        val response = llamaClient.generateChatCompletion(messagesPayload)
+        val response = if (memoryManager.hasSources()) llamaClient.generateChatCompletion(messagesPayload, temperature = DOCS_TEMPERATURE)
+            else llamaClient.generateChatCompletion(messagesPayload)
         android.util.Log.i("LATAS_AGENT", "Respuesta lista: ${response.length} caracteres, ${System.currentTimeMillis() - t0} ms en total")
         pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
         return response
@@ -45,7 +50,7 @@ class AgentOrchestrator(
             return tr("📚 Nothing in your documents matches that" + (if (topic.isNotEmpty()) " (topic: $topic)" else "") + ". Try other words" + (if (topic.isNotEmpty()) " or change the topic in the app" else "") + ".",
                 "📚 No hay nada en tus documentos que coincida" + (if (topic.isNotEmpty()) " (tema: $topic)" else "") + ". Prueba con otras palabras" + (if (topic.isNotEmpty()) " o cambia el tema en la app" else "") + ".")
         }
-        val response = llamaClient.generateChatCompletion(payload)
+        val response = llamaClient.generateChatCompletion(payload, temperature = DOCS_TEMPERATURE)
         pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
         return response
     }
