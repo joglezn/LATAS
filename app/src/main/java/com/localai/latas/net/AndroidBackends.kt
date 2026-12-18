@@ -13,10 +13,15 @@ import org.json.JSONObject
 class LlamaBackend(private val llama: LlamaApiClient) : ApiBackend {
     override fun modelName() = llama.modelName()
     override fun contextSize() = llama.contextSize()
-    override fun generate(messages: List<Pair<String, String>>, maxTokens: Int, temperature: Float, onPiece: (String) -> Boolean): String {
+    override fun generate(messages: List<Pair<String, String>>, maxTokens: Int, temperature: Float, onPiece: (String) -> Boolean): String =
+        generate(messages, maxTokens, temperature, null, null, onPiece)
+
+    override fun generate(messages: List<Pair<String, String>>, maxTokens: Int, temperature: Float, topP: Float?, seed: Long?, onPiece: (String) -> Boolean): String {
         val arr = JSONArray()
         messages.forEach { (r, c) -> arr.put(JSONObject().put("role", r).put("content", c)) }
-        return runBlocking { llama.generateChatCompletionStream(arr, maxTokens, temperature, onPiece) }
+        val d = LlamaApiClient.Sampling()
+        val sampling = d.copy(topP = topP ?: d.topP, seed = seed ?: d.seed)
+        return runBlocking { llama.generateChatCompletionStream(arr, maxTokens, temperature, sampling, onPiece) }
     }
 }
 

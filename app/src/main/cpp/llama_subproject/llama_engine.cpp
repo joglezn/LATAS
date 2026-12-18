@@ -312,6 +312,10 @@ static void free_llama_locked() {
     }
 }
 
+static Sampling g_sampling;
+
+void set_sampling(const Sampling & s) { g_sampling = s; }
+
 static std::string run_token_generation_loop(
         llama_context * ctx,
         const llama_vocab * vocab,
@@ -322,9 +326,14 @@ static std::string run_token_generation_loop(
         StreamEmitter * emitter = nullptr) {
     auto sparams = llama_sampler_chain_default_params();
     llama_sampler * smpl = llama_sampler_chain_init(sparams);
-    llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.9f, 1));
+    const Sampling sp = g_sampling;
+    // top-k first: the penalty scans the candidates for repeats, which is slow over the whole vocabulary.
+    if (sp.top_k > 0) llama_sampler_chain_add(smpl, llama_sampler_init_top_k(sp.top_k));
+    if (sp.repeat_penalty > 1.0f) llama_sampler_chain_add(smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, sp.repeat_penalty, 0.0f, 0.0f));
+    llama_sampler_chain_add(smpl, llama_sampler_init_top_p(sp.top_p, 1));
+    if (sp.min_p > 0.0f) llama_sampler_chain_add(smpl, llama_sampler_init_min_p(sp.min_p, 1));
     llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
-    llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+    llama_sampler_chain_add(smpl, llama_sampler_init_dist(sp.seed >= 0 ? (uint32_t) sp.seed : LLAMA_DEFAULT_SEED));
 
     const int n_ctx = llama_n_ctx(ctx);
     const int limit = max_tokens > 0 ? max_tokens : 384;
