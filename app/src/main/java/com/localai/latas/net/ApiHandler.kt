@@ -17,6 +17,9 @@ interface ApiBackend {
     fun contextSize(): Int
     /** Generates; [onPiece] gets the clean text piece by piece and returns false to stop. Returns the whole text. Blocking. */
     fun generate(messages: List<Pair<String, String>>, maxTokens: Int, temperature: Float, onPiece: (String) -> Boolean): String
+    /** Same, with the request's `top_p` and `seed` (null: the engine's default / random). The default ignores them, so a backend that has no use for them need not change. */
+    fun generate(messages: List<Pair<String, String>>, maxTokens: Int, temperature: Float, topP: Float?, seed: Long?, onPiece: (String) -> Boolean): String =
+        generate(messages, maxTokens, temperature, onPiece)
 }
 
 /** Content rules. The minors protection is in here and cannot be skipped by using the API. */
@@ -81,7 +84,7 @@ class ApiHandler(private val backend: ApiBackend, private val policy: ApiPolicy)
     // ------------------------------------------------------------------ parsed request
     private class Job(
         val messages: List<Pair<String, String>>, val maxTokens: Int, val temperature: Float, val stream: Boolean,
-        val promptChars: Int, val refusal: String?
+        val promptChars: Int, val refusal: String?, val topP: Float? = null, val seed: Long? = null
     )
 
     private fun body(req: HttpRequest): Map<String, Any?> {
@@ -113,9 +116,11 @@ class ApiHandler(private val backend: ApiBackend, private val policy: ApiPolicy)
     }
 
     private fun temp(v: Any?): Float = ((v as? Number)?.toFloat() ?: 0.7f).coerceIn(0f, 2f)
+    private fun topP(v: Any?): Float? = (v as? Number)?.toFloat()?.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f)
+    private fun seed(v: Any?): Long? = (v as? Number)?.toLong()?.takeIf { it >= 0 }?.and(0x7FFFFFFFL)
 
     /** Builds the list for the chat template: one system message first, roles alternating, the safety rule appended. */
-    private fun build(system: List<String>, turns: List<Pair<String, String>>, maxTokens: Int, temperature: Float, stream: Boolean): Job {
+    private fun build(system: List<String>, turns: List<Pair<String, String>>, maxTokens: Int, temperature: Float, stream: Boolean, topP: Float? = null, seed: Long? = null): Job {
         if (turns.size > MAX_MESSAGES) throw ApiError(413, "invalid_request_error", "too many messages")
         val sys = (system.filter { it.isNotBlank() }.joinToString("\n\n") + policy.safetyClause()).trim()
         val merged = ArrayList<Pair<String, String>>()
@@ -133,7 +138,7 @@ class ApiHandler(private val backend: ApiBackend, private val policy: ApiPolicy)
         // client writes itself (a made-up "assistant" turn or a system prompt is the usual way to steer a model): the minors rule cannot be skipped through the API.
         var refusal: String? = null
         for (t in system + merged.map { it.second }) { refusal = policy.refusal(t); if (refusal != null) break }
-        return Job(all, maxTokens, temperature, stream, chars, refusal)
+        return Job(all, maxTokens, temperature, stream, chars, refusal, topP, seed)
     }
 
     private fun parseOpenAi(m: Map<String, Any?>): Job {
@@ -150,7 +155,7 @@ class ApiHandler(private val backend: ApiBackend, private val policy: ApiPolicy)
                 else -> throw ApiError(400, "invalid_request_error", "bad role")
             }
         }
-        return build(system, turns, clampTokens(m["max_completion_tokens"] ?: m["max_tokens"]), temp(m["temperature"]), m["stream"] == true)
+        return build(system, turns, clampTokens(m["max_completion_tokens"] ?: m["max_tokens"]), temp(m["temperature"]), m["stream"] == true, topP(m["top_p"]), seed(m["seed"]))
     }
 
     private fun parseAnthropic(m: Map<String, Any?>): Job {
@@ -163,7 +168,7 @@ class ApiHandler(private val backend: ApiBackend, private val policy: ApiPolicy)
             if (r != "user" && r != "assistant") throw ApiError(400, "invalid_request_error", "bad role")
             turns.add(r to contentText(o["content"]))
         }
-        return build(system, turns, clampTokens(m["max_tokens"]), temp(m["temperature"]), m["stream"] == true)
+        return build(system, turns, clampTokens(m["max_tokens"]), temp(m["temperature"]), m["stream"] == true, topP(m["top_p"]))
     }
 
     /** Checks the context and fits max_tokens in what is left. Returns the max_tokens to use. */
@@ -214,7 +219,7 @@ class ApiHandler(private val backend: ApiBackend, private val policy: ApiPolicy)
     private fun run(job: Job, maxTokens: Int, onPiece: (String) -> Boolean): String {
         if (job.refusal != null) { onPiece(job.refusal); return job.refusal }
         val sent = StringBuilder()
-        val full = backend.generate(job.messages, maxTokens, job.temperature) { p -> sent.append(p); onPiece(p) }
+        val full = backend.generate(job.messages, maxTokens, job.temperature, job.topP, job.seed) { p -> sent.append(p); onPiece(p) }
         if (sent.isEmpty() && full.isNotEmpty()) onPiece(full)   // an error or a placeholder that was not streamed
         return full
     }

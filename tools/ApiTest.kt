@@ -15,8 +15,13 @@ import javax.net.ssl.*
 
 class Fake : ApiBackend {
     var name = "fake-model"; var ctx = 2048; val seen = ArrayList<List<Pair<String, String>>>()
+    var lastTopP: Float? = null; var lastSeed: Long? = null
     override fun modelName() = name
     override fun contextSize() = ctx
+    override fun generate(messages: List<Pair<String, String>>, maxTokens: Int, temperature: Float, topP: Float?, seed: Long?, onPiece: (String) -> Boolean): String {
+        lastTopP = topP; lastSeed = seed
+        return generate(messages, maxTokens, temperature, onPiece)
+    }
     override fun generate(messages: List<Pair<String, String>>, maxTokens: Int, temperature: Float, onPiece: (String) -> Boolean): String {
         seen.add(messages)
         val out = StringBuilder()
@@ -90,6 +95,10 @@ fun main() {
     check(backend.seen.last().first() == "system" to "Be brief. SAFETY." && backend.seen.last().last() == "user" to "Hi", "system prompt carries the safety rule: ${backend.seen.last()}")
 
     // streaming, OpenAI
+    r = call("$base/v1/chat/completions", "POST", key, chat.replace("\"max_tokens\"", "\"top_p\":0.5,\"seed\":42,\"max_tokens\""), ctx = clientCtx)
+    check(r.status == 200 && backend.lastTopP == 0.5f && backend.lastSeed == 42L, "top_p and seed reach the backend (${backend.lastTopP}, ${backend.lastSeed})")
+    r = call("$base/v1/chat/completions", "POST", key, chat.replace("\"max_tokens\"", "\"top_p\":7,\"seed\":-3,\"max_tokens\""), ctx = clientCtx)
+    check(r.status == 200 && backend.lastTopP == 1f && backend.lastSeed == null, "top_p is clamped and a negative seed is dropped (${backend.lastTopP}, ${backend.lastSeed})")
     r = call("$base/v1/chat/completions", "POST", key, chat.replace("\"max_tokens\"", "\"stream\":true,\"max_tokens\""), ctx = clientCtx)
     val lines = r.body.split("\n\n").filter { it.startsWith("data: ") }.map { it.removePrefix("data: ") }
     check(lines.last() == "[DONE]", "stream ends with [DONE]")
