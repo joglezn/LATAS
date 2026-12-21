@@ -15,7 +15,12 @@ class AgentOrchestrator(
     /** "High effort": a second pass of the model checks the answers that rest on sources (web pages, the user's documents). Off by default. */
     private val highEffort: () -> Boolean = { false }
 ) {
-    private companion object { const val QUOTE_CHARS = 700; const val VERIFY_SOURCE_CHARS = 6000 }
+    private companion object {
+        const val QUOTE_CHARS = 700
+        const val VERIFY_SOURCE_CHARS = 6000
+        /** An answer built on pieces of the user's documents wants the facts copied right, not varied: a bench on a PC (200 questions) lost ~5 points at 0.7 against 0. */
+        const val DOCS_TEMPERATURE = 0.3f
+    }
 
     /**
      * High effort, second pass: the model gets the question, the first answer and the sources it was built from, and is asked to check
@@ -67,7 +72,7 @@ class AgentOrchestrator(
         var messagesPayload = memoryManager.buildPayload(sessionId, userPrompt, useKnowledge = useDocs)
         android.util.Log.i("LATAS_AGENT", "Contexto preparado (${messagesPayload.length()} mensajes) en ${System.currentTimeMillis() - t0} ms; generando…")
         // With pieces of the user's documents in the prompt the answer must stick to them: a low temperature makes the model invent less.
-        suspend fun generate(p: org.json.JSONArray) = if (memoryManager.hasSources()) llamaClient.generateChatCompletion(p, temperature = 0.2f) else llamaClient.generateChatCompletion(p)
+        suspend fun generate(p: org.json.JSONArray) = if (memoryManager.hasSources()) llamaClient.generateChatCompletion(p, temperature = DOCS_TEMPERATURE) else llamaClient.generateChatCompletion(p)
         var response = generate(messagesPayload)
         if (memoryManager.hasSources() && isNotInDocuments(response)) {
             // The pieces found do not hold the answer. First look again with the question expanded by the model (synonyms, translations: the
@@ -117,7 +122,7 @@ class AgentOrchestrator(
             return tr("📚 Nothing in your documents matches that" + (if (topic.isNotEmpty()) " (topic: $topic)" else "") + ". Try other words" + (if (topic.isNotEmpty()) " or change the topic in the app" else "") + ".",
                 "📚 No hay nada en tus documentos que coincida" + (if (topic.isNotEmpty()) " (tema: $topic)" else "") + ". Prueba con otras palabras" + (if (topic.isNotEmpty()) " o cambia el tema en la app" else "") + ".")
         }
-        val response = verify(userPrompt, llamaClient.generateChatCompletion(payload, temperature = 0.2f), memoryManager.sourcesText())
+        val response = verify(userPrompt, llamaClient.generateChatCompletion(payload, temperature = DOCS_TEMPERATURE), memoryManager.sourcesText())
         pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
         return response
     }
