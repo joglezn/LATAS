@@ -11,26 +11,99 @@ import com.localai.latas.memory.PendingTurn
 
 class AgentOrchestrator(
     private val llamaClient: LlamaApiClient,
-    private val memoryManager: AdvancedMemoryManager
+    private val memoryManager: AdvancedMemoryManager,
+    /** "High effort": a second pass of the model checks the answers that rest on sources (web pages, the user's documents). Off by default. */
+    private val highEffort: () -> Boolean = { false }
 ) {
     private companion object {
         const val QUOTE_CHARS = 700
+        const val VERIFY_SOURCE_CHARS = 6000
         /** An answer built on pieces of the user's documents wants the facts copied right, not varied: a bench on a PC (200 questions) lost ~5 points at 0.7 against 0. */
         const val DOCS_TEMPERATURE = 0.3f
+    }
+
+    /**
+     * High effort, second pass: the model gets the question, the first answer and the sources it was built from, and is asked to check
+     * every claim against them. Returns the first answer when everything is supported (or when the second pass fails or is unreadable),
+     * otherwise the corrected answer with a note. Costs one more generation, so it only runs when the switch is on and there are sources.
+     */
+    private suspend fun verify(question: String, draft: String, sources: String): String {
+        if (!highEffort() || sources.isBlank() || draft.isBlank() || draft.startsWith("⚠️")) return draft
+        val t0 = System.currentTimeMillis()
+        val prompt = tr(
+            "Question: $question\n\nSources:\n${sources.take(VERIFY_SOURCE_CHARS)}\n\nDraft answer:\n$draft\n\n" +
+                "[Internal instruction. Check every claim of the draft answer against the sources. If every claim is supported by them, reply with exactly: OK. " +
+                "Otherwise reply with the corrected answer only: remove what the sources do not support or mark it \"(not confirmed by the sources)\", " +
+                "keep the citations [1], [2]… and the language of the draft. Do not add anything the sources do not say.]",
+            "Pregunta: $question\n\nFuentes:\n${sources.take(VERIFY_SOURCE_CHARS)}\n\nBorrador de respuesta:\n$draft\n\n" +
+                "[Instrucción interna. Comprueba cada afirmación del borrador contra las fuentes. Si todas están respaldadas por ellas, responde exactamente: OK. " +
+                "Si no, responde solo con la respuesta corregida: quita lo que las fuentes no respaldan o márcalo con \"(no confirmado por las fuentes)\", " +
+                "conserva las citas [1], [2]… y el idioma del borrador. No añadas nada que las fuentes no digan.]"
+        )
+        val messages = org.json.JSONArray()
+            .put(org.json.JSONObject().put("role", "system").put("content", tr("You are a strict fact checker. You only use the sources you are given.", "Eres un verificador de datos estricto. Solo usas las fuentes que se te dan.")))
+            .put(org.json.JSONObject().put("role", "user").put("content", prompt))
+        val checked = try {
+            llamaClient.generateChatCompletion(messages, maxTokens = 512, temperature = 0.1f).trim()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            ""
+        }
+        val norm = checked.trimStart('*', '"', '«', ' ').uppercase()
+        val unchanged = checked.isBlank() || checked.startsWith("⚠️") || (norm.startsWith("OK") && norm.length <= 12)
+        android.util.Log.i("LATAS_AGENT", "Esfuerzo alto: ${if (unchanged) "sin cambios" else "respuesta corregida (${checked.length} caracteres)"} en ${System.currentTimeMillis() - t0} ms")
+        if (unchanged) return draft
+        return checked + "\n\n" + tr("🔍 High effort: corrected in a second pass against the sources.", "🔍 Esfuerzo alto: corregida en una segunda pasada contra las fuentes.")
     }
 
     /** The last answered turn, written to memory by [afterReply] once the reply was sent. */
     private var pendingTurn: PendingTurn? = null
 
-    suspend fun processUserPrompt(sessionId: String, userPrompt: String): String {
+    /**
+     * [remember] false: the turn is answered but not written to the memory or the summary. Used when a tool failed before this answer
+     * (a web search with no results): the answer then rests on what the model knows, which may be out of date, and it should not become
+     * "history" that later answers and summaries build on.
+     */
+    suspend fun processUserPrompt(sessionId: String, userPrompt: String, remember: Boolean = true, useDocs: Boolean = true, deferToWeb: Boolean = false): String {
         ContentGuard.checkChat(userPrompt)?.let { pendingTurn = null; return ContentGuard.refusal(it) }
+        docsMissed = false
         val t0 = System.currentTimeMillis()
-        val messagesPayload = memoryManager.buildPayload(sessionId, userPrompt)
+        var messagesPayload = memoryManager.buildPayload(sessionId, userPrompt, useKnowledge = useDocs)
         android.util.Log.i("LATAS_AGENT", "Contexto preparado (${messagesPayload.length()} mensajes) en ${System.currentTimeMillis() - t0} ms; generando…")
-        val response = llamaClient.generateChatCompletion(messagesPayload, temperature = if (memoryManager.hasSources()) DOCS_TEMPERATURE else 0.7f)
+        // With pieces of the user's documents in the prompt the answer must stick to them: a low temperature makes the model invent less.
+        suspend fun generate(p: org.json.JSONArray) = if (memoryManager.hasSources()) llamaClient.generateChatCompletion(p, temperature = DOCS_TEMPERATURE) else llamaClient.generateChatCompletion(p)
+        var response = generate(messagesPayload)
+        if (memoryManager.hasSources() && isNotInDocuments(response)) {
+            // The pieces found do not hold the answer. First look again with the question expanded by the model (synonyms, translations: the
+            // manual may say "tyres" where the user wrote "pressure of the bike"); only then give the documents up.
+            val first = memoryManager.sourcesText()
+            messagesPayload = memoryManager.buildPayload(sessionId, userPrompt, expandQuery = true)
+            val retry = if (memoryManager.hasSources() && memoryManager.sourcesText() != first) generate(messagesPayload) else response
+            android.util.Log.i("LATAS_AGENT", "Documentos sin respuesta; segunda búsqueda ampliada: ${if (isNotInDocuments(retry)) "tampoco" else "respuesta encontrada"}")
+            response = retry
+        }
+        if (memoryManager.hasSources() && isNotInDocuments(response)) {
+            docsMissed = true
+            memoryManager.takeSources()
+            if (deferToWeb) { pendingTurn = null; return "" }
+            // No web search possible: answer without the documents, saying so, so the user knows where the answer comes from.
+            val plain = llamaClient.generateChatCompletion(memoryManager.buildPayload(sessionId, userPrompt, useKnowledge = false))
+            response = tr("📚 Your documents do not say it; this is from the model's general knowledge (it may be wrong):\n\n", "📚 Tus documentos no lo dicen; esto es conocimiento general del modelo (puede equivocarse):\n\n") + plain
+        }
+        response = verify(userPrompt, response, memoryManager.sourcesText())
         android.util.Log.i("LATAS_AGENT", "Respuesta lista: ${response.length} caracteres, ${System.currentTimeMillis() - t0} ms en total")
-        pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
+        pendingTurn = if (remember) memoryManager.newTurn(sessionId, userPrompt, response) else null
         return response
+    }
+
+    /** True when the last [processUserPrompt] found the user's documents without the answer (the caller may search the web instead). Call once. */
+    fun takeDocsMissed(): Boolean = docsMissed.also { docsMissed = false }
+    @Volatile private var docsMissed = false
+
+    private fun isNotInDocuments(reply: String): Boolean {
+        val t = reply.trim().trimStart('*', '"', '«', '`', ' ').uppercase()
+        return t.startsWith(AdvancedMemoryManager.NOT_IN_DOCUMENTS) || (t.length < 60 && t.contains(AdvancedMemoryManager.NOT_IN_DOCUMENTS))
     }
 
     /**
@@ -49,7 +122,7 @@ class AgentOrchestrator(
             return tr("📚 Nothing in your documents matches that" + (if (topic.isNotEmpty()) " (topic: $topic)" else "") + ". Try other words" + (if (topic.isNotEmpty()) " or change the topic in the app" else "") + ".",
                 "📚 No hay nada en tus documentos que coincida" + (if (topic.isNotEmpty()) " (tema: $topic)" else "") + ". Prueba con otras palabras" + (if (topic.isNotEmpty()) " o cambia el tema en la app" else "") + ".")
         }
-        val response = llamaClient.generateChatCompletion(payload, temperature = DOCS_TEMPERATURE)
+        val response = verify(userPrompt, llamaClient.generateChatCompletion(payload, temperature = DOCS_TEMPERATURE), memoryManager.sourcesText())
         pendingTurn = memoryManager.newTurn(sessionId, userPrompt, response)
         return response
     }
@@ -138,7 +211,8 @@ class AgentOrchestrator(
         }
         val t0 = System.currentTimeMillis()
         val payload = memoryManager.buildPayload(sessionId, prompt, useKnowledge = false)
-        val response = llamaClient.generateChatCompletion(payload)
+        val webText = sources.mapIndexed { i, s -> "[${i + 1}] ${s.title}\n${s.text}" }.joinToString("\n\n")
+        val response = verify(question, llamaClient.generateChatCompletion(payload), webText)
         android.util.Log.i("LATAS_AGENT", "Respuesta con ${sources.size} fuentes web en ${System.currentTimeMillis() - t0} ms")
         pendingTurn = memoryManager.newTurn(sessionId, tr("[Web search] $question", "[Búsqueda web] $question"), response)
         return response

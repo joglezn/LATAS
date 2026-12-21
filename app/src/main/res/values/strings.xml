@@ -23,6 +23,7 @@
     <string name="check_image_schedule">NPU XL: Align Your Steps schedule (off = evenly spaced timesteps). Also /sched in Telegram; applies at once</string>
     <string name="check_fresh_start">Start with no memory on every launch</string>
     <string name="check_auto_web">Search the web when needed</string>
+    <string name="check_high_effort">High effort: the model checks answers that use web pages or your documents in a second pass (slower)</string>
     <string name="help_button">Help: what the bot does and its commands</string>
     <string name="advanced">Advanced ▸</string>
     <string name="memory_title">Conversation memory</string>
