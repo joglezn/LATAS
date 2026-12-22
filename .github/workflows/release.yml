@@ -48,9 +48,21 @@ jobs:
         with:
           python-version: "3.12"
 
+      # The GitHub edition always ships the NPU (QAIRT). The Community SDK is a public download (no login) and only the
+      # build job uses it; it has no secrets. The Play bundle below never gets it.
+      - name: Download the Qualcomm AI Runtime SDK (QAIRT 2.51, Community)
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/qairt"; mkdir -p "$D"
+          curl -fsSL --retry 4 -o "$D/qairt.zip" "https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.51.0.260929/v2.51.0.260929.zip"
+          unzip -q "$D/qairt.zip" -d "$D/sdk"; rm "$D/qairt.zip"
+          ROOT="$(find "$D/sdk" -maxdepth 3 -type d -name '2.51.0.260929' | head -1)"
+          [ -n "$ROOT" ] || { echo "QAIRT root not found"; exit 1; }
+          echo "QNN_SDK_ROOT=$ROOT" >> "$GITHUB_ENV"
+
       # No LATAS_KEYSTORE here: Gradle produces app-release-unsigned.apk.
-      - name: Build the unsigned release APK
-        run: ./gradlew :app:assembleRelease --console=plain
+      - name: Build the unsigned release APK (with NPU)
+        run: ./gradlew :app:assembleRelease -Platas.qnnSdk="$QNN_SDK_ROOT" --console=plain
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
