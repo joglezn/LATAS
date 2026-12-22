@@ -54,7 +54,14 @@ jobs:
         run: |
           set -euo pipefail
           D="$RUNNER_TEMP/qairt"; mkdir -p "$D"
-          curl -fsSL --retry 4 -o "$D/qairt.zip" "https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.51.0.260929/v2.51.0.260929.zip"
+          # ~3 GB over HTTP/2 was cut mid-transfer (curl 92): use HTTP/1.1 and resume (-C -) in a retry loop.
+          URL="https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.51.0.260929/v2.51.0.260929.zip"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            curl -fSL --http1.1 -C - --connect-timeout 30 --retry 3 --retry-all-errors -o "$D/qairt.zip" "$URL" && break
+            echo "download attempt $i failed, resuming"; sleep $((i * 5))
+            [ "$i" = 10 ] && exit 1
+          done
+          unzip -tq "$D/qairt.zip" > /dev/null
           unzip -q "$D/qairt.zip" -d "$D/sdk"; rm "$D/qairt.zip"
           ROOT="$(find "$D/sdk" -maxdepth 3 -type d -name '2.51.0.260929' | head -1)"
           [ -n "$ROOT" ] || { echo "QAIRT root not found"; exit 1; }
