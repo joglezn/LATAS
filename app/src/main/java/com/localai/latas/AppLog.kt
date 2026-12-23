@@ -39,6 +39,7 @@ object AppLog {
             try {
                 var writer = BufferedWriter(FileWriter(f, true))
                 writer.write("\n===== Session ${Date()} (pid $pid) =====\n")
+                writer.write("CPU features: ${com.localai.latas.image.NpuSupport.cpuFeatures()} · SoC: ${com.localai.latas.image.NpuSupport.soc() ?: "?"}\n")
                 // Written and flushed before logcat is started: some devices (seen on a Honor tablet) refuse the logcat process, and the exit
                 // reasons of the previous run must reach the file anyway.
                 writer.write(previousExitReasons(context))

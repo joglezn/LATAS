@@ -80,6 +80,16 @@ Status: **text on the NPU: experimental support in the code (untested); images o
   With this the odds for images on SM8845 are about 60 % (compile 95 %, the runtime accepts a soc 97 binary about 75 %, correct and usable 85 %); text stays at about 65 %.
 - **Fallback to think about:** prepare the graph on the device from the DLC (QNN online prepare): no soc id problem, but lots of RAM and a long first load for the 2.6 B parameter UNet, and the APK has no prepare library.
 
+## Faster text on the CPU (researched 2026-12-23, nothing built yet)
+- **Speculative decoding (investigate):** a small draft model proposes tokens and the big one checks them in one pass; it can speed up generation 1.5-2.5x, but no measurement on a phone CPU was found
+  (one llama.cpp GPU test found no gain) and the draft model costs RAM. The code exists in the bundled llama.cpp (`common/speculative.cpp`) but LATAS builds only the library (`LLAMA_BUILD_COMMON OFF`):
+  it would need `common` built, a draft model choice and download, and care with the prompt cache, vision and sampling. Next step: try `llama-speculative` on a PC with Qwen3 0.6B/1.7B as draft for the 4B/9B,
+  then decide whether it is worth the RAM on a phone.
+- **KleidiAI (`GGML_CPU_KLEIDIAI`):** already inside the bundled ggml, off in LATAS; it downloads KleidiAI 1.32.0 (hash pinned) when building and needs a `NOTICE` entry. Its SME kernels are SME2 ones; the Snapdragon 8 Gen 5 / 8 Elite Gen 5
+  CPU is reported to have SME1 only (TechInsights), so on it only the i8mm kernels would apply and the gain may be small. `/bench` now prints the CPU features of the phone (`CPU features: ... sme ...`) to settle it.
+- **Q4_0 vs Q4_K_M on the CPU:** measure with `/bench` on the same model; no phone data yet.
+- **RAM:** the CPU planner already sizes the context to the free RAM with a 2 GB headroom; the NPU budget is a fixed share (45 % on SM8845) that could be derived from the free RAM at load time (idea, not done).
+
 ## Testing on the phone
 - GPU/NPU switches on a Snapdragon (they must stay enabled; if disabled, detection failed: note the SoC model). Other Snapdragon generations (V75, V79, V81) untested; SM8845 (8 Gen 5) text NPU: see the section above.
 - Vision error "Error al procesar tokens visuales" (cause unknown).

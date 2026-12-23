@@ -4,6 +4,8 @@
 
 ## 0.1.0-beta.6
 
+- **NPU text: the memory plan follows the free RAM.** When the phone has less free RAM than the plan needs (free RAM minus about 1 GiB, at least 1 GiB), fewer layers are put on the NPU, because that memory cannot be swapped out and Android may kill the app. With enough free RAM nothing changes. `/bench` also prints the CPU features of the phone (dot product, i8mm, bf16, SVE, SME). Not tested on a phone.
+
 - **Snapdragon 8 Gen 5 (SM8845): lower NPU memory budget for the text model.** The planner now uses 45 % of its memory estimate by default on that chip (it stays at 100 % elsewhere): a 9B model loaded whole there was killed by the tablet's memory manager, while 60 % loaded but made the tablet very slow; the 4B model should still run entirely on the NPU (to be checked). Crash retries lower it further. Not tested on a phone.
 
 - **NPU text: a crash while loading no longer just switches the NPU off.** If the app closes while loading a model on the NPU, the next start retries with 60 % of the memory estimate (so fewer layers go to the NPU and the rest stay on the CPU), down to 25 %, and only then turns the NPU off. The note under the switch now says which model and share were being loaded and how the app ended (reason, and for a native crash the signal or abort message), and the log keeps it. Not tested on a phone.

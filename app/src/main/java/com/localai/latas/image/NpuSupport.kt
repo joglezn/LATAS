@@ -67,6 +67,26 @@ object NpuSupport {
     }
 
     /**
+     * The CPU features that matter for the text model's speed, from /proc/cpuinfo: dot product, int8 matrix multiply (i8mm), bf16, SVE and the
+     * SME family (sme, sme2...). Read from the kernel, so it says what the phone really has, not what the app was built for.
+     */
+    fun cpuFeatures(): String = try {
+        val line = File("/proc/cpuinfo").useLines { ls -> ls.firstOrNull { it.startsWith("Features") } }
+        if (line == null) "?" else {
+            val f = line.substringAfter(":").trim().split(Regex("\\s+")).toSet()
+            val shown = buildList {
+                if ("asimddp" in f) add("dotprod")
+                if ("i8mm" in f) add("i8mm")
+                if ("bf16" in f) add("bf16")
+                if ("sve" in f) add("sve")
+                if ("sve2" in f) add("sve2")
+                addAll(f.filter { it.startsWith("sme") }.sorted())
+            }
+            if (shown.isEmpty()) "none of dotprod/i8mm/sve/sme" else shown.joinToString(" ") + if (f.any { it.startsWith("sme") }) "" else " (no SME)"
+        }
+    } catch (_: Throwable) { "?" }
+
+    /**
      * Share (%) of the NPU memory estimate the text planner may use before any crash has lowered it. 100 everywhere except the Snapdragon 8 Gen 5 (SM8845),
      * where a 9B model loaded whole was killed by Honor's memory manager and 60 % (parts of the layers on the CPU) loaded but made the tablet very slow, so 45 %; the 4B model should still fit whole.
      */
