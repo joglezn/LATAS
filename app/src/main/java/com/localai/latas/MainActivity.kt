@@ -313,7 +313,8 @@ class MainActivity : AppCompatActivity() {
         if (npuTextReason != null) {
             findViewById<TextView>(R.id.tvNpuTextHint).text = "⚠️ $npuTextReason"
         } else if (npuNote != null) {
-            findViewById<TextView>(R.id.tvNpuTextHint).text = tr("⚠️ $npuNote You can turn it on again.", "⚠️ $npuNote Puedes volver a activarlo.")
+            findViewById<TextView>(R.id.tvNpuTextHint).text = if (prefs.getBoolean(TelegramLlamaService.PREF_NPU_TEXT, false)) "⚠️ $npuNote"
+                else tr("⚠️ $npuNote You can turn it on again.", "⚠️ $npuNote Puedes volver a activarlo.")
         }
         switchNpuText.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(TelegramLlamaService.PREF_NPU_TEXT, checked)

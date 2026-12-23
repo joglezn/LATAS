@@ -601,7 +601,10 @@ static std::string load_hexagon_plugin(ggml_backend_reg_t & reg) {
 // model is split by layers over them.
 static std::string ensure_hexagon(const std::string & model_path, int sessions) {
     sessions = std::max(1, std::min(sessions, 4));
-    const double have = NPU_SESSION_BYTES * sessions;
+    // The app lowers this share after a crash while loading on the NPU (LATAS_NPU_BUDGET_PCT, 25-100): a smaller budget puts fewer layers there.
+    double scale = 1.0;
+    if (const char * e = getenv("LATAS_NPU_BUDGET_PCT")) { const double v = atof(e); if (v >= 10.0 && v <= 100.0) scale = v / 100.0; }
+    const double have = NPU_SESSION_BYTES * sessions * scale;
     const NpuPlan plan = plan_npu_layers(model_path, NPU_N_CTX, NPU_N_UBATCH, have);
     LOGI("NPU memory estimate: %.2f GB (context %d, micro-batch %d) for %d of %d layers, %.2f GB available in %d session(s)",
          plan.need / 1073741824.0, NPU_N_CTX, NPU_N_UBATCH, plan.on_npu, plan.n_layers, have / 1073741824.0, sessions);

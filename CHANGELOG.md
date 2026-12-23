@@ -4,6 +4,8 @@
 
 ## 0.1.0-beta.6
 
+- **NPU text: a crash while loading no longer just switches the NPU off.** If the app closes while loading a model on the NPU, the next start retries with 60 % of the memory estimate (so fewer layers go to the NPU and the rest stay on the CPU), down to 25 %, and only then turns the NPU off. The note under the switch now says which model and share were being loaded and how the app ended (reason, and for a native crash the signal or abort message), and the log keeps it. Not tested on a phone.
+
 - **Stopping the server frees everything.** The Stop button now also empties LATAS's cache folder (the log file stays) and closes the app's process, so the model's RAM, the memory the allocator keeps and the NPU session are released. Open the app again to restart. Not tested on a phone.
 
 - **Fix: the NPU plugin for text was not found right after downloading it.** If the model had been loaded once before downloading the plugin, the app kept looking for it in its own library folder until it was closed and reopened (`dlopen failed: libggml-hexagon.so not found`). It now looks in the folder of the downloaded plugin on every load. Not tested on a phone.

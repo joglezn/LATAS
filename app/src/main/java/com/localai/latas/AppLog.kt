@@ -150,6 +150,36 @@ object AppLog {
         }
     }
 
+    /**
+     * One line on how the previous process ended (reason, status, the system's description) and, for a native crash, the readable strings of its
+     * tombstone (signal, abort message, the first frames). Empty when unknown. Shown next to the NPU switch, so the cause can be read on the screen
+     * and also goes into the log.
+     */
+    fun lastExitSummary(context: Context): String {
+        if (android.os.Build.VERSION.SDK_INT < 30) return ""
+        return try {
+            val am = context.getSystemService(android.app.ActivityManager::class.java)
+            val e = am.getHistoricalProcessExitReasons(context.packageName, 0, 3).firstOrNull { it.pid != android.os.Process.myPid() } ?: return ""
+            val sb = StringBuilder("${reasonName(e.reason)} · ${tr("status", "estado")} ${e.status} · ${e.description ?: ""}")
+            if (e.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) {
+                try {
+                    e.traceInputStream?.use { ins ->
+                        val bytes = ByteArray(200_000)
+                        var n = 0
+                        while (n < bytes.size) { val r = ins.read(bytes, n, bytes.size - n); if (r <= 0) break; n += r }
+                        // Tombstone (protobuf on API 31+, text before): keep the runs of printable characters, which hold the signal, the abort message and the frames.
+                        val strings = Regex("[ -~]{6,}").findAll(String(bytes, 0, n, Charsets.ISO_8859_1)).map { it.value.trim() }
+                            .filter { it.contains("signal", true) || it.contains("abort", true) || it.contains("ggml", true) || it.contains("hex", true) ||
+                                it.contains("fastrpc", true) || it.contains("assert", true) || it.contains("libc", true) || it.contains("Cause", true) || it.contains("llama", true) }
+                            .distinct().take(14).joinToString(" | ")
+                        if (strings.isNotEmpty()) sb.append(" · ").append(strings.take(1200))
+                    }
+                } catch (_: Throwable) {}
+            }
+            sb.toString()
+        } catch (_: Throwable) { "" }
+    }
+
     private fun reasonName(r: Int) = when (r) {
         android.app.ApplicationExitInfo.REASON_CRASH -> tr("CRASH (Java exception)", "CRASH (excepción Java)")
         android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> tr("CRASH_NATIVE (C++ code failure)", "CRASH_NATIVE (fallo en código C++)")
