@@ -110,9 +110,10 @@ jobs:
           echo "$LATAS_KEYSTORE_B64" | base64 -d > "$KS"
           # The APK must be 4-byte aligned (16 KB for the native libraries) before signing; apksigner does not align it.
           "$BT/zipalign" -c -P 16 4 app-release-unsigned.apk
-          # With minSdk 28 apksigner writes only a v3 signature by default. The signed APK of beta.6 (v3 only) was refused by an
-          # Honor MagicPad 4 while a debug build signed with v2 installed, so v2 is switched on as well (v2 + v3).
-          "$BT/apksigner" sign --v2-signing-enabled true --v3-signing-enabled true --ks "$KS" --ks-key-alias "$LATAS_KEY_ALIAS" \
+          # With minSdk 28 apksigner writes only a v3 signature (v2 is left out when v3 is on, whatever --v2-signing-enabled says).
+          # The beta.6 APK signed that way was refused by an Honor MagicPad 4, while a debug build with a v2-only signature installed,
+          # so the release is signed v2-only like the debug builds. Not tested on that tablet with the real key yet.
+          "$BT/apksigner" sign --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --ks "$KS" --ks-key-alias "$LATAS_KEY_ALIAS" \
             --ks-pass env:LATAS_KEYSTORE_PASSWORD --key-pass env:LATAS_KEY_PASSWORD \
             --out app-release.apk app-release-unsigned.apk
           "$BT/apksigner" verify -v --print-certs app-release.apk
