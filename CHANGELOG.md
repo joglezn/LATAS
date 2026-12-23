@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Enter sends in the in-app chat.** With a keyboard, Enter sends the message and Shift+Enter inserts a new line. Not yet tested on a phone.
+
 ## 0.1.0-beta.6
 
 - **Documents first, then the web.** When the pieces found in your documents do not hold the answer, the model now says so with a fixed marker instead of making something up. LATAS then looks again with the question expanded by the model (synonyms and translations, as "Thorough search" does) and, if that still fails, searches the web (when automatic web search is on and there is a connection); otherwise it answers from the model's own knowledge and says that your documents do not say it. Costs one more generation only when the first answer misses. Not yet tested on a phone.

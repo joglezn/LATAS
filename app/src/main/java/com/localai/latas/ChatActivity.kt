@@ -15,6 +15,7 @@ import android.text.style.ClickableSpan
 import android.text.style.TypefaceSpan
 import android.text.method.LinkMovementMethod
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -88,6 +89,13 @@ class ChatActivity : AppCompatActivity() {
         rv.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
         rv.adapter = adapter
         findViewById<View>(R.id.btnChatSend).setOnClickListener { send() }
+        // Hardware keyboard: Enter sends, Shift+Enter (or Alt+Enter) inserts a new line.
+        et.setOnKeyListener { _, keyCode, ev ->
+            val isEnter = keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+            if (!isEnter || ev.isShiftPressed || ev.isAltPressed) false
+            else { if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) send(); true }
+        }
+        et.setOnEditorActionListener { _, a, _ -> if (a == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { send(); true } else false }
         btnAttach.setOnClickListener { pickPhoto.launch("image/*") }
         findViewById<View>(R.id.btnChatCommands).setOnClickListener { showCommands() }
 
