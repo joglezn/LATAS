@@ -38,6 +38,7 @@ object NpuSupport {
         // DSP's architecture (v81) and reads the VTCM size from the hardware. It is deliberately NOT in SOC_FAMILY: LATAS's image builds are QNN context binaries
         // compiled per SoC and none exists for SM8845 (a binary for SM8850 is rejected by the DSP on it: google-ai-edge/LiteRT#7516). docs/pending.md.
         "SM8845" to "snapdragon_8_gen5",
+        "SM8845P" to "snapdragon_8_gen5",   // what the Honor MagicPad 4 (YLE-W09) reports in Build.SOC_MODEL
     )
 
     /** Files the native engine needs in the model directory. */
