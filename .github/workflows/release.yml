@@ -101,8 +101,7 @@ jobs:
           LATAS_KEY_PASSWORD: ${{ secrets.LATAS_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          # Same build-tools the APK was built with (36.0.0), not "the newest on the runner": a signature made by a newer
-          # apksigner produced an APK that one tablet refused to parse. Falls back to the newest if 36.0.0 is missing.
+          # Same build-tools the APK was built with (36.0.0); falls back to the newest on the runner if it is missing.
           if [ -d "$ANDROID_HOME/build-tools/36.0.0" ]; then BT="$ANDROID_HOME/build-tools/36.0.0"
           else BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"; fi
           echo "build-tools: $BT"
@@ -111,7 +110,9 @@ jobs:
           echo "$LATAS_KEYSTORE_B64" | base64 -d > "$KS"
           # The APK must be 4-byte aligned (16 KB for the native libraries) before signing; apksigner does not align it.
           "$BT/zipalign" -c -P 16 4 app-release-unsigned.apk
-          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$LATAS_KEY_ALIAS" \
+          # With minSdk 28 apksigner writes only a v3 signature by default. The signed APK of beta.6 (v3 only) was refused by an
+          # Honor MagicPad 4 while a debug build signed with v2 installed, so v2 is switched on as well (v2 + v3).
+          "$BT/apksigner" sign --v2-signing-enabled true --v3-signing-enabled true --ks "$KS" --ks-key-alias "$LATAS_KEY_ALIAS" \
             --ks-pass env:LATAS_KEYSTORE_PASSWORD --key-pass env:LATAS_KEY_PASSWORD \
             --out app-release.apk app-release-unsigned.apk
           "$BT/apksigner" verify -v --print-certs app-release.apk
