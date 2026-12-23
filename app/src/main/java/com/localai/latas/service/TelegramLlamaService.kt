@@ -501,7 +501,7 @@ class TelegramLlamaService : Service() {
         fun imageScheduleOf(p: android.content.SharedPreferences): Int = if (p.getString(PREF_IMAGE_SCHEDULE, "ays") == "uniform") 2 else 1
         /** True while an NPU model load is running; still true at the next start = the app died there. */
         const val PREF_NPU_PENDING = "NPU_TEXT_PENDING"
-        const val PREF_NPU_BUDGET_PCT = "NPU_TEXT_BUDGET_PCT"
+        const val PREF_NPU_BUDGET_PCT = "NPU_TEXT_BUDGET_PCT2"
         const val PREF_NPU_LAST_ATTEMPT = "NPU_TEXT_LAST_ATTEMPT"
         /** Why the NPU was switched off automatically (shown in the app). */
         const val PREF_NPU_NOTE = "NPU_TEXT_NOTE"
