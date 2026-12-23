@@ -215,9 +215,10 @@ enum class ImageVariant(
         // v4 binaries: activations calibrated on the evenly spaced schedule at 4, 6 and 8 steps; up to 16 allowed (denser
         // timesteps inside the calibrated range, not separately checked beyond the held-out timesteps in docs/npu-sdxl.md).
         stepRange = 2..16,
-        // Pinned to the Hugging Face commit that holds the v4 zips (2026-11-25), so this app version always downloads the
+        // Pinned to the Hugging Face commit that holds the v4 zips (2026-11-25; the four original zips are unchanged since, 75168e4 only adds sm8845), so this app version always downloads the
         // binaries calibrated for the evenly spaced schedule its engine uses, whatever is uploaded to the repository later.
-        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/f49173a882c86a2a5b4f592675e8cc471ac57223/dreamshaper-xl-npu-{soc}.zip",
+        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-npu/resolve/75168e401898af63708f5a4571e99aa862d819ae/dreamshaper-xl-npu-{soc}.zip",
+        npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, rebuilt 2026-12-23 for soc 97, not run on a device
         licence = "CreativeML Open RAIL++-M",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     ),
