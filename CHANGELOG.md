@@ -4,6 +4,8 @@
 
 ## 0.1.0-beta.6
 
+- **Snapdragon 8 Gen 5 (SM8845): lower NPU memory budget for the text model.** The planner now uses 60 % of its memory estimate by default on that chip (it stays at 100 % elsewhere): a 9B model loaded whole there was killed by the tablet's memory manager, while with part of the layers on the CPU it loaded; the 4B model still runs entirely on the NPU. Crash retries lower it further. Not tested on a phone.
+
 - **NPU text: a crash while loading no longer just switches the NPU off.** If the app closes while loading a model on the NPU, the next start retries with 60 % of the memory estimate (so fewer layers go to the NPU and the rest stay on the CPU), down to 25 %, and only then turns the NPU off. The note under the switch now says which model and share were being loaded and how the app ended (reason, and for a native crash the signal or abort message), and the log keeps it. Not tested on a phone.
 
 - **Stopping the server frees everything.** The Stop button now also empties LATAS's cache folder (the log file stays) and closes the app's process, so the model's RAM, the memory the allocator keeps and the NPU session are released. Open the app again to restart. Not tested on a phone.

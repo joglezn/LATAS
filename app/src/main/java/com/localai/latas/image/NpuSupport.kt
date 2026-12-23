@@ -66,6 +66,12 @@ object NpuSupport {
             "Este teléfono no tiene un chip Snapdragon${if (chip.isNotBlank()) " ($chip)" else ""}: la GPU y el NPU todavía no están soportados, LATAS funciona con la CPU.")
     }
 
+    /**
+     * Share (%) of the NPU memory estimate the text planner may use before any crash has lowered it. 100 everywhere except the Snapdragon 8 Gen 5 (SM8845),
+     * where a 9B model loaded whole was killed by Honor's memory manager and 60 % (parts of the layers on the CPU) loaded: the 4B model still fits whole.
+     */
+    fun defaultNpuBudgetPct(): Int = if (soc()?.startsWith("SM8845") == true) 60 else 100
+
     fun soc(): String? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.uppercase().takeIf { it.isNotBlank() } else null
 

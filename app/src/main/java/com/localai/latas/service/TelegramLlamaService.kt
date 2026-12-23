@@ -60,7 +60,7 @@ class TelegramLlamaService : Service() {
         llamaClient.setForceVision(prefs.getBoolean(PREF_FORCE_VISION, false))
         if (accel == Accel.NPU) {
             // Share of the NPU memory estimate the planner may use (lowered after each crash, see onStartCommand): the native side reads it.
-            val pct = prefs.getInt(PREF_NPU_BUDGET_PCT, 100)
+            val pct = prefs.getInt(PREF_NPU_BUDGET_PCT, com.localai.latas.image.NpuSupport.defaultNpuBudgetPct())
             try { android.system.Os.setenv("LATAS_NPU_BUDGET_PCT", pct.toString(), true) } catch (_: Throwable) {}
             prefs.edit().putBoolean(PREF_NPU_PENDING, true)
                 .putString(PREF_NPU_LAST_ATTEMPT, "${File(modelPath).name} · NPU ${pct}% · ${com.localai.latas.image.NpuSupport.npuSessions()} sessions")
@@ -140,7 +140,7 @@ class TelegramLlamaService : Service() {
             // and turn the NPU off only when even that keeps failing. The note under the switch says how the last run ended.
             val why = com.localai.latas.AppLog.lastExitSummary(this)
             val last = prefs.getString(PREF_NPU_LAST_ATTEMPT, "") ?: ""
-            val oldPct = prefs.getInt(PREF_NPU_BUDGET_PCT, 100)
+            val oldPct = prefs.getInt(PREF_NPU_BUDGET_PCT, com.localai.latas.image.NpuSupport.defaultNpuBudgetPct())
             val newPct = oldPct * 6 / 10
             android.util.Log.w("LATAS_SVC", "El intento anterior de usar el NPU no terminó (la app se cerró): $last · $why · presupuesto $oldPct% → $newPct%")
             val detail = tr("Last attempt: $last. How the app ended: ${why.ifEmpty { "unknown" }}.", "Último intento: $last. Cómo terminó la app: ${why.ifEmpty { "desconocido" }}.")
@@ -149,7 +149,7 @@ class TelegramLlamaService : Service() {
                     .putString(PREF_NPU_NOTE, tr("The app closed while loading the model on the NPU. Trying again with less of the model on the NPU ($newPct% of the estimate). $detail", "La app se cerró al cargar el modelo en el NPU. Reintento con menos modelo en el NPU ($newPct% de la estimación). $detail"))
                     .commit()
             } else {
-                prefs.edit().putBoolean(PREF_NPU_TEXT, false).putBoolean(PREF_NPU_PENDING, false).putInt(PREF_NPU_BUDGET_PCT, 100)
+                prefs.edit().putBoolean(PREF_NPU_TEXT, false).putBoolean(PREF_NPU_PENDING, false).putInt(PREF_NPU_BUDGET_PCT, com.localai.latas.image.NpuSupport.defaultNpuBudgetPct())
                     .putString(PREF_NPU_NOTE, tr("The app closed again while loading the model on the NPU, so it has been turned off. $detail", "La app se cerró otra vez al cargar el modelo en el NPU, así que se ha desactivado. $detail"))
                     .commit()
                 accel = if (prefs.getBoolean(PREF_GPU_ACCEL, false)) Accel.GPU else Accel.CPU

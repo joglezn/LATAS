@@ -39,10 +39,17 @@ object AppLog {
             try {
                 var writer = BufferedWriter(FileWriter(f, true))
                 writer.write("\n===== Session ${Date()} (pid $pid) =====\n")
-                val proc = ProcessBuilder("logcat", "-v", "threadtime", "--pid=$pid")
-                    .redirectErrorStream(true)
-                    .start()
+                // Written and flushed before logcat is started: some devices (seen on a Honor tablet) refuse the logcat process, and the exit
+                // reasons of the previous run must reach the file anyway.
                 writer.write(previousExitReasons(context))
+                writer.flush()
+                val proc = try {
+                    ProcessBuilder("logcat", "-v", "threadtime", "--pid=$pid").redirectErrorStream(true).start()
+                } catch (t: Throwable) {
+                    writer.write("(logcat could not be started on this device: $t)\n")
+                    writer.flush()
+                    return@thread
+                }
                 val reader = proc.inputStream.bufferedReader()
                 var count = 0
                 while (true) {
@@ -65,6 +72,7 @@ object AppLog {
                         writer = BufferedWriter(FileWriter(f, true))
                     }
                 }
+                writer.write("(logcat ended after $count lines: no more log lines will be saved in this session)\n")
                 writer.flush()
             } catch (_: Throwable) {
                 // Logging must never crash the app.
@@ -184,6 +192,7 @@ object AppLog {
         android.app.ApplicationExitInfo.REASON_CRASH -> tr("CRASH (Java exception)", "CRASH (excepción Java)")
         android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> tr("CRASH_NATIVE (C++ code failure)", "CRASH_NATIVE (fallo en código C++)")
         android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> tr("LOW_MEMORY (out of RAM)", "LOW_MEMORY (sin RAM)")
+        android.app.ApplicationExitInfo.REASON_SIGNALED -> tr("SIGNALED (killed by the system with a signal; status 9 = SIGKILL, the description says who)", "SIGNALED (el sistema la mató con una señal; estado 9 = SIGKILL, la descripción dice quién)")
         android.app.ApplicationExitInfo.REASON_ANR -> "ANR"
         android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
         android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED"
