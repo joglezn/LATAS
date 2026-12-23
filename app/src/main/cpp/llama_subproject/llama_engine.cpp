@@ -647,14 +647,16 @@ static std::string ensure_hexagon(const std::string & model_path, int sessions) 
 }
 
 static void init_backends_once(const std::string & lib_dir) {
-    if (g_backend_initialized) return;
     // The Hexagon backend opens its NPU session when the backend registry is created, and
     // the DSP loads libggml-htp-v*.so from ADSP_LIBRARY_PATH, so set it before that.
-    if (!lib_dir.empty()) {
+    // This runs on every load while the plugin is not registered yet: the NPU plugin can be downloaded after a first load in the same
+    // process (which used the APK's lib folder), and the first folder must not stick, or dlopen looks for the plugin in the APK.
+    if (!lib_dir.empty() && !g_hexagon_registered) {
         g_plugin_dir = lib_dir;
         const std::string adsp = lib_dir + ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp";
-        setenv("ADSP_LIBRARY_PATH", adsp.c_str(), 0);
+        setenv("ADSP_LIBRARY_PATH", adsp.c_str(), 1);
     }
+    if (g_backend_initialized) return;
     LOGI("ADSP_LIBRARY_PATH=%s", getenv("ADSP_LIBRARY_PATH") ? getenv("ADSP_LIBRARY_PATH") : "(not set)");
     llama_log_set(android_log_callback, nullptr);
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD
