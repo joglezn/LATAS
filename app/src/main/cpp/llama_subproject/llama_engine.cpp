@@ -601,7 +601,10 @@ static std::string load_hexagon_plugin(ggml_backend_reg_t & reg) {
 // model is split by layers over them.
 static std::string ensure_hexagon(const std::string & model_path, int sessions) {
     sessions = std::max(1, std::min(sessions, 4));
-    const double have = NPU_SESSION_BYTES * sessions;
+    // The app lowers this share after a crash while loading on the NPU (LATAS_NPU_BUDGET_PCT, 25-100): a smaller budget puts fewer layers there.
+    double scale = 1.0;
+    if (const char * e = getenv("LATAS_NPU_BUDGET_PCT")) { const double v = atof(e); if (v >= 10.0 && v <= 100.0) scale = v / 100.0; }
+    const double have = NPU_SESSION_BYTES * sessions * scale;
     const NpuPlan plan = plan_npu_layers(model_path, NPU_N_CTX, NPU_N_UBATCH, have);
     LOGI("NPU memory estimate: %.2f GB (context %d, micro-batch %d) for %d of %d layers, %.2f GB available in %d session(s)",
          plan.need / 1073741824.0, NPU_N_CTX, NPU_N_UBATCH, plan.on_npu, plan.n_layers, have / 1073741824.0, sessions);
@@ -647,14 +650,16 @@ static std::string ensure_hexagon(const std::string & model_path, int sessions) 
 }
 
 static void init_backends_once(const std::string & lib_dir) {
-    if (g_backend_initialized) return;
     // The Hexagon backend opens its NPU session when the backend registry is created, and
     // the DSP loads libggml-htp-v*.so from ADSP_LIBRARY_PATH, so set it before that.
-    if (!lib_dir.empty()) {
+    // This runs on every load while the plugin is not registered yet: the NPU plugin can be downloaded after a first load in the same
+    // process (which used the APK's lib folder), and the first folder must not stick, or dlopen looks for the plugin in the APK.
+    if (!lib_dir.empty() && !g_hexagon_registered) {
         g_plugin_dir = lib_dir;
         const std::string adsp = lib_dir + ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp";
-        setenv("ADSP_LIBRARY_PATH", adsp.c_str(), 0);
+        setenv("ADSP_LIBRARY_PATH", adsp.c_str(), 1);
     }
+    if (g_backend_initialized) return;
     LOGI("ADSP_LIBRARY_PATH=%s", getenv("ADSP_LIBRARY_PATH") ? getenv("ADSP_LIBRARY_PATH") : "(not set)");
     llama_log_set(android_log_callback, nullptr);
 #if defined(LATAS_HAS_MTMD) && LATAS_HAS_MTMD

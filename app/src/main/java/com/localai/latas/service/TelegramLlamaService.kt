@@ -58,7 +58,14 @@ class TelegramLlamaService : Service() {
     private suspend fun loadLlm(modelPath: String, mmprojPath: String?, accel: Accel, libDir: String): Result<String> {
         val prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
         llamaClient.setForceVision(prefs.getBoolean(PREF_FORCE_VISION, false))
-        if (accel == Accel.NPU) prefs.edit().putBoolean(PREF_NPU_PENDING, true).commit()
+        if (accel == Accel.NPU) {
+            // Share of the NPU memory estimate the planner may use (lowered after each crash, see onStartCommand): the native side reads it.
+            val pct = prefs.getInt(PREF_NPU_BUDGET_PCT, com.localai.latas.image.NpuSupport.defaultNpuBudgetPct())
+            try { android.system.Os.setenv("LATAS_NPU_BUDGET_PCT", pct.toString(), true) } catch (_: Throwable) {}
+            prefs.edit().putBoolean(PREF_NPU_PENDING, true)
+                .putString(PREF_NPU_LAST_ATTEMPT, "${File(modelPath).name} · NPU ${pct}% · ${com.localai.latas.image.NpuSupport.npuSessions()} sessions")
+                .commit()
+        }
         try {
             val loaded = llamaClient.loadModel(
                 modelPath = modelPath,
@@ -128,16 +135,25 @@ class TelegramLlamaService : Service() {
             else -> Accel.CPU
         }
         if (accel == Accel.NPU && prefs.getBoolean(PREF_NPU_PENDING, false)) {
-            // The previous NPU attempt never finished: the process died while loading or testing
-            // the model there (the NPU backend aborts the app on some failures). Switch the NPU
-            // off instead of crashing again on every start, and tell the user in the app.
-            android.util.Log.w("LATAS_SVC", "El intento anterior de usar el NPU no terminó (la app se cerró): NPU desactivado")
-            prefs.edit()
-                .putBoolean(PREF_NPU_TEXT, false)
-                .putBoolean(PREF_NPU_PENDING, false)
-                .putString(PREF_NPU_NOTE, tr("Last time the app closed while loading the model on the NPU, so it has been turned off.", "La última vez, la app se cerró al cargar el modelo en el NPU, así que se ha desactivado."))
-                .commit()
-            accel = if (prefs.getBoolean(PREF_GPU_ACCEL, false)) Accel.GPU else Accel.CPU
+            // The previous NPU attempt never finished: the process died while loading or testing the model there (the NPU backend aborts the
+            // app on some failures). Instead of giving up at once, retry with a smaller share of the model on the NPU (the rest stays on the CPU),
+            // and turn the NPU off only when even that keeps failing. The note under the switch says how the last run ended.
+            val why = com.localai.latas.AppLog.lastExitSummary(this)
+            val last = prefs.getString(PREF_NPU_LAST_ATTEMPT, "") ?: ""
+            val oldPct = prefs.getInt(PREF_NPU_BUDGET_PCT, com.localai.latas.image.NpuSupport.defaultNpuBudgetPct())
+            val newPct = oldPct * 6 / 10
+            android.util.Log.w("LATAS_SVC", "El intento anterior de usar el NPU no terminó (la app se cerró): $last · $why · presupuesto $oldPct% → $newPct%")
+            val detail = tr("Last attempt: $last. How the app ended: ${why.ifEmpty { "unknown" }}.", "Último intento: $last. Cómo terminó la app: ${why.ifEmpty { "desconocido" }}.")
+            if (newPct >= 25) {
+                prefs.edit().putBoolean(PREF_NPU_PENDING, false).putInt(PREF_NPU_BUDGET_PCT, newPct)
+                    .putString(PREF_NPU_NOTE, tr("The app closed while loading the model on the NPU. Trying again with less of the model on the NPU ($newPct% of the estimate). $detail", "La app se cerró al cargar el modelo en el NPU. Reintento con menos modelo en el NPU ($newPct% de la estimación). $detail"))
+                    .commit()
+            } else {
+                prefs.edit().putBoolean(PREF_NPU_TEXT, false).putBoolean(PREF_NPU_PENDING, false).putInt(PREF_NPU_BUDGET_PCT, com.localai.latas.image.NpuSupport.defaultNpuBudgetPct())
+                    .putString(PREF_NPU_NOTE, tr("The app closed again while loading the model on the NPU, so it has been turned off. $detail", "La app se cerró otra vez al cargar el modelo en el NPU, así que se ha desactivado. $detail"))
+                    .commit()
+                accel = if (prefs.getBoolean(PREF_GPU_ACCEL, false)) Accel.GPU else Accel.CPU
+            }
         }
         val chosenAccel = accel
         // The NPU text backend is llama.cpp's Hexagon plugin, downloaded to the app's data folder (NpuKernels); the NPU also reads
@@ -445,6 +461,13 @@ class TelegramLlamaService : Service() {
         }
         serviceScope.cancel()
         super.onDestroy()
+        if (exitProcessOnDestroy) {
+            exitProcessOnDestroy = false
+            // The user stopped the server: leave nothing behind. The model, the NPU session (the DSP keeps its memory mappings while the process lives),
+            // the allocator's free memory and the cache folder all go with the process; the log file is kept.
+            try { cacheDir.listFiles()?.filter { it.name != "latas-log.txt" }?.forEach { it.deleteRecursively() } } catch (_: Throwable) {}
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 700)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -452,6 +475,8 @@ class TelegramLlamaService : Service() {
     companion object {
         const val ACTION_STATUS_UPDATE = "com.localai.latas.STATUS_UPDATE"
         @Volatile var isRunning: Boolean = false
+        /** Set by the app's Stop button only (not by errors): when the service ends, clean the cache folder and end the whole process, so no RAM or NPU session stays held. */
+        @Volatile var exitProcessOnDestroy: Boolean = false
         /** Language-neutral at start: the app draws "off" itself (a tr() here would freeze the language of the first moment). */
         @Volatile var lastStatusMessage: String = "Status: Off"
 
@@ -476,6 +501,8 @@ class TelegramLlamaService : Service() {
         fun imageScheduleOf(p: android.content.SharedPreferences): Int = if (p.getString(PREF_IMAGE_SCHEDULE, "ays") == "uniform") 2 else 1
         /** True while an NPU model load is running; still true at the next start = the app died there. */
         const val PREF_NPU_PENDING = "NPU_TEXT_PENDING"
+        const val PREF_NPU_BUDGET_PCT = "NPU_TEXT_BUDGET_PCT2"
+        const val PREF_NPU_LAST_ATTEMPT = "NPU_TEXT_LAST_ATTEMPT"
         /** Why the NPU was switched off automatically (shown in the app). */
         const val PREF_NPU_NOTE = "NPU_TEXT_NOTE"
         /** Testing aid: start every server run with empty conversation memory. */

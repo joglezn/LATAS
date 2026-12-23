@@ -4,6 +4,16 @@
 
 ## 0.1.0-beta.6
 
+- **Snapdragon 8 Gen 5 (SM8845): lower NPU memory budget for the text model.** The planner now uses 45 % of its memory estimate by default on that chip (it stays at 100 % elsewhere): a 9B model loaded whole there was killed by the tablet's memory manager, while 60 % loaded but made the tablet very slow; the 4B model should still run entirely on the NPU (to be checked). Crash retries lower it further. Not tested on a phone.
+
+- **NPU text: a crash while loading no longer just switches the NPU off.** If the app closes while loading a model on the NPU, the next start retries with 60 % of the memory estimate (so fewer layers go to the NPU and the rest stay on the CPU), down to 25 %, and only then turns the NPU off. The note under the switch now says which model and share were being loaded and how the app ended (reason, and for a native crash the signal or abort message), and the log keeps it. Not tested on a phone.
+
+- **Stopping the server frees everything.** The Stop button now also empties LATAS's cache folder (the log file stays) and closes the app's process, so the model's RAM, the memory the allocator keeps and the NPU session are released. Open the app again to restart. Not tested on a phone.
+
+- **Fix: the NPU plugin for text was not found right after downloading it.** If the model had been loaded once before downloading the plugin, the app kept looking for it in its own library folder until it was closed and reopened (`dlopen failed: libggml-hexagon.so not found`). It now looks in the folder of the downloaded plugin on every load. Not tested on a phone.
+
+- **Fix: the Snapdragon 8 Gen 5 was not recognised on the Honor MagicPad 4.** The tablet reports its chip as `SM8845P` (the app only knew `SM8845`), so no NPU option was offered. It now offers the NPU text model and the experimental Cyber XL image models (768 and 1024 px) there. Not tested on the NPU yet.
+
 - **Documents first, then the web.** When the pieces found in your documents do not hold the answer, the model now says so with a fixed marker instead of making something up. LATAS then looks again with the question expanded by the model (synonyms and translations, as "Thorough search" does) and, if that still fails, searches the web (when automatic web search is on and there is a connection); otherwise it answers from the model's own knowledge and says that your documents do not say it. Costs one more generation only when the first answer misses. Not yet tested on a phone.
 
 - **Fewer invented figures from your documents.** When the pieces found in your documents do not hold the answer, the model is now told to say so clearly, to mark anything it adds from general knowledge as not coming from the documents, and never to give a number or specification that is not written in them. Answers that use your documents are also generated at a lower temperature (0.3) so the model sticks to the text. Not yet tested on a phone.
