@@ -445,6 +445,13 @@ class TelegramLlamaService : Service() {
         }
         serviceScope.cancel()
         super.onDestroy()
+        if (exitProcessOnDestroy) {
+            exitProcessOnDestroy = false
+            // The user stopped the server: leave nothing behind. The model, the NPU session (the DSP keeps its memory mappings while the process lives),
+            // the allocator's free memory and the cache folder all go with the process; the log file is kept.
+            try { cacheDir.listFiles()?.filter { it.name != "latas-log.txt" }?.forEach { it.deleteRecursively() } } catch (_: Throwable) {}
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 700)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -452,6 +459,8 @@ class TelegramLlamaService : Service() {
     companion object {
         const val ACTION_STATUS_UPDATE = "com.localai.latas.STATUS_UPDATE"
         @Volatile var isRunning: Boolean = false
+        /** Set by the app's Stop button only (not by errors): when the service ends, clean the cache folder and end the whole process, so no RAM or NPU session stays held. */
+        @Volatile var exitProcessOnDestroy: Boolean = false
         /** Language-neutral at start: the app draws "off" itself (a tr() here would freeze the language of the first moment). */
         @Volatile var lastStatusMessage: String = "Status: Off"
 

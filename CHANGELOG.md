@@ -4,6 +4,8 @@
 
 ## 0.1.0-beta.6
 
+- **Stopping the server frees everything.** The Stop button now also empties LATAS's cache folder (the log file stays) and closes the app's process, so the model's RAM, the memory the allocator keeps and the NPU session are released. Open the app again to restart. Not tested on a phone.
+
 - **Fix: the NPU plugin for text was not found right after downloading it.** If the model had been loaded once before downloading the plugin, the app kept looking for it in its own library folder until it was closed and reopened (`dlopen failed: libggml-hexagon.so not found`). It now looks in the folder of the downloaded plugin on every load. Not tested on a phone.
 
 - **Fix: the Snapdragon 8 Gen 5 was not recognised on the Honor MagicPad 4.** The tablet reports its chip as `SM8845P` (the app only knew `SM8845`), so no NPU option was offered. It now offers the NPU text model and the experimental Cyber XL image models (768 and 1024 px) there. Not tested on the NPU yet.

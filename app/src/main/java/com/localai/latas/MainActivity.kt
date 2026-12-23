@@ -1289,8 +1289,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun onToggleServer() {
         if (TelegramLlamaService.isRunning) {
+            // Stop = free everything: the service empties the cache and ends the app's process when it is down (RAM and the NPU session are released).
+            TelegramLlamaService.exitProcessOnDestroy = true
             stopService(Intent(this, TelegramLlamaService::class.java))
             renderServerState(false, tr("Status: Off", "Estado: Apagado"))
+            Toast.makeText(this, tr("Server stopped: memory and cache freed, the app closes.", "Servidor parado: memoria y caché liberadas, la app se cierra."), Toast.LENGTH_SHORT).show()
             return
         }
         if (askForUnrestrictedBattery()) return
