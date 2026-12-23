@@ -101,14 +101,26 @@ jobs:
           LATAS_KEY_PASSWORD: ${{ secrets.LATAS_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          # Same build-tools the APK was built with (36.0.0); falls back to the newest on the runner if it is missing.
+          if [ -d "$ANDROID_HOME/build-tools/36.0.0" ]; then BT="$ANDROID_HOME/build-tools/36.0.0"
+          else BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"; fi
+          echo "build-tools: $BT"
           KS="$RUNNER_TEMP/release.jks"
           trap 'rm -f "$KS"' EXIT
           echo "$LATAS_KEYSTORE_B64" | base64 -d > "$KS"
-          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$LATAS_KEY_ALIAS" \
+          # The APK must be 4-byte aligned (16 KB for the native libraries) before signing; apksigner does not align it.
+          "$BT/zipalign" -c -P 16 4 app-release-unsigned.apk
+          # With minSdk 28 apksigner writes only a v3 signature (v2 is left out when v3 is on, whatever --v2-signing-enabled says).
+          # The beta.6 APK signed that way was refused by an Honor MagicPad 4, while a debug build with a v2-only signature installed,
+          # so the release is signed v2-only like the debug builds. Not tested on that tablet with the real key yet.
+          "$BT/apksigner" sign --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --ks "$KS" --ks-key-alias "$LATAS_KEY_ALIAS" \
             --ks-pass env:LATAS_KEYSTORE_PASSWORD --key-pass env:LATAS_KEY_PASSWORD \
             --out app-release.apk app-release-unsigned.apk
-          "$BT/apksigner" verify --print-certs app-release.apk
+          "$BT/apksigner" verify -v --print-certs app-release.apk
+          unzip -tq app-release.apk
+          "$BT/zipalign" -c -P 16 4 app-release.apk
+          "$BT/aapt2" dump badging app-release.apk | grep -E "^package:|sdkVersion|native-code"
+          ls -l app-release.apk
           sha256sum app-release.apk
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
