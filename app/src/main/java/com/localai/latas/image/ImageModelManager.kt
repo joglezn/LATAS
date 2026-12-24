@@ -240,7 +240,8 @@ enum class ImageVariant(
         size = 768,
         stepRange = 2..16,
         // Pinned to the Hugging Face commit that holds these zips (2026-11-25).
-        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-hands-npu/resolve/8c72b7e9955af16d3419720ff9d7347caded2ea2/dreamshaper-xl-hands-npu-{soc}.zip",
+        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-hands-npu/resolve/d236d78b1420d07ac68c9b3f140dbf00c8f72289/dreamshaper-xl-hands-npu-{soc}.zip",
+        npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, rebuilt 2026-12-24 for soc 97, not run on a device
         licence = "CreativeML Open RAIL++-M (the nice-hands LoRA: MIT)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     ),
@@ -414,8 +415,8 @@ class ImageModelManager(context: Context) {
     suspend fun ensureNpuEncoder(size: Int = 512): File? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val f = npuEncoderFile(size)
         if (f.exists() && f.length() > 1_000_000) return@withContext f
-        // The SDXL encoders (768 / 1024 px) also exist for the experimental SM8845 (soc id 97); the SD 1.x encoder does not.
-        val url = (if (size == 512) NpuSupport.modelUrl(NPU_ENCODER_URL) else NpuSupport.modelUrl(NPU_ENCODER_XL_URL.replace("{size}", size.toString()), ENCODER_XL_SOCS))
+        // The SDXL encoders (768 / 1024 px) and the SD 1.x one (512 px) also exist for the experimental SM8845 (soc id 97).
+        val url = (if (size == 512) NpuSupport.modelUrl(NPU_ENCODER_URL, ENCODER_XL_SOCS) else NpuSupport.modelUrl(NPU_ENCODER_XL_URL.replace("{size}", size.toString()), ENCODER_XL_SOCS))
             ?: return@withContext null
         try {
             val part = File(f.path + ".part")

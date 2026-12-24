@@ -215,12 +215,11 @@ class MainActivity : AppCompatActivity() {
         whisperInstaller = WhisperModelInstaller(this)
         imageManager = ImageModelManager(this)
         // The NPU option only appears on Snapdragons with a published NPU model.
-        val npuImages = NpuSupport.hasNpuBuilds()
-        findViewById<View>(R.id.btnImgNpuDs).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUDS
-        findViewById<View>(R.id.btnImgNpuCy).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUCY
-        findViewById<View>(R.id.btnImgNpuXl).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXL
-        findViewById<View>(R.id.btnImgNpuXlH).isVisible = npuImages || imageManager.selectedVariant() == ImageVariant.NPUXLH
-        // The 1024 px build exists for all four supported chips: shown where a zip can be downloaded (or if it is the chosen model).
+        findViewById<View>(R.id.btnImgNpuDs).isVisible = imageManager.downloadUrl(ImageVariant.NPUDS) != null || imageManager.selectedVariant() == ImageVariant.NPUDS
+        findViewById<View>(R.id.btnImgNpuCy).isVisible = imageManager.downloadUrl(ImageVariant.NPUCY) != null || imageManager.selectedVariant() == ImageVariant.NPUCY
+        findViewById<View>(R.id.btnImgNpuXl).isVisible = imageManager.downloadUrl(ImageVariant.NPUXL) != null || imageManager.selectedVariant() == ImageVariant.NPUXL
+        findViewById<View>(R.id.btnImgNpuXlH).isVisible = imageManager.downloadUrl(ImageVariant.NPUXLH) != null || imageManager.selectedVariant() == ImageVariant.NPUXLH
+        // Every NPU model is shown where a zip can be downloaded for this chip (the four supported ones, and the SM8845 for the models that list it): shown where a zip can be downloaded (or if it is the chosen model).
         findViewById<View>(R.id.btnImgNpuXl1k).isVisible = imageManager.downloadUrl(ImageVariant.NPUXL1K) != null || imageManager.selectedVariant() == ImageVariant.NPUXL1K
         findViewById<View>(R.id.btnImgNpuXlL).isVisible = imageManager.downloadUrl(ImageVariant.NPUXLL) != null || imageManager.selectedVariant() == ImageVariant.NPUXLL
         findViewById<View>(R.id.btnImgNpuXlL1k).isVisible = imageManager.downloadUrl(ImageVariant.NPUXLL1K) != null || imageManager.selectedVariant() == ImageVariant.NPUXLL1K
