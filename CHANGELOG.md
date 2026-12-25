@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Enter sends in the in-app chat.** With a keyboard, Enter sends the message and Shift+Enter inserts a new line. Not yet tested on a phone.
+
 ## 0.1.0-beta.6
 
 - **NPU text: the memory plan follows the free RAM.** When the phone has less free RAM than the plan needs (free RAM minus about 1 GiB, at least 1 GiB), fewer layers are put on the NPU, because that memory cannot be swapped out and Android may kill the app. With enough free RAM nothing changes. `/bench` also prints the CPU features of the phone (dot product, i8mm, bf16, SVE, SME). Not tested on a phone.
