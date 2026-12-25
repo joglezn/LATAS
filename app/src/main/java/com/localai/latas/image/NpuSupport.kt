@@ -38,6 +38,7 @@ object NpuSupport {
         // DSP's architecture (v81) and reads the VTCM size from the hardware. It is deliberately NOT in SOC_FAMILY: LATAS's image builds are QNN context binaries
         // compiled per SoC and none exists for SM8845 (a binary for SM8850 is rejected by the DSP on it: google-ai-edge/LiteRT#7516). docs/pending.md.
         "SM8845" to "snapdragon_8_gen5",
+        "SM8845P" to "snapdragon_8_gen5",   // what the Honor MagicPad 4 (YLE-W09) reports in Build.SOC_MODEL
     )
 
     /** Files the native engine needs in the model directory. */
@@ -64,6 +65,32 @@ object NpuSupport {
         tr("This phone does not have a Snapdragon chip${if (chip.isNotBlank()) " ($chip)" else ""}: the GPU and the NPU are not supported yet, LATAS runs on the CPU.",
             "Este teléfono no tiene un chip Snapdragon${if (chip.isNotBlank()) " ($chip)" else ""}: la GPU y el NPU todavía no están soportados, LATAS funciona con la CPU.")
     }
+
+    /**
+     * The CPU features that matter for the text model's speed, from /proc/cpuinfo: dot product, int8 matrix multiply (i8mm), bf16, SVE and the
+     * SME family (sme, sme2...). Read from the kernel, so it says what the phone really has, not what the app was built for.
+     */
+    fun cpuFeatures(): String = try {
+        val line = File("/proc/cpuinfo").useLines { ls -> ls.firstOrNull { it.startsWith("Features") } }
+        if (line == null) "?" else {
+            val f = line.substringAfter(":").trim().split(Regex("\\s+")).toSet()
+            val shown = buildList {
+                if ("asimddp" in f) add("dotprod")
+                if ("i8mm" in f) add("i8mm")
+                if ("bf16" in f) add("bf16")
+                if ("sve" in f) add("sve")
+                if ("sve2" in f) add("sve2")
+                addAll(f.filter { it.startsWith("sme") }.sorted())
+            }
+            if (shown.isEmpty()) "none of dotprod/i8mm/sve/sme" else shown.joinToString(" ") + if (f.any { it.startsWith("sme") }) "" else " (no SME)"
+        }
+    } catch (_: Throwable) { "?" }
+
+    /**
+     * Share (%) of the NPU memory estimate the text planner may use before any crash has lowered it. 100 everywhere except the Snapdragon 8 Gen 5 (SM8845),
+     * where a 9B model loaded whole was killed by Honor's memory manager and 60 % (parts of the layers on the CPU) loaded but made the tablet very slow, so 45 %; the 4B model should still fit whole.
+     */
+    fun defaultNpuBudgetPct(): Int = if (soc()?.startsWith("SM8845") == true) 45 else 100
 
     fun soc(): String? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.uppercase().takeIf { it.isNotBlank() } else null

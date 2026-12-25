@@ -39,10 +39,18 @@ object AppLog {
             try {
                 var writer = BufferedWriter(FileWriter(f, true))
                 writer.write("\n===== Session ${Date()} (pid $pid) =====\n")
-                val proc = ProcessBuilder("logcat", "-v", "threadtime", "--pid=$pid")
-                    .redirectErrorStream(true)
-                    .start()
+                writer.write("CPU features: ${com.localai.latas.image.NpuSupport.cpuFeatures()} · SoC: ${com.localai.latas.image.NpuSupport.soc() ?: "?"}\n")
+                // Written and flushed before logcat is started: some devices (seen on a Honor tablet) refuse the logcat process, and the exit
+                // reasons of the previous run must reach the file anyway.
                 writer.write(previousExitReasons(context))
+                writer.flush()
+                val proc = try {
+                    ProcessBuilder("logcat", "-v", "threadtime", "--pid=$pid").redirectErrorStream(true).start()
+                } catch (t: Throwable) {
+                    writer.write("(logcat could not be started on this device: $t)\n")
+                    writer.flush()
+                    return@thread
+                }
                 val reader = proc.inputStream.bufferedReader()
                 var count = 0
                 while (true) {
@@ -65,6 +73,7 @@ object AppLog {
                         writer = BufferedWriter(FileWriter(f, true))
                     }
                 }
+                writer.write("(logcat ended after $count lines: no more log lines will be saved in this session)\n")
                 writer.flush()
             } catch (_: Throwable) {
                 // Logging must never crash the app.
@@ -150,10 +159,41 @@ object AppLog {
         }
     }
 
+    /**
+     * One line on how the previous process ended (reason, status, the system's description) and, for a native crash, the readable strings of its
+     * tombstone (signal, abort message, the first frames). Empty when unknown. Shown next to the NPU switch, so the cause can be read on the screen
+     * and also goes into the log.
+     */
+    fun lastExitSummary(context: Context): String {
+        if (android.os.Build.VERSION.SDK_INT < 30) return ""
+        return try {
+            val am = context.getSystemService(android.app.ActivityManager::class.java)
+            val e = am.getHistoricalProcessExitReasons(context.packageName, 0, 3).firstOrNull { it.pid != android.os.Process.myPid() } ?: return ""
+            val sb = StringBuilder("${reasonName(e.reason)} · ${tr("status", "estado")} ${e.status} · ${e.description ?: ""}")
+            if (e.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) {
+                try {
+                    e.traceInputStream?.use { ins ->
+                        val bytes = ByteArray(200_000)
+                        var n = 0
+                        while (n < bytes.size) { val r = ins.read(bytes, n, bytes.size - n); if (r <= 0) break; n += r }
+                        // Tombstone (protobuf on API 31+, text before): keep the runs of printable characters, which hold the signal, the abort message and the frames.
+                        val strings = Regex("[ -~]{6,}").findAll(String(bytes, 0, n, Charsets.ISO_8859_1)).map { it.value.trim() }
+                            .filter { it.contains("signal", true) || it.contains("abort", true) || it.contains("ggml", true) || it.contains("hex", true) ||
+                                it.contains("fastrpc", true) || it.contains("assert", true) || it.contains("libc", true) || it.contains("Cause", true) || it.contains("llama", true) }
+                            .distinct().take(14).joinToString(" | ")
+                        if (strings.isNotEmpty()) sb.append(" · ").append(strings.take(1200))
+                    }
+                } catch (_: Throwable) {}
+            }
+            sb.toString()
+        } catch (_: Throwable) { "" }
+    }
+
     private fun reasonName(r: Int) = when (r) {
         android.app.ApplicationExitInfo.REASON_CRASH -> tr("CRASH (Java exception)", "CRASH (excepción Java)")
         android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> tr("CRASH_NATIVE (C++ code failure)", "CRASH_NATIVE (fallo en código C++)")
         android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> tr("LOW_MEMORY (out of RAM)", "LOW_MEMORY (sin RAM)")
+        android.app.ApplicationExitInfo.REASON_SIGNALED -> tr("SIGNALED (killed by the system with a signal; status 9 = SIGKILL, the description says who)", "SIGNALED (el sistema la mató con una señal; estado 9 = SIGKILL, la descripción dice quién)")
         android.app.ApplicationExitInfo.REASON_ANR -> "ANR"
         android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
         android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED"

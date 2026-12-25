@@ -63,11 +63,13 @@ class CommandProcessor(
                     onSuccess = { line ->
                         tr("⏱️ Benchmark (512 prompt tokens + 64 generated)\n" +
                             "- Running on: ${llamaClient.backendInfo()}\n" +
+                            "- CPU features: ${com.localai.latas.image.NpuSupport.cpuFeatures()}\n" +
                             "- $line\n" +
                             "- Phone temperature: $before → ${thermalStatus()}\n" +
                             "To compare GPU and CPU, repeat it with the phone cold and the GPU switch changed.",
                             "⏱️ Benchmark (512 tokens de prompt + 64 generados)\n" +
                             "- Ejecución: ${llamaClient.backendInfo()}\n" +
+                            "- Características de la CPU: ${com.localai.latas.image.NpuSupport.cpuFeatures()}\n" +
                             "- $line\n" +
                             "- Temperatura del teléfono: $before → ${thermalStatus()}\n" +
                             "Para comparar GPU y CPU, repítelo con el teléfono frío y el interruptor de GPU cambiado.")
