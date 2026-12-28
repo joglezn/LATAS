@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.1.0-beta.8
+
+- **Version numbers fixed.** The `v0.1.0-beta.7` tag was made from a commit that still said `0.1.0-beta.6` with the same versionCode, so that APK shows the wrong version and phones may refuse it as an update over beta.6. This release raises versionCode to 12 and is the first that reports its real version (beta.8; there is no separate beta.7 build with the right number).
+- **The Telegram bot token is never written to disk in plain text.** If the phone's Keystore cannot be used, the token is kept only in memory while the app runs, a message says so, and it has to be typed again next time (before, it was saved unencrypted). A token already saved in plain text by an old version is still read and is encrypted as soon as the Keystore works. Not tested on a phone.
+- **Security notes updated** (`SECURITY.md`): they now describe the network server of the API and phone-to-phone modes, the token storage and the downloads that run native code. Dependabot also watches the Gradle dependencies.
+
+## 0.1.0-beta.7
+
 - **Enter sends in the in-app chat.** With a keyboard, Enter sends the message and Shift+Enter inserts a new line. Not yet tested on a phone.
 
 ## 0.1.0-beta.6

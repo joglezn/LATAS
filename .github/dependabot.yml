@@ -5,3 +5,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # Gradle dependencies of the app (OkHttp, AndroidX, PDFBox...). The vendored C++ trees (llama.cpp, whisper.cpp, sd.cpp) are updated by hand.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
