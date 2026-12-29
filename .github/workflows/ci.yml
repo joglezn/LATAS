@@ -1,0 +1,74 @@
+name: CI
+
+# Runs on every pull request and on pushes to main. No secrets, read-only token, nothing is published. Third-party actions are pinned to
+# commit SHAs (the same ones as in release.yml). Two jobs:
+#   checks  - the PC tests of the repository (no Android): security pins, content filter, network core, knowledge search
+#   compile - compiles the Play edition debug APK (native code included) so that a PR that does not build is seen before it is merged.
+#             The GitHub (NPU) edition needs the 3 GB QAIRT SDK and is built by release.yml.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Security pins, manifest and version rules
+        run: python3 -I tools/pins_test.py
+
+      - name: Content filter
+        run: python3 -I tools/content_guard_test.py
+
+      # The two scripts below compile with the Kotlin compiler that comes with the Gradle distribution: fetch it first.
+      - name: Download the Gradle distribution
+        run: ./gradlew --version
+
+      - name: Network core and knowledge search
+        run: |
+          tools/test_net_core.sh
+          tools/test_knowledge.sh
+
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install the SDK pieces the build expects
+        run: |
+          SDKMANAGER="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Build the Play edition (debug)
+        run: ./gradlew :app:assembleDebug -Platas.edition=play --console=plain
