@@ -262,7 +262,8 @@ enum class ImageVariant(
         sdVersion = 3,
         size = 1024,
         stepRange = 2..16,
-        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-1024-hands-npu/resolve/055057992c447878b74c20f70cf1bf02fa9e6bb3/dreamshaper-xl-1024-hands-npu-{soc}.zip",
+        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-xl-v2-turbo-1024-hands-npu/resolve/fa9b50c6a8be12272dedb55d01f471960df3dc0d/dreamshaper-xl-1024-hands-npu-{soc}.zip",
+        npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, rebuilt 2026-12-29 for soc 97, not run on a device
         licence = "CreativeML Open RAIL++-M (the nice-hands LoRA: MIT)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
     ),
