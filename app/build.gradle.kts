@@ -168,7 +168,7 @@ val latasThirdPartyLicences = tasks.register<Copy>("latasThirdPartyLicences") {
     into(File(latasNoticeAssetsRoot, "licenses/third-party"))
     from(File(rootDir, "licenses")) { include("*.txt") }
     val cpp = File(projectDir, "src/main/cpp")
-    from(File(cpp, "llama.cpp-1.0.0/LICENSE")) { rename { "LLAMA-CPP-MIT.txt" } }
+    from(File(cpp, "llama.cpp-b12611/LICENSE")) { rename { "LLAMA-CPP-MIT.txt" } }
     from(File(cpp, "whisper.cpp-1.7.4/LICENSE")) { rename { "WHISPER-CPP-MIT.txt" } }
     from(File(cpp, "sd.cpp-src/LICENSE")) { rename { "STABLE-DIFFUSION-CPP-MIT.txt" } }
     from(File(cpp, "opencl_deps/OpenCL-Headers/LICENSE")) { rename { "OPENCL-HEADERS-APACHE-2.0.txt" } }

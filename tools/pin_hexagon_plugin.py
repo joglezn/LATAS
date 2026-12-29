@@ -29,7 +29,7 @@ REPO = "https://github.com/ggml-org/llama.cpp"
 RAW = "https://raw.githubusercontent.com/ggml-org/llama.cpp/{tag}/{path}"
 ASSET = "https://github.com/ggml-org/llama.cpp/releases/download/{tag}/llama-{tag}-bin-android-arm64-snapdragon.tar.gz"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_TREE = os.path.join(ROOT, "app/src/main/cpp/llama.cpp-1.0.0")
+DEFAULT_TREE = os.path.join(ROOT, "app/src/main/cpp/llama.cpp-b12611")
 DEFAULT_OUT = os.path.join(ROOT, "app/src/main/assets/hexagon-plugin.json")
 # Checked first on every candidate (cheap), then the whole list for the ones that pass.
 KEY_FILES = [

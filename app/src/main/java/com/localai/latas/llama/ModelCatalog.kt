@@ -25,7 +25,11 @@ data class CatalogModel(
      * listed while GPU acceleration is on; the download fails rather than falling back
      * to another quantization, which would silently run on the CPU.
      */
-    val gpuOptimized: Boolean = false
+    val gpuOptimized: Boolean = false,
+    /** Folder of the repository that holds the model file (the mmproj stays in the root). */
+    val modelSubdir: String? = null,
+    /** Ending of the model file in the repository; some repositories use ".gguf_file" so that tools do not mix two layouts. */
+    val modelExtension: String = ".gguf"
 ) {
     val repoUrl: String get() = "https://huggingface.co/$repo"
 }
@@ -101,6 +105,20 @@ object ModelCatalog {
             repo = "google/gemma-4-E4B-it-qat-q4_0-gguf",
             approxSizeGb = 6.1,
             quantPreference = listOf("q4_0")
+        ),
+        // 26B-parameter mixture of experts (3.4B active per token). Needs llama.cpp b12611 or newer. The
+        // 1-bit quant (7.8 GB) is the only one that has a chance on a 12 GB phone; the weights are mapped
+        // from the file, so the part that does not fit stays on storage and is read when needed.
+        CatalogModel(
+            id = "inkling-2-mini-iq1_s",
+            displayName = "Inkling 2 Mini (IQ1_S)",
+            description = tr("Thinking Machines' 26B mixture of experts (3.4B active), 1-bit quantization: much slower and less exact than the others, experimental. Text + vision. Needs about 8.5 GB of free storage and RAM that is mostly mapped from the file.", "MoE de 26B de Thinking Machines (3,4B activos), cuantización de 1 bit: mucho más lento y menos exacto que los demás, experimental. Texto + visión. Ocupa unos 8,5 GB de almacenamiento y la RAM se carga mapeada desde el archivo."),
+            repo = "unsloth/Inkling-2-Mini-GGUF",
+            approxSizeGb = 8.4,
+            quantPreference = listOf("IQ1_S"),
+            mmprojPreference = listOf("F16", "BF16", "F32"),
+            modelSubdir = "Mainline_Support",
+            modelExtension = ".gguf_file"
         ),
         // GPU builds (Q4_0). The Adreno OpenCL kernels are tuned for Q4_0; K-quants (the
         // Q4_K_M files above) are no faster there than on the CPU. The vision projector

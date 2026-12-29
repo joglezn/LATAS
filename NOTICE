@@ -35,7 +35,7 @@ AUTHOR'S STATEMENT: NO EXPORT, AND NO USE CONTRARY TO QUALCOMM'S RESTRICTIONS
 THIRD-PARTY CODE (not covered by the terms above; each keeps its own licence)
 -----------------------------------------------------------------------------
 Included in the repository, with their licence files or headers:
-  - llama.cpp (app/src/main/cpp/llama.cpp-1.0.0)        MIT, Copyright (c) 2023-2026 The ggml authors
+  - llama.cpp (app/src/main/cpp/llama.cpp-b12611)        MIT, Copyright (c) 2023-2026 The ggml authors
   - whisper.cpp (app/src/main/cpp/whisper.cpp-1.7.4)    MIT, Copyright (c) 2023-2024 The ggml authors
   - stable-diffusion.cpp (app/src/main/cpp/sd.cpp-src)  MIT, Copyright (c) 2023 leejet
   - Inside llama.cpp (vendor/): cpp-httplib (MIT, Yuji Hirose), nlohmann/json (MIT, Niels Lohmann), miniaudio (public domain or

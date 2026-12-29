@@ -98,7 +98,7 @@ compiler harness, and a unit-test module is the next step. The app is checked by
 
 ## Changing the bundled ggml
 
-The NPU text plugin is a build of llama.cpp that must match the ggml in `app/src/main/cpp/llama.cpp-1.0.0`. After changing that tree run
+The NPU text plugin is a build of llama.cpp that must match the ggml in `app/src/main/cpp/llama.cpp-b12611`. After changing that tree run
 `python3 tools/pin_hexagon_plugin.py --around <llama.cpp build number>` (needs network) and commit `app/src/main/assets/hexagon-plugin.json`; update `COMPAT_MIN`/`COMPAT_MAX` in `NpuKernels.kt` to the same range and add the SHA-256 of each matching build's `llama-b<N>-bin-android-arm64-snapdragon.tar.gz` to `KNOWN_SHA256` there (the app refuses a build without one). The build fails if the file no longer matches the tree.
 
 ## Editions and the Play bundle
