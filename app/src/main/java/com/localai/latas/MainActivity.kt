@@ -1314,7 +1314,9 @@ class MainActivity : AppCompatActivity() {
                 renderServerState(false, tr("⚠️ Enter your Bot Token and your numeric Chat ID.", "⚠️ Introduce tu Bot Token y tu Chat ID numérico."))
                 return
             }
-            TokenStore.save(prefs, token)
+            if (!TokenStore.save(prefs, token)) {
+                Toast.makeText(this, tr("This phone's secure storage is not available: the bot token is kept only while the app is open and is not saved.", "El almacén seguro de este teléfono no está disponible: el token del bot solo se conserva mientras la app esté abierta y no se guarda."), Toast.LENGTH_LONG).show()
+            }
             prefs.edit().putLong("CHAT_ID", chatId).apply()
         }
 

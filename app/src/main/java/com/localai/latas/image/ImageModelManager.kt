@@ -172,7 +172,7 @@ enum class ImageVariant(
         decoderUrl = "",
         npu = true,
         guidance = 7.0f,
-        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-8-npu/resolve/main/dreamshaper8-npu-{soc}.zip",
+        npuUrl = "https://huggingface.co/jaygensi/dreamshaper-8-npu/resolve/574ec4a0be156747263c43f2d8d0db3edf60e16b/dreamshaper8-npu-{soc}.zip",
         npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, compiled for soc 97, not run on a device
         licence = "CreativeML OpenRAIL-M"
     ),
@@ -191,7 +191,7 @@ enum class ImageVariant(
         decoderUrl = "",
         npu = true,
         guidance = 6.5f,
-        npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-npu/resolve/main/cyberrealistic-npu-{soc}.zip",
+        npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-npu/resolve/ba31331a2c1e0856b41396771205e5165f0dd388/cyberrealistic-npu-{soc}.zip",
         npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, compiled for soc 97, not run on a device
         licence = "CreativeML OpenRAIL-M"
     ),
@@ -283,7 +283,7 @@ enum class ImageVariant(
         sdVersion = 3,
         size = 768,
         stepRange = 8..8,
-        npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-npu-{soc}.zip",
+        npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/6617d6588a6bdb5e6652f54834d560a534cd3eaf/cyberrealistic-xl-lightning-npu-{soc}.zip",
         npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, compiled for soc 97, not run on a device
         licence = "CreativeML Open RAIL-M (CyberRealistic XL) and Open RAIL++-M (SDXL-Lightning)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
@@ -303,7 +303,7 @@ enum class ImageVariant(
         sdVersion = 3,
         size = 1024,
         stepRange = 8..8,
-        npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/main/cyberrealistic-xl-lightning-1024-npu-{soc}.zip",
+        npuUrl = "https://huggingface.co/jaygensi/cyberrealistic-xl-lightning-npu/resolve/6617d6588a6bdb5e6652f54834d560a534cd3eaf/cyberrealistic-xl-lightning-1024-npu-{soc}.zip",
         npuSocs = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845"),   // sm8845 (8 Gen 5): experimental, compiled for soc 97, not run on a device
         licence = "CreativeML Open RAIL-M (CyberRealistic XL) and Open RAIL++-M (SDXL-Lightning)",
         modelFiles = listOf("text_encoder.bin", "text_encoder_2.bin", "unet_1.bin", "unet_2.bin", "unet_3.bin", "vae.bin")
@@ -768,11 +768,11 @@ class ImageModelManager(context: Context) {
         const val PREF_IMAGE_MODEL = "IMAGE_MODEL"
 
         /** NPU VAE encoder per chip ("{soc}" = sm8550, sm8650, sm8750, sm8850), hosted next to the other NPU builds. */
-        const val NPU_ENCODER_URL = "https://huggingface.co/jaygensi/sd-vae-encoder-npu/resolve/main/vae-encoder-{soc}.bin"
+        const val NPU_ENCODER_URL = "https://huggingface.co/jaygensi/sd-vae-encoder-npu/resolve/529b1131904a5ce41632aec57a638a406b4e072e/vae-encoder-{soc}.bin"
         /** Chips with an SDXL VAE encoder build: the four original ones and the experimental SM8845. */
         private val ENCODER_XL_SOCS = setOf("sm8550", "sm8650", "sm8750", "sm8850", "sm8845")
         /** The SDXL VAE encoders (NPU XL photos): one per picture size (768 / 1024 px) and per NPU generation. */
-        const val NPU_ENCODER_XL_URL = "https://huggingface.co/jaygensi/dreamshaper-xl-vae-encoder-npu/resolve/main/vae-encoder-{size}-{soc}.bin"
+        const val NPU_ENCODER_XL_URL = "https://huggingface.co/jaygensi/dreamshaper-xl-vae-encoder-npu/resolve/4d1def090a91f5bac726fa5f60834f0da834b053/vae-encoder-{size}-{soc}.bin"
 
         /** Strength of the fine-texture restoration after the x4 upscaler for the Cyber XL models (see add_detail in npu_engine.cpp). 1.3 looked closest to the original on a PC crop. */
         private const val TEXTURE_STRENGTH = "1.3"
