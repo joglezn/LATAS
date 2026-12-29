@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -33,6 +32,18 @@ object NpuKernels {
     /** llama.cpp builds whose ggml (headers and Hexagon backend) equal the ones LATAS carries: keep in step with assets/hexagon-plugin.json. */
     const val COMPAT_MIN = 12347
     const val COMPAT_MAX = 12360
+
+    /**
+     * SHA-256 of `llama-b<N>-bin-android-arm64-snapdragon.tar.gz` for each compatible build that has the package (the same three as `matching` in
+     * assets/hexagon-plugin.json). The package is native code that the app loads, so it is only installed if it matches one of these:
+     * a missing or different hash is an error, never "not checked". When the range above changes, add the hashes of the new builds
+     * (`sha256sum` of the asset, or the digest GitHub shows on the release).
+     */
+    private val KNOWN_SHA256 = mapOf(
+        12347 to "7bb5e598f3b324de4b91407296aa9d4dc8d4173f4aae9b36ea4e4a23e3b6cbe2",
+        12359 to "8183b26d575a74fbc3ea75214669b622eb01b309013b0349814f7bad4dfe01e1",
+        12360 to "a7ca584b39472c4cb64f4877172fcc6b013e46550ce37b1db23842c03e33950a"
+    )
 
     private val http = OkHttpClient.Builder()
         .followRedirects(false)
@@ -64,7 +75,7 @@ object NpuKernels {
 
     /** The newest llama.cpp build in the matching range that has the Snapdragon package, or null. */
     private fun findTag(): String? {
-        for (n in COMPAT_MAX downTo COMPAT_MIN) {
+        for (n in KNOWN_SHA256.keys.filter { it in COMPAT_MIN..COMPAT_MAX }.sortedDescending()) {
             val url = assetUrl("b$n")
             try {
                 http.newCall(Request.Builder().url(url).head().build()).execute().use { r ->
@@ -80,32 +91,14 @@ object NpuKernels {
     private fun assetName(tag: String) = "llama-$tag-bin-android-arm64-snapdragon.tar.gz"
     private fun assetUrl(tag: String) = "https://github.com/ggml-org/llama.cpp/releases/download/$tag/${assetName(tag)}"
 
-    /** SHA-256 GitHub reports for the release asset, if it does (newer releases do); used to check the download. */
-    private fun githubDigest(tag: String): String? = try {
-        val req = Request.Builder().url("https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/$tag")
-            .header("Accept", "application/vnd.github+json").build()
-        httpFollow.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) return null
-            val assets = JSONObject(r.body?.string() ?: "{}").optJSONArray("assets") ?: return null
-            for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                if (a.optString("name") == assetName(tag)) return a.optString("digest").removePrefix("sha256:").takeIf { it.length == 64 }
-            }
-            null
-        }
-    } catch (e: Exception) {
-        Log.w(TAG, "digest: ${e.message}")
-        null
-    }
-
     /** Downloads the package and installs this chip's kernels. Returns the llama.cpp build that was used. */
     suspend fun install(context: Context, onProgress: (done: Long, total: Long) -> Unit): Result<String> = withContext(Dispatchers.IO) {
         if (com.localai.latas.BuildConfig.EDITION_PLAY) return@withContext Result.failure(IllegalStateException("not available in this edition"))
         val skel = skelName() ?: return@withContext Result.failure(IllegalStateException(tr("This phone has no supported Hexagon NPU.", "Este teléfono no tiene un NPU Hexagon soportado.")))
         val tag = findTag() ?: return@withContext Result.failure(IllegalStateException(
             tr("No llama.cpp build with the Snapdragon package was found in the range b$COMPAT_MIN–b$COMPAT_MAX.", "No se encontró ninguna versión de llama.cpp con el paquete Snapdragon en el rango b$COMPAT_MIN–b$COMPAT_MAX.")))
-        val expected = githubDigest(tag)
-        Log.i(TAG, "using $tag, digest from GitHub: ${expected ?: "none (not checked)"}")
+        val expected = KNOWN_SHA256[tag.removePrefix("b").toIntOrNull()] ?: return@withContext Result.failure(IllegalStateException("no known SHA-256 for $tag"))
+        Log.i(TAG, "using $tag, expected SHA-256 $expected")
         val tmp = File(context.cacheDir, "hexagon-pkg.tar.gz")
         try {
             val md = MessageDigest.getInstance("SHA-256")
@@ -129,8 +122,8 @@ object NpuKernels {
                 }
             }
             val actual = md.digest().joinToString("") { "%02x".format(it) }
-            if (expected != null && actual != expected) {
-                return@withContext Result.failure(IllegalStateException(tr("The download is corrupt (SHA-256 mismatch).", "La descarga está dañada (el SHA-256 no coincide).")))
+            if (actual != expected) {
+                return@withContext Result.failure(IllegalStateException(tr("The download is corrupt (SHA-256 mismatch). It was not installed.", "La descarga está dañada o alterada (el SHA-256 no coincide). No se ha instalado.")))
             }
             Log.i(TAG, "package SHA-256 $actual")
             dir(context).mkdirs()
