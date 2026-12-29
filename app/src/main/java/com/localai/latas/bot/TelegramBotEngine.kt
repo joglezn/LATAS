@@ -1536,10 +1536,10 @@ class TelegramBotEngine(
                     com.localai.latas.image.ImageProgress.UPSCALING -> tr("🔍 Upscaling with Real-ESRGAN (NPU)…", "🔍 Ampliando con Real-ESRGAN (NPU)…")
                     else -> ""
                 }
-                // One update every 30 s is enough (and the summary at the end); the first one as soon as
+                // One update every 5 s is enough (and the summary at the end); the first one as soon as
                 // the device is known, so it is visible at once where the picture runs.
                 val first = lastEdit == 0L && where.isNotBlank()
-                if (line.isNotEmpty() && line != lastText && (first || now - lastEdit >= 30_000)) {
+                if (line.isNotEmpty() && line != lastText && (first || now - lastEdit >= 5_000)) {
                     val device = if (where.isNotBlank()) "\n🖥️ $where" else ""
                     val label = if (batchTotal > 1 && p != null) tr("Picture ${p.batchIndex + 1} of $batchTotal · ", "Imagen ${p.batchIndex + 1} de $batchTotal · ") else picLabel
                     editOrSend(chatId, statusId, "$header$device\n$label$line")

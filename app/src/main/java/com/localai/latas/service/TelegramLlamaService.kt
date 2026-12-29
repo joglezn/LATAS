@@ -466,7 +466,6 @@ class TelegramLlamaService : Service() {
             // The user stopped the server: leave nothing behind. The model, the NPU session (the DSP keeps its memory mappings while the process lives),
             // the allocator's free memory and the cache folder all go with the process; the log file is kept.
             try { cacheDir.listFiles()?.filter { it.name != "latas-log.txt" }?.forEach { it.deleteRecursively() } } catch (_: Throwable) {}
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 700)
         }
     }
 
