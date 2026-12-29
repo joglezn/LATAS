@@ -31,8 +31,8 @@ object NpuKernels {
     private const val TAG = "NpuKernels"
 
     /** llama.cpp builds whose ggml (headers and Hexagon backend) equal the ones LATAS carries: keep in step with assets/hexagon-plugin.json. */
-    const val COMPAT_MIN = 12347
-    const val COMPAT_MAX = 12360
+    const val COMPAT_MIN = 12591
+    const val COMPAT_MAX = 12633
 
     private val http = OkHttpClient.Builder()
         .followRedirects(false)

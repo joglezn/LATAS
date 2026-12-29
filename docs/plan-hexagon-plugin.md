@@ -22,7 +22,7 @@ Las APK públicas de lanzamiento se compilan siempre con `none` (sin texto en NP
 - llama.cpp publica en cada versión `llama-<tag>-bin-android-arm64-snapdragon.tar.gz` (≈ 66 MB). Dentro, en `lib/`: `libggml-base.so`, `libggml-cpu.so`,
   `libggml-hexagon.so` (≈ 9 MB) y `libggml-htp-v73/v75/v79/v81/v85.so` (≈ 1 MB cada uno). No todas las versiones tienen el paquete (`b12341` no; `b12342`–`b12345` sí).
 - Ese `libggml-hexagon.so` es un complemento: solo depende de `liblog`, `libdl`, `libc`, `libm` y `libggml-base.so`.
-- El `ggml-hexagon` que lleva LATAS (`app/src/main/cpp/llama.cpp-1.0.0/ggml/src/ggml-hexagon`) es idéntico (153 archivos, byte a byte) al de `b12347`, `b12359` y `b12360` (rango `12347`–`12360`; `b12352` coincide pero no tiene paquete). Un primer cálculo con 12 archivos dio `b12345`: era erróneo.
+- El `ggml-hexagon` que lleva LATAS (`app/src/main/cpp/llama.cpp-b12611/ggml/src/ggml-hexagon`) es idéntico (153 archivos, byte a byte) al de `b12347`, `b12359` y `b12360` (rango `12347`–`12360`; `b12352` coincide pero no tiene paquete). Un primer cálculo con 12 archivos dio `b12345`: era erróneo.
   El comentario de `llama_subproject/CMakeLists.txt` dice `b12359`: la herramienta de la fase 1 decide.
 - Hoy LATAS compila ggml estático dentro de `liblatas_llama.so` y el backend Hexagon necesita el SDK al compilar (cabeceras, `qaic`, stub y los `libggml-htp-*.so`).
 - El repositorio y su historial **no contienen** código del SDK (comprobado por rutas de archivo).
