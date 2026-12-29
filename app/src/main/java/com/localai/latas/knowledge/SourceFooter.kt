@@ -32,6 +32,45 @@ object SourceFooter {
         return hits.filterIndexed { i, _ -> credit[i] * 2 >= best }
     }
 
+    private val number = Regex("""\d+(?:[.,]\d+)*""")
+    private val quoted = Regex("""«([^»]{8,400})»|"([^"]{8,400})"|“([^”]{8,400})”""")
+
+    /** Text as compared for the check: no accents, lower case, runs of anything else (spaces, punctuation, markdown) as one space. */
+    private fun flat(s: String): String =
+        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .replace(Regex("[^a-z0-9]+"), " ").trim()
+
+    /**
+     * What in [reply] the pieces in [hits] do not back: figures (two digits or more, or with decimals) that no piece contains, and quoted
+     * passages (at least four words, in quotes) that are not in any piece word for word. A figure counts as found when its digits appear
+     * in a piece (so "1.200" matches "1200" and "1,200"). This is a plain text check, no model: it cannot tell a right answer from a
+     * wrong one, only that a figure or a quotation the answer shows is not in the text it was given, which is how invented details look.
+     * Empty when [hits] or [reply] is.
+     */
+    fun unsupported(hits: List<Hit>, reply: String): List<String> {
+        if (hits.isEmpty() || reply.isBlank()) return emptyList()
+        val text = hits.joinToString(" ") { it.text }
+        val digits = text.replace(Regex("(?<=\\d)[.,\\s](?=\\d)"), "").let { Regex("\\d+").findAll(it).map { m -> m.value }.toSet() }
+        val flatText = " " + flat(text) + " "
+        val out = LinkedHashSet<String>()
+        // Quotes first, and their figures are not judged again.
+        var rest = reply
+        for (m in quoted.findAll(reply)) {
+            val q = m.groupValues.drop(1).first { it.isNotEmpty() }
+            if (flat(q).split(' ').size >= 4 && !flatText.contains(" " + flat(q) + " ")) out.add(q.trim())
+            rest = rest.replace(m.value, " ")
+        }
+        for (m in number.findAll(rest)) {
+            val v = m.value
+            val decimal = v.any { it == '.' || it == ',' } && v.last().isDigit() && v.split('.', ',').last().length != 3
+            val d = v.replace(".", "").replace(",", "")
+            if (d.length < 2 && !decimal) continue
+            if (d in digits || (decimal && v.replace(',', '.').let { x -> text.contains(x) || text.contains(x.replace('.', ',')) })) continue
+            out.add(v)
+        }
+        return out.toList()
+    }
+
     /** One entry per document page (the best piece of it); empty when [hits] is. With [reply], only the pieces it drew on. */
     fun build(all: List<Hit>, reply: String = ""): String {
         val hits = usedBy(all, reply)
@@ -39,7 +78,9 @@ object SourceFooter {
         val seen = HashSet<Pair<Long, Int>>()
         val unique = hits.filter { it.chunkId > 0 && seen.add(it.docId to it.page) }
         if (unique.isEmpty()) return ""
-        return "\n\n" + tr("📚 Sources consulted:", "📚 Fuentes consultadas:") + "\n" + unique.mapIndexed { i, h ->
+        val warn = unsupported(all, reply).take(5)
+        val check = if (warn.isEmpty()) "" else "\n\n" + tr("⚠️ Not found in the cited text, check before relying on it: ", "⚠️ No aparece en el texto citado, compruébalo antes de fiarte: ") + warn.joinToString("; ") { if (it.length > 60) "«" + it.take(57) + "…»" else it }
+        return check + "\n\n" + tr("📚 Sources consulted:", "📚 Fuentes consultadas:") + "\n" + unique.mapIndexed { i, h ->
             "[${i + 1}] ${h.docName}${if (h.topic.isNotEmpty()) " [${h.topic}]" else ""} · " + tr("p.", "pág.") + "${h.page} · " + tr("piece", "frag.") + " ${h.chunkId}"
         }.joinToString("\n")
     }

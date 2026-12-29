@@ -178,6 +178,17 @@ fun main(args: Array<String>) {
             check("[$tag] '$q' finds nothing from the answers: ${hits.map { it.docName + " p" + it.page }}", hits.none { it.text.contains("49 litros") || it.text.contains("dos mensualidades") })
         }
     }
+    // Text against citation: figures and quotations the answer shows must be in the pieces it was given.
+    run {
+        val h = listOf(Hit("contrato.pdf", 1, "La fianza es de dos mensualidades (1.200 euros). El plazo es de 12 meses; la renta sube un 2,5 % al año. \"El arrendatario avisará con treinta días de antelación\".", 1.0, 1, 7))
+        check("grounding: a right answer has nothing unsupported", SourceFooter.unsupported(h, "La fianza son 1200 euros y el plazo de 12 meses. La renta sube 2,5%.").isEmpty())
+        check("grounding: an invented figure is flagged", SourceFooter.unsupported(h, "La fianza son 3000 euros.") == listOf("3000"))
+        check("grounding: a verbatim quote passes", SourceFooter.unsupported(h, "Dice: «El arrendatario avisará con treinta días de antelación».").isEmpty())
+        check("grounding: an altered quote is flagged", SourceFooter.unsupported(h, "Dice: \"El arrendatario avisará con sesenta días de antelación\".").size == 1)
+        check("grounding: small numbers and no pieces are ignored", SourceFooter.unsupported(h, "Hay 3 pasos.").isEmpty() && SourceFooter.unsupported(emptyList(), "99999").isEmpty())
+        check("grounding: the footer carries the warning", SourceFooter.build(h, "La fianza son 3000 euros.").contains("3000"))
+        check("grounding: no warning for a supported answer", !SourceFooter.build(h, "El plazo es de 12 meses.").contains("⚠️"))
+    }
     println(if (failed == 0) "ALL OK" else "$failed FAILED")
     if (failed > 0) System.exit(1)
 }

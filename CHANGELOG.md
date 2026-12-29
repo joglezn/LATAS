@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Answers from your documents are checked against the cited text.** After an answer that used your documents, the app looks for the figures (two digits or more, or with decimals) and the quoted passages (four words or more, in quotes) that the answer shows, and if any is not in the pieces the model was given, a warning line lists it above the sources ("not found in the cited text, check before relying on it"). It is a plain text comparison, no model: it cannot say whether an answer is right, only flag details that do not come from the documents. Covered by the PC test (`tools/test_knowledge.sh`); not yet tested on a phone.
+
 ## 0.1.0-beta.8
 
 - **Version numbers fixed.** The `v0.1.0-beta.7` tag was made from a commit that still said `0.1.0-beta.6` with the same versionCode, so that APK shows the wrong version and phones may refuse it as an update over beta.6. This release raises versionCode to 12 and is the first that reports its real version (beta.8; there is no separate beta.7 build with the right number).
