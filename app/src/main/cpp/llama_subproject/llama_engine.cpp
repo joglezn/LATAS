@@ -359,7 +359,7 @@ static std::string run_token_generation_loop(
 
         // Early break if a textual stop sequence was generated
         bool stop = false;
-        for (const char * s : {"<|im_end|>", "<|endoftext|>", "<end_of_turn>", "<turn|>"}) {
+        for (const char * s : {"<|im_end|>", "<|endoftext|>", "<end_of_turn>", "<turn|>", "<|end_message|>"}) {
             size_t pos = output.rfind(s);
             if (pos != std::string::npos) {
                 output.erase(pos);

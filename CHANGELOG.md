@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Inkling 2 Mini: no more `<|end_message|>` at the end of the answer.** The model closes its text message with that marker (the real end-of-turn token comes after it); generation now stops there and the marker is cut from the text. Not tested on a phone.
+
 - **Answers from your documents are checked against the cited text.** After an answer that used your documents, the app looks for the figures (two digits or more, or with decimals) and the quoted passages (four words or more, in quotes) that the answer shows, and if any is not in the pieces the model was given, a warning line lists it above the sources ("not found in the cited text, check before relying on it"). It is a plain text comparison, no model: it cannot say whether an answer is right, only flag details that do not come from the documents. Covered by the PC test (`tools/test_knowledge.sh`); not yet tested on a phone.
 
 ## 0.1.0-beta.8

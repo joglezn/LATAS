@@ -51,7 +51,7 @@ inline std::string strip_reasoning_blocks(std::string out) {
 }
 
 inline const char * const * stop_markers() {
-    static const char * const list[] = {"<turn|>", "<end_of_turn>", "<|im_end|>", "<|endoftext|>", nullptr};
+    static const char * const list[] = {"<turn|>", "<end_of_turn>", "<|im_end|>", "<|endoftext|>", "<|end_message|>", nullptr};
     return list;
 }
 
@@ -67,7 +67,7 @@ inline std::string clean_model_text(std::string out) {
 
 /** Length of the longest end of [s] that is the beginning (but not the whole) of a marker that is cut out of the text. */
 inline size_t marker_prefix_len(const std::string & s) {
-    static const char * const markers[] = {"<think>", "</think>", "<|channel>", "<channel|>", "<turn|>", "<end_of_turn>", "<|im_end|>", "<|endoftext|>", nullptr};
+    static const char * const markers[] = {"<think>", "</think>", "<|channel>", "<channel|>", "<turn|>", "<end_of_turn>", "<|im_end|>", "<|endoftext|>", "<|end_message|>", nullptr};
     size_t best = 0;
     for (const char * const * m = markers; *m; ++m) {
         const std::string mk(*m);
