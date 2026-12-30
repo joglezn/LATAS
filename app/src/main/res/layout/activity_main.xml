@@ -672,6 +672,20 @@
                     android:textAppearance="?attr/textAppearanceBodyLarge" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchKnowledgeSemantic"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                <TextView
+                    android:id="@+id/tvKnowledgeSemantic"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:visibility="gone" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchKnowledgePrecise"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

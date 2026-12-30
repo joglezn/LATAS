@@ -476,6 +476,62 @@ class MainActivity : AppCompatActivity() {
     private val pickKnowledgeLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) askTopicThenImport(uris)
     }
+
+    /**
+     * Semantic search switch: needs the embeddings model (EmbeddingGemma 2, 310 MB, downloaded once after the user agrees). While the pieces
+     * of the documents are being embedded in the background, the line below the switch shows how far it is.
+     */
+    private fun setupSemanticSearch(store: com.localai.latas.knowledge.KnowledgeStore) {
+        val sw = findViewById<CompoundButton>(R.id.switchKnowledgeSemantic)
+        val line = findViewById<TextView>(R.id.tvKnowledgeSemantic)
+        sw.text = tr("Semantic search: also find passages by meaning, not only by words (downloads a 310 MB model once; your documents are processed in the background)",
+            "Búsqueda semántica: encontrar también fragmentos por su significado, no solo por palabras (descarga una vez un modelo de 310 MB; tus documentos se procesan en segundo plano)")
+        var internal = false
+        fun setChecked(v: Boolean) { internal = true; sw.isChecked = v; internal = false }
+        setChecked(store.semantic)
+        suspend fun refreshLine() {
+            if (!store.semantic) { line.visibility = View.GONE; return }
+            val prog = store.embedProgress.value
+            val (done, pending) = store.embedCounts()
+            line.visibility = View.VISIBLE
+            line.text = when {
+                prog != null -> tr("Processing the documents for the semantic search: ${prog.first} of ${prog.second} pieces…", "Procesando los documentos para la búsqueda semántica: ${prog.first} de ${prog.second} fragmentos…")
+                store.embedError != null -> store.embedError!!
+                pending > 0 -> tr("$pending pieces are not processed yet (they are searched by words only).", "$pending fragmentos aún sin procesar (se buscan solo por palabras).")
+                else -> tr("Semantic search ready ($done pieces).", "Búsqueda semántica lista ($done fragmentos).")
+            }
+        }
+        lifecycleScope.launch { store.embedProgress.collect { refreshLine() } }
+        lifecycleScope.launch { refreshLine() }
+        store.startEmbedding()   // resumes what an earlier run left unfinished
+        sw.setOnCheckedChangeListener { _, checked ->
+            if (internal) return@setOnCheckedChangeListener
+            if (!checked) { store.semantic = false; lifecycleScope.launch { refreshLine() }; return@setOnCheckedChangeListener }
+            if (store.semanticReady()) { store.semantic = true; lifecycleScope.launch { refreshLine() }; return@setOnCheckedChangeListener }
+            setChecked(false)
+            MaterialAlertDialogBuilder(this)
+                .setTitle(tr("Download the semantic search model?", "¿Descargar el modelo de búsqueda semántica?"))
+                .setMessage(tr("EmbeddingGemma 2 by Google DeepMind (Apache-2.0), 310 MB, from Hugging Face. It is used on this device only; your documents never leave it. Processing a library takes a few minutes in the background.",
+                    "EmbeddingGemma 2 de Google DeepMind (Apache-2.0), 310 MB, desde Hugging Face. Se usa solo en este dispositivo; tus documentos no salen de él. Procesar una biblioteca tarda unos minutos en segundo plano."))
+                .setNegativeButton(tr("Cancel", "Cancelar"), null)
+                .setPositiveButton(tr("Download", "Descargar")) { _, _ ->
+                    line.visibility = View.VISIBLE
+                    sw.isEnabled = false
+                    lifecycleScope.launch {
+                        var last = 0L
+                        val res = com.localai.latas.knowledge.Embedder.download(this@MainActivity) { bytes ->
+                            if (bytes - last > 4_000_000) { last = bytes; runOnUiThread { line.text = tr("Downloading the model: ${bytes / 1_000_000} of ${com.localai.latas.knowledge.Embedder.SIZE / 1_000_000} MB…", "Descargando el modelo: ${bytes / 1_000_000} de ${com.localai.latas.knowledge.Embedder.SIZE / 1_000_000} MB…") } }
+                        }
+                        sw.isEnabled = true
+                        if (res.isSuccess) { store.semantic = true; setChecked(true) }
+                        else Toast.makeText(this@MainActivity, tr("The download failed: ", "La descarga falló: ") + (res.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
+                        refreshLine()
+                    }
+                }
+                .show()
+        }
+    }
+
     private var importingKnowledge = false
     private lateinit var knowledge: com.localai.latas.knowledge.KnowledgeStore
 
@@ -519,6 +575,7 @@ class MainActivity : AppCompatActivity() {
             isChecked = store.reasonDeeper
             setOnCheckedChangeListener { _, checked -> store.reasonDeeper = checked }
         }
+        setupSemanticSearch(store)
         findViewById<CompoundButton>(R.id.switchKnowledgePrecise).apply {
             text = tr("Precise indexing for new files: smaller pieces and word pairs (slower to add). To redo a file, remove it and add it again",
                 "Indexado preciso en archivos nuevos: fragmentos menores y pares de palabras (tarda más al añadir). Para rehacer un archivo, quítalo y añádelo de nuevo")

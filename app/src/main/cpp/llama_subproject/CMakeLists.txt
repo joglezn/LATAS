@@ -74,6 +74,7 @@ find_library(log-lib log)
 
 add_library(latas_llama SHARED
     llama_engine.cpp
+    embed_engine.cpp
     ../llama_jni.cpp
 )
 

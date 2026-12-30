@@ -243,9 +243,9 @@ android {
         if (idSuffix.isNotEmpty()) applicationIdSuffix = idSuffix
         minSdk = 28
         targetSdk = 36
-        versionCode = 12
+        versionCode = 13
         // Public numbering starts at 0.x (first public beta). versionCode is an internal counter that only has to grow: it only goes up (6 was the
-        // first test build, 7 the second, 8 the third, 9 the fourth, 10 the fifth, 11 the sixth, 12 the eighth: beta.7 was tagged without raising it) so that phones with test builds can update without uninstalling (Android refuses a lower versionCode).
+        // first test build, 7 the second, 8 the third, 9 the fourth, 10 the fifth, 11 the sixth, 12 the eighth: beta.7 was tagged without raising it, 13 the semantic-search test build) so that phones with test builds can update without uninstalling (Android refuses a lower versionCode).
         versionName = "0.1.0-beta.8"
         buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
         // A label for test builds (-Platas.build=108), shown in /stats so it is clear which APK is installed.

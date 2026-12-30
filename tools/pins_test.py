@@ -49,6 +49,14 @@ for m in re.finditer(r"huggingface\.co/jaygensi/[^\"\s]+", img):
     u = m.group(0)
     check(re.search(r"/resolve/[0-9a-f]{40}/", u) is not None, f"unpinned jaygensi download (use a 40-hex commit, not main): {u}")
 
+# --- the embeddings model of the semantic search (downloaded from Hugging Face)
+emb = read(J, "knowledge/Embedder.kt")
+commit = re.search(r'COMMIT\s*=\s*"([0-9a-f]+)"', emb); sha = re.search(r'SHA256\s*=\s*"([0-9a-f]+)"', emb)
+check(commit and re.fullmatch(r"[0-9a-f]{40}", commit.group(1)), "Embedder.kt: COMMIT must be a 40-hex commit, not a branch name")
+check(sha and re.fullmatch(r"[0-9a-f]{64}", sha.group(1)), "Embedder.kt: SHA256 must be 64 lower-case hex digits")
+check("/resolve/$COMMIT/" in emb, "Embedder.kt: the download URL must use the pinned commit")
+check("Integrity.sha256(part) != SHA256" in emb, "Embedder.kt: the downloaded file must be compared with the pinned SHA-256")
+
 # --- token storage
 ts = read(J, "TokenStore.kt")
 save = ts[ts.index("fun save("):ts.index("private fun key()")]

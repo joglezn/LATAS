@@ -48,6 +48,9 @@ Included in the repository, with their licence files or headers:
   - OpenCL Headers and ICD Loader (app/src/main/cpp/opencl_deps)   Apache-2.0, Khronos Group
   - Whisper voice model packaged in the APK (default ggml-base-q5_1.bin from huggingface.co/ggerganov/whisper.cpp): OpenAI Whisper,
     MIT, converted by the whisper.cpp authors
+  - EmbeddingGemma 2 (google/embeddinggemma-2, GGUF by the llama.cpp project), Apache-2.0, Copyright Google LLC / Google DeepMind: the optional
+    model of the semantic search of the offline documents. It is NOT in the repository or in the APK: the app downloads it on request (fixed
+    commit and SHA-256) from huggingface.co; the licence text is licenses/EMBEDDINGGEMMA-2-APACHE-2.0.txt (also inside every APK).
 Licence texts: the BSD-3-Clause texts of the upscaler are in the licenses/ folder of the repository; the MIT and Apache-2.0 texts are the LICENSE
 files of each vendored tree. For the code that is compiled into the app, all of them are also inside every APK (assets/licenses/third-party/).
 Used through Gradle (not in the repository): AndroidX, Material Components, Kotlin coroutines, Room, OkHttp, PDFBox for Android (com.tom-roush:pdfbox-android, a port of Apache PDFBox; reads the text of PDFs added as offline knowledge) (Apache-2.0); ZXing core (com.google.zxing:core; draws and reads the QR code that pairs two phones) and CameraX (androidx.camera; gives the camera frames to the QR reader) (Apache-2.0).

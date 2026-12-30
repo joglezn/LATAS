@@ -217,6 +217,41 @@ class Bm25Index private constructor(
         return 0
     }
 
+    private val byChunkId: HashMap<Long, Int> by lazy { HashMap<Long, Int>(n * 2).also { m -> for (i in 0 until n) m[chunkIds[i]] = i } }
+
+    /** Position of the piece with database id [chunkId] in this index, or -1. */
+    fun indexOfChunk(chunkId: Long): Int = byChunkId[chunkId] ?: -1
+
+    /** Whether the piece at [index] may be used with [topic] (null = any). */
+    fun inTopic(index: Int, topic: String?): Boolean = topic == null || docTopics[chunkDoc[index]] == topic
+
+    /**
+     * Joins the word search ([bm25], best first) with the meaning search ([dense]: piece id and similarity, best first) by reciprocal rank
+     * fusion (k = 60), as measured in tools/rag_eval: it finds what either one finds, and a piece both like goes first. Then the best
+     * [limit] pieces that fit in [maxChars] are taken. A piece only the meaning search found must already have passed its similarity gate.
+     */
+    fun fuse(bm25: List<Ranked>, dense: List<Pair<Long, Float>>, limit: Int, maxChars: Int): List<Ranked> {
+        val rrf = HashMap<Int, Double>()
+        val known = HashMap<Int, Ranked>()
+        bm25.forEachIndexed { r, x -> rrf.merge(x.index, 1.0 / (RRF_K + r), Double::plus); known[x.index] = x }
+        dense.forEachIndexed { r, (id, _) ->
+            val ci = indexOfChunk(id)
+            if (ci >= 0) rrf.merge(ci, 1.0 / (RRF_K + r), Double::plus)
+        }
+        val order = rrf.entries.sortedWith(compareByDescending<Map.Entry<Int, Double>> { it.value }.thenBy { it.key })
+        val out = ArrayList<Ranked>()
+        var chars = 0
+        for ((ci, sc) in order) {
+            if (out.size >= limit) break
+            if (out.isNotEmpty() && chars + textLen[ci] > maxChars) continue
+            val b = known[ci]
+            out.add(b?.let { Ranked(it.index, it.docIdx, it.docId, it.page, it.chunkId, sc, it.textLen, it.coverage) }
+                ?: Ranked(ci, chunkDoc[ci], docIds[chunkDoc[ci]], chunkPage[ci], chunkIds[ci], sc, textLen[ci], 0.0))
+            chars += textLen[ci]
+        }
+        return out
+    }
+
     /** True if some piece has the (already stemmed) [term]. */
     fun hasTerm(term: String): Boolean = vocab.containsKey(term)
 
@@ -354,6 +389,7 @@ class Bm25Index private constructor(
         @JvmStatic var nameWeight = 0.5
         @JvmStatic var docPrior = 0.15
         private const val RELATIVE_CUT = 0.45
+        private const val RRF_K = 60.0
         private val MARKER = Regex("^\\[[^\\]]{1,200}\\] ")
         private const val PAIR_BONUS = 1.5
     }

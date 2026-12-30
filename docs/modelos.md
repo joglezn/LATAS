@@ -186,6 +186,7 @@ texto de la licencia. SD-Turbo, SDXL-Turbo (Stability AI) y LFM2.5 (Liquid AI) s
 | Z-Image Turbo y su VAE (Flux ae) | Apache-2.0 | sí | conservar el aviso |
 | TAESD, TAESDXL, TAEF1 | MIT | sí | conservar el aviso |
 | Whisper (whisper.cpp) | MIT | sí | conservar el aviso |
+| EmbeddingGemma 2 (búsqueda semántica de los documentos; descarga opcional) | Apache-2.0 (ficha de `google/embeddinggemma-2`; texto en `licenses/EMBEDDINGGEMMA-2-APACHE-2.0.txt`) | sí | conservar el aviso. **No** es el EmbeddingGemma de 2025 (300M), que va con las «Gemma Terms of Use» (condiciones de uso con política de uso prohibido que habría que trasladar a quien lo reciba): ese no se usa |
 | Real-ESRGAN x4plus (Qualcomm) | BSD-3-Clause | sí | conservar el aviso, no usar el nombre de los autores para promocionar |
 | DreamShaper XL v2 Turbo (y nuestro XL NPU) | OpenRAIL++ | sí | restricciones de uso (abajo) |
 | CLIP ViT-L/14 (OpenAI) y OpenCLIP ViT-bigG/14 (LAION), dentro de nuestro XL NPU | MIT | sí | conservar el aviso de copyright (`LICENSE-CLIP.txt`, `LICENSE-OPENCLIP.txt` en cada zip) |

@@ -10,7 +10,14 @@ import com.localai.latas.db.AppDatabase
 import com.localai.latas.db.KnowledgeChunkEntity
 import com.localai.latas.db.KnowledgeDocEntity
 import com.localai.latas.tr
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -19,8 +26,10 @@ import java.io.File
 /**
  * Offline knowledge: PDFs (and text files) the user adds are read, cut into pieces, tokenized and kept in the
  * app's database. For every question the pieces that best match it (BM25 over the tokens) are found and
- * given to the model with the question, so it answers from the documents. No embedding model, no network:
- * the search is instant and costs no RAM beyond the index.
+ * given to the model with the question, so it answers from the documents. By default no embedding model and no network:
+ * the search is instant and costs no RAM beyond the index. With "semantic search" on (EmbeddingGemma 2, downloaded once), every piece
+ * also gets a vector, and a question's best pieces by meaning are joined with the word search ([Bm25Index.fuse]): this finds a passage that
+ * says the same thing with other words.
  *
  * Speed against knowledge. On the phone every prompt token costs time (reading ~1300 tokens took 94 s on the CPU),
  * so the text given with a question is capped. [chars] is the cap, [pieces] the most pieces; the real cap is also
@@ -82,6 +91,11 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         get() = prefs.getBoolean(PREF_REASON, false)
         set(v) { prefs.edit().putBoolean(PREF_REASON, v).apply() }
 
+    /** Semantic search: the pieces are also compared by meaning (needs the embeddings model, see [Embedder]). Off by default. */
+    var semantic: Boolean
+        get() = prefs.getBoolean(PREF_SEMANTIC, false)
+        set(v) { prefs.edit().putBoolean(PREF_SEMANTIC, v).apply(); if (v) startEmbedding() else invalidate() }
+
     /** Topic the answers come from ("" = every document). */
     var activeTopic: String
         get() = prefs.getString(PREF_TOPIC, "").orEmpty()
@@ -141,6 +155,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         } catch (_: Exception) { }
         read.copy.delete()
         invalidate()
+        startEmbedding()
         doc
     }
 
@@ -186,14 +201,116 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         if (!enabled && !force) return emptyList()
         val idx = index() ?: return emptyList()
         val topic = activeTopic.ifEmpty { null }
+        val coverage = if (force) Bm25Index.COVERAGE_FORCED else if (prioritize) Bm25Index.COVERAGE_PRIORITY else Bm25Index.COVERAGE_STRICT
+        val minTerms = if (force) 1 else Bm25Index.minTerms
+        val syn = withContext(Dispatchers.Default) { if (synonyms) try { Synonyms.load(context).expand(question, known = idx::hasTerm) } catch (_: Exception) { "" } else "" }
+        // Meaning search: the best pieces by similarity to the question (empty when it is off, not ready, or nothing is similar enough).
+        val dense = if (semantic) semanticHits(question, topic, if (force) MIN_SIM_FORCED else if (prioritize) MIN_SIM else MIN_SIM_STRICT) else emptyList()
         val ranked = withContext(Dispatchers.Default) {
-            val syn = if (synonyms) try { Synonyms.load(context).expand(question, known = idx::hasTerm) } catch (_: Exception) { "" } else ""
-            idx.search(question, limit, maxChars, expansion, topic, if (force) Bm25Index.COVERAGE_FORCED else if (prioritize) Bm25Index.COVERAGE_PRIORITY else Bm25Index.COVERAGE_STRICT, if (force) 1 else Bm25Index.minTerms, syn)
+            if (dense.isEmpty()) idx.search(question, limit, maxChars, expansion, topic, coverage, minTerms, syn)
+            else idx.fuse(idx.search(question, CANDIDATES, Int.MAX_VALUE / 2, expansion, topic, coverage, minTerms, syn), dense, limit, maxChars)
         }
         if (ranked.isEmpty()) return emptyList()
         // Only the pieces chosen are read from the database; a neighbour that was chosen too lets the overlap be trimmed.
         val texts = dao.texts(ranked.map { it.chunkId }).associate { it.id to it.text }
         return idx.toHits(ranked, texts)
+    }
+
+    // ---- semantic search --------------------------------------------------------------------------------------------
+
+    /** The model is downloaded (the vectors may still be missing). */
+    fun semanticReady(): Boolean = Embedder.isInstalled(context)
+
+    /** Pieces without a vector / with one, to tell the user how far the indexing is. */
+    suspend fun embedCounts(): Pair<Int, Int> = dao.countEmbedded() to dao.countPending()
+
+    /** Progress of the background embedding: (done, total) while it runs, null otherwise. */
+    val embedProgress: StateFlow<Pair<Int, Int>?> get() = progress
+
+    /** Why the last embedding stopped early, or null. */
+    @Volatile var embedError: String? = null
+        private set
+
+    /**
+     * Starts the background embedding of every piece that has no vector yet, if semantic search is on and the model is downloaded. Safe to call
+     * any time: it does nothing when a run is already going or nothing is pending. A library imported before the model existed is embedded the
+     * first time this runs, piece by piece, so it can be interrupted and resumed.
+     */
+    fun startEmbedding() {
+        if (!semantic || !Embedder.isInstalled(context)) return
+        synchronized(KnowledgeStore::class.java) {
+            if (embedJob?.isActive == true) return
+            embedJob = embedScope.launch { try { embedPending() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { embedError = e.message ?: e.javaClass.simpleName } finally { progress.value = null } }
+        }
+    }
+
+    private suspend fun embedPending() {
+        embedError = null
+        val total = dao.countPending()
+        if (total == 0) return
+        var done = 0
+        progress.value = 0 to total
+        var after = 0L
+        var failed = 0
+        while (true) {
+            val page = dao.pendingPage(after, 32)
+            if (page.isEmpty()) break
+            val ok = Embedder.use(context) {
+                for (c in page) {
+                    val v = Embedder.embedDocument(c.text)
+                    if (v != null) {
+                        dao.setEmbedding(c.id, DenseIndex.encode(v))
+                        done++
+                    } else failed++
+                }
+                true
+            }
+            if (ok == null) { embedError = tr("The semantic search model could not be loaded.", "No se pudo cargar el modelo de búsqueda semántica."); break }
+            after = page.last().id
+            progress.value = (done + failed) to total
+            if ((done + failed) / 480 != (done + failed - page.size) / 480) invalidate()   // vectors written so far already help
+            // Documents may have been added or removed meanwhile; the vectors written so far already count.
+            if (!semantic) break
+            yield()
+        }
+        invalidate()
+        if (failed > 0 && embedError == null) embedError = tr("$failed pieces could not be embedded.", "No se pudieron procesar $failed fragmentos.")
+    }
+
+    /** Forgets every vector (to embed again, e.g. after a change of model). */
+    suspend fun clearEmbeddings() { dao.clearEmbeddings(); invalidate() }
+
+    /** The pieces most similar in meaning to [question]: (piece id, similarity), best first; empty if not ready or nothing is close enough. */
+    private suspend fun semanticHits(question: String, topic: String?, minSim: Float): List<Pair<Long, Float>> {
+        return try {
+            val dense = denseIndex() ?: return emptyList()
+            val q = Embedder.use(context) { Embedder.embedQuery(question) } ?: return emptyList()
+            val idx = index()
+            val accept: (Long) -> Boolean = if (topic == null || idx == null) ({ true }) else ({ id -> val i = idx.indexOfChunk(id); i >= 0 && idx.inTopic(i, topic) })
+            withContext(Dispatchers.Default) { dense.top(q, CANDIDATES, minSim, accept) }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+            android.util.Log.w("LATAS_KNOWLEDGE", "semantic search failed: ${e.javaClass.simpleName} ${e.message}")
+            emptyList()
+        }
+    }
+
+    private suspend fun denseIndex(): DenseIndex? = withContext(Dispatchers.Default) {
+        mutex.withLock {
+            val cached = denseCache
+            if (cached != null && denseVersion == version) return@withLock cached
+            val b = DenseIndex.Builder(Embedder.DIM)
+            var after = 0L
+            while (true) {
+                val page = dao.vectorsPage(after, 500)
+                if (page.isEmpty()) break
+                page.forEach { b.add(it.id, it.embedding) }
+                after = page.last().id
+            }
+            val built = b.build().takeIf { it.size > 0 }
+            denseCache = built
+            denseVersion = version
+            built
+        }
     }
 
     // ---- in-memory index (no texts), rebuilt after any change ------------------------------------------------------
@@ -261,11 +378,29 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         const val PREF_THOROUGH = "KNOWLEDGE_THOROUGH"
         const val PREF_SYNONYMS = "KNOWLEDGE_SYNONYMS"
         const val PREF_REASON = "KNOWLEDGE_REASON_DEEPER"
+        const val PREF_SEMANTIC = "KNOWLEDGE_SEMANTIC"
+
+        /** Pieces each search brings to the fusion. */
+        private const val CANDIDATES = 30
+        /**
+         * Least cosine similarity for a piece the meaning search finds (measured with EmbeddingGemma 2 on 92 documents: the best piece of 95 % of the
+         * answerable questions is at 0.72 or more, that of questions about something else is between 0.61 and 0.76, so no value separates them;
+         * 0.70 loses no recall and drops the weakest matches, 0.76 is the stricter gate used when "prioritize my documents" is off).
+         */
+        private const val MIN_SIM = 0.70f
+        private const val MIN_SIM_STRICT = 0.76f
+        /** With /docs the user asks for the documents: a looser match is enough. */
+        private const val MIN_SIM_FORCED = 0.55f
 
         // The service and the screen each hold a store: they share the index and its version.
         private val mutex = Mutex()
         @Volatile private var version = 0L
         @Volatile private var cachedVersion = -1L
         @Volatile private var cache: Bm25Index? = null
+        @Volatile private var denseCache: DenseIndex? = null
+        @Volatile private var denseVersion = -1L
+        private val embedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        @Volatile private var embedJob: Job? = null
+        private val progress = MutableStateFlow<Pair<Int, Int>?>(null)
     }
 }

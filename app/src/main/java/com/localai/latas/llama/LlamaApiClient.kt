@@ -281,6 +281,9 @@ class LlamaApiClient {
 
     companion object {
 
+        /** Loads the native library (see the init block) without creating a client: the embeddings of the document search use it too. */
+        @JvmStatic fun ensureNativeLoaded() {}
+
         /** CPU features every build needs (see llama_subproject/CMakeLists.txt). */
         private val BASE_CPU_FEATURES = listOf("asimddp", "fphp", "asimdhp")
 

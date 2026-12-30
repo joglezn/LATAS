@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "llama_subproject/llama_engine.h"
+#include "llama_subproject/embed_engine.h"
 #include "latas_lang.h"
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -226,4 +227,43 @@ Java_com_localai_latas_llama_LlamaApiClient_visionReasonNative(JNIEnv * env, job
 extern "C" JNIEXPORT jint JNICALL
 Java_com_localai_latas_llama_LlamaApiClient_contextSizeNative(JNIEnv *, jobject) {
     return (jint) latas::context_size();
+}
+
+// ---- Embeddings model of the offline document search (knowledge/Embedder.kt); independent of the chat model ----
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_localai_latas_knowledge_Embedder_loadNative(JNIEnv * env, jobject, jstring pathJ, jint nThreads) {
+    const char * p = env->GetStringUTFChars(pathJ, nullptr);
+    std::string path(p);
+    env->ReleaseStringUTFChars(pathJ, p);
+    return env->NewStringUTF(latas::embed_load(path, nThreads).c_str());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_localai_latas_knowledge_Embedder_isLoadedNative(JNIEnv *, jobject) {
+    return latas::embed_loaded() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_localai_latas_knowledge_Embedder_dimNative(JNIEnv *, jobject) {
+    return (jint) latas::embed_dim();
+}
+
+// The unit-length vector of the text, or null when it could not be embedded.
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_com_localai_latas_knowledge_Embedder_embedNative(JNIEnv * env, jobject, jstring textJ) {
+    const char * t = env->GetStringUTFChars(textJ, nullptr);
+    std::string text(t);
+    env->ReleaseStringUTFChars(textJ, t);
+    std::vector<float> v;
+    if (!latas::embed_text(text, v)) return nullptr;
+    jfloatArray out = env->NewFloatArray((jsize) v.size());
+    if (out == nullptr) return nullptr;
+    env->SetFloatArrayRegion(out, 0, (jsize) v.size(), v.data());
+    return out;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_localai_latas_knowledge_Embedder_unloadNative(JNIEnv *, jobject) {
+    latas::embed_unload();
 }
