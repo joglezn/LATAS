@@ -253,23 +253,20 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         var after = 0L
         var failed = 0
         while (true) {
-            val page = dao.pendingPage(after, 32)
+            val page = dao.pendingPage(after, 16)
             if (page.isEmpty()) break
-            val ok = Embedder.use(context) {
-                for (c in page) {
-                    val v = Embedder.embedDocument(c.text)
-                    if (v != null) {
-                        dao.setEmbedding(c.id, DenseIndex.encode(v))
-                        done++
-                    } else failed++
-                }
-                true
+            var unavailable = false
+            for (c in page) {
+                // One piece at a time: a question asked meanwhile waits for at most one piece, not for the whole page.
+                val blob = Embedder.use(context) { Embedder.embedDocument(c.text)?.let { DenseIndex.encode(it) } ?: ByteArray(0) }
+                if (blob == null) { unavailable = true; break }
+                if (blob.isEmpty()) failed++ else { dao.setEmbedding(c.id, blob); done++ }
+                progress.value = (done + failed) to total
+                if (!semantic) break
             }
-            if (ok == null) { embedError = tr("The semantic search model could not be loaded.", "No se pudo cargar el modelo de búsqueda semántica."); break }
+            if (unavailable) { embedError = tr("The semantic search model could not be loaded.", "No se pudo cargar el modelo de búsqueda semántica."); break }
             after = page.last().id
-            progress.value = (done + failed) to total
             if ((done + failed) / 480 != (done + failed - page.size) / 480) invalidate()   // vectors written so far already help
-            // Documents may have been added or removed meanwhile; the vectors written so far already count.
             if (!semantic) break
             yield()
         }
