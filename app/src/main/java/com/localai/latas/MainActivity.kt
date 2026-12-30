@@ -495,7 +495,12 @@ class MainActivity : AppCompatActivity() {
             val (done, pending) = store.embedCounts()
             line.visibility = View.VISIBLE
             line.text = when {
-                prog != null -> tr("Processing the documents for the semantic search: ${prog.first} of ${prog.second} pieces…", "Procesando los documentos para la búsqueda semántica: ${prog.first} de ${prog.second} fragmentos…")
+                prog != null -> {
+                    val elapsed = (System.currentTimeMillis() - store.embedStartedAt) / 1000.0
+                    val left = if (prog.first >= 5 && elapsed > 0) ((prog.second - prog.first) * elapsed / prog.first / 60.0).toInt() + 1 else -1
+                    tr("Processing the documents for the semantic search: ${prog.first} of ${prog.second} pieces" + (if (left > 0) " (about $left min left)…" else "…"),
+                        "Procesando los documentos para la búsqueda semántica: ${prog.first} de ${prog.second} fragmentos" + (if (left > 0) " (faltan unos $left min)…" else "…"))
+                }
                 store.embedError != null -> store.embedError!!
                 pending > 0 -> tr("$pending pieces are not processed yet (they are searched by words only).", "$pending fragmentos aún sin procesar (se buscan solo por palabras).")
                 else -> tr("Semantic search ready ($done pieces).", "Búsqueda semántica lista ($done fragmentos).")

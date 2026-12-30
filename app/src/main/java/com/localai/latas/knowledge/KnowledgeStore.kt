@@ -227,6 +227,9 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
     /** Progress of the background embedding: (done, total) while it runs, null otherwise. */
     val embedProgress: StateFlow<Pair<Int, Int>?> get() = progress
 
+    /** When the running embedding started (System.currentTimeMillis), for the time left shown to the user; 0 when none runs. */
+    val embedStartedAt: Long get() = embedStart
+
     /** Why the last embedding stopped early, or null. */
     @Volatile var embedError: String? = null
         private set
@@ -249,6 +252,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         val total = dao.countPending()
         if (total == 0) return
         var done = 0
+        embedStart = System.currentTimeMillis()
         progress.value = 0 to total
         var after = 0L
         var failed = 0
@@ -262,6 +266,7 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
                 if (blob == null) { unavailable = true; break }
                 if (blob.isEmpty()) failed++ else { dao.setEmbedding(c.id, blob); done++ }
                 progress.value = (done + failed) to total
+                if ((done + failed) % 50 == 0) android.util.Log.i("LATAS_KNOWLEDGE", "embedded ${done + failed}/$total, ${(System.currentTimeMillis() - embedStart) / (done + failed)} ms per piece")
                 if (!semantic) break
             }
             if (unavailable) { embedError = tr("The semantic search model could not be loaded.", "No se pudo cargar el modelo de búsqueda semántica."); break }
@@ -399,5 +404,6 @@ class KnowledgeStore(private val context: Context, db: AppDatabase) {
         private val embedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         @Volatile private var embedJob: Job? = null
         private val progress = MutableStateFlow<Pair<Int, Int>?>(null)
+        @Volatile private var embedStart = 0L
     }
 }
