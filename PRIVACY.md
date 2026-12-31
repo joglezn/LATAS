@@ -30,7 +30,8 @@ Each place below sees your IP address and what you ask it for, as any server doe
 
 | What | Where | When |
 |---|---|---|
-| Model files (language, vision, image) | Hugging Face | when you download a model (the voice model comes inside the app and is not downloaded) |
+| Model files (language, vision, image) | Hugging Face | when you download a model (the TinyASR voice models come inside the app and are not downloaded) |
+| Whisper voice model (57 MB, optional) | Hugging Face | only when you turn on "Use Whisper instead of TinyASR" and accept the download; the sound is always turned into text on the phone |
 | Semantic search model (EmbeddingGemma 2, 310 MB) | Hugging Face | only when you turn on "Semantic search" and accept the download; the vectors of your documents stay on the phone |
 | Photo mask models (≈ 25 MB, three files) | `storage.googleapis.com` (Google's public MediaPipe model storage) | the first time you use `--keep` or `--only` on a photo; **your photos are never sent**, the masks are made on the phone |
 | Web search | DuckDuckGo or Wikipedia, and the pages they find | only for `/web` or when the "search the web when needed" setting decides a question needs it; the query and the pages opened leave the phone, the answer is written locally |
@@ -100,7 +101,8 @@ Cada sitio de abajo ve tu dirección IP y lo que le pides, como cualquier servid
 
 | Qué | Dónde | Cuándo |
 |---|---|---|
-| Archivos de modelos (lenguaje, visión, imagen) | Hugging Face | cuando descargas un modelo (el modelo de voz viene dentro de la app y no se descarga) |
+| Archivos de modelos (lenguaje, visión, imagen) | Hugging Face | cuando descargas un modelo (los modelos de voz de TinyASR vienen dentro de la app y no se descargan) |
+| Modelo de voz Whisper (57 MB, opcional) | Hugging Face | solo cuando activas «Usar Whisper en vez de TinyASR» y aceptas la descarga; el sonido siempre se convierte en texto en el teléfono |
 | Modelo de búsqueda semántica (EmbeddingGemma 2, 310 MB) | Hugging Face | solo cuando activas "Búsqueda semántica" y aceptas la descarga; los vectores de tus documentos se quedan en el teléfono |
 | Modelos de máscaras (≈ 25 MB, tres archivos) | `storage.googleapis.com` (almacén público de modelos MediaPipe de Google) | la primera vez que usas `--keep` o `--only` con una foto; **tus fotos nunca se envían**, las máscaras se hacen en el teléfono |
 | Búsqueda web | DuckDuckGo o Wikipedia, y las páginas que encuentran | solo con `/web` o cuando el ajuste «buscar en la web cuando haga falta» decide que una pregunta lo necesita; la consulta y las páginas abiertas salen del teléfono, la respuesta se escribe en local |

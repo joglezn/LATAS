@@ -52,7 +52,7 @@ Thumbs.db
 # Log files
 *.log
 
-# Build cache (bundled Whisper model)
+# Build cache (bundled TinyASR voice models)
 .latas-cache/
 
 __pycache__/
@@ -61,5 +61,5 @@ __pycache__/
 # npu_finetune working files
 work/
 
-# Copied from .latas-cache by :whisper_pack
-whisper_pack/src/main/assets/
+# Copied from .latas-cache by :voice_pack
+voice_pack/src/main/assets/

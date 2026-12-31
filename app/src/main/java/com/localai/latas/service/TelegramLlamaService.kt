@@ -25,9 +25,7 @@ import com.localai.latas.llama.ModelManager
 import com.localai.latas.memory.AdvancedMemoryManager
 import com.localai.latas.voice.VoiceManager
 import com.localai.latas.voice.SpeechEngine
-import com.localai.latas.voice.TinyAsrEngine
-import com.localai.latas.voice.WhisperEngine
-import com.localai.latas.voice.WhisperModelInstaller
+import com.localai.latas.voice.VoiceEngines
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,11 +43,8 @@ class TelegramLlamaService : Service() {
     // Lazy: System.loadLibrary runs at first access, inside onStartCommand,
     // so a missing native library can be reported instead of crashing the app.
     private val llamaClient by lazy { LlamaApiClient() }
-    private val whisperEngine by lazy { WhisperEngine() }
-    private val tinyAsrEngine by lazy { TinyAsrEngine(applicationContext) }
-    /** The voice engine of this run: TinyASR when the user chose it (and this build has it), else Whisper. */
-    private var useTinyAsr = false
-    private val speechEngine: SpeechEngine get() = if (useTinyAsr) tinyAsrEngine else whisperEngine
+    /** The voice engine chosen under "Voice notes" (TinyASR by default, or Whisper once downloaded); only that one is created and loaded. */
+    private val speechEngine: SpeechEngine by lazy { VoiceEngines.create(applicationContext) }
     private var botEngine: TelegramBotEngine? = null
     private var netHost: com.localai.latas.net.NetworkHost? = null
     private var remoteBridge: com.localai.latas.net.RemoteBridge? = null
@@ -132,8 +127,6 @@ class TelegramLlamaService : Service() {
         } else {
             prefs.getString(PREF_MMPROJ_PATH, null)
         }
-        val whisperInstaller = WhisperModelInstaller(this)
-        useTinyAsr = prefs.getBoolean(PREF_VOICE_TINYASR, false) && TinyAsrEngine.isBundled(this)
         // Native code falls back to the CPU if the chosen device fails.
         var accel = when {
             !com.localai.latas.image.NpuSupport.isSnapdragon() -> Accel.CPU   // GPU and NPU are only supported on Snapdragon
@@ -190,7 +183,7 @@ class TelegramLlamaService : Service() {
 
         serviceScope.launch {
             // 1) Load the LLM first so the bot can answer as soon as possible.
-            //    (Previously the Whisper download ran first and could stall or
+            //    (Previously the voice model download ran first and could stall or
             //    delay startup indefinitely on slow / blocked networks.)
             val modelFile = File(modelPath)
             val loadResult = if (!modelFile.exists()) {
@@ -317,19 +310,10 @@ class TelegramLlamaService : Service() {
                 }
             }
 
-            // 2) Voice-to-text: the Whisper model ships in the APK (copied out once). Voice notes only come from Telegram, so the in-app chat skips it.
+            // 2) Voice-to-text: the TinyASR models ship in the APK (unpacked once); Whisper only if the user downloaded it. Voice notes only come from Telegram, so the in-app chat skips it.
             if (mode == "telegram") launch {
                 try {
-                    val voiceOk = if (useTinyAsr) {
-                        tinyAsrEngine.load()
-                    } else {
-                        val install = whisperInstaller.ensureInstalled()
-                        val whisperFile = install.getOrNull()
-                        if (whisperFile == null) {
-                            android.util.Log.w("TelegramLlamaService", "Whisper no disponible: ${install.exceptionOrNull()?.message}")
-                        }
-                        whisperFile != null && whisperEngine.loadModel(whisperFile.absolutePath)
-                    }
+                    val voiceOk = VoiceEngines.load(applicationContext, speechEngine)
                     if (voiceOk) {
                         updateNotification(tr("Active: $modelName$visionTag + Voice", "Activo: $modelName$visionTag + Voz"))
                         updateLiveState(tr("✅ ${modelFile.nameWithoutExtension}$visionTag + Voice · listening $where", "✅ ${modelFile.nameWithoutExtension}$visionTag + Voz · escuchando $where"), true)
@@ -338,7 +322,7 @@ class TelegramLlamaService : Service() {
                     }
                 } catch (t: Throwable) {
                     // Covers UnsatisfiedLinkError too: voice is optional, keep going without it.
-                    android.util.Log.w("TelegramLlamaService", "Whisper no disponible: ${t.message}")
+                    android.util.Log.w("TelegramLlamaService", "Voz no disponible: ${t.message}")
                 }
             }
         }
@@ -460,8 +444,7 @@ class TelegramLlamaService : Service() {
         try { remoteBridge?.stop() } catch (_: Throwable) {}
         try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (_: Throwable) {}
         try { llamaClient.unload() } catch (_: Throwable) {}
-        try { whisperEngine.release() } catch (_: Throwable) {}
-        try { if (useTinyAsr) tinyAsrEngine.release() } catch (_: Throwable) {}
+        try { speechEngine.release() } catch (_: Throwable) {}
         if (wakeLock?.isHeld == true) {
             wakeLock?.release()
         }
@@ -499,8 +482,6 @@ class TelegramLlamaService : Service() {
         const val PREF_GPU_ACCEL = "GPU_ACCEL"
         /** Text model on the Hexagon NPU (llama.cpp ggml-hexagon); excludes PREF_GPU_ACCEL. */
         const val PREF_NPU_TEXT = "NPU_TEXT"
-        /** Voice notes with TinyASR (Telegram, Apache-2.0) instead of Whisper; only offered when the APK has it. Off by default. */
-        const val PREF_VOICE_TINYASR = "VOICE_TINYASR"
         /** Add the speed and device of each answer at the end of the reply (testing aid, on by default). */
         const val PREF_SHOW_SPEED = "SHOW_SPEED"
         /** Search the web by itself when a question needs current information (on by default). */

@@ -3,7 +3,7 @@
 
 package com.localai.latas.voice
 
-/** A speech-to-text engine for the voice notes (Whisper, or TinyASR as an option). Input: mono 16 kHz float PCM. */
+/** A speech-to-text engine for the voice notes (TinyASR). Input: mono 16 kHz float PCM. */
 interface SpeechEngine {
     /** Short name shown in /stats. */
     val label: String

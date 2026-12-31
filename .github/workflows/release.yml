@@ -149,7 +149,7 @@ jobs:
             while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" --silent || true; done
 
   # ---------------------------------------------------------------------------------------------------------------
-  # Google Play bundle (edition "play", Whisper model in the install-time asset pack). Same two-job split and the same
+  # Google Play bundle (edition "play", TinyASR voice models in the install-time asset pack). Same two-job split and the same
   # `release` environment and secrets as the APK. Whatever key is in those secrets signs the bundle: ideally the Play UPLOAD key
   # (tools/make-upload-key.sh) rather than the key of the GitHub APKs, because Google can reset an upload key and the APK key
   # cannot be replaced. To use two keys, give sign-play its own environment and secrets.

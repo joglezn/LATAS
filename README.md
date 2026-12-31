@@ -14,7 +14,7 @@ corren en el propio teléfono. **Es una beta**: mucho de lo nuevo aún no se ha 
 ## What it does
 
 - **Chat** with a local model (Qwen3.5, Qwen3-VL, Gemma 4, imported GGUFs), with memory and automatic summaries; **vision** (photos with a question) and
-  **voice notes** (Whisper).
+  **voice notes** and dictation in the in-app chat (TinyASR, on the phone; English, Spanish, Italian and Portuguese; Whisper is an optional download for more languages).
 - **Web search** on request or automatically, answering with the sources.
 - **Images:** `/image` (the model writes the prompt) and `/img` (your prompt as typed), with several image models, including ones converted for the
   Snapdragon NPU; image to image from a photo; up to 10 variants; refinement passes.
@@ -188,7 +188,7 @@ Third-party code and models keep their own licences (`NOTICE`, `docs/modelos.md`
 
 ## Setup Instructions
 1. Open the `LATAS` folder in **Android Studio** and let Gradle sync.
-   - The first build compiles `llama.cpp` + `whisper.cpp` and downloads the Whisper voice model (`ggml-base-q5_1.bin`, 57 MB) **once** into `.latas-cache/` (git-ignored). It is packaged inside the APK, so the phone never downloads it. Use another model with `-Platas.whisperModel=ggml-small-q5_1.bin`.
+   - The first build compiles `llama.cpp`, `whisper.cpp` and the TinyASR voice engine (Rust: it needs `cargo`/rustup, the build adds the Android target itself), and downloads the TinyASR models (36 MB, checked against fixed SHA-256 values) **once** into `.latas-cache/` (git-ignored). They are packaged inside the APK, so the phone never downloads them. The optional Whisper model (57 MB) is not in the APK: the app downloads it only if the user turns on "Use Whisper instead of TinyASR".
 2. Build and install the APK on your `arm64-v8a` phone (**Build > Build Bundle(s) / APK(s) > Build APK(s)**).
 3. Open **LATAS**:
    - Pick a model in the **Modelo de IA** dropdown. ✅ = already downloaded, ⬇️ = not yet, 📁 = imported by you.
@@ -239,7 +239,7 @@ Gemma 4 entries use Google's QAT builds (quantization-aware training: the model 
 
 GPU acceleration (OpenCL, Adreno) only pays off with `Q4_0` / `Q8_0` / `F16` weights: the Adreno kernels are tuned for `Q4_0`, and on the Adreno 740 (compiler E031.41) K-quants such as `Q4_K_M` were no faster than the CPU. With GPU on, a K-quant model is loaded on the CPU automatically and `/stats` says why. Use `/bench` in Telegram to compare GPU and CPU on a cool phone.
 
-Voice: Whisper `ggml-base-q5_1.bin` is bundled in the APK (https://huggingface.co/ggerganov/whisper.cpp).
+Voice: TinyASR (https://github.com/dkaraush/tinyasr, Apache-2.0; English/Spanish/Italian/Portuguese pack) is bundled in the APK. Optional: Whisper `ggml-base-q5_1.bin` (https://huggingface.co/ggerganov/whisper.cpp), downloaded on request. On a PC test (FLEURS, 100 clips per language) TinyASR made 5.1% word errors in Spanish and 9.8% in English, against 12.1% and 10.9% for Whisper base q5_1, about 11x faster and with a third of the memory (97 MB against 243 MB peak); on the author's tablet it was about 20x faster.
 
 Official Qwen page: https://huggingface.co/Qwen
 

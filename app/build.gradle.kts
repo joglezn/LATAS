@@ -10,7 +10,7 @@ plugins {
 }
 
 // ---------------------------------------------------------------------------
-// Native build orchestration (llama.cpp + whisper.cpp)
+// Native build orchestration (llama.cpp + whisper.cpp + TinyASR)
 //
 // Both vendored subprojects bundle their own copy of ggml whose CMake target
 // names collide, so they cannot live in a single CMake project. Each one is
@@ -46,7 +46,7 @@ val latasEdition: String = ((findProperty("latas.edition") as String?) ?: "githu
     require(it == "github" || it == "play") { "latas.edition must be github or play, not $it" }
 }
 val latasPlay = latasEdition == "play"
-// Bundle for Play (-Platas.playPad=true): the Whisper model travels in an install-time asset pack (:whisper_pack), not in the base module.
+// Bundle for Play (-Platas.playPad=true): the TinyASR voice models travel in an install-time asset pack (:voice_pack), not in the base module.
 val latasPlayPad = latasPlay && (findProperty("latas.playPad") as String?) == "true"
 
 // Qualcomm AI Runtime SDK (QAIRT) for NPU image generation. Optional: set
@@ -128,9 +128,9 @@ val latasGgmlBase = tasks.register<Copy>("latasGgmlBase") {
 registerNativeSubproject("Whisper", "whisper_subproject", "liblatas_whisper.so")
 
 // ---------------------------------------------------------------------------
-// TinyASR (unofficial Android bindings, Apache-2.0): optional second voice engine next to Whisper. The Rust library is built with cargo for
+// TinyASR (unofficial Android bindings, Apache-2.0): the default voice engine (voice notes and dictation); Whisper stays as an optional engine whose model is downloaded on request. The Rust library is built with cargo for
 // aarch64-linux-android (needs `rustup target add aarch64-linux-android`), then a small JNI library links it. Without cargo on the build machine
-// the engine is simply left out (the app hides the option); the GitHub release workflow installs the target.
+// the build stops with a clear message (the default voice engine needs it); the release workflow runs on runners that ship rustup.
 // ---------------------------------------------------------------------------
 val latasTinyasrDir = File(projectDir, "src/main/cpp/tinyasr-c2e03f2")
 val latasHasCargo = try {
@@ -172,7 +172,7 @@ if (latasHasCargo) {
     )
     tasks.named("latasTinyasrConfigure") { dependsOn(cargo) }
 } else {
-    logger.lifecycle("LATAS: cargo not found, building without the TinyASR voice engine")
+    throw GradleException("LATAS: cargo (Rust) was not found. The voice engine (TinyASR) is built with it: install rustup from https://rustup.rs and run the build again.")
 }
 
 // TinyASR models (Telegram, Apache-2.0) bundled in the APK: the English/Spanish/Italian/Portuguese pack, the Silero VAD (MIT) and the language
@@ -188,7 +188,6 @@ val latasDownloadTinyasr = tasks.register("latasDownloadTinyasr") {
     group = "latas"
     description = "Download the TinyASR models into the bundled assets (once, checked against SHA-256)"
     outputs.dir(latasTinyasrAssets)
-    onlyIf { latasHasCargo }
     doLast {
         latasTinyasrAssets.mkdirs()
         fun sha256(f: File) = MessageDigest.getInstance("SHA-256").let { md ->
@@ -273,48 +272,7 @@ val latasQnnNotices = tasks.register<Copy>("latasQnnNotices") {
     latasQnnSdk?.let { sdk -> from(sdk) { include("LICENSE.pdf", "NOTICE.txt", "QNN_NOTICE.txt") } }
 }
 
-// ---------------------------------------------------------------------------
-// Whisper voice model bundled in the APK (assets/whisper/<model>.bin).
-// Downloaded once on the build machine and cached in <root>/.latas-cache
-// (git-ignored), so it survives "clean" and the phone never downloads it.
-// Change with -Platas.whisperModel=ggml-small-q5_1.bin (or gradle.properties).
-// base-q5_1 (57 MB) is smaller than tiny (75 MB) and much better in Spanish.
-// ---------------------------------------------------------------------------
-val latasWhisperModel = (findProperty("latas.whisperModel") as String?) ?: "ggml-base-q5_1.bin"
 val latasAssetsRoot = File(rootDir, ".latas-cache/assets")
-val latasWhisperFile = File(latasAssetsRoot, "whisper/$latasWhisperModel")
-
-val latasDownloadWhisper = tasks.register("latasDownloadWhisper") {
-    group = "latas"
-    description = "Download $latasWhisperModel into the bundled assets (once)"
-    outputs.file(latasWhisperFile)
-    doLast {
-        val dir = latasWhisperFile.parentFile
-        dir.mkdirs()
-        // Only one model in the APK: drop any other cached one.
-        dir.listFiles()?.filter { it.name != latasWhisperFile.name }?.forEach { it.delete() }
-        if (latasWhisperFile.exists() && latasWhisperFile.length() > 1_000_000) return@doLast
-
-        val url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$latasWhisperModel"
-        logger.lifecycle("LATAS: downloading $url")
-        val tmp = File(dir, "$latasWhisperModel.part")
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.instanceFollowRedirects = true
-        conn.connectTimeout = 30_000
-        conn.readTimeout = 60_000
-        try {
-            if (conn.responseCode != 200) error("HTTP ${conn.responseCode} downloading $url")
-            conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it, 1 shl 20) } }
-        } finally {
-            conn.disconnect()
-        }
-        if (tmp.length() < 1_000_000) {
-            tmp.delete()
-            error("Downloaded Whisper model is too small; check $url")
-        }
-        if (!tmp.renameTo(latasWhisperFile)) error("Could not move ${tmp.name} into place")
-    }
-}
 
 android {
     namespace = "com.localai.latas"
@@ -335,9 +293,9 @@ android {
         if (idSuffix.isNotEmpty()) applicationIdSuffix = idSuffix
         minSdk = 28
         targetSdk = 36
-        versionCode = 16
+        versionCode = 17
         // Public numbering starts at 0.x (first public beta). versionCode is an internal counter that only has to grow: it only goes up (6 was the
-        // first test build, 7 the second, 8 the third, 9 the fourth, 10 the fifth, 11 the sixth, 12 the eighth: beta.7 was tagged without raising it, 13 and 14 the semantic-search test builds, 15 the TinyASR one, 16 with dictation in the chat) so that phones with test builds can update without uninstalling (Android refuses a lower versionCode).
+        // first test build, 7 the second, 8 the third, 9 the fourth, 10 the fifth, 11 the sixth, 12 the eighth: beta.7 was tagged without raising it, 13 and 14 the semantic-search test builds, 15 the TinyASR one, 16 with dictation in the chat, 17 TinyASR default, Whisper optional) so that phones with test builds can update without uninstalling (Android refuses a lower versionCode).
         versionName = "0.1.0-beta.8"
         buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
         // A label for test builds (-Platas.build=108), shown in /stats so it is clear which APK is installed.
@@ -352,7 +310,7 @@ android {
         buildConfig = true
     }
 
-    if (latasPlayPad) assetPacks += listOf(":whisper_pack")
+    if (latasPlayPad) assetPacks += listOf(":voice_pack")
 
     // Google Play only allows REQUEST_IGNORE_BATTERY_OPTIMIZATIONS for some kinds of apps: the Play edition does not declare it. Its manifest is
     // the repository's one without that permission (written to build/ when Gradle configures the project).
@@ -412,8 +370,7 @@ android {
     }
 
     androidResources {
-        // Keep the Whisper model uncompressed: faster first-run extraction and
-        // lets the app read its size with AssetManager.openFd().
+        // Keep the voice models (.packed, already gzip) and .bin uncompressed: no second compression, and the app reads sizes with AssetManager.openFd().
         noCompress += "bin"
         noCompress += "packed"
         // The NPU upscaler models only run on the QNN runtime, which the Play edition does not include: leave them out of that bundle.
@@ -440,8 +397,8 @@ android {
 }
 
 tasks.named("preBuild") {
-    dependsOn("latasLlamaPackage", "latasLlamaCompatPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasThirdPartyLicences, latasGgmlBase, latasDownloadWhisper)
-    if (latasHasCargo) dependsOn("latasTinyasrPackage", latasDownloadTinyasr)
+    dependsOn("latasLlamaPackage", "latasLlamaCompatPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasThirdPartyLicences, latasGgmlBase)
+    dependsOn("latasTinyasrPackage", latasDownloadTinyasr)
 }
 
 dependencies {

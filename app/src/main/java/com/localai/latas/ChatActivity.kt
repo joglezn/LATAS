@@ -47,9 +47,7 @@ import com.localai.latas.db.AppDatabase
 import com.localai.latas.memory.AdvancedMemoryManager
 import com.localai.latas.service.TelegramLlamaService
 import com.localai.latas.voice.SpeechEngine
-import com.localai.latas.voice.TinyAsrEngine
-import com.localai.latas.voice.WhisperEngine
-import com.localai.latas.voice.WhisperModelInstaller
+import com.localai.latas.voice.VoiceEngines
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -150,7 +148,7 @@ class ChatActivity : AppCompatActivity() {
         et.setText("")
     }
 
-    // ---- Dictation: the microphone button records, the voice engine chosen in "Voice notes" (Whisper or TinyASR) writes the text in the message box. ----
+    // ---- Dictation: the microphone button records, the voice engine chosen in "Voice notes" (TinyASR or Whisper) writes the text in the message box. ----
     private val recordedChunks = ArrayList<ShortArray>()
 
     private fun startRecording() {
@@ -235,21 +233,11 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
-    /** The engine the user chose under "Voice notes" (TinyASR if its switch is on and this build has it, else Whisper), loaded on first use. */
+    /** The engine the user chose under "Voice notes" (TinyASR by default, or Whisper once downloaded), loaded on first use. */
     private suspend fun ensureVoiceEngine(): SpeechEngine? {
         voiceEngine?.let { return it }
-        val prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
-        val wantTiny = prefs.getBoolean(TelegramLlamaService.PREF_VOICE_TINYASR, false) && TinyAsrEngine.isBundled(this)
-        try {
-            if (wantTiny) {
-                val e = TinyAsrEngine(this)
-                if (e.load()) { voiceEngine = e; return e }
-            } else {
-                val file = WhisperModelInstaller(this).ensureInstalled().getOrNull() ?: return null
-                val e = WhisperEngine()
-                if (e.loadModel(file.absolutePath)) { voiceEngine = e; return e }
-            }
-        } catch (_: Throwable) {}
+        val e = VoiceEngines.create(this)
+        if (VoiceEngines.load(this, e)) { voiceEngine = e; return e }
         return null
     }
 

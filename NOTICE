@@ -46,14 +46,19 @@ Included in the repository, with their licence files or headers:
     K. Kosako), utf8proc (MIT, Jan Behrens and the Julia developers, with Unicode data under the Unicode licence),
     darts-clone (BSD-3-Clause, Susumu Yata)
   - OpenCL Headers and ICD Loader (app/src/main/cpp/opencl_deps)   Apache-2.0, Khronos Group
-  - Whisper voice model packaged in the APK (default ggml-base-q5_1.bin from huggingface.co/ggerganov/whisper.cpp): OpenAI Whisper,
-    MIT, converted by the whisper.cpp authors
+  - Optional Whisper voice model (ggml-base-q5_1.bin from huggingface.co/ggerganov/whisper.cpp, fixed commit and SHA-256): OpenAI Whisper,
+    MIT, Copyright (c) 2022 OpenAI, converted by the whisper.cpp authors. It is NOT in the APK: the app downloads it only when the user asks for it.
+    The licence text is licenses/OPENAI-WHISPER-MIT.txt (also inside every APK).
   - TinyASR (https://github.com/dkaraush/tinyasr, speech recognition by Telegram; app/src/main/cpp/tinyasr-c2e03f2, vendored unchanged at commit
     c2e03f26, after its relicence from GPL-3.0): Apache-2.0, see licenses/TINYASR-APACHE-2.0.txt. Its models (en-es-it-pt pack, tinylid; Apache-2.0)
     are downloaded at build time from that commit (SHA-256 checked) and travel inside the APK; they were trained mainly on YODAS v3 (CC BY 3.0,
     attribution: "YODAS" by Xinjian Li et al.) and the Silero VAD (MIT, Silero Team) is included. LATAS only uses them through its own unofficial Android
     bindings (app/src/main/cpp/tinyasr_subproject, app/src/main/java/org/tinyasr/unofficial; Apache-2.0, written for LATAS). LATAS is not made by,
     affiliated with or endorsed by Telegram.
+    Parts of what TinyASR ships: Silero VAD (https://github.com/snakers4/silero-vad, MIT, Copyright (c) 2020-present Silero Team; licenses/SILERO-VAD-MIT.txt)
+    and the language identifier tinylid, a 4-bit model derived from the encoder of OpenAI Whisper tiny (MIT, Copyright (c) 2022 OpenAI;
+    licenses/OPENAI-WHISPER-MIT.txt). Attribution required by CC BY 3.0 for the training data: YODAS v3 (ESPnet, https://huggingface.co/datasets/espnet/yodas3),
+    a corpus of Creative Commons YouTube audio (Li et al., "YODAS: YouTube-Oriented Dataset for Audio and Speech", ASRU 2023); see its dataset card for the per-source credits.
   - EmbeddingGemma 2 (google/embeddinggemma-2, GGUF by the llama.cpp project), Apache-2.0, Copyright Google LLC / Google DeepMind: the optional
     model of the semantic search of the offline documents. It is NOT in the repository or in the APK: the app downloads it on request (fixed
     commit and SHA-256) from huggingface.co; the licence text is licenses/EMBEDDINGGEMMA-2-APACHE-2.0.txt (also inside every APK).

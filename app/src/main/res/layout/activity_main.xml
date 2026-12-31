@@ -911,7 +911,7 @@
                             tools:text="Whisper base q5_1 · incluido en la app" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchTinyAsr"
+                            android:id="@+id/switchWhisper"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="34dp"

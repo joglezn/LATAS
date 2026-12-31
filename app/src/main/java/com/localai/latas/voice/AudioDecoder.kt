@@ -11,7 +11,7 @@ import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
 /**
- * Decodes Telegram .ogg (Opus) voice notes into 16kHz mono float PCM for whisper.cpp
+ * Decodes Telegram .ogg (Opus) voice notes into 16kHz mono float PCM for the voice engine
  * using Android's built-in MediaExtractor + MediaCodec (no external FFmpeg binary needed).
  */
 object AudioDecoder {
