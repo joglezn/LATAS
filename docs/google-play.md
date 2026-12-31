@@ -8,6 +8,7 @@ Two editions are built from the same source (`-Platas.edition=github|play`, defa
 | Text on the NPU (plugin downloaded from llama.cpp) | yes | **no** (Play forbids downloading executable code; the code that loads it is not even compiled) |
 | Content filters | on by default, a switch in Advanced turns them off (after a confirmation); **the protection against sexual content involving minors and the check of photos for children stay on, they cannot be turned off** | always on, no switch |
 | `CAMERA` | declared (`uses-feature camera required=false`: the app installs without a camera) | declared, same: only to scan the pairing QR code of the other phone ("Remote client" mode); the picture is not recorded, saved or sent |
+| `RECORD_AUDIO` | declared (`uses-feature microphone required=false`) | declared: only for the microphone button of the in-app chat (dictation, on the phone); the sound is not saved or sent |
 | `ACCESS_NETWORK_STATE` | declared | declared: only to know if there is an internet connection (the web search is skipped without one) |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | declared | **not declared**: the app opens the system battery settings screen |
 | Whisper voice model | in the APK | in an install-time asset pack (`:whisper_pack`) so the base module stays under Play's 200 MB limit |

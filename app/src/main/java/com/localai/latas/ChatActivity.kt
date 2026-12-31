@@ -4,7 +4,12 @@
 package com.localai.latas
 
 import android.content.Context
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.graphics.BitmapFactory
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -26,6 +31,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -40,7 +46,13 @@ import com.localai.latas.bot.ReportStore
 import com.localai.latas.db.AppDatabase
 import com.localai.latas.memory.AdvancedMemoryManager
 import com.localai.latas.service.TelegramLlamaService
+import com.localai.latas.voice.SpeechEngine
+import com.localai.latas.voice.TinyAsrEngine
+import com.localai.latas.voice.WhisperEngine
+import com.localai.latas.voice.WhisperModelInstaller
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -53,6 +65,14 @@ class ChatActivity : AppCompatActivity() {
     private lateinit var btnAttach: MaterialButton
     private val adapter = ChatAdapter()
     private var pendingPhoto: File? = null
+    private lateinit var btnMic: MaterialButton
+    private var recording = false
+    private var recordJob: Job? = null
+    private var voiceEngine: SpeechEngine? = null
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) startRecording()
+        else Toast.makeText(this, tr("The microphone permission is needed to dictate.", "Hace falta el permiso del micrófono para dictar."), Toast.LENGTH_LONG).show()
+    }
 
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@registerForActivityResult
@@ -98,6 +118,12 @@ class ChatActivity : AppCompatActivity() {
         et.setOnEditorActionListener { _, a, _ -> if (a == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { send(); true } else false }
         btnAttach.setOnClickListener { pickPhoto.launch("image/*") }
         findViewById<View>(R.id.btnChatCommands).setOnClickListener { showCommands() }
+        btnMic = findViewById(R.id.btnChatMic)
+        btnMic.setOnClickListener {
+            if (recording) stopRecording()
+            else if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRecording()
+            else askMic.launch(Manifest.permission.RECORD_AUDIO)
+        }
 
         lifecycleScope.launch {
             InAppChat.messages.collect { list ->
@@ -122,6 +148,115 @@ class ChatActivity : AppCompatActivity() {
         pendingPhoto = null
         btnAttach.text = "📎"
         et.setText("")
+    }
+
+    // ---- Dictation: the microphone button records, the voice engine chosen in "Voice notes" (Whisper or TinyASR) writes the text in the message box. ----
+    private val recordedChunks = ArrayList<ShortArray>()
+
+    private fun startRecording() {
+        val rate = 16000
+        val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val rec = try {
+            AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, rate * 2))
+        } catch (_: SecurityException) { null }
+        if (rec == null || rec.state != AudioRecord.STATE_INITIALIZED) {
+            rec?.release()
+            Toast.makeText(this, tr("The microphone could not be opened.", "No se pudo abrir el micrófono."), Toast.LENGTH_LONG).show()
+            return
+        }
+        recording = true
+        btnMic.text = "⏹"
+        recordedChunks.clear()
+        // Prepare the engine while the user speaks (unpacking and loading the model takes a few seconds the first time).
+        lifecycleScope.launch { ensureVoiceEngine() }
+        recordJob = lifecycleScope.launch(Dispatchers.IO) {
+            rec.startRecording()
+            var total = 0
+            val maxSamples = rate * 300   // five minutes at most
+            try {
+                while (isActive && recording && total < maxSamples) {
+                    val buf = ShortArray(rate / 4)
+                    val n = rec.read(buf, 0, buf.size)
+                    if (n <= 0) break
+                    synchronized(recordedChunks) { recordedChunks.add(if (n == buf.size) buf else buf.copyOf(n)) }
+                    total += n
+                }
+            } finally {
+                try { rec.stop() } catch (_: Throwable) {}
+                rec.release()
+            }
+            withContext(Dispatchers.Main) { if (recording) stopRecording() }
+        }
+    }
+
+    private fun stopRecording() {
+        if (!recording) return
+        recording = false
+        btnMic.text = "⏳"
+        btnMic.isEnabled = false
+        val job = recordJob
+        lifecycleScope.launch {
+            job?.join()
+            val pcm = withContext(Dispatchers.Default) {
+                val chunks = synchronized(recordedChunks) { recordedChunks.toList().also { recordedChunks.clear() } }
+                val out = FloatArray(chunks.sumOf { it.size })
+                var i = 0
+                for (c in chunks) for (v in c) out[i++] = v / 32768f
+                out
+            }
+            try {
+                if (pcm.size < 16000 / 2) {
+                    Toast.makeText(this@ChatActivity, tr("Too short: hold on a little longer.", "Muy corto: habla un poco más."), Toast.LENGTH_SHORT).show()
+                } else {
+                    val engine = ensureVoiceEngine()
+                    if (engine == null) {
+                        Toast.makeText(this@ChatActivity, tr("The voice model is not available in this build.", "El modelo de voz no está disponible en esta versión."), Toast.LENGTH_LONG).show()
+                    } else {
+                        val t0 = System.currentTimeMillis()
+                        val text = engine.transcribe(pcm).trim()
+                        val secs = (System.currentTimeMillis() - t0) / 1000.0
+                        if (text.isEmpty()) {
+                            Toast.makeText(this@ChatActivity, tr("No clear speech was detected.", "No se detectó voz clara."), Toast.LENGTH_SHORT).show()
+                        } else {
+                            val cur = et.text.toString()
+                            val next = if (cur.isBlank()) text else cur.trimEnd() + " " + text
+                            et.setText(next); et.setSelection(next.length); et.requestFocus()
+                            val a = "%.1f".format(pcm.size / 16000.0); val b = "%.1f".format(secs)
+                            Toast.makeText(this@ChatActivity, tr("${engine.label}: $a s of audio in $b s", "${engine.label}: $a s de audio en $b s"), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                Toast.makeText(this@ChatActivity, tr("Dictation failed: ${t.message}", "Falló el dictado: ${t.message}"), Toast.LENGTH_LONG).show()
+            } finally {
+                btnMic.text = "🎤"
+                btnMic.isEnabled = true
+            }
+        }
+    }
+
+    /** The engine the user chose under "Voice notes" (TinyASR if its switch is on and this build has it, else Whisper), loaded on first use. */
+    private suspend fun ensureVoiceEngine(): SpeechEngine? {
+        voiceEngine?.let { return it }
+        val prefs = getSharedPreferences("latas_prefs", Context.MODE_PRIVATE)
+        val wantTiny = prefs.getBoolean(TelegramLlamaService.PREF_VOICE_TINYASR, false) && TinyAsrEngine.isBundled(this)
+        try {
+            if (wantTiny) {
+                val e = TinyAsrEngine(this)
+                if (e.load()) { voiceEngine = e; return e }
+            } else {
+                val file = WhisperModelInstaller(this).ensureInstalled().getOrNull() ?: return null
+                val e = WhisperEngine()
+                if (e.loadModel(file.absolutePath)) { voiceEngine = e; return e }
+            }
+        } catch (_: Throwable) {}
+        return null
+    }
+
+    override fun onDestroy() {
+        recording = false
+        try { voiceEngine?.release() } catch (_: Throwable) {}
+        super.onDestroy()
     }
 
     /** Puts [snippet] in the message box: a command (starts with "/") replaces what is there; an option (--n 4) is added at the end. */
