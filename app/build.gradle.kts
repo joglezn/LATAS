@@ -1,6 +1,7 @@
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
@@ -125,6 +126,97 @@ val latasGgmlBase = tasks.register<Copy>("latasGgmlBase") {
 }
 
 registerNativeSubproject("Whisper", "whisper_subproject", "liblatas_whisper.so")
+
+// ---------------------------------------------------------------------------
+// TinyASR (unofficial Android bindings, Apache-2.0): optional second voice engine next to Whisper. The Rust library is built with cargo for
+// aarch64-linux-android (needs `rustup target add aarch64-linux-android`), then a small JNI library links it. Without cargo on the build machine
+// the engine is simply left out (the app hides the option); the GitHub release workflow installs the target.
+// ---------------------------------------------------------------------------
+val latasTinyasrDir = File(projectDir, "src/main/cpp/tinyasr-c2e03f2")
+val latasHasCargo = try {
+    ProcessBuilder("cargo", "--version").redirectErrorStream(true).start().let { it.inputStream.readBytes(); it.waitFor() == 0 }
+} catch (_: Exception) { false }
+val latasTinyasrLib = File(buildDir, "latas_cargo/aarch64-linux-android/release/libtinyasr.a")
+if (latasHasCargo) {
+    val ndkBin = File(latasNdkDir, "toolchains/llvm/prebuilt").listFiles()?.firstOrNull()?.let { File(it, "bin") }
+    // Installs the Rust target if rustup is there (a no-op when it already is); without rustup cargo must already have the target.
+    val rustTarget = tasks.register<Exec>("latasTinyasrRustTarget") {
+        group = "latas"
+        isIgnoreExitValue = true
+        commandLine("rustup", "target", "add", "aarch64-linux-android")
+        doFirst {
+            val hasRustup = try { ProcessBuilder("rustup", "--version").redirectErrorStream(true).start().let { it.inputStream.readBytes(); it.waitFor() == 0 } } catch (_: Exception) { false }
+            if (!hasRustup) commandLine("cargo", "--version")
+        }
+    }
+    val cargo = tasks.register<Exec>("latasTinyasrCargo") {
+        group = "latas"
+        dependsOn(rustTarget)
+        description = "Build libtinyasr.a (Rust) for Android arm64"
+        workingDir = latasTinyasrDir
+        inputs.dir(File(latasTinyasrDir, "src"))
+        inputs.file(File(latasTinyasrDir, "Cargo.toml"))
+        outputs.file(latasTinyasrLib)
+        environment("CARGO_TARGET_DIR", File(buildDir, "latas_cargo").absolutePath)
+        if (ndkBin != null) {
+            val clang = File(ndkBin, "aarch64-linux-android$latasMinSdk-clang" + if (latasIsWindows) ".cmd" else "").absolutePath
+            environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", clang)
+            environment("CC_aarch64_linux_android", clang)
+            environment("AR_aarch64_linux_android", File(ndkBin, "llvm-ar" + if (latasIsWindows) ".exe" else "").absolutePath)
+        }
+        commandLine("cargo", "build", "--release", "--locked", "--features", "c-api", "--target", "aarch64-linux-android")
+    }
+    registerNativeSubproject(
+        "Tinyasr", "tinyasr_subproject", "libtinyasr_jni.so",
+        listOf("-DTINYASR_SRC=${latasTinyasrDir.absolutePath}", "-DTINYASR_LIB=${latasTinyasrLib.absolutePath}")
+    )
+    tasks.named("latasTinyasrConfigure") { dependsOn(cargo) }
+} else {
+    logger.lifecycle("LATAS: cargo not found, building without the TinyASR voice engine")
+}
+
+// TinyASR models (Telegram, Apache-2.0) bundled in the APK: the English/Spanish/Italian/Portuguese pack, the Silero VAD (MIT) and the language
+// identifier. Fixed commit of github.com/dkaraush/tinyasr and SHA-256 of each file (same commit as the vendored library).
+val latasTinyasrCommit = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+val latasTinyasrModels = mapOf(
+    "en-es-it-pt.tzf.gz" to "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20",
+    "silero_vad.onnx.gz" to "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+    "tinylid.bin.gz" to "3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79"
+)
+val latasTinyasrAssets = File(rootDir, ".latas-cache/assets/tinyasr")
+val latasDownloadTinyasr = tasks.register("latasDownloadTinyasr") {
+    group = "latas"
+    description = "Download the TinyASR models into the bundled assets (once, checked against SHA-256)"
+    outputs.dir(latasTinyasrAssets)
+    onlyIf { latasHasCargo }
+    doLast {
+        latasTinyasrAssets.mkdirs()
+        fun sha256(f: File) = MessageDigest.getInstance("SHA-256").let { md ->
+            f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
+            md.digest().joinToString("") { "%02x".format(it) }
+        }
+        for ((name, hash) in latasTinyasrModels) {
+            // Saved as *.packed: the Android asset merger unzips files ending in .gz by itself, which would store them 37 MB uncompressed.
+            val f = File(latasTinyasrAssets, "$name.packed")
+            if (f.exists() && sha256(f) == hash) continue
+            val url = "https://raw.githubusercontent.com/dkaraush/tinyasr/$latasTinyasrCommit/models/$name"
+            logger.lifecycle("LATAS: downloading $url")
+            val tmp = File(latasTinyasrAssets, "$name.part")
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = true
+            conn.connectTimeout = 30_000
+            conn.readTimeout = 60_000
+            try {
+                if (conn.responseCode != 200) error("HTTP ${conn.responseCode} downloading $url")
+                conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it, 1 shl 20) } }
+            } finally {
+                conn.disconnect()
+            }
+            if (sha256(tmp) != hash) { tmp.delete(); error("SHA-256 mismatch for $name") }
+            if (!tmp.renameTo(f)) error("Could not move ${tmp.name} into place")
+        }
+    }
+}
 registerNativeSubproject(
     "Sd", "sd_subproject", "liblatas_sd.so",
     listOf("-DQNN_SDK_ROOT=${latasQnnSdk?.absolutePath ?: ""}")
@@ -243,9 +335,9 @@ android {
         if (idSuffix.isNotEmpty()) applicationIdSuffix = idSuffix
         minSdk = 28
         targetSdk = 36
-        versionCode = 14
+        versionCode = 15
         // Public numbering starts at 0.x (first public beta). versionCode is an internal counter that only has to grow: it only goes up (6 was the
-        // first test build, 7 the second, 8 the third, 9 the fourth, 10 the fifth, 11 the sixth, 12 the eighth: beta.7 was tagged without raising it, 13 and 14 the semantic-search test builds) so that phones with test builds can update without uninstalling (Android refuses a lower versionCode).
+        // first test build, 7 the second, 8 the third, 9 the fourth, 10 the fifth, 11 the sixth, 12 the eighth: beta.7 was tagged without raising it, 13 and 14 the semantic-search test builds, 15 the TinyASR one) so that phones with test builds can update without uninstalling (Android refuses a lower versionCode).
         versionName = "0.1.0-beta.8"
         buildConfigField("boolean", "EDITION_PLAY", latasPlay.toString())
         // A label for test builds (-Platas.build=108), shown in /stats so it is clear which APK is installed.
@@ -323,6 +415,7 @@ android {
         // Keep the Whisper model uncompressed: faster first-run extraction and
         // lets the app read its size with AssetManager.openFd().
         noCompress += "bin"
+        noCompress += "packed"
         // The NPU upscaler models only run on the QNN runtime, which the Play edition does not include: leave them out of that bundle.
         if (latasPlay) ignoreAssetsPattern = "!upscaler:!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
     }
@@ -348,6 +441,7 @@ android {
 
 tasks.named("preBuild") {
     dependsOn("latasLlamaPackage", "latasLlamaCompatPackage", "latasWhisperPackage", "latasSdPackage", latasQnnLibs, latasQnnNotices, latasNoticeAsset, latasThirdPartyLicences, latasGgmlBase, latasDownloadWhisper)
+    if (latasHasCargo) dependsOn("latasTinyasrPackage", latasDownloadTinyasr)
 }
 
 dependencies {

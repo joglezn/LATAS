@@ -425,6 +425,19 @@ class MainActivity : AppCompatActivity() {
             imageScheduleListener = listener
             prefs.registerOnSharedPreferenceChangeListener(listener)
         }
+        findViewById<CompoundButton>(R.id.switchTinyAsr).apply {
+            if (!com.localai.latas.voice.TinyAsrEngine.isBundled(this@MainActivity)) return@apply
+            visibility = View.VISIBLE
+            text = tr("Use TinyASR (Telegram, experimental) instead of Whisper: faster and better in Spanish in a PC test; not yet measured on this phone",
+                "Usar TinyASR (Telegram, experimental) en vez de Whisper: más rápido y mejor en español en una prueba en PC; aún sin medir en este móvil")
+            isChecked = prefs.getBoolean(TelegramLlamaService.PREF_VOICE_TINYASR, false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(TelegramLlamaService.PREF_VOICE_TINYASR, checked).apply()
+                if (TelegramLlamaService.isRunning) {
+                    Toast.makeText(this@MainActivity, tr("It will apply when the server restarts.", "Se aplicará al reiniciar el servidor."), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         findViewById<CompoundButton>(R.id.checkAutoWeb).apply {
             isChecked = prefs.getBoolean(TelegramLlamaService.PREF_AUTO_WEB, true)
             setOnCheckedChangeListener { _, checked ->

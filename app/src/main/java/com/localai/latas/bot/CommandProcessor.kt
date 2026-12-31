@@ -8,13 +8,13 @@ import com.localai.latas.tr
 import com.localai.latas.llama.LlamaApiClient
 import com.localai.latas.llama.ModelManager
 import com.localai.latas.memory.AdvancedMemoryManager
-import com.localai.latas.voice.WhisperEngine
+import com.localai.latas.voice.SpeechEngine
 
 class CommandProcessor(
     private val memoryManager: AdvancedMemoryManager,
     private val modelManager: ModelManager,
     private val llamaClient: LlamaApiClient,
-    private val whisperEngine: WhisperEngine,
+    private val speechEngine: SpeechEngine,
     /** Device temperature state, e.g. "normal" or "moderado"; a hot phone throttles and skews /bench. */
     private val thermalStatus: () -> String = { tr("unknown", "desconocido") },
     /** NPU XL sampling schedule setting (1 = AYS, 2 = uniform) and its setter, shared with the checkbox in the app. */
@@ -52,7 +52,7 @@ class CommandProcessor(
             command.startsWith("/stats") -> {
                 val loaded = if (llamaClient.isLoaded()) tr("Yes (active in RAM)", "Sí (Activo en RAM)") else tr("No", "No")
                 val vision = if (llamaClient.isVisionLoaded()) tr("Active (mmproj loaded)", "Activa (mmproj cargado)") else tr("Inactive", "Inactiva")
-                val voice = if (whisperEngine.isLoaded()) tr("Active (Whisper loaded)", "Activo (Whisper cargado)") else tr("Inactive", "Inactivo")
+                val voice = if (speechEngine.isLoaded()) tr("Active (${speechEngine.label} loaded)", "Activo (${speechEngine.label} cargado)") else tr("Inactive", "Inactivo")
                 tr("📊 LATAS status:\n- Build: ${com.localai.latas.BuildConfig.TEST_BUILD} (${if (com.localai.latas.BuildConfig.EDITION_PLAY) "play" else "github"})\n- LLM model: $loaded\n- Running on: ${llamaClient.backendInfo()}\n- Memory: ${memoryManager.describe(sessionId)}\n- Vision: $vision\n- Voice: $voice\n- Context: ${llamaClient.contextSize()} tokens (2 GB reserve)",
                     "📊 Estado LATAS:\n- Versión: ${com.localai.latas.BuildConfig.TEST_BUILD} (${if (com.localai.latas.BuildConfig.EDITION_PLAY) "play" else "github"})\n- Modelo LLM: $loaded\n- Ejecución: ${llamaClient.backendInfo()}\n- Memoria: ${memoryManager.describe(sessionId)}\n- Visión: $vision\n- Voz: $voice\n- Contexto: ${llamaClient.contextSize()} tokens (Reserva 2 GB)")
             }

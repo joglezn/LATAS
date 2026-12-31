@@ -15,12 +15,12 @@ import java.io.FileOutputStream
 class VoiceManager(
     private val botToken: String,
     private val cacheDir: File,
-    private val whisperEngine: WhisperEngine
+    private val speechEngine: SpeechEngine
 ) {
     private val client = OkHttpClient()
 
     suspend fun processTelegramVoice(fileId: String): Result<String> = withContext(Dispatchers.IO) {
-        if (!whisperEngine.isLoaded()) {
+        if (!speechEngine.isLoaded()) {
             return@withContext Result.failure(
                 IllegalStateException(tr("The voice model is still being prepared. Try again in a few seconds.", "El modelo de voz todavía se está preparando. Inténtalo de nuevo en unos segundos."))
             )
@@ -46,7 +46,7 @@ class VoiceManager(
                 return@withContext Result.failure(IllegalStateException(tr("The voice audio could not be decoded.", "No se pudo decodificar el audio de voz.")))
             }
 
-            val transcript = whisperEngine.transcribePcm(pcm16k)
+            val transcript = speechEngine.transcribe(pcm16k)
             if (transcript.isBlank()) {
                 return@withContext Result.failure(IllegalStateException(tr("No clear speech was detected in the audio.", "No se detectó voz clara en el audio.")))
             }

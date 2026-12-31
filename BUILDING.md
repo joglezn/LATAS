@@ -9,6 +9,7 @@
 | Android SDK | platform 36, build-tools 36, **NDK 28.2.13676358**, CMake 3.22.1 | `sdk.dir` in `local.properties` (not tracked) or `ANDROID_HOME` |
 | Python 3 | optional | runs `tools/pin_hexagon_plugin.py --check` before every build (tries `python3`, `python`, `py -3`; skipped with a warning if none works) |
 | Network | first build only | downloads the Whisper voice model (`ggml-base-q5_1.bin`, 57 MB) into `.latas-cache/` (git-ignored) |
+| Rust (cargo, rustup) | optional | builds the TinyASR voice engine (`rustup target add aarch64-linux-android` is run by the build). Without cargo the app builds without TinyASR and hides its switch. The TinyASR models (36 MB, SHA-256 checked) are downloaded on the first build too |
 | Qualcomm AI Runtime (QAIRT) 2.51 | optional | only for the NPU image models; free "Community" download that asks you to accept Qualcomm's licence |
 
 The app is `arm64-v8a` only and needs Android 9 (API 28) or newer; the native text engine is built twice, `armv8.2-a+dotprod+fp16+i8mm` and a compat build `armv8.2-a+dotprod+fp16` for CPUs without i8mm (chosen at run time).
