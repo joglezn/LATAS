@@ -52,13 +52,16 @@ Included in the repository, with their licence files or headers:
   - TinyASR (https://github.com/dkaraush/tinyasr, speech recognition by Telegram; app/src/main/cpp/tinyasr-c2e03f2, vendored unchanged at commit
     c2e03f26, after its relicence from GPL-3.0): Apache-2.0, see licenses/TINYASR-APACHE-2.0.txt. Its models (en-es-it-pt pack, tinylid; Apache-2.0)
     are downloaded at build time from that commit (SHA-256 checked) and travel inside the APK; they were trained mainly on YODAS v3 (CC BY 3.0,
-    attribution: "YODAS" by Xinjian Li et al.) and the Silero VAD (MIT, Silero Team) is included. LATAS only uses them through its own unofficial Android
+    attribution, see below) and the Silero VAD (MIT, Silero Team) is included. LATAS only uses them through its own unofficial Android
     bindings (app/src/main/cpp/tinyasr_subproject, app/src/main/java/org/tinyasr/unofficial; Apache-2.0, written for LATAS). LATAS is not made by,
     affiliated with or endorsed by Telegram.
     Parts of what TinyASR ships: Silero VAD (https://github.com/snakers4/silero-vad, MIT, Copyright (c) 2020-present Silero Team; licenses/SILERO-VAD-MIT.txt)
     and the language identifier tinylid, a 4-bit model derived from the encoder of OpenAI Whisper tiny (MIT, Copyright (c) 2022 OpenAI;
-    licenses/OPENAI-WHISPER-MIT.txt). Attribution required by CC BY 3.0 for the training data: YODAS v3 (ESPnet, https://huggingface.co/datasets/espnet/yodas3),
-    a corpus of Creative Commons YouTube audio (Li et al., "YODAS: YouTube-Oriented Dataset for Audio and Speech", ASRU 2023); see its dataset card for the per-source credits.
+    licenses/OPENAI-WHISPER-MIT.txt). Training data credit (its audio was CC BY 3.0): YODAS v3 (ESPnet, https://huggingface.co/datasets/espnet/yodas3, dataset card CC BY 4.0),
+    a corpus of Creative Commons YouTube audio; its authors ask to cite Chen et al., "YODAS v3: Over 1 Million Hours of High-Bandwidth, Stereophonic, Multilingual Speech",
+    Interspeech 2026 (doi 10.21437/Interspeech.2026-386); see its dataset card for the per-source credits. TinyASR has no copyright line in its LICENSE: holder is
+    "the TinyASR authors" (Dmytro Karaush and contributors; Bruno Gonçalves wrote the x86 AVX kernels, confirmed in upstream issue #143 that he agrees with the
+    Apache-2.0 relicence; the owner states the other contributors agreed too).
   - EmbeddingGemma 2 (google/embeddinggemma-2, GGUF by the llama.cpp project), Apache-2.0, Copyright Google LLC / Google DeepMind: the optional
     model of the semantic search of the offline documents. It is NOT in the repository or in the APK: the app downloads it on request (fixed
     commit and SHA-256) from huggingface.co; the licence text is licenses/EMBEDDINGGEMMA-2-APACHE-2.0.txt (also inside every APK).

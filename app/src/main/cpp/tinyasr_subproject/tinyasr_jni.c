@@ -46,7 +46,7 @@ static uint8_t *read_file(const char *path, size_t *len) {
     return b;
 }
 
-/* The cores whose capacity is within 10 % of the largest one. */
+/* The cores whose capacity is within 10 % of the largest one (the same idea as the example in TinyASR's include/tinyasr.h, Apache-2.0). */
 static int find_big_cores(cpu_set_t *set) {
     int cap[CPU_SETSIZE], n = 0, max = 0, big = 0;
     for (; n < CPU_SETSIZE; n++) {
