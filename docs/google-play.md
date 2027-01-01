@@ -8,9 +8,10 @@ Two editions are built from the same source (`-Platas.edition=github|play`, defa
 | Text on the NPU (plugin downloaded from llama.cpp) | yes | **no** (Play forbids downloading executable code; the code that loads it is not even compiled) |
 | Content filters | on by default, a switch in Advanced turns them off (after a confirmation); **the protection against sexual content involving minors and the check of photos for children stay on, they cannot be turned off** | always on, no switch |
 | `CAMERA` | declared (`uses-feature camera required=false`: the app installs without a camera) | declared, same: only to scan the pairing QR code of the other phone ("Remote client" mode); the picture is not recorded, saved or sent |
+| `RECORD_AUDIO` | declared (`uses-feature microphone required=false`) | declared: only for the microphone button of the in-app chat (dictation, on the phone); the sound is not saved or sent |
 | `ACCESS_NETWORK_STATE` | declared | declared: only to know if there is an internet connection (the web search is skipped without one) |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | declared | **not declared**: the app opens the system battery settings screen |
-| Whisper voice model | in the APK | in an install-time asset pack (`:whisper_pack`) so the base module stays under Play's 200 MB limit |
+| TinyASR voice models (36 MB) | in the APK | in an install-time asset pack (`:voice_pack`) so the base module stays under Play's 200 MB limit. The optional Whisper model is downloaded by the app from Hugging Face only on request (both editions) |
 
 ## Build the bundle
 
@@ -20,7 +21,7 @@ Two editions are built from the same source (`-Platas.edition=github|play`, defa
 ```
 
 Result: `app/build/outputs/bundle/release/app-release.aab`. Without the keystore the bundle is unsigned (fine to inspect, Play Console needs it signed with your *upload* key;
-enrol in Play App Signing). Measured on the last build: base module 126 MB compressed, whisper pack 57 MB; no `libggml-htp-*`, no `libggml-hexagon.so`,
+enrol in Play App Signing). Measured on the last build: base module 126 MB compressed, voice pack (it was the 57 MB Whisper pack; now the 36 MB TinyASR models, not measured yet); no `libggml-htp-*`, no `libggml-hexagon.so`,
 no battery permission. Target API 36 (Google's requirement for new apps since 31 August 2026).
 
 ### Signing without storing anything in the repository
@@ -87,7 +88,7 @@ Needs you (cannot be done from here):
 - [ ] Make the repository public and apply the protections of `pending.md` after the first upload.
 
 Superseded by the measurement below (it included QAIRT). Measured on 2026-11-30 (unsigned `bundleRelease -Platas.edition=play -Platas.playPad=true` of `main` 3a6c21a, built with QAIRT, so it includes the NPU libraries; not installed anywhere):
-- the AAB is 184.9 MB; the base module is 128.0 MB compressed (limit 200 MB) and the Whisper install-time pack 56.7 MB;
+- the AAB is 184.9 MB; the base module is 128.0 MB compressed (limit 200 MB) and the install-time voice pack (56.7 MB when it held Whisper; now TinyASR, 36 MB, not measured yet);
 - no `libggml-htp-*` and no `libggml-hexagon.so`; the generated Play manifest has no `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`;
 - 13 native libraries for arm64: the 11 AArch64 ones have 16 KB alignment (`0x4000`), including `libtensorflowlite_jni.so`; the two Hexagon files `libQnnHtpV73.so` and `libQnnHtpV73Skel.so` are
   "QUALCOMM DSP6" (not ARM) code with 4 KB alignment. They are run by the NPU, not loaded by Android. Whether Play's 16 KB check flags them is unknown; moving them out of `lib/` would change how the
@@ -98,7 +99,7 @@ Not verified: any behaviour of the Play edition on a phone, how Play treats the 
 ## Play edition without Qualcomm software (2026-12-01)
 The Play edition no longer carries any Qualcomm component, so the Qualcomm licence obligations (object-code-only distribution, indemnity, export clauses) are not triggered by what is published on Play. Image generation there uses the CPU. Anyone who wants the NPU image models builds the GitHub edition with their own copy of the QAIRT SDK and accepts Qualcomm's licence themselves.
 
-Measured again on 2026-12-01 (unsigned `bundleRelease -Platas.edition=play -Platas.playPad=true`, no `QNN_SDK_ROOT`; not installed anywhere): the AAB is 161.8 MB (was 184.9 MB with QAIRT); base module 105.2 MB, Whisper pack 56.7 MB. Only 5 native libraries for arm64, all with 16 KB alignment (`0x4000`): `libggml-base`, `liblatas_llama`, `liblatas_sd`, `liblatas_whisper`, `libtensorflowlite_jni`. No `libQnn*`, no `esrgan` models, no `licenses/qnn`. The two 4 KB Hexagon files are gone, so the open 16 KB question is closed. Left over and harmless: `assets/hexagon-plugin.json` (not used by the Play edition) and the BSD-3 text of the upscaler.
+Measured again on 2026-12-01 (unsigned `bundleRelease -Platas.edition=play -Platas.playPad=true`, no `QNN_SDK_ROOT`; not installed anywhere): the AAB is 161.8 MB (was 184.9 MB with QAIRT); base module 105.2 MB, voice pack 56.7 MB (with Whisper; now TinyASR). Only 5 native libraries for arm64, all with 16 KB alignment (`0x4000`): `libggml-base`, `liblatas_llama`, `liblatas_sd`, `liblatas_whisper`, `libtensorflowlite_jni`. No `libQnn*`, no `esrgan` models, no `licenses/qnn`. The two 4 KB Hexagon files are gone, so the open 16 KB question is closed. Left over and harmless: `assets/hexagon-plugin.json` (not used by the Play edition) and the BSD-3 text of the upscaler.
 
 ## Review of the pending steps (2026-12-01)
 

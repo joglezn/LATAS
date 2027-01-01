@@ -66,10 +66,12 @@ class ModelDownloader(context: Context) {
             if (activeIds(m).isNotEmpty()) return@withContext Result.success(Unit)
 
             val files = listRepoGgufFiles(m.repo)
+            val modelFiles = if (m.modelSubdir == null && m.modelExtension == ".gguf") files
+                else listRepoGgufFiles(m.repo, m.modelSubdir, m.modelExtension)
             val modelPath = pickFile(
                 // Not the vision projector, nor the multi-token-prediction heads some repos ship (mtp-*.gguf).
-                files.filterNot { it.contains("mmproj", true) || it.substringAfterLast('/').startsWith("mtp-", true) },
-                m.quantPreference, strict = m.gpuOptimized
+                modelFiles.filterNot { it.contains("mmproj", true) || it.substringAfterLast('/').startsWith("mtp-", true) },
+                m.quantPreference, strict = m.gpuOptimized, extension = m.modelExtension
             )
                 ?: throw IOException(tr("No ${m.quantPreference.joinToString("/")} .gguf found in ${m.repo}", "No se encontró un .gguf ${m.quantPreference.joinToString("/")} en ${m.repo}"))
             val mmprojPath = if (m.hasVision) {
@@ -194,8 +196,9 @@ class ModelDownloader(context: Context) {
 
     private fun key(m: CatalogModel) = "ids_${m.id}"
 
-    private fun listRepoGgufFiles(repo: String): List<String> {
-        val req = Request.Builder().url("https://huggingface.co/api/models/$repo/tree/main").build()
+    private fun listRepoGgufFiles(repo: String, subdir: String? = null, extension: String = ".gguf"): List<String> {
+        val path = if (subdir == null) "" else "/" + Uri.encode(subdir, "/")
+        val req = Request.Builder().url("https://huggingface.co/api/models/$repo/tree/main$path").build()
         http.newCall(req).execute().use { resp ->
             if (resp.code == 401 || resp.code == 403) {
                 throw IOException(tr("The repository $repo requires accepting its licence on Hugging Face.", "El repositorio $repo requiere aceptar la licencia en Hugging Face."))
@@ -206,7 +209,7 @@ class ModelDownloader(context: Context) {
                 .map { arr.getJSONObject(it) }
                 .filter { it.optString("type") == "file" }
                 .map { it.optString("path") }
-                .filter { it.endsWith(".gguf", ignoreCase = true) }
+                .filter { it.endsWith(extension, ignoreCase = true) }
         }
     }
 
@@ -215,9 +218,9 @@ class ModelDownloader(context: Context) {
      * "<quant>.gguf" wins over one that merely contains it ("Q4_0" must not pick
      * "Q4_0_4_4" or "IQ4_0"-style variants). With [strict] nothing else is accepted.
      */
-    private fun pickFile(candidates: List<String>, preference: List<String>, strict: Boolean = false): String? {
+    private fun pickFile(candidates: List<String>, preference: List<String>, strict: Boolean = false, extension: String = ".gguf"): String? {
         for (pref in preference) {
-            val exact = Regex("(^|[-_./])${Regex.escape(pref)}\\.gguf$", RegexOption.IGNORE_CASE)
+            val exact = Regex("(^|[-_./])${Regex.escape(pref)}${Regex.escape(extension)}$", RegexOption.IGNORE_CASE)
             candidates.firstOrNull { exact.containsMatchIn(it.substringAfterLast('/')) }?.let { return it }
             if (!strict) candidates.firstOrNull { it.contains(pref, ignoreCase = true) }?.let { return it }
         }

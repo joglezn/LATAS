@@ -8,7 +8,8 @@
 | Gradle | 8.11.1 (the wrapper, `./gradlew`) | |
 | Android SDK | platform 36, build-tools 36, **NDK 28.2.13676358**, CMake 3.22.1 | `sdk.dir` in `local.properties` (not tracked) or `ANDROID_HOME` |
 | Python 3 | optional | runs `tools/pin_hexagon_plugin.py --check` before every build (tries `python3`, `python`, `py -3`; skipped with a warning if none works) |
-| Network | first build only | downloads the Whisper voice model (`ggml-base-q5_1.bin`, 57 MB) into `.latas-cache/` (git-ignored) |
+| Network | first build only | downloads the TinyASR voice models (36 MB, fixed commit and SHA-256) into `.latas-cache/` (git-ignored). The optional Whisper model is not built in: the app downloads it on request |
+| Rust (cargo, rustup) | **required** | builds the TinyASR voice engine, which is the default voice engine (`rustup target add aarch64-linux-android` is run by the build). Without cargo the build stops with a message |
 | Qualcomm AI Runtime (QAIRT) 2.51 | optional | only for the NPU image models; free "Community" download that asks you to accept Qualcomm's licence |
 
 The app is `arm64-v8a` only and needs Android 9 (API 28) or newer; the native text engine is built twice, `armv8.2-a+dotprod+fp16+i8mm` and a compat build `armv8.2-a+dotprod+fp16` for CPUs without i8mm (chosen at run time).
@@ -98,8 +99,8 @@ compiler harness, and a unit-test module is the next step. The app is checked by
 
 ## Changing the bundled ggml
 
-The NPU text plugin is a build of llama.cpp that must match the ggml in `app/src/main/cpp/llama.cpp-1.0.0`. After changing that tree run
-`python3 tools/pin_hexagon_plugin.py --around <llama.cpp build number>` (needs network) and commit `app/src/main/assets/hexagon-plugin.json`; update `COMPAT_MIN`/`COMPAT_MAX` in `NpuKernels.kt` to the same range. The build fails if the file no longer matches the tree.
+The NPU text plugin is a build of llama.cpp that must match the ggml in `app/src/main/cpp/llama.cpp-b12611`. After changing that tree run
+`python3 tools/pin_hexagon_plugin.py --around <llama.cpp build number>` (needs network) and commit `app/src/main/assets/hexagon-plugin.json`; update `COMPAT_MIN`/`COMPAT_MAX` in `NpuKernels.kt` to the same range and add the SHA-256 of each matching build's `llama-b<N>-bin-android-arm64-snapdragon.tar.gz` to `KNOWN_SHA256` there (the app refuses a build without one). The build fails if the file no longer matches the tree.
 
 ## Editions and the Play bundle
 

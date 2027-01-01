@@ -55,9 +55,13 @@ import com.localai.latas.llama.ModelDownloader
 import com.localai.latas.llama.ModelManager
 import com.localai.latas.memory.AdvancedMemoryManager
 import com.localai.latas.service.TelegramLlamaService
+import com.localai.latas.voice.TinyAsrEngine
+import com.localai.latas.voice.VoiceEngines
 import com.localai.latas.voice.WhisperModelInstaller
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** An entry of the model dropdown: a catalog model or a user-imported GGUF. */
@@ -383,11 +387,11 @@ class MainActivity : AppCompatActivity() {
         btnShowLicences.setOnClickListener { showLicences() }
         btnShowLog.setOnClickListener { showLog() }
 
-        // Extract the bundled Whisper model in the background so voice is ready at once.
-        renderWhisper(preparing = whisperInstaller.findInstalledModel() == null)
+        // Unpack the bundled TinyASR models in the background so voice is ready at once.
+        renderVoice(preparing = VoiceEngines.chosen(this) == VoiceEngines.TINYASR && !TinyAsrEngine.isUnpacked(this))
         lifecycleScope.launch {
-            whisperInstaller.ensureInstalled()
-            renderWhisper(preparing = false)
+            withContext(Dispatchers.IO) { try { if (TinyAsrEngine.isBundled(this@MainActivity)) TinyAsrEngine.unpackAll(this@MainActivity) } catch (_: Throwable) {} }
+            renderVoice(preparing = false)
         }
 
         switchShowSpeed.isChecked = prefs.getBoolean(TelegramLlamaService.PREF_SHOW_SPEED, true)
@@ -425,6 +429,7 @@ class MainActivity : AppCompatActivity() {
             imageScheduleListener = listener
             prefs.registerOnSharedPreferenceChangeListener(listener)
         }
+        setupWhisperOption(prefs)
         findViewById<CompoundButton>(R.id.checkAutoWeb).apply {
             isChecked = prefs.getBoolean(TelegramLlamaService.PREF_AUTO_WEB, true)
             setOnCheckedChangeListener { _, checked ->
@@ -476,6 +481,67 @@ class MainActivity : AppCompatActivity() {
     private val pickKnowledgeLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) askTopicThenImport(uris)
     }
+
+    /**
+     * Semantic search switch: needs the embeddings model (EmbeddingGemma 2, 310 MB, downloaded once after the user agrees). While the pieces
+     * of the documents are being embedded in the background, the line below the switch shows how far it is.
+     */
+    private fun setupSemanticSearch(store: com.localai.latas.knowledge.KnowledgeStore) {
+        val sw = findViewById<CompoundButton>(R.id.switchKnowledgeSemantic)
+        val line = findViewById<TextView>(R.id.tvKnowledgeSemantic)
+        sw.text = tr("Semantic search: also find passages by meaning, not only by words (downloads a 310 MB model once; your documents are processed in the background)",
+            "Búsqueda semántica: encontrar también fragmentos por su significado, no solo por palabras (descarga una vez un modelo de 310 MB; tus documentos se procesan en segundo plano)")
+        var internal = false
+        fun setChecked(v: Boolean) { internal = true; sw.isChecked = v; internal = false }
+        setChecked(store.semantic)
+        suspend fun refreshLine() {
+            if (!store.semantic) { line.visibility = View.GONE; return }
+            val prog = store.embedProgress.value
+            val (done, pending) = store.embedCounts()
+            line.visibility = View.VISIBLE
+            line.text = when {
+                prog != null -> {
+                    val elapsed = (System.currentTimeMillis() - store.embedStartedAt) / 1000.0
+                    val left = if (prog.first >= 5 && elapsed > 0) ((prog.second - prog.first) * elapsed / prog.first / 60.0).toInt() + 1 else -1
+                    tr("Processing the documents for the semantic search: ${prog.first} of ${prog.second} pieces" + (if (left > 0) " (about $left min left)…" else "…"),
+                        "Procesando los documentos para la búsqueda semántica: ${prog.first} de ${prog.second} fragmentos" + (if (left > 0) " (faltan unos $left min)…" else "…"))
+                }
+                store.embedError != null -> store.embedError!!
+                pending > 0 -> tr("$pending pieces are not processed yet (they are searched by words only).", "$pending fragmentos aún sin procesar (se buscan solo por palabras).")
+                else -> tr("Semantic search ready ($done pieces).", "Búsqueda semántica lista ($done fragmentos).")
+            }
+        }
+        lifecycleScope.launch { store.embedProgress.collect { refreshLine() } }
+        lifecycleScope.launch { refreshLine() }
+        store.startEmbedding()   // resumes what an earlier run left unfinished
+        sw.setOnCheckedChangeListener { _, checked ->
+            if (internal) return@setOnCheckedChangeListener
+            if (!checked) { store.semantic = false; lifecycleScope.launch { refreshLine() }; return@setOnCheckedChangeListener }
+            if (store.semanticReady()) { store.semantic = true; lifecycleScope.launch { refreshLine() }; return@setOnCheckedChangeListener }
+            setChecked(false)
+            MaterialAlertDialogBuilder(this)
+                .setTitle(tr("Download the semantic search model?", "¿Descargar el modelo de búsqueda semántica?"))
+                .setMessage(tr("EmbeddingGemma 2 by Google DeepMind (Apache-2.0), 310 MB, from Hugging Face. It is used on this device only; your documents never leave it. Processing a library takes a few minutes in the background.",
+                    "EmbeddingGemma 2 de Google DeepMind (Apache-2.0), 310 MB, desde Hugging Face. Se usa solo en este dispositivo; tus documentos no salen de él. Procesar una biblioteca tarda unos minutos en segundo plano."))
+                .setNegativeButton(tr("Cancel", "Cancelar"), null)
+                .setPositiveButton(tr("Download", "Descargar")) { _, _ ->
+                    line.visibility = View.VISIBLE
+                    sw.isEnabled = false
+                    lifecycleScope.launch {
+                        var last = 0L
+                        val res = com.localai.latas.knowledge.Embedder.download(this@MainActivity) { bytes ->
+                            if (bytes - last > 4_000_000) { last = bytes; runOnUiThread { line.text = tr("Downloading the model: ${bytes / 1_000_000} of ${com.localai.latas.knowledge.Embedder.SIZE / 1_000_000} MB…", "Descargando el modelo: ${bytes / 1_000_000} de ${com.localai.latas.knowledge.Embedder.SIZE / 1_000_000} MB…") } }
+                        }
+                        sw.isEnabled = true
+                        if (res.isSuccess) { store.semantic = true; setChecked(true) }
+                        else Toast.makeText(this@MainActivity, tr("The download failed: ", "La descarga falló: ") + (res.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
+                        refreshLine()
+                    }
+                }
+                .show()
+        }
+    }
+
     private var importingKnowledge = false
     private lateinit var knowledge: com.localai.latas.knowledge.KnowledgeStore
 
@@ -519,6 +585,7 @@ class MainActivity : AppCompatActivity() {
             isChecked = store.reasonDeeper
             setOnCheckedChangeListener { _, checked -> store.reasonDeeper = checked }
         }
+        setupSemanticSearch(store)
         findViewById<CompoundButton>(R.id.switchKnowledgePrecise).apply {
             text = tr("Precise indexing for new files: smaller pieces and word pairs (slower to add). To redo a file, remove it and add it again",
                 "Indexado preciso en archivos nuevos: fragmentos menores y pares de palabras (tarda más al añadir). Para rehacer un archivo, quítalo y añádelo de nuevo")
@@ -1233,7 +1300,7 @@ class MainActivity : AppCompatActivity() {
     private fun showHelp() {
         val intro = tr("<b>What you can send the bot</b><br>", "<b>Qué puedes enviar al bot</b><br>") +
             tr("📝 Text: it answers, remembering the conversation.<br>", "📝 Texto: responde recordando la conversación.<br>") +
-            tr("🎤 Voice note (Telegram mode): it is transcribed with Whisper and answered.<br>", "🎤 Nota de voz (modo Telegram): se transcribe con Whisper y se responde.<br>") +
+            tr("🎤 Voice note (Telegram mode): it is transcribed on the phone (TinyASR, or Whisper if you chose it) and answered.<br>", "🎤 Nota de voz (modo Telegram): se transcribe en el teléfono (TinyASR, o Whisper si lo elegiste) y se responde.<br>") +
             tr("🖼️ Photo: it is analysed with vision (\"Vision\" check box); the caption is your question. With /img, /image or /video in the caption, the photo is the starting point of a picture or a video.<br>", "🖼️ Foto: se analiza con la visión (casilla «Visión»); el pie de foto es tu pregunta. Con /img, /image o /video en el pie, la foto es el punto de partida de una imagen o de un vídeo.<br>") +
             tr("🎭 Masks: with a photo, <tt>--keep car</tt> keeps the car and redraws the rest (<tt>--keep main</tt> keeps the main thing in the photo); <tt>--only body</tt> changes only the body. Example: <tt>/img a red car on a mountain road --keep car --strength 0.75</tt>. Names, tips and limits in the \"Masks\" section below.<br>", "🎭 Máscaras: con una foto, <tt>--keep coche</tt> conserva el coche y redibuja el resto (<tt>--keep principal</tt> conserva lo principal de la foto; también <tt>--conservar</tt> y <tt>--solo</tt>); <tt>--only cuerpo</tt> cambia solo el cuerpo. Ejemplo: <tt>/img un coche rojo en una carretera de montaña --keep coche --strength 0.75</tt>. Nombres, consejos y límites en la sección «Máscaras» de más abajo.<br>") +
             tr("🎨 Draw: \"draw an astronaut cat\", /image or /img (\"Images\" check box and a downloaded model).<br>", "🎨 Dibujar: «dibuja un gato astronauta», /image o /img (casilla «Imágenes» y un modelo descargado).<br>") +
@@ -1270,13 +1337,17 @@ class MainActivity : AppCompatActivity() {
         HelpActivity.open(this, sections)
     }
 
-    private fun renderWhisper(preparing: Boolean) {
-        val bundled = whisperInstaller.bundledModelName != null
-        tvWhisperStatus.text = if (bundled) tr("${whisperInstaller.displayName} · included in the app", "${whisperInstaller.displayName} · incluido en la app")
-        else tr("This build does not include Whisper", "Esta compilación no incluye Whisper")
+    private fun renderVoice(preparing: Boolean) {
+        val whisper = VoiceEngines.chosen(this) == VoiceEngines.WHISPER
+        val available = whisper || TinyAsrEngine.isBundled(this)
+        tvWhisperStatus.text = when {
+            whisper -> tr("${whisperInstaller.displayName} · downloaded (more languages)", "${whisperInstaller.displayName} · descargado (más idiomas)")
+            available -> tr("${TinyAsrEngine.DISPLAY_NAME} · included in the app", "${TinyAsrEngine.DISPLAY_NAME} · incluido en la app")
+            else -> tr("This build does not include the voice engine", "Esta compilación no incluye el motor de voz")
+        }
         val (text, attrBg, attrFg) = when {
-            !bundled -> Triple(tr("Not available", "No disponible"), com.google.android.material.R.attr.colorErrorContainer, com.google.android.material.R.attr.colorOnErrorContainer)
-            preparing && whisperInstaller.findInstalledModel() == null ->
+            !available -> Triple(tr("Not available", "No disponible"), com.google.android.material.R.attr.colorErrorContainer, com.google.android.material.R.attr.colorOnErrorContainer)
+            preparing ->
                 Triple(tr("Preparing", "Preparando"), com.google.android.material.R.attr.colorSecondaryContainer, com.google.android.material.R.attr.colorOnSecondaryContainer)
             else -> Triple(tr("✓ Ready", "✓ Listo"), com.google.android.material.R.attr.colorPrimaryContainer, com.google.android.material.R.attr.colorOnPrimaryContainer)
         }
@@ -1285,15 +1356,71 @@ class MainActivity : AppCompatActivity() {
         tvWhisperBadge.setTextColor(MaterialColors.getColor(tvWhisperBadge, attrFg))
     }
 
+    /**
+     * Whisper switch under "Voice notes": TinyASR (included, English/Spanish/Italian/Portuguese) is the default; Whisper covers more languages but is
+     * slower and its 57 MB model is downloaded only if the user turns this on. Only the chosen engine is loaded in memory.
+     */
+    private fun setupWhisperOption(prefs: SharedPreferences) {
+        val sw = findViewById<CompoundButton>(R.id.switchWhisper)
+        sw.visibility = View.VISIBLE
+        sw.text = tr("Use Whisper instead of TinyASR: more languages, but slower (downloads a 57 MB model once)",
+            "Usar Whisper en vez de TinyASR: más idiomas, pero más lento (descarga una vez un modelo de 57 MB)")
+        var internal = false
+        fun setChecked(v: Boolean) { internal = true; sw.isChecked = v; internal = false }
+        setChecked(VoiceEngines.chosen(this) == VoiceEngines.WHISPER)
+        fun applyNote() {
+            renderVoice(preparing = false)
+            if (TelegramLlamaService.isRunning) Toast.makeText(this, tr("It will apply when the server restarts.", "Se aplicará al reiniciar el servidor."), Toast.LENGTH_SHORT).show()
+        }
+        sw.setOnCheckedChangeListener { _, checked ->
+            if (internal) return@setOnCheckedChangeListener
+            if (!checked) {
+                prefs.edit().putString(VoiceEngines.PREF_VOICE_ENGINE, VoiceEngines.TINYASR).apply()
+                applyNote(); return@setOnCheckedChangeListener
+            }
+            if (whisperInstaller.findInstalledModel() != null) {
+                prefs.edit().putString(VoiceEngines.PREF_VOICE_ENGINE, VoiceEngines.WHISPER).apply()
+                applyNote(); return@setOnCheckedChangeListener
+            }
+            setChecked(false)
+            MaterialAlertDialogBuilder(this)
+                .setTitle(tr("Download the Whisper model?", "¿Descargar el modelo Whisper?"))
+                .setMessage(tr("OpenAI Whisper base (MIT, converted by the whisper.cpp project), 57 MB, from Hugging Face. It is used on this device only. It understands many more languages than TinyASR but is much slower. While it is on, TinyASR is not loaded.",
+                    "OpenAI Whisper base (MIT, convertido por el proyecto whisper.cpp), 57 MB, desde Hugging Face. Se usa solo en este dispositivo. Entiende muchos más idiomas que TinyASR pero es mucho más lento. Mientras esté activado, TinyASR no se carga."))
+                .setNegativeButton(tr("Cancel", "Cancelar"), null)
+                .setPositiveButton(tr("Download", "Descargar")) { _, _ ->
+                    sw.isEnabled = false
+                    lifecycleScope.launch {
+                        var lastPct = -1
+                        val res = whisperInstaller.download { bytes ->
+                            val pct = (bytes * 100 / WhisperModelInstaller.SIZE).toInt()
+                            if (pct != lastPct) { lastPct = pct; runOnUiThread { tvWhisperStatus.text = tr("Downloading Whisper… $pct %", "Descargando Whisper… $pct %") } }
+                        }
+                        sw.isEnabled = true
+                        if (res.isSuccess) {
+                            prefs.edit().putString(VoiceEngines.PREF_VOICE_ENGINE, VoiceEngines.WHISPER).apply()
+                            setChecked(true)
+                            applyNote()
+                        } else {
+                            renderVoice(preparing = false)
+                            Toast.makeText(this@MainActivity, tr("The download failed: ${res.exceptionOrNull()?.message}", "Falló la descarga: ${res.exceptionOrNull()?.message}"), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                .show()
+        }
+    }
+
+
     // --------------------------------------------------------------- actions
 
     private fun onToggleServer() {
         if (TelegramLlamaService.isRunning) {
-            // Stop = free everything: the service empties the cache and ends the app's process when it is down (RAM and the NPU session are released).
+            // Stop = free everything: the service empties the cache; the app stays open.
             TelegramLlamaService.exitProcessOnDestroy = true
             stopService(Intent(this, TelegramLlamaService::class.java))
             renderServerState(false, tr("Status: Off", "Estado: Apagado"))
-            Toast.makeText(this, tr("Server stopped: memory and cache freed, the app closes.", "Servidor parado: memoria y caché liberadas, la app se cierra."), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("Server stopped: cache freed.", "Servidor parado: caché liberada."), Toast.LENGTH_SHORT).show()
             return
         }
         if (askForUnrestrictedBattery()) return
@@ -1314,7 +1441,9 @@ class MainActivity : AppCompatActivity() {
                 renderServerState(false, tr("⚠️ Enter your Bot Token and your numeric Chat ID.", "⚠️ Introduce tu Bot Token y tu Chat ID numérico."))
                 return
             }
-            TokenStore.save(prefs, token)
+            if (!TokenStore.save(prefs, token)) {
+                Toast.makeText(this, tr("This phone's secure storage is not available: the bot token is kept only while the app is open and is not saved.", "El almacén seguro de este teléfono no está disponible: el token del bot solo se conserva mientras la app esté abierta y no se guarda."), Toast.LENGTH_LONG).show()
+            }
             prefs.edit().putLong("CHAT_ID", chatId).apply()
         }
 
@@ -1483,7 +1612,7 @@ class MainActivity : AppCompatActivity() {
             "Third-party code (each keeps its own licence): llama.cpp, whisper.cpp and stable-diffusion.cpp (MIT, " +
             "The ggml authors / leejet), and inside them cpp-httplib, nlohmann/json, miniz, miniaudio, subprocess.h, stb, xxHash, " +
             "oniguruma (BSD-2-Clause), utf8proc (MIT, Unicode data), darts-clone (BSD-3-Clause), zip; OpenCL Headers and ICD " +
-            "Loader (Apache-2.0, Khronos); the Whisper voice model packaged in the app (OpenAI Whisper, MIT); " +
+            "Loader (Apache-2.0, Khronos); TinyASR, the voice engine packaged in the app (Telegram, Apache-2.0; its models were trained mainly on YODAS v3, CC BY 3.0, and use Silero VAD, MIT, and a language identifier derived from OpenAI Whisper, MIT); the optional Whisper model (OpenAI, MIT; downloaded only on request); " +
             "AndroidX, Material Components, Kotlin coroutines, Room and OkHttp (Apache-2.0). Full list in the NOTICE file of the repository; " +
             "the licence texts are in the app's assets (licenses/third-party/) and in the licenses/ folder of the repository.\n\n" +
             "Upscaler model packaged in the app (NPU images): Real-ESRGAN-General-x4v3, BSD 3-Clause, Copyright (c) 2021 Xintao Wang, " +

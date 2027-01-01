@@ -31,11 +31,19 @@ data class KnowledgeChunkEntity(
     val docId: Long,
     val page: Int,
     val text: String,
-    val terms: String
+    val terms: String,
+    /** Vector of the piece for the semantic search (see DenseIndex); null until the embeddings model has processed it. */
+    @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val embedding: ByteArray? = null
 )
 
 /** A piece without its text: what the in-memory index is built from (the text stays in the database). */
 data class ChunkTerms(val id: Long, val docId: Long, val page: Int, val terms: String, val textLen: Int)
+
+/** A piece's id and stored vector. */
+class ChunkVector(val id: Long, val embedding: ByteArray)
+
+/** A piece's id and text, whose vector is still missing. */
+data class ChunkPending(val id: Long, val text: String)
 
 /** A piece with text and tokens, to re-tokenize it. */
 data class ChunkRaw(val id: Long, val text: String, val terms: String)
@@ -89,4 +97,22 @@ interface KnowledgeDao {
 
     @Query("SELECT COUNT(*) FROM knowledge_chunks")
     suspend fun countChunks(): Int
+
+    @Query("SELECT id, embedding FROM knowledge_chunks WHERE embedding IS NOT NULL AND id > :after ORDER BY id LIMIT :limit")
+    suspend fun vectorsPage(after: Long, limit: Int): List<ChunkVector>
+
+    @Query("SELECT id, text FROM knowledge_chunks WHERE embedding IS NULL AND id > :after ORDER BY id LIMIT :limit")
+    suspend fun pendingPage(after: Long, limit: Int): List<ChunkPending>
+
+    @Query("SELECT COUNT(*) FROM knowledge_chunks WHERE embedding IS NULL")
+    suspend fun countPending(): Int
+
+    @Query("SELECT COUNT(*) FROM knowledge_chunks WHERE embedding IS NOT NULL")
+    suspend fun countEmbedded(): Int
+
+    @Query("UPDATE knowledge_chunks SET embedding = :embedding WHERE id = :id")
+    suspend fun setEmbedding(id: Long, embedding: ByteArray?)
+
+    @Query("UPDATE knowledge_chunks SET embedding = NULL")
+    suspend fun clearEmbeddings()
 }

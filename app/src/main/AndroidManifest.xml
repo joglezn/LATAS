@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Only to scan the pairing QR code of the other phone (QrScanActivity). Nothing is recorded or sent. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Only for the microphone button of the in-app chat (dictation). The sound is turned into text on the phone and never saved or sent. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Asks to leave LATAS out of battery optimisation: otherwise Android can confine the server to
          the slow cores while the screen is off (seen: CPUs 0-2 only, 0.09 tok/s). -->

@@ -24,8 +24,8 @@ import com.localai.latas.llama.LlamaApiClient
 import com.localai.latas.llama.ModelManager
 import com.localai.latas.memory.AdvancedMemoryManager
 import com.localai.latas.voice.VoiceManager
-import com.localai.latas.voice.WhisperEngine
-import com.localai.latas.voice.WhisperModelInstaller
+import com.localai.latas.voice.SpeechEngine
+import com.localai.latas.voice.VoiceEngines
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,7 +43,8 @@ class TelegramLlamaService : Service() {
     // Lazy: System.loadLibrary runs at first access, inside onStartCommand,
     // so a missing native library can be reported instead of crashing the app.
     private val llamaClient by lazy { LlamaApiClient() }
-    private val whisperEngine by lazy { WhisperEngine() }
+    /** The voice engine chosen under "Voice notes" (TinyASR by default, or Whisper once downloaded); only that one is created and loaded. */
+    private val speechEngine: SpeechEngine by lazy { VoiceEngines.create(applicationContext) }
     private var botEngine: TelegramBotEngine? = null
     private var netHost: com.localai.latas.net.NetworkHost? = null
     private var remoteBridge: com.localai.latas.net.RemoteBridge? = null
@@ -126,7 +127,6 @@ class TelegramLlamaService : Service() {
         } else {
             prefs.getString(PREF_MMPROJ_PATH, null)
         }
-        val whisperInstaller = WhisperModelInstaller(this)
         // Native code falls back to the CPU if the chosen device fails.
         var accel = when {
             !com.localai.latas.image.NpuSupport.isSnapdragon() -> Accel.CPU   // GPU and NPU are only supported on Snapdragon
@@ -183,7 +183,7 @@ class TelegramLlamaService : Service() {
 
         serviceScope.launch {
             // 1) Load the LLM first so the bot can answer as soon as possible.
-            //    (Previously the Whisper download ran first and could stall or
+            //    (Previously the voice model download ran first and could stall or
             //    delay startup indefinitely on slow / blocked networks.)
             val modelFile = File(modelPath)
             val loadResult = if (!modelFile.exists()) {
@@ -224,12 +224,12 @@ class TelegramLlamaService : Service() {
             val memoryManager = AdvancedMemoryManager(db, llamaClient, com.localai.latas.knowledge.KnowledgeStore(applicationContext, db))
             val modelManager = ModelManager(modelsDir, com.localai.latas.llama.SharedModels.searchDirs(applicationContext))
             val orchestrator = AgentOrchestrator(llamaClient, memoryManager, highEffort = { prefs.getBoolean(PREF_HIGH_EFFORT, false) })
-            val voiceManager = VoiceManager(botToken, cacheDir, whisperEngine)
+            val voiceManager = VoiceManager(botToken, cacheDir, speechEngine)
             val commandProcessor = CommandProcessor(
                 memoryManager = memoryManager,
                 modelManager = modelManager,
                 llamaClient = llamaClient,
-                whisperEngine = whisperEngine,
+                speechEngine = speechEngine,
                 thermalStatus = { thermalStatusLabel() },
                 imageSchedule = { imageScheduleOf(prefs) },
                 setImageSchedule = { v -> prefs.edit().putString(PREF_IMAGE_SCHEDULE, if (v == 2) "uniform" else "ays").apply() }
@@ -310,15 +310,11 @@ class TelegramLlamaService : Service() {
                 }
             }
 
-            // 2) Voice-to-text: the Whisper model ships in the APK (copied out once). Voice notes only come from Telegram, so the in-app chat skips it.
+            // 2) Voice-to-text: the TinyASR models ship in the APK (unpacked once); Whisper only if the user downloaded it. Voice notes only come from Telegram, so the in-app chat skips it.
             if (mode == "telegram") launch {
                 try {
-                    val install = whisperInstaller.ensureInstalled()
-                    val whisperFile = install.getOrNull()
-                    if (whisperFile == null) {
-                        android.util.Log.w("TelegramLlamaService", "Whisper no disponible: ${install.exceptionOrNull()?.message}")
-                    }
-                    if (whisperFile != null && whisperEngine.loadModel(whisperFile.absolutePath)) {
+                    val voiceOk = VoiceEngines.load(applicationContext, speechEngine)
+                    if (voiceOk) {
                         updateNotification(tr("Active: $modelName$visionTag + Voice", "Activo: $modelName$visionTag + Voz"))
                         updateLiveState(tr("✅ ${modelFile.nameWithoutExtension}$visionTag + Voice · listening $where", "✅ ${modelFile.nameWithoutExtension}$visionTag + Voz · escuchando $where"), true)
                     } else {
@@ -326,7 +322,7 @@ class TelegramLlamaService : Service() {
                     }
                 } catch (t: Throwable) {
                     // Covers UnsatisfiedLinkError too: voice is optional, keep going without it.
-                    android.util.Log.w("TelegramLlamaService", "Whisper no disponible: ${t.message}")
+                    android.util.Log.w("TelegramLlamaService", "Voz no disponible: ${t.message}")
                 }
             }
         }
@@ -448,7 +444,7 @@ class TelegramLlamaService : Service() {
         try { remoteBridge?.stop() } catch (_: Throwable) {}
         try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (_: Throwable) {}
         try { llamaClient.unload() } catch (_: Throwable) {}
-        try { whisperEngine.release() } catch (_: Throwable) {}
+        try { speechEngine.release() } catch (_: Throwable) {}
         if (wakeLock?.isHeld == true) {
             wakeLock?.release()
         }
@@ -466,7 +462,6 @@ class TelegramLlamaService : Service() {
             // The user stopped the server: leave nothing behind. The model, the NPU session (the DSP keeps its memory mappings while the process lives),
             // the allocator's free memory and the cache folder all go with the process; the log file is kept.
             try { cacheDir.listFiles()?.filter { it.name != "latas-log.txt" }?.forEach { it.deleteRecursively() } } catch (_: Throwable) {}
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 700)
         }
     }
 

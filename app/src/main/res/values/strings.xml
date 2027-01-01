@@ -71,4 +71,5 @@
     <string name="conn_mode_inapp_help">No Telegram needed: you talk to LATAS in a chat screen of this app. Nothing is sent to any chat service.</string>
     <string name="chat_commands">Commands</string>
     <string name="chat_commands_title">Insert a command</string>
+    <string name="chat_mic">Dictate by voice (tap to start, tap again to stop)</string>
 </resources>

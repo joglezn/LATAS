@@ -3,85 +3,83 @@
 
 package com.localai.latas.voice
 
-import com.localai.latas.tr
 import android.content.Context
+import com.localai.latas.Integrity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
+import java.util.concurrent.TimeUnit
 
 /**
- * The Whisper speech-to-text model ships inside the APK (assets/whisper/<model>.bin,
- * added at build time by the latasDownloadWhisper Gradle task). whisper.cpp
- * needs a real file path, so on first use it is copied once to internal storage.
+ * The optional Whisper voice model (OpenAI Whisper base, q5_1 by the whisper.cpp project, MIT). It is NOT in the APK: it is downloaded once from
+ * Hugging Face, at a fixed commit and with a fixed SHA-256, only when the user chooses Whisper for languages TinyASR does not cover. Only the
+ * engine that is chosen is loaded in memory.
  */
 class WhisperModelInstaller(context: Context) {
 
     private val appContext = context.applicationContext
-    private val targetDir = File(appContext.filesDir, "whisper")
+    private val dir = File(appContext.filesDir, "whisper")
+    private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
-    /** Name of the bundled model, e.g. "ggml-base-q5_1.bin", or null if the APK has none. */
-    val bundledModelName: String? by lazy {
+    val displayName: String get() = "Whisper base q5_1"
+
+    /** The ready-to-use model file, or null if it was not downloaded (a partial download does not count). */
+    fun findInstalledModel(): File? = File(dir, FILE).takeIf { it.exists() && it.length() == SIZE }
+
+    /** Downloads the model (57 MB), resuming a partial file; [onProgress] gets the bytes so far. A file that does not match the pinned SHA-256 is deleted. */
+    suspend fun download(onProgress: (Long) -> Unit = {}): Result<File> = withContext(Dispatchers.IO) {
+        findInstalledModel()?.let { return@withContext Result.success(it) }
+        val part = File(dir, "$FILE.part")
         try {
-            appContext.assets.list(ASSET_DIR)?.firstOrNull { it.endsWith(".bin", ignoreCase = true) }
-        } catch (_: IOException) {
-            null
-        }
-    }
-
-    /** Human-readable model name, e.g. "Whisper base q5_1". */
-    val displayName: String
-        get() = bundledModelName
-            ?.removePrefix("ggml-")?.removeSuffix(".bin")
-            ?.replace('-', ' ')
-            ?.let { "Whisper $it" }
-            ?: "Whisper"
-
-    private fun bundledSize(name: String): Long = try {
-        // Works because "bin" is stored uncompressed (noCompress in build.gradle.kts).
-        appContext.assets.openFd("$ASSET_DIR/$name").use { it.length }
-    } catch (_: IOException) {
-        -1L
-    }
-
-    /** Returns the ready-to-use model file if it was already extracted. */
-    fun findInstalledModel(): File? {
-        val name = bundledModelName ?: return null
-        val file = File(targetDir, name)
-        if (!file.exists()) return null
-        val expected = bundledSize(name)
-        return if (expected <= 0 || file.length() == expected) file else null
-    }
-
-    /** Copies the bundled model out of the APK if needed (only the first time). */
-    suspend fun ensureInstalled(): Result<File> = withContext(Dispatchers.IO) {
-        try {
-            findInstalledModel()?.let { return@withContext Result.success(it) }
-            val name = bundledModelName
-                ?: return@withContext Result.failure(IOException(tr("This APK does not include the Whisper voice model.", "Esta APK no incluye el modelo de voz Whisper.")))
-
-            targetDir.mkdirs()
-            // Remove older extracted versions and the legacy downloaded ggml-tiny.bin.
-            targetDir.listFiles()?.filter { it.name != name }?.forEach { it.delete() }
-            File(appContext.filesDir, "models").listFiles { f ->
-                f.name.startsWith("ggml-") && (f.extension == "bin" || f.name.endsWith(".bin.part"))
-            }?.forEach { it.delete() }
-
-            val tmp = File(targetDir, "$name.tmp")
-            appContext.assets.open("$ASSET_DIR/$name").use { input ->
-                FileOutputStream(tmp).use { output -> input.copyTo(output, 1024 * 1024) }
+            dir.mkdirs()
+            var have = if (part.exists()) part.length() else 0L
+            if (have > SIZE) { part.delete(); have = 0L }
+            if (have < SIZE) {
+                val req = Request.Builder().url(URL).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+                http.newCall(req).execute().use { resp ->
+                    if (resp.code == 200 && have > 0) { part.delete(); have = 0L }
+                    else if (resp.code != 200 && resp.code != 206) throw IOException("HTTP ${resp.code}")
+                    val body = resp.body ?: throw IOException("empty answer")
+                    RandomAccessFile(part, "rw").use { out ->
+                        out.seek(have)
+                        val buf = ByteArray(1 shl 18)
+                        var total = have
+                        body.byteStream().use { input ->
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                total += n
+                                onProgress(total)
+                            }
+                        }
+                    }
+                }
             }
-            val dest = File(targetDir, name)
+            if (part.length() != SIZE || Integrity.sha256(part) != SHA256) {
+                part.delete()
+                throw IOException("the downloaded file does not match the expected one (size or SHA-256)")
+            }
+            val dest = File(dir, FILE)
             dest.delete()
-            if (!tmp.renameTo(dest)) throw IOException(tr("The voice model could not be prepared.", "No se pudo preparar el modelo de voz."))
+            if (!part.renameTo(dest)) throw IOException("the model could not be saved")
             Result.success(dest)
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
+    fun delete() { dir.listFiles()?.forEach { it.delete() } }
+
     companion object {
-        const val ASSET_DIR = "whisper"
+        const val FILE = "ggml-base-q5_1.bin"
+        const val SIZE = 59_707_625L
+        const val SHA256 = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"
+        /** Fixed commit of huggingface.co/ggerganov/whisper.cpp. */
+        const val URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/$FILE"
     }
 }

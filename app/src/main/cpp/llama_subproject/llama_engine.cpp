@@ -359,7 +359,7 @@ static std::string run_token_generation_loop(
 
         // Early break if a textual stop sequence was generated
         bool stop = false;
-        for (const char * s : {"<|im_end|>", "<|endoftext|>", "<end_of_turn>", "<turn|>"}) {
+        for (const char * s : {"<|im_end|>", "<|endoftext|>", "<end_of_turn>", "<turn|>", "<|end_message|>"}) {
             size_t pos = output.rfind(s);
             if (pos != std::string::npos) {
                 output.erase(pos);
@@ -1031,6 +1031,30 @@ std::string format_chat(
     for (size_t i = 0; i < count; ++i) {
         chat_msgs[i].role = roles[i].c_str();
         chat_msgs[i].content = texts[i].c_str();
+    }
+
+    // Inkling 2 uses "<|message_user|><|content_text|>...<|end_message|>", which the built-in (non-jinja)
+    // llama_chat_apply_template does not know; build it by hand, as its chat template does. A "thinking
+    // effort level" system message comes before the first non-system message; level 0 turns thinking off
+    // (a phone cannot wait for it), and the reply is opened directly as text.
+    if (tmpl != nullptr && std::string(tmpl).find("<|message_user|>") != std::string::npos) {
+        std::string out;
+        bool effort_done = false;
+        auto emit_effort = [&]() {
+            out += "<|message_system|><|content_text|>Thinking effort level: 0<|end_message|>";
+            effort_done = true;
+        };
+        for (size_t i = 0; i < count; ++i) {
+            if (!effort_done && roles[i] != "system") emit_effort();
+            const std::string role = roles[i] == "assistant" ? "<|message_model|>"
+                                   : roles[i] == "system"    ? "<|message_system|>"
+                                   : roles[i] == "tool"      ? "<|message_tool|>" : "<|message_user|>";
+            out += role + "<|content_text|>" + contents[i] + "<|end_message|>";
+            if (roles[i] == "assistant") out += "<|content_model_end_sampling|>";
+        }
+        if (!effort_done) emit_effort();
+        out += "<|message_model|><|content_text|>";
+        return out;
     }
 
     // Gemma 4 uses "<|turn>role ... <turn|>", which the built-in (non-jinja)

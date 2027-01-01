@@ -104,7 +104,7 @@ class ModelManager(
             append("• ${m.displayName} (≈${m.approxSizeGb} GB) — ${m.description}\n  ${m.repoUrl}\n")
         }
         append(tr("\n⚡ The \"· GPU\" versions (Q4_0) appear in the app when GPU acceleration is on.", "\n⚡ Las versiones «· GPU» (Q4_0) aparecen en la app al activar la aceleración por GPU."))
-        append(tr("\n🎙️ Voice (Whisper) already comes with the app.", "\n🎙️ La voz (Whisper) ya viene incluida en la app."))
+        append(tr("\n🎙️ Voice (TinyASR) already comes with the app.", "\n🎙️ La voz (TinyASR) ya viene incluida en la app."))
     }
 
     companion object {

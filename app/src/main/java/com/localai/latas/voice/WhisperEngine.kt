@@ -8,7 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-class WhisperEngine {
+class WhisperEngine : SpeechEngine {
 
     private val whisperMutex = Mutex()
 
@@ -33,9 +33,13 @@ class WhisperEngine {
         }
     }
 
-    fun isLoaded(): Boolean = isWhisperLoadedNative()
+    override val label: String = "Whisper"
 
-    fun release() {
+    override suspend fun transcribe(pcm: FloatArray): String = transcribePcm(pcm)
+
+    override fun isLoaded(): Boolean = isWhisperLoadedNative()
+
+    override fun release() {
         freeWhisperNative()
     }
 

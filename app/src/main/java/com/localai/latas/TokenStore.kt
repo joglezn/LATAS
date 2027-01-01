@@ -20,8 +20,9 @@ import javax.crypto.spec.GCMParameterSpec
  * a backup or an extracted copy of the app's data. A token saved in plain text by an older version is
  * encrypted the first time it is read.
  *
- * If the Keystore cannot be used on a phone, the token is kept in plain text as before (and a warning is logged)
- * rather than losing it. If the key is gone (for example data restored to another phone) the token reads as
+ * If the Keystore cannot be used on a phone, the token is NOT written to disk: it is kept only in memory until the
+ * app's process ends (a warning is logged and [save] returns false), so the user has to type it again next time. A
+ * token already stored in plain text by an older version stays as it is until the Keystore works. If the key is gone (for example data restored to another phone) the token reads as
  * empty and has to be typed again.
  */
 object TokenStore {
@@ -31,7 +32,11 @@ object TokenStore {
     private const val PREF_ENC = "BOT_TOKEN_ENC"
     private const val PREF_PLAIN = "BOT_TOKEN"
 
+    /** Used only when the Keystore is unusable: never reaches the preferences file. */
+    @Volatile private var memoryOnly: String? = null
+
     fun load(prefs: SharedPreferences): String {
+        memoryOnly?.let { return it }
         val enc = prefs.getString(PREF_ENC, null)
         if (enc != null) {
             return try {
@@ -46,17 +51,21 @@ object TokenStore {
         return plain
     }
 
-    fun save(prefs: SharedPreferences, token: String) {
+    /** Returns false when the Keystore cannot be used: the token then lives only in memory and is not written to disk. */
+    fun save(prefs: SharedPreferences, token: String): Boolean {
         val enc = try {
             encrypt(token)
         } catch (e: Exception) {
-            Log.w(TAG, "Keystore no disponible, el token queda sin cifrar: ${e.message}")
+            Log.w(TAG, "Keystore no disponible, el token no se guarda en disco: ${e.message}")
             null
         }
-        val ed = prefs.edit()
-        if (enc != null) ed.putString(PREF_ENC, enc).remove(PREF_PLAIN)
-        else ed.putString(PREF_PLAIN, token).remove(PREF_ENC)
-        ed.apply()
+        if (enc == null) {
+            memoryOnly = token
+            return false
+        }
+        memoryOnly = null
+        prefs.edit().putString(PREF_ENC, enc).remove(PREF_PLAIN).apply()
+        return true
     }
 
     private fun key(): SecretKey {

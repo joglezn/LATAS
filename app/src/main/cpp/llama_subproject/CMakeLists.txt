@@ -6,10 +6,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Static archives are linked into a shared JNI library.
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# Vendored llama.cpp release. v1.0.0 (b12359) is needed for current model
+# Vendored llama.cpp release. b12611 is needed for current model
 # architectures such as Qwen3-VL and Gemma 4; the previous b5650 snapshot
 # rejected them with "unknown model architecture" and the server never started.
-set(LATAS_LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../llama.cpp-1.0.0")
+set(LATAS_LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../llama.cpp-b12611")
 
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
@@ -74,6 +74,7 @@ find_library(log-lib log)
 
 add_library(latas_llama SHARED
     llama_engine.cpp
+    embed_engine.cpp
     ../llama_jni.cpp
 )
 

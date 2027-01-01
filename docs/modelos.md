@@ -185,7 +185,11 @@ texto de la licencia. SD-Turbo, SDXL-Turbo (Stability AI) y LFM2.5 (Liquid AI) s
 | Gemma 4 (E2B, E4B, 12B) | Apache-2.0 según la ficha (enlaza a su página `gemma_4_license`) | sí | ver abajo: no pude abrir esa página, solo la ficha |
 | Z-Image Turbo y su VAE (Flux ae) | Apache-2.0 | sí | conservar el aviso |
 | TAESD, TAESDXL, TAEF1 | MIT | sí | conservar el aviso |
-| Whisper (whisper.cpp) | MIT | sí | conservar el aviso |
+| Whisper (whisper.cpp; modelo base q5_1, descarga opcional a petición) | MIT | sí | conservar el aviso |
+| TinyASR (Telegram; motor de voz por defecto: biblioteca y modelos del paquete en-es-it-pt) | Apache-2.0 (relicenciado desde GPL-3.0; usamos un commit posterior, `c2e03f26`) | sí | conservar el aviso y la licencia; sin garantía. Entrenado sobre todo con YODAS v3 (CC BY 3.0, atribución: ver NOTICE). No usar el nombre ni el logotipo de Telegram |
+| Silero VAD (dentro de TinyASR) | MIT | sí | conservar el aviso (`licenses/SILERO-VAD-MIT.txt`) |
+| tinylid, identificador de idioma de TinyASR (4 bits, derivado del codificador de Whisper tiny) | Apache-2.0 (TinyASR); Whisper es MIT | sí | conservar también el aviso de OpenAI Whisper (`licenses/OPENAI-WHISPER-MIT.txt`) |
+| EmbeddingGemma 2 (búsqueda semántica de los documentos; descarga opcional) | Apache-2.0 (ficha de `google/embeddinggemma-2`; texto en `licenses/EMBEDDINGGEMMA-2-APACHE-2.0.txt`) | sí | conservar el aviso. **No** es el EmbeddingGemma de 2025 (300M), que va con las «Gemma Terms of Use» (condiciones de uso con política de uso prohibido que habría que trasladar a quien lo reciba): ese no se usa |
 | Real-ESRGAN x4plus (Qualcomm) | BSD-3-Clause | sí | conservar el aviso, no usar el nombre de los autores para promocionar |
 | DreamShaper XL v2 Turbo (y nuestro XL NPU) | OpenRAIL++ | sí | restricciones de uso (abajo) |
 | CLIP ViT-L/14 (OpenAI) y OpenCLIP ViT-bigG/14 (LAION), dentro de nuestro XL NPU | MIT | sí | conservar el aviso de copyright (`LICENSE-CLIP.txt`, `LICENSE-OPENCLIP.txt` en cada zip) |
